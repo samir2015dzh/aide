@@ -642,6 +642,8 @@ data class Session(
     val pinned: Boolean = false,
     /** The owner's words not sent yet, kept by its machine for every device (工单 #296); unset when none was ever kept. */
     val draft: SessionDraft? = null,
+    /** The owner put away what its last turn left broken off (工单 #306), kept by its machine until its next turn. */
+    val interruptionDismissed: Boolean = false,
 )
 
 /** A message the owner is writing to a session, as its machine kept it (工单 #296): text "" once it went or was cleared. */
@@ -914,6 +916,7 @@ data class SessionEvent(
 )
 @Serializable data class AnswerQuestionRequest(val sessionId: String, val questionId: String, val answers: List<Answer> = emptyList(), val decline: Boolean = false)
 @Serializable data class SetSessionPinnedRequest(val sessionId: String, val pinned: Boolean = false)
+@Serializable data class SetInterruptionDismissedRequest(val sessionId: String, val dismissed: Boolean = false)
 @Serializable data class MarkSessionSeenRequest(val sessionId: String, val opened: Boolean = false, val questionId: String = "", val present: Boolean = false, val read: Boolean = false)
 @Serializable data class AnswerQuestionResponse(val session: Session? = null)
 @Serializable data class MachineIdRequest(val machineId: String)

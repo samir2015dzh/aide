@@ -1,0 +1,154 @@
+{
+ "broken": [
+  {
+   "sessionId": "s_mres4cym_01madmn32xdy2pvj2nz34jr640",
+   "machineId": "m_mres4cymyhto4jit5ixywekp",
+   "projectId": "demo",
+   "agent": "gemini",
+   "status": "SESSION_STATUS_IDLE",
+   "createdBy": "owner",
+   "progress": {
+    "turnCount": 1,
+    "phase": "idle",
+    "lastMessageExcerpt": "interrupted by owner",
+    "usage": {},
+    "lastEventSeq": "10",
+    "lastFailure": {
+     "kind": "FAILURE_KIND_INTERRUPTED",
+     "message": "interrupted by owner",
+     "hint": "the turn was stopped on purpose; send a message to go on in this session"
+    },
+    "lastEventAt": "2026-12-22T01:08:04.048537118Z"
+   },
+   "providerSessionRef": "fake-3428-1797901683824642551",
+   "createdAt": "2026-12-22T01:08:03Z",
+   "updatedAt": "2026-12-22T01:08:04Z",
+   "branch": "aide/s_mres4cym_01madmn32xdy2pvj2nz34jr640",
+   "workspace": "WORKSPACE_WORKTREE",
+   "result": "interrupted by owner",
+   "title": "改登录页",
+   "seen": {}
+  },
+  {
+   "sessionId": "s_mres4cym_01madmn39wfyq07m6ct2w6ax88",
+   "machineId": "m_mres4cymyhto4jit5ixywekp",
+   "projectId": "demo",
+   "agent": "gemini",
+   "status": "SESSION_STATUS_CRASHED",
+   "createdBy": "owner",
+   "progress": {
+    "turnCount": 1,
+    "phase": "crashed",
+    "lastMessageExcerpt": "agent process exited unexpectedly: signal: killed",
+    "usage": {},
+    "lastEventSeq": "10",
+    "lastFailure": {
+     "kind": "FAILURE_KIND_AGENT_CRASHED",
+     "message": "agent process exited unexpectedly: signal: killed",
+     "retryable": true,
+     "hint": "the agent process exited unexpectedly; send the message again to resume the session"
+    },
+    "lastEventAt": "2026-12-22T01:08:04.262045292Z"
+   },
+   "providerSessionRef": "fake-3443-1797901684043868436",
+   "createdAt": "2026-12-22T01:08:04Z",
+   "updatedAt": "2026-12-22T01:08:04Z",
+   "branch": "aide/s_mres4cym_01madmn39wfyq07m6ct2w6ax88",
+   "workspace": "WORKSPACE_WORKTREE",
+   "result": "agent process exited unexpectedly: signal: killed",
+   "title": "整理测试",
+   "seen": {}
+  },
+  {
+   "sessionId": "s_mres4cym_01madmn3gc2hw121rdcyv7naaw",
+   "machineId": "m_mres4cymyhto4jit5ixywekp",
+   "projectId": "demo",
+   "agent": "gemini",
+   "status": "SESSION_STATUS_IDLE",
+   "createdBy": "owner",
+   "progress": {
+    "turnCount": 1,
+    "phase": "idle",
+    "lastMessageExcerpt": "Quota exceeded (code -32003)",
+    "usage": {},
+    "lastEventSeq": "8",
+    "lastFailure": {
+     "kind": "FAILURE_KIND_QUOTA",
+     "message": "Quota exceeded (code -32003)",
+     "retryAfterSeconds": 7200,
+     "hint": "the agent's usage limit is reached; retry after it resets, or use another agent or model",
+     "resetsAt": "2026-12-22T03:08:04.260082112Z",
+     "resetSource": "RESET_SOURCE_AGENT"
+    },
+    "lastEventAt": "2026-12-22T01:08:04.269223528Z"
+   },
+   "providerSessionRef": "fake-3462-1797901684256625267",
+   "createdAt": "2026-12-22T01:08:04Z",
+   "updatedAt": "2026-12-22T01:08:04Z",
+   "branch": "aide/s_mres4cym_01madmn3gc2hw121rdcyv7naaw",
+   "workspace": "WORKSPACE_WORKTREE",
+   "result": "Quota exceeded (code -32003)",
+   "title": "写发布说明",
+   "seen": {}
+  }
+ ],
+ "dismissed": {
+  "sessionId": "s_mres4cym_01madmn3gc2hw121rdcyv7naaw",
+  "machineId": "m_mres4cymyhto4jit5ixywekp",
+  "projectId": "demo",
+  "agent": "gemini",
+  "status": "SESSION_STATUS_IDLE",
+  "createdBy": "owner",
+  "progress": {
+   "turnCount": 1,
+   "phase": "idle",
+   "lastMessageExcerpt": "Quota exceeded (code -32003)",
+   "usage": {},
+   "lastEventSeq": "8",
+   "lastFailure": {
+    "kind": "FAILURE_KIND_QUOTA",
+    "message": "Quota exceeded (code -32003)",
+    "retryAfterSeconds": 7200,
+    "hint": "the agent's usage limit is reached; retry after it resets, or use another agent or model",
+    "resetsAt": "2026-12-22T03:08:04.260082112Z",
+    "resetSource": "RESET_SOURCE_AGENT"
+   },
+   "lastEventAt": "2026-12-22T01:08:04.269223528Z"
+  },
+  "providerSessionRef": "fake-3462-1797901684256625267",
+  "createdAt": "2026-12-22T01:08:04Z",
+  "updatedAt": "2026-12-22T01:08:04Z",
+  "branch": "aide/s_mres4cym_01madmn3gc2hw121rdcyv7naaw",
+  "workspace": "WORKSPACE_WORKTREE",
+  "result": "Quota exceeded (code -32003)",
+  "title": "写发布说明",
+  "seen": {},
+  "interruptionDismissed": true
+ },
+ "offline": {
+  "sessionId": "s_azdyy3o4_01madmn59z70bnxhp6gkk3y9hp",
+  "machineId": "m_azdyy3o4jp7zwo4hgl4zqlbw",
+  "projectId": "billing",
+  "agent": "gemini",
+  "status": "SESSION_STATUS_IDLE",
+  "createdBy": "owner",
+  "progress": {
+   "turnCount": 1,
+   "phase": "idle",
+   "usage": {},
+   "lastEventSeq": "10",
+   "lastFailure": {
+    "kind": "FAILURE_KIND_INTERRUPTED",
+    "message": "interrupted by owner",
+    "hint": "the turn was stopped on purpose; send a message to go on in this session"
+   },
+   "lastEventAt": "2026-12-22T01:08:06.321229834Z"
+  },
+  "createdAt": "2026-12-22T01:08:06Z",
+  "updatedAt": "2026-12-22T01:08:06Z",
+  "branch": "aide/s_azdyy3o4_01madmn59z70bnxhp6gkk3y9hp",
+  "workspace": "WORKSPACE_WORKTREE",
+  "title": "对账脚本",
+  "seen": {}
+ }
+}
