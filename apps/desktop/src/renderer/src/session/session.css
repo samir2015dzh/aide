@@ -15,10 +15,7 @@
 /* 底色走令牌 --surface-stage-solid，深浅一条规则（工单 #291 #62） */
 .mbox{position:absolute;left:0;right:0;bottom:0;z-index:4;pointer-events:none;padding:20px 16px 12px;background:linear-gradient(to bottom,transparent,var(--surface-stage-solid) 24px)}
 .mbox .composer{pointer-events:auto;max-width:var(--conversation-width);margin:0 auto}
-/* Which way the next message goes while a turn runs (SendWay.tsx, 工单 #302). */
-.sendway{pointer-events:auto;display:flex;align-items:center;gap:10px;max-width:var(--conversation-width);margin:0 auto;padding:0 6px}
-.sendway+.composer{margin-top:6px}
-.sendway-hint{min-width:0;font-size:12px;color:var(--l2)}
+/* How a message sent while a turn ran reached the agent (SendWay.tsx, 工单 #302). */
 .um-way{display:flex;align-items:center;justify-content:flex-end;gap:4px;margin:0 6px 2px;font-size:12px;color:var(--l2)}
 .um-way.failed{color:var(--orange-t)}
 .mbox .ro-foot{pointer-events:auto;margin:0 auto}

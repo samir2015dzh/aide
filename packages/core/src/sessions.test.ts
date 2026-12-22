@@ -1,6 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
-import { DiffStatSchema, FailureKind, FailureSchema, SessionCursorSchema, SessionSeenSchema, SendMode, SessionStatus, SteerSupport, UsageSchema, type Session } from "@aide/proto/session";
+import { DiffStatSchema, FailureKind, FailureSchema, MessageRoute, QueuedMessageSchema, SessionCursorSchema, SessionSeenSchema, SendMode, SessionStatus, SteerSupport, UsageSchema, type Session } from "@aide/proto/session";
 import { describe, expect, test } from "vitest";
 import {
   createdDate,
@@ -12,6 +12,7 @@ import {
   needsAttention,
   openedNews,
   pendingQuestion,
+  queuedRoute,
   relistedCursor,
   searchSessions,
   sendMode,
@@ -40,6 +41,11 @@ describe("the way a message goes while a turn runs (工单 #302)", () => {
   });
   test("no choice asks the machine for nothing", () => {
     expect([sendMode("steer"), sendMode("queue"), sendMode(undefined)]).toEqual([SendMode.STEER, SendMode.QUEUE, SendMode.UNSPECIFIED]);
+  });
+  test("what the answered session says became of a message", () => {
+    const at = session("s", SessionStatus.RUNNING);
+    at.queuedMessages = [create(QueuedMessageSchema, { clientMessageIds: ["a", "b"], route: MessageRoute.STEER_FAILED })];
+    expect([queuedRoute(at, "b"), queuedRoute(at, "c"), queuedRoute(undefined, "a")]).toEqual([MessageRoute.STEER_FAILED, MessageRoute.UNSPECIFIED, MessageRoute.UNSPECIFIED]);
   });
 });
 

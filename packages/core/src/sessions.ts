@@ -1,5 +1,5 @@
 import { timestampDate, type Timestamp } from "@bufbuild/protobuf/wkt";
-import { FailureKind, SendMode, SessionStatus, SteerSupport, type Question, type Session, type SessionCursor } from "@aide/proto/session";
+import { FailureKind, MessageRoute, SendMode, SessionStatus, SteerSupport, type Question, type Session, type SessionCursor } from "@aide/proto/session";
 import { codingAgentTitle } from "./agents";
 import { isYesterday, sameDay, withinWeek } from "./calendar";
 import { t } from "./i18n";
@@ -76,6 +76,11 @@ export function sendWays(s: Session): { steer: true } | { steer: false; why: "ag
 /** The way as a request says it; one without a choice leaves it to the machine, as before there was one. */
 export function sendMode(way: SendWay | undefined): SendMode {
   return way === "steer" ? SendMode.STEER : way === "queue" ? SendMode.QUEUE : SendMode.UNSPECIFIED;
+}
+
+/** Whether the message with this id waits for the next turn, and whether it was to go into the running one; else unspecified. */
+export function queuedRoute(s: Session | undefined, clientMessageId: string): MessageRoute {
+  return s?.queuedMessages.find((q) => q.clientMessageIds.includes(clientMessageId))?.route ?? MessageRoute.UNSPECIFIED;
 }
 
 /** A turn that the owner can interrupt. */

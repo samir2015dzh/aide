@@ -86,10 +86,21 @@ test("a 插话 the turn does not take waits for the next one and says so", async
   const { app, page } = await launch();
   try {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await open(page, "claude", "代码审查", "refuse-steer\nsay 开工了\nsleep 8s\nsay 审完了");
+    await open(page, "claude", "代码审查", "refuse-steer\nsay 开工了\nsleep 15s\nsay 审完了");
     await write(page, "say 顺带看测试", "插话发送");
     await expect(page.getByTestId("queued-list")).toContainText("没能插进这一轮，已改为排队 · 下一轮发出");
     await snap(page, "302-5-steer-failed");
+
+    // The bot's own page writes to the same conversation: the same choice, and what became of the message under the box.
+    await page.locator("aside.side").getByRole("button", { name: /^Claude Code/ }).first().click();
+    const bot = page.getByRole("region", { name: /^Claude Code/ });
+    await expect(bot.getByRole("radiogroup", { name: "这条消息怎么送" }).getByRole("radio", { name: "插话" })).toBeChecked();
+    await bot.getByRole("radio", { name: "排队" }).click();
+    await bot.locator("textarea").fill("say 再看文档");
+    await bot.getByRole("button", { name: "排队发送", exact: true }).click();
+    await expect(bot.locator(".composer-state")).toHaveText("已排队，「代码审查」这一轮跑完就发出");
+    await snap(page, "302-7-bot-page");
+    await (await sessionList(page)).getByRole("listitem").filter({ hasText: "代码审查" }).click();
     await expect(page.locator(".um", { hasText: "say 顺带看测试" }).locator(".um-way")).toHaveText("没能插进上一轮，改在这一轮发出", { timeout: 40_000 });
     await expect(page.locator(".am", { hasText: "顺带看测试" })).toBeVisible();
   } finally {

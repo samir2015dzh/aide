@@ -13,7 +13,7 @@ import {
   turnStartedAt, turnTimeLine, durationText, lostDuring, stateLine, t as coreT, listedModel, attachmentKind, sizeText,
   type OutboxMessage, type StageChecklist, type Step, type TurnText, type Deliverable,
   deliverableFile, replyDeliverables, turnCopyText, turnTexts, backgroundStoppedLine, backgroundStoppedTitle, wokenTitle,
-  modelSwitchHelps, retryableFailure, sendWays, userWords, withContext, type SendWay,
+  modelSwitchHelps, retryableFailure, userWords, withContext,
   withCatalogModels,
 } from "@aide/core";
 import { AgentLogo, Mark, agentName } from "@aide/ui";
@@ -60,7 +60,7 @@ import { rememberSent, retryPictures, usePicture } from "./sentFiles";
 import { Lightbox, PicturesContext, ReplyContext, shownPictures } from "./Picture";
 import { ResetTimes, RetryAt } from "./ResetTimes";
 import { freshModels } from "../agents";
-import { SendWayChooser, WayLabel } from "./SendWay";
+import { SendWayChooser, WayLabel, useSendWay } from "./SendWay";
 /**
  * The conversation, newest at the bottom, ending with the reply the agent is
  * still writing (draft); while a turn is live, the control area sits over
@@ -1879,12 +1879,7 @@ function MessageBoxView({ s, events, onHeight }: { s: Session; events: SessionEv
     }
   };
 
-  // Into the running turn or the next one (工单 #302): steered where the agent takes it, as before there was a choice.
-  // The owner's own choice holds for the turn it was made in.
-  const ways = other ? undefined : sendWays(s);
-  const turn = `${s.sessionId}/${currentTurn(s)}`;
-  const [chosen, setChosen] = useState<{ turn: string; way: SendWay }>();
-  const way: SendWay | undefined = ways && (!ways.steer ? "queue" : chosen?.turn === turn ? chosen.way : "steer");
+  const sendWay = useSendWay(other ? undefined : s);
 
   // Those the next message carries: not delivered, nor riding on one still queued (工单 #291 #9).
   const notesNow = () => notesToSend(loadNotes(s.sessionId), (id) => desktopOutbox().queued(id)).length;
@@ -1946,7 +1941,7 @@ function MessageBoxView({ s, events, onHeight }: { s: Session; events: SessionEv
         }
         markNotesSent(s.sessionId, notes.ids);
       } else {
-        const item = desktopOutbox().enqueue(s.sessionId, finalText, attachments, s.progress?.lastEventSeq, way);
+        const item = desktopOutbox().enqueue(s.sessionId, finalText, attachments, s.progress?.lastEventSeq, sendWay?.way);
         // From here they follow the queued message: delivered once it went, pending again if cancelled (工单 #291 #9).
         markNotesSent(s.sessionId, notes.ids, item.id);
         const now = desktopOutbox().outcome(item.id);
@@ -1976,13 +1971,13 @@ function MessageBoxView({ s, events, onHeight }: { s: Session; events: SessionEv
         onFill={(p) => setText((cur) => (cur ? `${cur}\n${p}` : p))}
         onSendDirect={(p) => void send(p)}
       />
-      {ways && <SendWayChooser agent={agent} ways={ways} way={way!} onChange={(w) => setChosen({ turn, way: w })} />}
       <Composer
         value={text}
         onChange={(v) => (setText(v), state.kind === "error" && setState({ kind: "idle" }))}
         onSend={() => void send()}
         placeholder={t("composer.label", { agent })}
-        sendLabel={way && t(way === "steer" ? "way.sendSteer" : "way.sendQueue")}
+        way={sendWay && <SendWayChooser agent={agent} {...sendWay} />}
+        sendLabel={sendWay?.label}
         state={state}
         attach={attach}
         images={a?.capabilities?.images ?? true}
