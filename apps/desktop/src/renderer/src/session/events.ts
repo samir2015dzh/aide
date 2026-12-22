@@ -236,7 +236,10 @@ export function useSessionEvents(sessionId: string, last: bigint): Conversation 
       let state: Earlier["state"] = "idle";
       try {
         do {
-          const page = await local.listSessionEvents({ sessionId, beforeSeq: held.events[0].seq, limit, view: EventView.BASIC }, { signal: stop.signal });
+          const before = held.events[0].seq;
+          const page = await local.listSessionEvents({ sessionId, beforeSeq: before, limit, view: EventView.BASIC }, { signal: stop.signal });
+          // The last segment took the place of an old copy meanwhile: what was before that copy does not join it.
+          if (held.events[0].seq !== before) continue;
           hold(joinEarlier(held, page.events, page.hasMoreBefore));
           limit = then;
         } while (!held.whole && !enough());
