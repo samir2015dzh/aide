@@ -529,3 +529,46 @@ func TestReadableInAPartialClone(t *testing.T) {
 		t.Fatal("missing objects of a whole clone")
 	}
 }
+
+// A checkout that fails once it has begun (here a filter the repository
+// requires; the snapshot's objects are all there) leaves the branch, the
+// files and the turns where they were (工单 #246), new files included.
+func TestRollbackCheckoutFailsMidway(t *testing.T) {
+	h := newPreviewed(t, "write a.txt one\nwrite b.txt one\nsay 1", "write a.txt two\nwrite b.txt two\nsay 2")
+	h.write("mine.txt", "mine\n")
+	h.write("staged.txt", "staged\n")
+	h.git("add", "staged.txt")
+	attrs := filepath.Join(t.TempDir(), "attributes")
+	if err := os.WriteFile(attrs, []byte("b.txt filter=refuses\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h.git("config", "core.attributesFile", filepath.ToSlash(attrs))
+	h.git("config", "filter.refuses.required", "true")
+	h.git("config", "filter.refuses.clean", "cat")
+	h.git("config", "filter.refuses.smudge", `sh -c 'c=$(cat); case "$c" in one*) exit 1;; esac; printf "%s\n" "$c"'`)
+	before, head, branch := h.files(), h.git("rev-parse", "HEAD"), h.git("symbolic-ref", "HEAD")
+	p := h.preview(1)
+	err := h.back(1, p.Token, false)
+	if err == nil {
+		t.Fatal("rolled back all the same")
+	}
+	t.Log(err)
+	if got := h.files(); fmt.Sprint(got) != fmt.Sprint(before) {
+		t.Fatalf("files: %q, were %q", got, before)
+	}
+	if got := h.git("rev-parse", "HEAD"); got != head || h.git("symbolic-ref", "HEAD") != branch || h.git("rev-parse", branch) != head {
+		t.Fatalf("HEAD: %s, was %s", got, head)
+	}
+	if s, _ := h.s.st.Session(h.id); s.Progress.GetTurnCount() != 2 {
+		t.Fatalf("turns: %d", s.Progress.GetTurnCount())
+	}
+	// Once it can be written, the rollback goes through.
+	h.git("config", "filter.refuses.smudge", "cat")
+	if err := h.back(1, h.preview(1).Token, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.files(); got["b.txt"] != before["b.txt"] && got["mine.txt"] == "mine\n" && got["staged.txt"] == "staged\n" {
+		return
+	}
+	t.Fatalf("after: %q", h.files())
+}
