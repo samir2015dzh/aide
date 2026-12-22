@@ -195,13 +195,38 @@ never earlier than what a device held before it. Before 工单 #285 it was
 the state they held and dropped the opened one: a result stayed new
 however often it was opened, until the app restarted.
 
-**Lists** (desktop and Android) group by state: needs you (a question; a
-failed or crashed turn), new results (`done_unseen`: until opened on any
+**Lists** (desktop and Android) group by state: needs you (a question),
+unfinished (a turn that broke off, below), new results (`done_unseen`: until opened on any
 device, or reported by the personal agent that asked for it, never by
 itself; kept while its machine is lost), in progress, the
 rest. Lists page as before: an unopened result older than the pages loaded
 shows once they reach it. A turn started on a session
 with an unopened result is in progress again.
+
+**Unfinished** (「未完成」, 工单 #306; the desktop's Overview, Android's Home):
+every session whose last turn broke off, in one list, the newest first, with
+why and 继续. It is no state of its own: `packages/core` works it out from
+what the machine says already (`interruptions.ts`; Android's twin
+`model/Interruptions.kt`; both checked against
+`internal/sessionstate/testdata/interruptions.json`):
+
+- listed: `failed` or `interrupted` (§2), why from `last_failure.kind`
+  (stopped by hand, process exited, quota, network, failed; one an app does
+  not know says that the reason is not known); and `done` or `done_unseen`
+  whose work is not done (`Session.unfinished`, 工单 #277: the reasons an app
+  shows). Not one that another session took over (a rescue).
+- A failure is listed here in place of needs you, which still counts it.
+- **继续** sends a fixed message in the same session (`SendMessage`), with a
+  client message id made of the session and its last event, so that pressed
+  twice, or on two devices, it runs once. It is not kept to be sent later:
+  with the machine offline it fails there and then, and the session stays.
+- One the machine resumes by itself (`quota_resume_at`) says when, with no
+  继续; one an agent started is that agent's to go on with.
+- **忽略** (`SetInterruptionDismissed`): the machine keeps it with the session
+  (`Session.interruption_dismissed`), so every device agrees, and drops it as
+  the next turn starts: a new interruption shows again. A failure put away is
+  not in needs you either. An older machine does not know the call: the app
+  says that Aide there needs updating.
 
 **Questions to phones.** The desktop notifies at once, as before. A phone is
 told (the machine's sealed push, `holdQuestion`; the Android app's own,
