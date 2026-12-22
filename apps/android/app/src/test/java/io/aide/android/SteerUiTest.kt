@@ -26,6 +26,7 @@ import io.aide.android.api.Project
 import io.aide.android.api.Session
 import io.aide.android.api.SteerSupport
 import io.aide.android.model.AppModel
+import io.aide.android.model.OutboxStatus
 import io.aide.android.model.World
 import io.aide.android.ui.AideTheme
 import io.aide.android.ui.SessionPage
@@ -47,6 +48,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.Collections
 import java.util.Locale
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * 工单 #302, as the desktop's steer302 spec, on what a real core told the phone (e2e TestSteerOrQueueThroughRelay,
@@ -62,6 +65,9 @@ open class SteerUiTest {
     private val server = MockWebServer()
     private var events: List<String> = emptyList()
     private val sent: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    /** Set, the first SendMessage is answered only once it is let go: the next message is sent while it is on its way. */
+    @Volatile private var firstReply: CountDownLatch? = null
+    private lateinit var model: AppModel
 
     @Before fun setUp() {
         Locale.setDefault(Locale.SIMPLIFIED_CHINESE)
@@ -75,20 +81,27 @@ open class SteerUiTest {
                     env(2, "{}")
                     return MockResponse().setBody(b).setHeader("Content-Type", "application/connect+json")
                 }
-                if (path.endsWith("/SendMessage")) sent += request.body.readUtf8()
+                if (path.endsWith("/SendMessage")) {
+                    sent += request.body.readUtf8()
+                    if (sent.size == 1) firstReply?.await(10, TimeUnit.SECONDS)
+                }
                 return MockResponse().setBody("{}").setHeader("Content-Type", "application/json")
             }
         }
         server.start()
     }
 
-    @After fun tearDown() = server.shutdown()
+    @After fun tearDown() {
+        firstReply?.countDown()
+        server.shutdown()
+    }
 
     /** The page of the recorded session key (as change has it), its conversation streamed from the recorded events; once waitFor shows. */
     private fun page(key: String, waitFor: String, change: (Session) -> Session = { it }) {
         events = (SteerTest.recorded()[key + "Events"] as JsonArray).map { it.toString() }
         val s = change(SteerTest.session(key))
         val m = AppModel(ApplicationProvider.getApplicationContext())
+        model = m
         AppModel::class.java.getDeclaredField("api").apply { isAccessible = true }.set(m, LocalApi(server.port.toLong(), "t"))
         @Suppress("UNCHECKED_CAST")
         fun <T> flow(name: String) = AppModel::class.java.getDeclaredField(name).apply { isAccessible = true }.get(m) as MutableStateFlow<T>
@@ -115,24 +128,37 @@ open class SteerUiTest {
         rule.onNodeWithContentDescription(button).performClick()
     }
 
+    /**
+     * Until what was sent reached the server (工单 #311). The outbox (AppModel.scope, on Dispatchers.Main) takes up a
+     * reply on the main looper, which rule.waitUntil does not run: a message waiting behind one whose reply came in
+     * meanwhile would never go.
+     */
+    private fun sentUntil(n: Int) = rule.waitUntilMain(10_000) { sent.size == n }
+
     /** A picture of the page as it is, when pictures are recorded (-Pshots, shots/SteerShots); nothing otherwise. */
     private fun shot(name: String) = rule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
 
     @Test fun steeredUnlessTheOwnerPicksTheQueueAndSentAsPicked() {
+        firstReply = CountDownLatch(1)
         page("running", waitFor = "开工了")
         way("插话").assertIsSelected()
         shown("插进正在跑的这一轮，Claude Code 走到下一步就会看到")
         shown("打断")
         shot("302-android-1-steer")
         send("按钮用深蓝", "插话发送")
-        rule.waitUntil(10_000) { sent.size == 1 }
+        sentUntil(1)
 
         way("排队").performClick()
         way("排队").assertIsSelected()
         way("插话").assertIsNotSelected()
         shown("等这一轮跑完，作为下一轮发出")
         send("移动端也改", "排队发送")
-        rule.waitUntil(10_000) { sent.size == 2 }
+        // The steer not answered yet: the queued one waits behind it (the outbox keeps their order), then goes.
+        rule.waitForIdle()
+        assertEquals(listOf("按钮用深蓝" to OutboxStatus.SENDING, "移动端也改" to OutboxStatus.PENDING), model.outbox.value.items.map { it.text to it.status })
+        assertEquals("the queued message waits for the steer's reply", 1, sent.size)
+        firstReply!!.countDown()
+        sentUntil(2)
         way("排队").assertIsSelected() // for the turn
         assertTrue(sent[0], "按钮用深蓝" in sent[0] && "\"mode\":\"SEND_MODE_STEER\"" in sent[0])
         assertTrue(sent[1], "移动端也改" in sent[1] && "\"mode\":\"SEND_MODE_QUEUE\"" in sent[1])
@@ -174,7 +200,7 @@ open class SteerUiTest {
         shown("Gemini CLI 不能在一轮中途收消息，这条会排到下一轮")
         shot("302-android-5-cannot-steer")
         send("还有封面", "排队发送")
-        rule.waitUntil(10_000) { sent.size == 1 }
+        sentUntil(1)
         assertTrue(sent[0], "\"mode\":\"SEND_MODE_QUEUE\"" in sent[0])
     }
 
@@ -188,7 +214,7 @@ open class SteerUiTest {
         page("running", waitFor = "开工了") { it.copy(steer = "") }
         hidden("排队")
         send("按钮用深蓝", "发送")
-        rule.waitUntil(10_000) { sent.size == 1 }
+        sentUntil(1)
         assertTrue(sent[0], "mode" !in sent[0])
     }
 }
