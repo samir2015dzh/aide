@@ -52,11 +52,12 @@ function starts(e: Sequenced): boolean {
 
 /**
  * The events to show of those held: all of a whole conversation; else from the first turn or message, so that a run of
- * tools cut by the segment's edge does not show in part, then change its row as the rest comes in above it.
+ * tools cut by the segment's edge does not show in part, then change its row as the rest comes in above it. from: where
+ * it shows from already, kept as events come in at the end.
  */
-export function shownOf<E extends Sequenced>(held: Segment<E>): E[] {
+export function shownOf<E extends Sequenced>(held: Segment<E>, from?: bigint): E[] {
   if (held.whole) return held.events;
-  const i = held.events.findIndex(starts);
+  const i = held.events.findIndex(from === undefined ? starts : (e) => e.seq >= from);
   return i > 0 ? held.events.slice(i) : held.events;
 }
 

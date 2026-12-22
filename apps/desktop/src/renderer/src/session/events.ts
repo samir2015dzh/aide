@@ -142,7 +142,7 @@ if (typeof window !== "undefined") {
 }
 
 /** What a page shows of what is held (shownOf), and whether it is all there is. */
-const viewOf = (held: Held) => ({ events: shownOf(held), whole: held.whole });
+const viewOf = (held: Held, from?: bigint) => ({ events: shownOf(held, from), whole: held.whole });
 
 /** Forgets every conversation kept on this device, in memory and on disk (signing out). */
 export function clearSessionEventCache() {
@@ -206,9 +206,10 @@ export function useSessionEvents(sessionId: string, last: bigint): Conversation 
     drafts.set(sessionId, "");
     let batch: SessionEvent[] = [];
     let draft = "";
-    const hold = (next: Held) => {
+    // from: where the page shows from, while events only came in at the end.
+    const hold = (next: Held, from?: bigint) => {
       held = next;
-      view = viewOf(held);
+      view = viewOf(held, from);
       keep(sessionId, held);
     };
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -218,7 +219,7 @@ export function useSessionEvents(sessionId: string, last: bigint): Conversation 
       batch = [];
       if (add.length) {
         const merged = mergeSessionEvents(held.events, add).events;
-        if (merged !== held.events) hold({ ...held, events: merged });
+        if (merged !== held.events) hold({ ...held, events: merged }, view.events[0]?.seq);
       }
       // Only the reply growing: only what shows it draws again (工单 #291 #26).
       drafts.set(sessionId, draft);

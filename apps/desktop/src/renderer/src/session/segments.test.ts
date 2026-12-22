@@ -48,7 +48,10 @@ test("shown from a turn or a message, not from inside a run of tools", () => {
   const part = { events: [ev(5, "toolResult"), ev(6), ev(7, "toolResult"), ev(8, "agentMessage", " \n"), ev(9, "agentMessage"), ev(10)], whole: false };
   assert.deepEqual(seqs(shownOf(part)), [9, 10]);
   assert.deepEqual(seqs(shownOf({ ...part, whole: true })), [5, 6, 7, 8, 9, 10]);
-  assert.deepEqual(seqs(shownOf({ events: run(5, 7), whole: false })), [5, 6, 7]); // nothing but tools: as they are
+  const tools = { events: run(5, 7), whole: false };
+  assert.deepEqual(seqs(shownOf(tools)), [5, 6, 7]); // nothing but tools: as they are
+  // Then a message: what showed stays.
+  assert.deepEqual(seqs(shownOf({ ...tools, events: [...tools.events, ev(8, "agentMessage")] }, 5n)), [5, 6, 7, 8]);
 });
 
 test("reads on back to the start of the last turn, up to a limit", () => {
