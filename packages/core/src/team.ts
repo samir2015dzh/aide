@@ -19,11 +19,11 @@ export interface TeamState {
   waiting: Session[];
   /** Requests to connect that wait. */
   requests: number;
-  /** Stopped by a failure, the latest first. */
+  /** Stopped by a failure the owner has not put away (工单 #306), the latest first. */
   failed: Session[];
   /** At work, the newest first. */
   running: Session[];
-  /** Neither at work nor in need of the owner, the latest first. */
+  /** Neither at work nor failed nor in need of the owner, the latest first. */
   finished: Session[];
   tag: TeamTag;
   /** The coding agents at work, each once, in the order of their sessions. */
@@ -35,9 +35,9 @@ export function teamState(sessions: Session[], requests = 0): TeamState {
   const visible = sessions.filter((s) => s.status !== SessionStatus.ARCHIVED);
   const latest = (list: Session[]) => list.sort((a, b) => updatedDate(b).getTime() - updatedDate(a).getTime());
   const waiting = latest(visible.filter((s) => s.status === SessionStatus.WAITING_INPUT));
-  const failed = latest(visible.filter(isFailed));
+  const failed = latest(visible.filter((s) => isFailed(s) && needsAttention(s)));
   const running = visible.filter(isActive).sort((a, b) => createdDate(b).getTime() - createdDate(a).getTime());
-  const finished = latest(visible.filter((s) => !isActive(s) && !needsAttention(s)));
+  const finished = latest(visible.filter((s) => !isActive(s) && !isFailed(s) && !needsAttention(s)));
   const tag: TeamTag =
     waiting.length === 1 && requests === 0 ? { kind: "waiting", agent: waiting[0].agent }
     : waiting.length + requests > 0 ? { kind: "needYou", count: waiting.length + requests }

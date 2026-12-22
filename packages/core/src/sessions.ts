@@ -23,9 +23,9 @@ export function displayTitle(s: Session): string {
   return s.title === "" ? s.projectId : s.title;
 }
 
-/** Waiting on the owner, or stopped by a failure. */
+/** Waiting on the owner, or stopped by a failure they have not put away (工单 #306). */
 export function needsAttention(s: Session): boolean {
-  return s.status === SessionStatus.WAITING_INPUT || isFailed(s);
+  return s.status === SessionStatus.WAITING_INPUT || (isFailed(s) && !s.interruptionDismissed);
 }
 
 /** Crashed, or its last turn failed (a turn stopped on purpose did not fail). */

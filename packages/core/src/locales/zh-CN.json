@@ -358,6 +358,17 @@
     "stopped": "后台任务随进程停止，不会再唤醒会话：{{what}}",
     "note": "要它接着做，就发一条消息。"
   },
+  "interruption": {
+    "stopped": "手动停止",
+    "exited": "进程退出",
+    "quota": "额度用完",
+    "network": "网络断开",
+    "unfinished": "没做完",
+    "failed": "出错停下",
+    "unknown": "原因未知",
+    "unknownDetail": "没有记下是什么让它停下的，打开会话看看",
+    "resumes": "等待自动续跑（{{time}}）"
+  },
   "receipt": {
     "sent": "已送达",
     "waiting": "等待中继",
