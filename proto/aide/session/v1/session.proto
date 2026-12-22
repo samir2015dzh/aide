@@ -100,6 +100,12 @@ service SessionService {
   rpc RollbackSession(RollbackSessionRequest) returns (Session) {
     option (aide.options.v1.access) = ACCESS_WRITE;
   }
+  // PreviewRollback says what RollbackSession to the same target would do to
+  // the session's files, read from its worktree as it stands (工单 #310). It
+  // changes nothing, and is refused where the rollback would be.
+  rpc PreviewRollback(PreviewRollbackRequest) returns (RollbackPreview) {
+    option (aide.options.v1.access) = ACCESS_WRITE;
+  }
   // ForkSession starts a new session from where an earlier turn of a
   // worktree session left it: the new session's worktree starts at that
   // turn's snapshot commit, its first turn is a fresh agent conversation
@@ -1368,6 +1374,73 @@ message RollbackSessionRequest {
   // began no turn, or whose turn a rollback discarded, is refused
   // (FAILED_PRECONDITION, reason target_missing).
   uint64 message_seq = 3;
+  // RollbackPreview.token (工单 #310): the rollback is refused
+  // (FAILED_PRECONDITION, reason rollback_preview_stale) when anything the
+  // preview was read from changed since. Empty (an app without previews):
+  // not checked.
+  string preview_token = 4;
+  // Also delete RollbackPreview.new_files, which no snapshot holds; without
+  // it they are kept, and one in the way of the target's files refuses the
+  // rollback (reason rollback_files_in_the_way). Only the owner, and only
+  // with preview_token.
+  bool delete_new_files = 5;
+}
+
+message PreviewRollbackRequest {
+  string session_id = 1;
+  // As RollbackSessionRequest's.
+  uint32 turn = 2;
+  uint64 message_seq = 3;
+}
+
+// RollbackPreview is what a rollback would do to the worktree's files. Each
+// list is sorted by path and holds at most 200 files; its count is of all.
+// Ignored files stay, and are listed only when in the way (new_files).
+message RollbackPreview {
+  // Names the state the preview was read from (the target, HEAD, the index,
+  // and the changed and untracked files' contents): RollbackSessionRequest.
+  string token = 1;
+  // The turn it goes back to the end of (0: the session's base).
+  uint32 turn = 2;
+  // Tracked files that go back to what the target has, or lose changes.
+  repeated RollbackFile changed = 3;
+  uint32 changed_count = 4;
+  // How many of changed lose changes that were never committed (uncommitted).
+  uint32 uncommitted_count = 5;
+  // Untracked files that go, each held as it is by a snapshot of the session.
+  repeated RollbackFile removed = 6;
+  uint32 removed_count = 7;
+  // Files made since that no snapshot holds as they are (untracked, or only
+  // staged): kept, unless RollbackSessionRequest.delete_new_files.
+  repeated RollbackFile new_files = 8;
+  uint32 new_count = 9;
+  // How many of new_files are where the target has a file of its own
+  // (in_the_way): they cannot be kept there, so the rollback goes ahead only
+  // with delete_new_files, or once they are moved.
+  uint32 in_the_way_count = 10;
+}
+
+message RollbackFile {
+  // From the worktree's root, as it is (bytes that are not UTF-8 replaced).
+  string path = 1;
+  RollbackFileChange change = 2;
+  // It has changes, staged ones too, that were never committed: they are lost.
+  bool uncommitted = 3;
+  // See RollbackPreview.in_the_way_count.
+  bool in_the_way = 4;
+}
+
+// RollbackFileChange is what becomes of a file.
+enum RollbackFileChange {
+  ROLLBACK_FILE_CHANGE_UNSPECIFIED = 0;
+  // Its content goes back to the target's.
+  ROLLBACK_FILE_CHANGE_REVERTED = 1;
+  // It is deleted: the target does not have it.
+  ROLLBACK_FILE_CHANGE_DELETED = 2;
+  // It comes back: the target has it, and it is gone now.
+  ROLLBACK_FILE_CHANGE_RESTORED = 3;
+  // Only what is staged of it is dropped; the file stays as it is.
+  ROLLBACK_FILE_CHANGE_UNSTAGED = 4;
 }
 
 message ForkSessionRequest {

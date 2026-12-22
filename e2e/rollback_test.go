@@ -265,3 +265,105 @@ func TestSessionRollbackSnapshotErrors(t *testing.T) {
 	drop(gitOut(t, w.repo, "rev-parse", turns[0]+":a.txt"))
 	rollback("1", "is in the project's repository, but its files could not be read there")
 }
+
+// TestSessionRollbackPreview (工单 #310): aided dies in the middle of a turn,
+// whose files no snapshot holds. The owner's app asks what a rollback would
+// do, a file changes, and the rollback on that preview is refused; on a new
+// one it does what the preview said, the crashed turn's new files kept. Then
+// an app without previews (no token) keeps them too, and only the owner's
+// word, on a preview, deletes them.
+func TestSessionRollbackPreview(t *testing.T) {
+	if testing.Short() {
+		t.Skip("e2e")
+	}
+	w := newOwnerMac(t, []string{"AIDE_FAKE_PROVIDERS=1"}, &localv1.GrantSpec{})
+	ctx := context.Background()
+	s, r := w.startSession(time.Minute, "--wait", "--prompt", "write a.txt one\nsay first")
+	if r.code != 0 {
+		t.Fatalf("start: %+v", r)
+	}
+	id := s.SessionID
+	for _, msg := range []string{"write b.txt two\nsay second", "write a.txt three\nsay third"} {
+		if _, r := w.send(time.Minute, id, msg); r.code != 0 {
+			t.Fatalf("send: %+v", r)
+		}
+	}
+	wt := w.worktree(id)
+	if r := w.cli(time.Minute, "session", "send", id, "--message", "write a.txt half\nwrite 半成品/c.txt four\nsleep 60s"); r.code != 0 {
+		t.Fatalf("send: %+v", r)
+	}
+	left := filepath.Join(wt, "半成品", "c.txt")
+	eventually(t, 30*time.Second, "the turn's file", func() bool { b, _ := os.ReadFile(left); return string(b) == "four\n" })
+	w.restartOwner(true)
+	eventually(t, 30*time.Second, "the session crashed", func() bool { return w.get(id).Status == "crashed" })
+
+	preview := func(turn uint32) *sessionv1.RollbackPreview {
+		t.Helper()
+		p, err := w.app.client.PreviewSessionRollback(ctx, &sessionv1.PreviewRollbackRequest{SessionId: id, Turn: turn})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	shown := func(files []*sessionv1.RollbackFile) string {
+		var out []string
+		for _, f := range files {
+			out = append(out, f.Path+" "+strings.ToLower(strings.TrimPrefix(f.Change.String(), "ROLLBACK_FILE_CHANGE_")))
+		}
+		return strings.Join(out, ", ")
+	}
+	p := preview(1)
+	if got := shown(p.Changed); got != "a.txt reverted, b.txt deleted" || p.UncommittedCount != 1 || !p.Changed[0].Uncommitted || p.RemovedCount != 0 {
+		t.Fatalf("changed: %s; %v", got, p)
+	}
+	if got := shown(p.NewFiles); got != "半成品/c.txt deleted" {
+		t.Fatalf("new files: %s", got)
+	}
+
+	// The file changes after the preview: refused, nothing touched.
+	if err := os.WriteFile(left, []byte("FOUR\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := w.app.client.RollbackSession(ctx, &localv1.RollbackSessionRequest{SessionId: id, Turn: 1, PreviewToken: p.Token, DeleteNewFiles: true})
+	if connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "changed since the preview") {
+		t.Fatalf("on a stale preview: %v", err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(wt, "a.txt")); string(b) != "half\n" {
+		t.Fatalf("a.txt after the refused rollback: %q", b)
+	}
+
+	// On a new one, to turn 2: as it said.
+	p = preview(2)
+	if got := shown(p.Changed); got != "a.txt reverted" {
+		t.Fatalf("changed: %s", got)
+	}
+	res, err := w.app.client.RollbackSession(ctx, &localv1.RollbackSessionRequest{SessionId: id, Turn: 2, PreviewToken: p.Token})
+	if err != nil || res.Session.GetProgress().GetTurnCount() != 2 {
+		t.Fatalf("rollback: %v %v", res, err)
+	}
+	if st := gitOut(t, wt, "-c", "core.quotepath=false", "status", "--porcelain", "-uall"); st != `?? 半成品/c.txt` {
+		t.Fatalf("after the rollback: %s", st)
+	}
+	if b, _ := os.ReadFile(filepath.Join(wt, "a.txt")); strings.TrimSpace(string(b)) != "one" {
+		t.Fatalf("a.txt after the rollback: %q", b)
+	}
+
+	// The CLI, as an app without previews: kept.
+	if r := w.cli(time.Minute, "session", "rollback", id, "--turn", "1", "--yes", "-o", "json"); r.code != 0 {
+		t.Fatalf("rollback: %+v", r)
+	}
+	if b, _ := os.ReadFile(left); string(b) != "FOUR\n" {
+		t.Fatalf("the crashed turn's file: %q", b)
+	}
+	// The owner says so: deleted.
+	res, err = w.app.client.RollbackSession(ctx, &localv1.RollbackSessionRequest{SessionId: id, Turn: 0, PreviewToken: preview(0).Token, DeleteNewFiles: true})
+	if err != nil || res.Session.GetProgress().GetTurnCount() != 0 {
+		t.Fatalf("rollback with the new files: %v %v", res, err)
+	}
+	if st := gitOut(t, wt, "status", "--porcelain", "-uall"); st != "" {
+		t.Fatalf("after the last rollback: %s", st)
+	}
+	if _, err := os.Stat(filepath.Dir(left)); !os.IsNotExist(err) {
+		t.Fatalf("the deleted file's folder: %v", err)
+	}
+}

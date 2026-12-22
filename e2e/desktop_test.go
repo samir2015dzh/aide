@@ -54,6 +54,7 @@ type desktopFixture struct {
 	// daemon (this Mac's machine with it) stop and start again while the app
 	// stays open; restarted appears once it answers again (restartOnAsk).
 	RestartDir string `json:"restartDir,omitempty"`
+	Worktrees  string `json:"worktrees,omitempty"` // rollback: where the sessions' worktrees are
 	owner      *ownerMac
 }
 
@@ -450,11 +451,12 @@ func rollbackWorld(t *testing.T) desktopFixture {
 	}
 	ownerOpened(t, w, s.SessionID)
 	return desktopFixture{
-		Socket:   w.sock,
-		Sessions: map[string]string{"就地": s.SessionID},
-		CLI:      filepath.Join(w.bin, "aide"),
-		CLIEnv:   w.cliEnv,
-		owner:    w,
+		Socket:    w.sock,
+		Sessions:  map[string]string{"就地": s.SessionID},
+		CLI:       filepath.Join(w.bin, "aide"),
+		CLIEnv:    w.cliEnv,
+		Worktrees: filepath.Dir(w.worktree("any")),
+		owner:     w,
 	}
 }
 

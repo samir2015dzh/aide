@@ -12,7 +12,7 @@ const long = new Set([
   "CheckAgents", "TestMachineAgent", "StartMachineAgentLogin", "ChangeMachineAgentAccount", "TestMachineCustomAgent",
   "InstallMachineACPRegistryAgent", "UpdateMachineAgent", "UpdateMachine", "PrepareDSHBridge", "InstallDSHBridge",
   "TalkToPersona", "RunMiniAssistant", "AssistWorkflowEdit", "WarmSessionCache", "TriggerQuotaRecovery", "StartChancellorGoal",
-  "PushSession", "ForkSession", "RollbackSession", "HandoffSession", "RestartSession", "ImportCLISession", "ContinueClaudeSession",
+  "PushSession", "ForkSession", "RollbackSession", "PreviewSessionRollback", "HandoffSession", "RestartSession", "ImportCLISession", "ContinueClaudeSession",
   "GetSessionPullRequest", "GetDiagnostics", "GetDiff", "ReadAttachment", "AddProject", "ListMachineRepos",
   "CheckRoomMembers", "TestHook", "CheckWake", "OpenWakeLink",
 ]);

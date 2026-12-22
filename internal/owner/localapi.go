@@ -1477,13 +1477,30 @@ func (l *localService) UnarchiveSession(ctx context.Context, req *localv1.Unarch
 }
 
 func (l *localService) RollbackSession(ctx context.Context, req *localv1.RollbackSessionRequest) (*localv1.SessionResponse, error) {
+	rollback := &sessionv1.RollbackSessionRequest{
+		SessionId:      req.SessionId,
+		Turn:           req.Turn,
+		MessageSeq:     req.MessageSeq,
+		PreviewToken:   req.PreviewToken,
+		DeleteNewFiles: req.DeleteNewFiles,
+	}
 	if m, ok, err := l.o().onlyMachine(); ok {
 		if err != nil {
 			return nil, err
 		}
-		return sessionResponse(m.Rollback(ctx, req.SessionId, req.Turn, req.MessageSeq))
+		return sessionResponse(m.Rollback(ctx, rollback))
 	}
-	return sessionResponse(l.o().RollbackSession(ctx, req.SessionId, req.Turn, req.MessageSeq))
+	return sessionResponse(l.o().RollbackSession(ctx, rollback))
+}
+
+func (l *localService) PreviewSessionRollback(ctx context.Context, req *sessionv1.PreviewRollbackRequest) (*sessionv1.RollbackPreview, error) {
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err != nil {
+			return nil, err
+		}
+		return m.PreviewRollback(ctx, req)
+	}
+	return l.o().PreviewSessionRollback(ctx, req)
 }
 
 func (l *localService) ForkSession(ctx context.Context, req *localv1.ForkSessionRequest) (*localv1.SessionResponse, error) {

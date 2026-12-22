@@ -11,6 +11,7 @@ import (
 	"github.com/samir2015dzh/aide/pkg/metrics"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -713,31 +714,60 @@ func (w *Workspace) Snapshot(ctx context.Context, repo, sessionID string, turn u
 	return head, stat, nil
 }
 
-// Reset puts the worktree and the session branch back at commit (a
-// rollback): tracked files as commit has them, untracked ones removed.
-// Ignored files stay, as snapshots never took them. It returns where the
-// branch was.
-func (w *Workspace) Reset(ctx context.Context, repo, sessionID, commit string) (string, error) {
+// Reset puts the worktree and the session branch back at the plan's commit
+// (a rollback): tracked files as commit has them, and of the untracked ones
+// only those the plan removes gone (工单 #310). The files no snapshot holds
+// stay, unless deleteFresh, which the plan's inTheWay files need. Other
+// ignored files stay, as snapshots never took them.
+func (w *Workspace) Reset(ctx context.Context, repo, sessionID string, p *rollbackPlan, deleteFresh bool) error {
 	wt := w.Path(sessionID)
 	branch := sessionBranch(ctx, repo, sessionID)
-	was, err := resolveRef(ctx, repo, "refs/heads/"+branch)
-	if err != nil {
-		return "", err
+	gone := p.removed
+	if deleteFresh {
+		gone = slices.Concat(gone, p.fresh)
+	} else {
+		var staged []string // out of the index, or the checkout deletes them
+		for _, f := range p.fresh {
+			if f.staged {
+				staged = append(staged, f.path)
+			}
+		}
+		if err := inBatches(staged, func(batch []string) error {
+			_, err := git(ctx, wt, append([]string{"update-index", "--force-remove", "--"}, batch...)...)
+			return err
+		}); err != nil {
+			return err
+		}
 	}
 	// -B also brings HEAD back to the branch if the agent moved it.
-	if _, err := git(ctx, wt, "checkout", "-q", "-f", "-B", branch, commit); err != nil {
+	if _, err := git(ctx, wt, "checkout", "-q", "-f", "-B", branch, p.commit); err != nil {
 		// git moves the branch before it writes the files: one it could not
 		// write (the snapshot's objects missing, or the checkout cancelled)
 		// is undone, the branch and files back where they were (工单 #246).
-		if _, uerr := git(context.WithoutCancel(ctx), wt, "checkout", "-q", "-f", "-B", branch, was); uerr != nil {
-			return "", fmt.Errorf("%w; putting the branch back at %s failed too: %v", err, short(was), uerr)
+		if _, uerr := git(context.WithoutCancel(ctx), wt, "checkout", "-q", "-f", "-B", branch, p.was); uerr != nil {
+			return fmt.Errorf("%w; putting the branch back at %s failed too: %v", err, short(p.was), uerr)
 		}
-		return "", err
+		return err
 	}
-	if _, err := git(ctx, wt, "clean", "-q", "-f", "-d"); err != nil {
-		return "", err
+	root, err := os.OpenRoot(wt) // never out of the worktree
+	if err != nil {
+		return err
 	}
-	return was, nil
+	defer root.Close()
+	for _, f := range gone {
+		if f.inTheWay { // the checkout wrote over it
+			continue
+		}
+		if err := root.Remove(filepath.FromSlash(f.path)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		for dir := path.Dir(f.path); dir != "."; dir = path.Dir(dir) {
+			if root.Remove(filepath.FromSlash(dir)) != nil { // not empty
+				break
+			}
+		}
+	}
+	return nil
 }
 
 func short(c string) string {

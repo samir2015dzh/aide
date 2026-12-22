@@ -1220,10 +1220,18 @@ func (a *app) rollbackCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
+				token := ""
 				if last := before.GetProgress().GetTurnCount(); !yes && turn < last {
 					warning := fmt.Sprintf("rolling back to turn %d discards every message and change after it (turns %d to %d), for the agent too", turn, turn+1, last)
 					if a.output == "json" || !term.IsTerminal(int(os.Stdin.Fd())) {
 						return &exitError{code: exitUsage, kind: "usage", err: errors.New(warning), hint: "add --yes to roll back"}
+					}
+					p, err := n.Session.PreviewRollback(ctx, &sessionv1.PreviewRollbackRequest{SessionId: args[0], Turn: turn})
+					if err == nil {
+						token = p.Token
+						printRollbackPreview(cmd.ErrOrStderr(), p)
+					} else if connect.CodeOf(err) != connect.CodeUnimplemented { // an older machine has no previews
+						return err
 					}
 					answer, err := ask(cmd, warning+". Roll back? [y/N] ")
 					if err != nil {
@@ -1233,7 +1241,7 @@ func (a *app) rollbackCmd() *cobra.Command {
 						return &exitError{code: exitUsage, kind: "usage", err: errors.New("not rolled back")}
 					}
 				}
-				s, err := n.Session.RollbackSession(ctx, &sessionv1.RollbackSessionRequest{SessionId: args[0], Turn: turn})
+				s, err := n.Session.RollbackSession(ctx, &sessionv1.RollbackSessionRequest{SessionId: args[0], Turn: turn, PreviewToken: token})
 				if err != nil {
 					return err
 				}
@@ -1246,6 +1254,34 @@ func (a *app) rollbackCmd() *cobra.Command {
 	cmd.MarkFlagRequired("turn")
 	return cmd
 }
+
+// printRollbackPreview says what a rollback does to the worktree's files
+// (工单 #310), before it is asked for.
+func printRollbackPreview(w io.Writer, p *sessionv1.RollbackPreview) {
+	list := func(title string, files []*sessionv1.RollbackFile, count uint32) {
+		if count == 0 {
+			return
+		}
+		fmt.Fprintf(w, "%s (%d):\n", title, count)
+		for _, f := range files {
+			note := ""
+			if f.InTheWay {
+				note = "  in the way: move it out of the worktree first"
+			} else if f.Uncommitted && title != keptFiles {
+				note = "  changes never committed are lost"
+			}
+			fmt.Fprintf(w, "  %q%s\n", f.Path, note)
+		}
+		if more := int(count) - len(files); more > 0 {
+			fmt.Fprintf(w, "  and %d more\n", more)
+		}
+	}
+	list("Tracked files put back", p.Changed, p.ChangedCount)
+	list("Untracked files deleted (a snapshot of the session holds them)", p.Removed, p.RemovedCount)
+	list(keptFiles, p.NewFiles, p.NewCount)
+}
+
+const keptFiles = "New files kept (no snapshot holds them)"
 
 func (a *app) forkCmd() *cobra.Command {
 	var turn uint32

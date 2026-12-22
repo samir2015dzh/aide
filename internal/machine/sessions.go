@@ -2133,7 +2133,127 @@ func (s *Sessions) Unarchive(ctx context.Context, p *Principal, id string) (*ses
 // discarded turns. messageSeq, when set, names the turn by the message
 // that began it instead (its event's seq, which no rollback renumbers, 工单
 // #248): the session keeps the turns before that one.
-func (s *Sessions) Rollback(ctx context.Context, p *Principal, id string, turn uint32, messageSeq uint64) (*sessionv1.Session, error) {
+//
+// Files no snapshot of the session holds are kept, unless the owner says
+// otherwise after a preview (工单 #310); with the preview's token, nothing
+// is done when the worktree is not as the preview read it any more.
+func (s *Sessions) Rollback(ctx context.Context, p *Principal, req *sessionv1.RollbackSessionRequest) (*sessionv1.Session, error) {
+	id := req.SessionId
+	if req.DeleteNewFiles && p.Kind != PrincipalOwner {
+		return nil, cerr(connect.CodePermissionDenied, "only the owner may have files deleted that no snapshot holds")
+	}
+	if req.DeleteNewFiles && req.PreviewToken == "" {
+		return nil, cerr(connect.CodeInvalidArgument, "deleting files that no snapshot holds needs the preview that listed them")
+	}
+	t, err := s.holdForRollback(ctx, p, id, req.Turn, req.MessageSeq)
+	if err != nil {
+		return nil, err
+	}
+	defer t.release()
+	l, proj, turn, last, base := t.l, t.proj, t.turn, t.last, t.base
+	// What the session shows of its last turn becomes the kept turn's.
+	kept := s.turnEnd(id, turn)
+	plan, err := s.rollbackPlan(ctx, t)
+	if err != nil {
+		return nil, err
+	}
+	if req.PreviewToken != "" && req.PreviewToken != plan.token {
+		return nil, reason.New(connect.CodeFailedPrecondition, "rollback_preview_stale",
+			fmt.Sprintf("the files of session %s changed since the preview: nothing was rolled back; look at a new preview first", id))
+	}
+	if files := plan.inTheWay(); len(files) > 0 && !req.DeleteNewFiles {
+		more := ""
+		if len(files) > 1 {
+			more = fmt.Sprintf(" and %d more", len(files)-1)
+		}
+		return nil, reason.New(connect.CodeFailedPrecondition, "rollback_files_in_the_way",
+			fmt.Sprintf("%q%s would be overwritten, and no snapshot of session %s holds it as it is: nothing was rolled back; move it out of the worktree first", files[0], more, id),
+			"path", strings.ToValidUTF8(files[0], "\uFFFD"))
+	}
+	commit, was := plan.commit, plan.was
+	if err := s.ws.Reset(ctx, proj.Path, id, plan, req.DeleteNewFiles); err != nil {
+		return nil, t.readErr(ctx, commit, fmt.Errorf("roll back the worktree: %w", err))
+	}
+	if err := s.ws.DropCheckpointsAfter(ctx, proj.Path, id, turn); err != nil {
+		s.log.Warn("drop checkpoints after rollback failed", "session", id, "turn", turn, "err", err)
+	}
+	st, stErr := diffStat(ctx, proj.Path, base, commit)
+	l.mu.Lock()
+	l.rollback = nil
+	if stErr == nil {
+		l.row.Progress.DiffStat = st
+	}
+	ps := l.sess
+	l.sess, l.row.Pgid = nil, 0
+	l.turn, l.lastCommit, l.repo = turn, commit, proj.Path
+	l.row.Progress.TurnCount = turn
+	if l.row.Seen != nil && l.row.Seen.Turns > turn { // turn+1 on are new again, unseen once they finish
+		l.row.Seen = &sessionv1.SessionSeen{Turns: turn}
+	}
+	l.row.Result = kept.GetResult()
+	l.row.Progress.LastFailure = kept.GetFailure()
+	l.row.Progress.LastMessageExcerpt, _ = provider.Truncate(kept.GetResult(), 280)
+	l.row.ProviderRef = ""
+	if !l.row.metaLoaded {
+		l.row.meta = s.loadSessionMeta(id)
+		l.row.metaLoaded = true
+	}
+	l.row.meta.TurnEpoch++
+	s.saveSessionMeta(id, l.row.meta)
+	l.rollbackNotice = rollbackNotice(turn, last, !req.DeleteNewFiles && len(plan.fresh) > 0)
+	s.saveStartNotes(l)
+	changed := s.setStatusLocked(l, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+	l.mu.Unlock()
+	if ps != nil {
+		ps.Close()
+	}
+	s.w.put(writeOp{dropTurns: &turnRec{sessionID: id, turn: turn}})
+	s.emit(l, &sessionv1.SessionEvent{Kind: &sessionv1.SessionEvent_RolledBack{RolledBack: &sessionv1.RolledBack{
+		Turn: turn, LastTurn: last, Commit: commit, DiscardedCommit: was, By: p.ID()}}})
+	if changed {
+		s.statusChanged(l, sessionv1.SessionStatus_SESSION_STATUS_IDLE, "rolled back by "+p.ID())
+	}
+	if err := s.w.sync(writeOp{}); err != nil {
+		return nil, err
+	}
+	s.audit.Log(AuditRecord{Kind: "session.rollback", Subject: p.ID(), Session: id, Decision: "allow"})
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return s.toProto(l.row), nil
+}
+
+// rollbackTarget is a session held (live.rollback) for a rollback to the end
+// of turn.
+type rollbackTarget struct {
+	l          *live
+	proj       *Project
+	id, base   string
+	turn, last uint32
+	held       chan struct{}
+}
+
+func (t *rollbackTarget) release() {
+	t.l.mu.Lock()
+	if t.l.rollback == t.held {
+		t.l.rollback = nil
+	}
+	t.l.mu.Unlock()
+	close(t.held)
+}
+
+// readErr is err of reading or restoring the target's snapshot, commit.
+func (t *rollbackTarget) readErr(ctx context.Context, commit string, err error) error {
+	what := snapshotOf(t.turn)
+	if t.turn == 0 {
+		what = "the session's starting point"
+	}
+	return snapshotReadErr(ctx, t.proj.Path, what, err, commit)
+}
+
+// holdForRollback is a rollback's gate: the session p may roll back, idle
+// and with snapshots, and the turn it goes back to. It holds the session so,
+// its worktree there (made again if it is gone), until released.
+func (s *Sessions) holdForRollback(ctx context.Context, p *Principal, id string, turn uint32, messageSeq uint64) (*rollbackTarget, error) {
 	if messageSeq != 0 && turn != 0 {
 		return nil, cerr(connect.CodeInvalidArgument, "give a turn or a message to roll back to, not both")
 	}
@@ -2154,11 +2274,9 @@ func (s *Sessions) Rollback(ctx context.Context, p *Principal, id string, turn u
 	if err != nil || proj == nil {
 		return nil, reason.New(connect.CodeFailedPrecondition, "project_gone", fmt.Sprintf("project %q no longer exists", r.ProjectID), "project", r.ProjectID)
 	}
-	// What the session shows of its last turn becomes the kept turn's.
-	if err := s.w.sync(writeOp{}); err != nil {
+	if err := s.w.sync(writeOp{}); err != nil { // turnBegunBy reads the events
 		return nil, err
 	}
-	kept := s.turnEnd(id, turn)
 	l.mu.Lock()
 	if l.rollback != nil {
 		l.mu.Unlock()
@@ -2195,82 +2313,51 @@ func (s *Sessions) Rollback(ctx context.Context, p *Principal, id string, turn u
 	}
 	// No turn starts while the worktree is reset (take waits for it), and
 	// the session's lock is not held over git (工单 #239 S-07).
-	rolled := make(chan struct{})
-	l.rollback = rolled
-	base := l.row.BaseCommit
+	l.rollback = make(chan struct{})
+	t := &rollbackTarget{l: l, proj: proj, id: id, base: l.row.BaseCommit, turn: turn, last: last, held: l.rollback}
 	l.mu.Unlock()
-	defer close(rolled)
-	unmark := func() {
-		l.mu.Lock()
-		l.rollback = nil
-		l.mu.Unlock()
-	}
-	commit, err := s.turnSnapshot(id, base, turn)
-	if err != nil {
-		unmark()
-		return nil, err
-	}
 	if !s.ws.Exists(id) {
 		if err := s.ws.Restore(ctx, proj.Path, id); err != nil {
-			unmark()
+			t.release()
 			return nil, fmt.Errorf("restore the worktree: %w", err)
 		}
 	}
-	was, err := s.ws.Reset(ctx, proj.Path, id, commit)
+	return t, nil
+}
+
+// rollbackPlan is what rolling the session back does to its files, as they
+// are now.
+func (s *Sessions) rollbackPlan(ctx context.Context, t *rollbackTarget) (*rollbackPlan, error) {
+	commit, err := s.turnSnapshot(t.id, t.base, t.turn)
 	if err != nil {
-		unmark()
-		what := snapshotOf(turn)
-		if turn == 0 {
-			what = "the session's starting point"
-		}
-		return nil, snapshotReadErr(ctx, proj.Path, what, fmt.Errorf("roll back the worktree: %w", err), commit)
-	}
-	if err := s.ws.DropCheckpointsAfter(ctx, proj.Path, id, turn); err != nil {
-		s.log.Warn("drop checkpoints after rollback failed", "session", id, "turn", turn, "err", err)
-	}
-	st, stErr := diffStat(ctx, proj.Path, base, commit)
-	l.mu.Lock()
-	l.rollback = nil
-	if stErr == nil {
-		l.row.Progress.DiffStat = st
-	}
-	ps := l.sess
-	l.sess, l.row.Pgid = nil, 0
-	l.turn, l.lastCommit, l.repo = turn, commit, proj.Path
-	l.row.Progress.TurnCount = turn
-	if l.row.Seen != nil && l.row.Seen.Turns > turn { // turn+1 on are new again, unseen once they finish
-		l.row.Seen = &sessionv1.SessionSeen{Turns: turn}
-	}
-	l.row.Result = kept.GetResult()
-	l.row.Progress.LastFailure = kept.GetFailure()
-	l.row.Progress.LastMessageExcerpt, _ = provider.Truncate(kept.GetResult(), 280)
-	l.row.ProviderRef = ""
-	if !l.row.metaLoaded {
-		l.row.meta = s.loadSessionMeta(id)
-		l.row.metaLoaded = true
-	}
-	l.row.meta.TurnEpoch++
-	s.saveSessionMeta(id, l.row.meta)
-	l.rollbackNotice = rollbackNotice(turn, last)
-	s.saveStartNotes(l)
-	changed := s.setStatusLocked(l, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
-	l.mu.Unlock()
-	if ps != nil {
-		ps.Close()
-	}
-	s.w.put(writeOp{dropTurns: &turnRec{sessionID: id, turn: turn}})
-	s.emit(l, &sessionv1.SessionEvent{Kind: &sessionv1.SessionEvent_RolledBack{RolledBack: &sessionv1.RolledBack{
-		Turn: turn, LastTurn: last, Commit: commit, DiscardedCommit: was, By: p.ID()}}})
-	if changed {
-		s.statusChanged(l, sessionv1.SessionStatus_SESSION_STATUS_IDLE, "rolled back by "+p.ID())
-	}
-	if err := s.w.sync(writeOp{}); err != nil {
 		return nil, err
 	}
-	s.audit.Log(AuditRecord{Kind: "session.rollback", Subject: p.ID(), Session: id, Decision: "allow"})
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return s.toProto(l.row), nil
+	snapshots, err := s.st.TurnCommits(t.id)
+	if err != nil {
+		return nil, err
+	}
+	plan, err := s.ws.planRollback(ctx, t.proj.Path, t.id, commit, append([]string{t.base}, snapshots...))
+	if err != nil && reason.Of(err) == "" {
+		return nil, t.readErr(ctx, commit, fmt.Errorf("read the worktree: %w", err))
+	}
+	return plan, err
+}
+
+// PreviewRollback says what Rollback to the same target would do to the
+// session's files now (工单 #310). It does not hold the session while it
+// reads them: what changes meanwhile, a turn's files too, makes its token
+// stale.
+func (s *Sessions) PreviewRollback(ctx context.Context, p *Principal, req *sessionv1.PreviewRollbackRequest) (*sessionv1.RollbackPreview, error) {
+	t, err := s.holdForRollback(ctx, p, req.SessionId, req.Turn, req.MessageSeq)
+	if err != nil {
+		return nil, err
+	}
+	t.release()
+	plan, err := s.rollbackPlan(ctx, t)
+	if err != nil {
+		return nil, err
+	}
+	return plan.proto(t.turn), nil
 }
 
 // turnBegunBy is the turn the message at seq began, while that turn still
@@ -2355,15 +2442,19 @@ func (s *Sessions) turnEnd(id string, turn uint32) *sessionv1.TurnCompleted {
 }
 
 // rollbackNotice tells the fresh agent conversation after a rollback where
-// the session stands.
-func rollbackNotice(turn, last uint32) string {
+// the session stands; kept: files no snapshot holds were left (工单 #310).
+func rollbackNotice(turn, last uint32, kept bool) string {
 	discarded := fmt.Sprintf("turns %d to %d were", turn+1, last)
 	if turn+1 == last {
 		discarded = fmt.Sprintf("turn %d was", last)
 	}
+	left := ""
+	if kept {
+		left = ", but for untracked files made since, which were kept (`git status` lists them)"
+	}
 	return fmt.Sprintf("[Aide] This session was rolled back to the end of turn %d: %s discarded, their conversation and their changes. "+
-		"The earlier conversation could not be carried over. The worktree is as turn %d left it, committed once per turn; check `git log` and `git diff` to see what was done, "+
-		"then continue with the request below.\n\n", turn, discarded, turn)
+		"The earlier conversation could not be carried over. The worktree is as turn %d left it, committed once per turn%s; check `git log` and `git diff` to see what was done, "+
+		"then continue with the request below.\n\n", turn, discarded, turn, left)
 }
 
 // archiveInAgent archives (or unarchives) the session's conversation in the

@@ -237,6 +237,8 @@ service LocalService {
   rpc PushSession(PushSessionRequest) returns (aide.session.v1.PushSessionResponse);
   // aide.session.v1.SessionService.RollbackSession, as the owner.
   rpc RollbackSession(RollbackSessionRequest) returns (SessionResponse);
+  // aide.session.v1.SessionService.PreviewRollback, as the owner (工单 #310).
+  rpc PreviewSessionRollback(aide.session.v1.PreviewRollbackRequest) returns (aide.session.v1.RollbackPreview);
   // aide.session.v1.SessionService.ForkSession, as the owner: the new
   // session, on the source session's machine.
   rpc ForkSession(ForkSessionRequest) returns (SessionResponse);
@@ -1648,6 +1650,9 @@ message RollbackSessionRequest {
   uint32 turn = 2;
   // As aide.session.v1.RollbackSessionRequest.message_seq (工单 #248).
   uint64 message_seq = 3;
+  // As aide.session.v1.RollbackSessionRequest's (工单 #310).
+  string preview_token = 4;
+  bool delete_new_files = 5;
 }
 
 message ForkSessionRequest {

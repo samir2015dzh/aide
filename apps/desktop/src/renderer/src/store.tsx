@@ -78,6 +78,11 @@ export type Sheet =
    * erase it too, given to run, or a line that it stays while the machine is offline.
    */
   | { kind: "confirm"; title: string; message: string; button: string; run: (eraseHer: boolean) => Promise<unknown>; done?: string; herData?: { name: string; offline: boolean } }
+  /**
+   * Rolling a session back to the end of turn `to` (0: its base) of `last`, after a look at what that does to its files
+   * (工单 #310); messageSeq, prompt: see confirmRollback.
+   */
+  | { kind: "rollback"; sessionId: string; title: string; to: number; last: number; prompt?: string; messageSeq?: bigint }
   /** Forking a session from the end of a turn (0: its base), its first message prefilled to edit. */
   | { kind: "fork"; sessionId: string; turn: number; prompt: string; shareWorkspace?: boolean }
   /** Erase Everything (docs/erase-everything.md). */
