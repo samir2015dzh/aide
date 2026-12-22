@@ -169,6 +169,9 @@ import io.aide.android.model.effortFor
 import io.aide.android.model.effortLabel
 import io.aide.android.model.extractStageChecklist
 import io.aide.android.model.ResumeLine
+import io.aide.android.model.RollbackAsk
+import io.aide.android.model.canRollBack
+import io.aide.android.model.rollbackAsks
 import io.aide.android.model.autoResumeLine
 import io.aide.android.model.resumeSettings
 import io.aide.android.model.estimateHint
@@ -246,6 +249,7 @@ fun SessionPage(
     var switching by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(false) }
     var continuing by remember { mutableStateOf(false) }
+    var rollback by remember(id) { mutableStateOf<RollbackAsk?>(null) }
     var showChanges by remember { mutableStateOf(false) }
     var showForward by remember { mutableStateOf(false) }
     var showStats by remember { mutableStateOf(false) }
@@ -397,6 +401,7 @@ fun SessionPage(
         if (s != null && showChanges) ChangesSheet(model, s) { showChanges = false }
         if (s != null && showForward) ForwardMessageSheet(model, s, items) { showForward = false }
         if (showStats) AntigravityStatsSheet(stats = statsData, loading = statsLoading, error = statsError) { showStats = false }
+        rollback?.let { ask -> if (s != null) RollbackSheet(model, s, ask) { rollback = null } }
         if (s != null && continuing) ContinueSheet(model, s) { continuing = false }
         Column(Modifier.fillMaxSize().padding(pad)) {
             if (s != null) ContinueStrip(model, s, world, open)
@@ -479,6 +484,8 @@ fun SessionPage(
                     val pictures = remember(sid) { if (sid.isEmpty()) null else PictureSource(sid, model::readAttachment) }
                     val canFork = s != null && s.status != SessionStatus.ARCHIVED && !isLive(s) && (s.workspace != "WORKSPACE_IN_PLACE" || s.agent == "antigravity")
                     val shareWs = s?.agent == "antigravity"
+                    // The messages it can be rolled back to before (工单 #310), as the desktop offers them.
+                    val rollbacks = remember(stored, s, m) { if (s != null && canRollBack(s, m)) rollbackAsks(stored, s.progress?.turnCount ?: 0) else emptyMap() }
                     val onRescue: (() -> Unit)? = if (s != null && s.status != SessionStatus.ARCHIVED && !isLive(s)) ({
                         scope.launch {
                             model.rescueSession(s).fold(
@@ -510,6 +517,7 @@ fun SessionPage(
                                                 )
                                             }
                                         }) else null,
+                                        onRollback = rollbacks[it.key]?.let { ask -> { rollback = ask } },
                                         onEditAndBranch = if (canFork && it is Item.User && userTurn > 0) ({ edited ->
                                             scope.launch {
                                                 model.forkSession(s, turn = (userTurn - 1).coerceAtLeast(0), prompt = edited, shareWorkspace = shareWs).fold(
@@ -826,6 +834,7 @@ private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit,
     var text by rememberSaveable(s.sessionId) { mutableStateOf("") }
     // Followed across the owner's devices through the session's machine (工单 #296).
     FollowSessionDraft(model, s, text) { text = it }
+    TakePrefill(model, s, text) { text = it }
     var state by remember(s.sessionId) { mutableStateOf<ComposerState>(ComposerState.Idle) }
     val attach = rememberAttachments(s.sessionId)
     val world by model.world.collectAsState()
@@ -1309,6 +1318,7 @@ internal fun ItemView(
     names: Map<String, String> = emptyMap(),
     agent: String = "",
     onBranchHere: (() -> Unit)? = null,
+    onRollback: (() -> Unit)? = null,
     onEditAndBranch: ((String) -> Unit)? = null,
     onRescue: (() -> Unit)? = null,
     current: Boolean = false,
@@ -1364,7 +1374,7 @@ internal fun ItemView(
                 }
             } else {
                 // Its actions on a long press (所有者 2026-12-16: the desktop shows them only on hover; under every message
-                // they were clutter): Copy, Edit & Branch, Branch here, Select Text.
+                // they were clutter): Copy, Edit & Branch, Branch here, Roll back, Select Text.
                 if (item.text.isNotEmpty()) {
                     var selecting by remember(item.key) { mutableStateOf(false) }
                     var unfolded by rememberSaveable(item.key) { mutableStateOf(false) }
@@ -1376,6 +1386,7 @@ internal fun ItemView(
                             add(MenuEntry(t("Copy", "拷贝")) { copyText(context, "message", item.text); say(t("Copied", "已拷贝")) })
                             if (!dsh && onEditAndBranch != null) add(MenuEntry(t("Edit & Branch", "原位编辑")) { draftText = item.text; editing = true })
                             if (!dsh && onBranchHere != null) add(MenuEntry(t("Branch here", "从此轮分支"), onClick = onBranchHere))
+                            if (!dsh && onRollback != null) add(MenuEntry(t("Roll back to before this message", "回滚到这条消息之前"), destructive = true, onClick = onRollback))
                             add(MenuEntry(t("Select Text", "选择文字")) { selecting = true })
                         },
                     ) {

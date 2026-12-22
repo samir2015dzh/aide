@@ -230,6 +230,13 @@ class LocalApi(port: Long, token: String) {
             timeoutSeconds = 120,
         ).session
 
+    /** What rolling the session back to before that message does to its files (工单 #310). */
+    suspend fun previewRollback(sessionId: String, messageSeq: Long): RollbackPreview =
+        call("PreviewSessionRollback", PreviewRollbackRequest(sessionId, messageSeq), timeoutSeconds = 120)
+
+    suspend fun rollbackSession(req: RollbackSessionRequest): Session? =
+        call<RollbackSessionRequest, SessionResponse>("RollbackSession", req, timeoutSeconds = 120).session
+
     suspend fun rescueSession(
         sessionId: String,
         prompt: String = "",
