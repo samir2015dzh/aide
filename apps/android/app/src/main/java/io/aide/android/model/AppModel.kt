@@ -17,6 +17,8 @@ import io.aide.android.api.Persona
 import io.aide.android.api.QueryWorkRequest
 import io.aide.android.api.QueryWorkResponse
 import io.aide.android.api.ReadAttachmentResponse
+import io.aide.android.api.RollbackPreview
+import io.aide.android.api.RollbackSessionRequest
 import io.aide.android.api.Session
 import io.aide.android.api.SessionSeen
 import io.aide.android.api.SessionStatus
@@ -1332,6 +1334,20 @@ class AppModel(private val context: Context) {
         Result.failure(UserError(humanError(e)))
     }
 
+    /** What rolling the session back to before the message of event seq does to its files (工单 #310); the core's error as it is. */
+    suspend fun previewRollback(sessionId: String, seq: Long): RollbackPreview = api!!.previewRollback(sessionId, seq)
+
+    /** Rolls the session back; the core's error as it is (rollback_preview_stale: look again). */
+    suspend fun rollbackSession(req: RollbackSessionRequest) {
+        api!!.rollbackSession(req)?.let(::replace)
+    }
+
+    // Words put in a session's message box from elsewhere on its page (the desktop's prefill.ts): held until it takes them.
+    private val _prefills = MutableStateFlow<Map<String, String>>(emptyMap())
+    val prefills = _prefills.asStateFlow()
+    fun prefill(sessionId: String, text: String) { _prefills.value += sessionId to text }
+    fun prefilled(sessionId: String) { _prefills.value -= sessionId }
+
     /** Rescues a failed/interrupted session into a new reconstructed session (工单 #211). */
     suspend fun rescueSession(
         s: Session,
@@ -1606,6 +1622,9 @@ fun reasonText(reason: String, args: Map<String, String>, raw: String): String? 
         "fork_snapshot_missing" -> t("The snapshot for that turn is no longer in the project’s repository, so it cannot be forked from.", "那一轮的快照已经不在项目仓库里，无法分叉。")
         "checkpoint_read_canceled" -> t("Reading the snapshot was cancelled before it finished: nothing was changed, and the snapshot is still there. Try again.", "读取快照时被取消了：什么都没改，快照还在，可以再试一次。")
         "checkpoint_not_found" -> t("That snapshot is no longer in the project’s repository.", "这个快照已经不在项目仓库里了。")
+        "rollback_preview_stale" -> t("Files in the worktree changed after you looked: nothing was rolled back. Please look again.", "刚才看过之后，工作区里的文件又变了：什么都没回滚，请再看一遍。")
+        "rollback_files_in_the_way" -> t("${a("path")} is where a file has to be put back, and no snapshot holds it as it is now: nothing was rolled back. Move it out of the worktree first.", "${a("path")} 占着要恢复的文件的位置，任何快照里都没有它现在的内容：什么都没回滚。请先把它移出工作区。")
+        "rollback_repository_in_the_way" -> t("${a("path")} is a git repository of its own, where a file has to be put back. Rolling back would delete it whole, so nothing was rolled back. Move it out of the worktree first.", "${a("path")} 是一个单独的 git 仓库，占着要恢复的文件的位置：回滚会把它整个删掉，所以没有回滚。请先把它移出工作区。")
         "checkpoint_unavailable" -> t("That snapshot is still in the project’s repository, but its files can’t be read on this machine: some of its objects are missing and could not be fetched.", "这个快照还在项目仓库里，但这台机器上读不到它的文件：部分对象缺失，也没能取回。")
         "login_no_url" -> t("Claude Code’s sign-in has not printed its link yet: wait a moment and try again.", "Claude Code 的登录链接还没出来：稍等片刻再试。")
         "login_bad_code" -> t("That is not a valid sign-in code.", "这不是有效的登录码。")

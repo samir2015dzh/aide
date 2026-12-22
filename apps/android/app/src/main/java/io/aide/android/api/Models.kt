@@ -1239,6 +1239,33 @@ data class TalkToPersonaResponse(
 @Serializable data class SetProjectIgnoreRequest(val machineId: String, val projectId: String, val content: String = "")
 @Serializable data class SetProjectIgnoreResponse(val path: String = "", val exists: Boolean = false)
 
+/** aide.session.v1.PreviewRollbackRequest (工单 #310): to before the message of event messageSeq. */
+@Serializable data class PreviewRollbackRequest(val sessionId: String, val messageSeq: Long)
+
+/** aide.session.v1.RollbackFile: change, what the rollback does to it; uncommitted, no snapshot holds what is lost of it; inTheWay, it is where the rollback puts a file back. */
+@Serializable data class RollbackFile(val path: String = "", val change: String = "", val uncommitted: Boolean = false, val inTheWay: Boolean = false)
+
+/**
+ * aide.session.v1.RollbackPreview: what a rollback does to the worktree's files as they are. changed, tracked files;
+ * removed, new ones a snapshot holds; newFiles, those none holds, kept unless their deletion is asked for. The lists
+ * are capped, the counts are not. token goes back with the rollback, refused once a file changed.
+ */
+@Serializable data class RollbackPreview(
+    val token: String = "",
+    val turn: Int = 0,
+    val changed: List<RollbackFile> = emptyList(),
+    val changedCount: Int = 0,
+    val uncommittedCount: Int = 0,
+    val removed: List<RollbackFile> = emptyList(),
+    val removedCount: Int = 0,
+    val newFiles: List<RollbackFile> = emptyList(),
+    val newCount: Int = 0,
+    val inTheWayCount: Int = 0,
+)
+
+/** aide.local.v1.RollbackSessionRequest; previewToken "" with a machine that has no previews. */
+@Serializable data class RollbackSessionRequest(val sessionId: String, val messageSeq: Long, val previewToken: String = "", val deleteNewFiles: Boolean = false)
+
 @Serializable data class ForkSessionRequest(
     val sessionId: String,
     val turn: Int = 0,

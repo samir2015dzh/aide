@@ -501,12 +501,13 @@ fun IosSnackbarHost(state: SnackbarHostState, modifier: Modifier = Modifier) {
 /** Fluent bottom sheet (工单 #106): 24dp top corners, 32×4dp pill grabber, elevated Fluent surface. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun IosSheet(onDismissRequest: () -> Unit, title: String? = null, holdOpen: Boolean = false, onHeld: () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
+fun IosSheet(onDismissRequest: () -> Unit, title: String? = null, holdOpen: Boolean = false, onHeld: () -> Unit = {}, whole: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val k = aide.elevated(isSystemInDarkTheme())
     // Held open (工单 #288: something shown only once, not yet kept): a swipe, the scrim or back asks [onHeld] instead.
     val hold by rememberUpdatedState(holdOpen)
     val held by rememberUpdatedState(onHeld)
-    val state = rememberModalBottomSheetState(confirmValueChange = { v -> if (v == SheetValue.Hidden && hold) { held(); false } else true })
+    // whole: open to its full height at once, so that the buttons at its foot are seen (工单 #310).
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = whole, confirmValueChange = { v -> if (v == SheetValue.Hidden && hold) { held(); false } else true })
     ModalBottomSheet(
         onDismissRequest = onDismissRequest, sheetState = state, containerColor = k.grouped, contentColor = MaterialTheme.colorScheme.onSurface,
         shape = RoundedCornerShape(topStart = Radius.Xl, topEnd = Radius.Xl), tonalElevation = 0.dp, scrimColor = Color.Black.copy(alpha = 0.45f),
