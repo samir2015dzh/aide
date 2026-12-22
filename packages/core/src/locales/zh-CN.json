@@ -246,6 +246,7 @@
     },
     "bridgeGap": "可以用：Aide 发起的 DSH 任务。还用不了：看见、接管你在 DSH Desktop 里自己开的会话——装好插件后才行。点「让 DSH 装好它」，DSH 会自己装、自己重启、装完告诉 Aide。",
     "bridgeNotRunning": "打开 DSH Desktop（插件保持开启），才能看见、接管它自己开的会话。",
+    "bridgeClosed": "打开 DSH Desktop 就行，插件没问题：它开着，才能看见、接管它自己开的会话，派给 DSH 的任务也才发得出去。",
     "bridgeStarting": "DSH Desktop 刚打开，或者插件刚断开：一般一两分钟内就会上线，这一行会自己更新。",
     "bridgeSilentOld": "DSH Desktop 开着，插件却一直没上线：装的是 {{version}}，配套的是 {{latest}}，可能太旧，在现在的 DSH 里跑不起来。重启解决不了，点「重新安装／更新插件」换上新版；换好之前，派给 DSH 的任务发不出去。",
     "bridgeSilentCurrent": "DSH Desktop 开着，插件却一直没上线：版本是配套的 {{version}}，可能没装好，或者在 DSH 的插件页里被关掉了。先看它是不是开着；开着就点「重新安装／更新插件」再装一次。上线之前，派给 DSH 的任务发不出去。",

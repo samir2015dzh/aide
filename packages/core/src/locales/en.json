@@ -255,6 +255,7 @@
     },
     "bridgeGap": "Works: DSH tasks Aide starts. Doesn't: seeing or taking over the sessions you open in DSH Desktop yourself, until the plugin is installed. Press “Have DSH install it”: DSH installs it, restarts, and tells Aide when it is done.",
     "bridgeNotRunning": "Open DSH Desktop (with the plugin turned on) to see and take over its own sessions.",
+    "bridgeClosed": "Just open DSH Desktop, nothing is wrong with the plugin: while it is open you can see and take over its own sessions, and tasks for DSH can go.",
     "bridgeStarting": "DSH Desktop was just opened, or the plugin just disconnected: it usually comes online within a minute or two, and this line updates by itself.",
     "bridgeSilentOld": "DSH Desktop is open, but the plugin never came online: {{version}} is installed and this Aide brings {{latest}}, so it may be too old to run in this DSH. Restarting does not help: press “Reinstall or update the plugin” to put in the new one. Until then, tasks for DSH can’t go.",
     "bridgeSilentCurrent": "DSH Desktop is open, but the plugin never came online: it is the version this Aide brings ({{version}}), so it may not be installed properly, or it is turned off in DSH’s Plugins page. Check that it is on; if it is, press “Reinstall or update the plugin”. Until it is online, tasks for DSH can’t go.",

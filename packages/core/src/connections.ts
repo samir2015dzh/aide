@@ -375,7 +375,7 @@ function dshRows(a: AgentStatus, now: Date): ConnRow[] {
       bridge.state = "ok";
       break;
     case "notRunning":
-      bridge.lacks = t("conn.bridgeNotRunning");
+      bridge.lacks = t(b?.offline ? "conn.bridgeClosed" : "conn.bridgeNotRunning");
       bridge.fix = "openDSH";
       break;
     case "starting":

@@ -137,6 +137,7 @@ describe("connections", () => {
     const restart = { offline: RESTART, installedVersion: "0.7.0" };
     expect([row(restart).text, row(restart).fix, bot(restart).word, bot(restart).alert]).toEqual(["已装好，等 DSH Desktop 重启", "openDSH", "插件待重启", undefined]);
     expect([row({ offline: DSH_CLOSED }).text, row({ offline: DSH_CLOSED }).fix, bot({ offline: DSH_CLOSED }).word]).toEqual(["已安装，DSH Desktop 没开", "openDSH", "已登录"]);
+    expect(row({ offline: DSH_CLOSED }).lacks).toContain("插件没问题");
     expect([row({ offline: STARTING }).state, row({ offline: STARTING }).text]).toEqual(["checking", "已安装，等它上线"]);
     expect([row({ offline: UNKNOWN }).text, row({ offline: UNKNOWN }).fix]).toEqual(["已安装，没有应答", "reinstallBridge"]);
     for (const offline of [DSH_CLOSED, STARTING, UNKNOWN]) expect(row({ offline }).lacks).not.toContain("重启");
