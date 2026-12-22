@@ -61,6 +61,7 @@ import io.aide.android.model.instantOrNull
 import io.aide.android.model.machineKind
 import io.aide.android.model.partTitle
 import io.aide.android.model.pausedUntil
+import io.aide.android.model.reasonText
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -100,7 +101,9 @@ internal fun MachineHead(m: Machine, devices: List<Device>, modifier: Modifier) 
                 if (s?.paused == true) FactChip(t("taking no new sessions", "暂停接收新会话"))
             }
         }
-        if (m.unreachable.isNotEmpty() && m.online) Text(m.unreachable, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        // The relay's own refusal (工单 #309, pkg/relay) in the owner's language.
+        val why = if (m.unreachable.startsWith("the server has ")) reasonText("relay_busy", emptyMap(), m.unreachable) else null
+        if (m.unreachable.isNotEmpty() && m.online) Text(why ?: m.unreachable, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
     }
 }
 

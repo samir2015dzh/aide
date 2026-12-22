@@ -15,7 +15,17 @@ import (
 func ServeH2(ctx context.Context, c net.Conn, h http.Handler) {
 	// One tunnel carries every concurrent call of an agent (event streams
 	// stay open for a whole turn), so allow far more than the default 250.
-	srv := &http2.Server{MaxConcurrentStreams: 4096}
+	serveH2(ctx, c, h, 4096)
+}
+
+// ServeControl is ServeH2 for the calls to the relay itself, at most
+// MaxControlCalls at a time.
+func ServeControl(ctx context.Context, c net.Conn, h http.Handler) {
+	serveH2(ctx, c, h, MaxControlCalls)
+}
+
+func serveH2(ctx context.Context, c net.Conn, h http.Handler, calls uint32) {
+	srv := &http2.Server{MaxConcurrentStreams: calls}
 	srv.ServeConn(c, &http2.ServeConnOpts{Context: ctx, Handler: h})
 }
 

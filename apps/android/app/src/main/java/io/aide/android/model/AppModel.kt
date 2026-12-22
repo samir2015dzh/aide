@@ -1621,6 +1621,8 @@ fun reasonText(reason: String, args: Map<String, String>, raw: String): String? 
         )
         "signed_out" -> t("This account is signed out on this device: sign in again.", "这台设备上的账号已经登出：请重新登录。")
         "no_relay" -> t("No server (relay) is set up yet.", "还没有配置服务器（中继）。")
+        "relay_busy" -> t("The server (relay) has too many connections open for this device: quit Aide and open it again, then retry.", "这台设备在服务器（中继）上打开的连接太多了：退出 Aide 再打开，然后重试。")
+        "relay_too_big" -> t("This is too large for the server (relay): make it shorter, then try again.", "内容太大，服务器（中继）不收：删短一些再试。")
         "machine_older" -> t("Aide on that machine is older and doesn’t know this yet: update it there, then try again.", "那台机器上的 Aide 版本较旧，还不认识这个操作：先在那台机器上更新 Aide，再试一次。")
         "no_host_online" -> t("No machine of yours is online to keep the conversation: start Aide on one.", "没有在线的机器能负责这场对话：先在一台机器上打开 Aide。")
         "no_room_host_online" -> t("No machine of yours is online to keep the room: start Aide on one.", "没有在线的机器能负责这个房间：先在一台机器上打开 Aide。")

@@ -40,6 +40,16 @@ test("handing work to a detected agent from its page; a contact made there, writ
   await expect(form.getByRole("radiogroup", { name: "机器" }).getByRole("radio", { name: "owner-mac" })).toHaveAttribute("aria-checked", "true");
   await expect(form.getByRole("radiogroup", { name: "Agent" }).getByRole("radio", { name: "Gemini CLI" })).toHaveAttribute("aria-checked", "true");
   await expect(form.getByRole("button", { name: "项目", exact: true })).toHaveText("demo");
+  // Instructions longer than the server takes: said there, in plain words, and the form stays (工单 #309).
+  await form.getByLabel("角色设定提示词").evaluate((el: HTMLTextAreaElement, text) => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(el, text);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  }, "逐行审查，给出理由。\n".repeat(150_000));
+  await form.getByRole("button", { name: "保存" }).click();
+  await expect(form).toContainText("内容太大，服务器（中继）不收：删短一些再试。", { timeout: 20_000 });
+  await form.getByText("内容太大").scrollIntoViewIfNeeded();
+  await snap(page, "309-too-large");
+  await form.getByLabel("角色设定提示词").fill("");
   await form.getByRole("button", { name: "保存" }).click();
 
   // The bot is called by it now, in the roster and on its page; writing goes on in its current conversation (工单 #67).

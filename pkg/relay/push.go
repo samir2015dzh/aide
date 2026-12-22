@@ -255,7 +255,7 @@ func (s *Server) send(pusher Pusher, p Push, ownerID string) {
 		select {
 		case s.pushSem <- struct{}{}:
 		default:
-			s.log.Warn("push dropped: too many in-flight deliveries", "owner", ownerID)
+			s.refused("push", ownerID, "push dropped: too many in-flight deliveries")
 			return
 		}
 	}

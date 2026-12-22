@@ -65,7 +65,11 @@ func keptAlive(t *testing.T, frozenFor, quiet time.Duration, busy bool) bool {
 	if busy {
 		last = time.Now
 	}
-	go keepAlive(server, last, 20*time.Millisecond, quiet)
+	go func() {
+		if keepAlive(server, last, 20*time.Millisecond, quiet) {
+			server.Close()
+		}
+	}()
 	time.Sleep(100 * time.Millisecond)
 	f.set.Store(true)
 	time.Sleep(frozenFor)

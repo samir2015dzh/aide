@@ -758,6 +758,8 @@
     "not_set_up": "Aide is not set up yet.",
     "signed_out": "This account is signed out on this device: sign in again.",
     "no_relay": "No server (relay) is set up yet.",
+    "relay_busy": "The server (relay) has too many connections open for this device: quit Aide and open it again, then retry.",
+    "relay_too_big": "This is too large for the server (relay): make it shorter, then try again.",
     "machine_older": "Aide on that machine is older and doesn’t know this yet: update it there, then try again.",
     "no_host_online": "No machine of yours is online to keep the conversation: start Aide on one.",
     "no_room_host_online": "No machine of yours is online to keep the room: start Aide on one.",

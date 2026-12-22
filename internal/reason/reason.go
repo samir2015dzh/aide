@@ -31,16 +31,23 @@ func New(code connect.Code, key, msg string, args ...string) *connect.Error {
 
 // Of is the reason key an error carries, "" when none.
 func Of(err error) string {
+	_, key := With(err)
+	return key
+}
+
+// With is the connect error with a reason in err's chain, to answer a call
+// with as it is, and its key; nil and "" when none.
+func With(err error) (*connect.Error, string) {
 	var ce *connect.Error
 	if !errors.As(err, &ce) {
-		return ""
+		return nil, ""
 	}
 	for _, d := range ce.Details() {
 		if m, err := d.Value(); err == nil {
 			if r, ok := m.(*localv1.ErrorReason); ok {
-				return r.Reason
+				return ce, r.Reason
 			}
 		}
 	}
-	return ""
+	return nil, ""
 }
