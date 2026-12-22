@@ -59,6 +59,10 @@
       "provisioned": "已就位",
       "confirmed": "已确认"
     },
+    "earlier": {
+      "loading": "正在读取更早的对话…",
+      "failed": "没读到更早的对话"
+    },
     "unread": {
       "offline": "{{name}} 离线了",
       "offlineDetail": "这个任务的内容保存在那台机器上，连上后会自动显示。",

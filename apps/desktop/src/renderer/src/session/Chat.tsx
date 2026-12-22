@@ -34,7 +34,7 @@ import { Composer, attachmentsOf, useAttachments, type ComposerState } from "../
 import { useSessionDraft } from "./followDraft";
 import { PagePreviewButton } from "./PagePreview";
 import { afterSend } from "./drafts";
-import { useLiveDraft, type LiveDraft, type ReadFailure } from "./events";
+import { useLiveDraft, type Earlier, type LiveDraft, type ReadFailure } from "./events";
 import { CacheStatusSlot, ComposerTelemetry } from "../bots/ComposerTelemetry";
 import { effortMark, modelFace, modelOptions } from "../modelOptions";
 import { Picker, type PickerOption } from "../Picker";
@@ -63,9 +63,9 @@ import { freshModels } from "../agents";
 /**
  * The conversation, newest at the bottom, ending with the reply the agent is
  * still writing (draft); while a turn is live, the control area sits over
- * its bottom edge.
+ * its bottom edge. A long one starts partway (`earlier`): what is before comes in above as the person scrolls up (工单 #308).
  */
-export function Chat({ s, events, drafting, live: liveDraft, failed }: { s: Session; events: SessionEvent[]; drafting: boolean; live: LiveDraft; failed?: ReadFailure }) {
+export function Chat({ s, events, drafting, live: liveDraft, failed, earlier }: { s: Session; events: SessionEvent[]; drafting: boolean; live: LiveDraft; failed?: ReadFailure; earlier?: Earlier }) {
   const { t } = useTranslation("session");
   const st = useStore();
   const grant = grantLabel(st, s);
@@ -99,7 +99,8 @@ export function Chat({ s, events, drafting, live: liveDraft, failed }: { s: Sess
   // Each row with what it shows worked out from all the items; rows that would draw nothing are left out, as an
   // empty row in the list would still take a gap. The reply being written is the row its stored message will be
   // (the next event's), so finishing it keeps its code, tables and diagrams as they are.
-  const settled = useMemo(() => rowsOf(items, turns, current), [items, turns, current?.kind, current?.message]);
+  const partial = earlier !== undefined;
+  const settled = useMemo(() => rowsOf(items, turns, current, partial), [items, turns, current?.kind, current?.message, partial]);
   const next = (events.at(-1)?.seq ?? 0n) + 1n;
   // The reply being written is one row whose words it reads itself (AgentRowText): the list changes only as it starts
   // and ends, not with each word (工单 #291 #26).
@@ -115,10 +116,14 @@ export function Chat({ s, events, drafting, live: liveDraft, failed }: { s: Sess
       }),
     [s.sessionId],
   );
+  const [awaited, setAwaited] = useState<bigint>();
   const [jumpTarget, setJumpTarget] = useState<{ key: string; nonce: number }>();
   useEffect(() => {
     const pending = peekSessionJump(s.sessionId);
-    if (!pending || rows.length === 0) return;
+    // It may be in what is not read yet: read back to it first (a turn is counted from the conversation's start).
+    const at = pending && (pending.eventSeq ?? (pending.turn ? 1n : undefined));
+    setAwaited(at);
+    if (!pending || rows.length === 0 || (partial && at !== undefined && events[0].seq > at)) return;
     let matched: ChatRow | undefined;
     if (pending.eventSeq !== undefined) {
       matched =
@@ -141,9 +146,10 @@ export function Chat({ s, events, drafting, live: liveDraft, failed }: { s: Sess
     }
     if (matched) {
       consumeSessionJump(s.sessionId);
+      setAwaited(undefined);
       setJumpTarget({ key: matched.key, nonce: pending.nonce });
     }
-  }, [s.sessionId, rows, items, jumpNonce]);
+  }, [s.sessionId, rows, items, jumpNonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const editResend = async (turn: number, edited: string) => {
     try {
@@ -188,7 +194,17 @@ export function Chat({ s, events, drafting, live: liveDraft, failed }: { s: Sess
   useEffect(() => {
     desktopOutbox().reconcile(s.sessionId, events);
   }, [s.sessionId, events]);
-  const caughtUp = (events.at(-1)?.seq ?? 0n) >= (s.progress?.lastEventSeq ?? 0n);
+  // Whether a sent message reached the session shows in the events after it: they are read back to it before it can be said not to have (工单 #308).
+  const sentAfter = useMemo(() => {
+    const after = outbox.filter((it) => it.status === "sent").map((it) => BigInt(it.afterSeq ?? 0) + 1n);
+    return after.length ? after.reduce((a, b) => (b < a ? b : a)) : undefined;
+  }, [outbox]);
+  const shownBackTo = (seq: bigint | undefined) => !partial || seq === undefined || (events[0]?.seq ?? 0n) <= seq;
+  const wanted = !shownBackTo(sentAfter) ? sentAfter : !shownBackTo(awaited) ? awaited : undefined;
+  useEffect(() => {
+    if (wanted !== undefined && earlier?.state === "idle") earlier.reach(wanted);
+  }, [wanted, earlier?.state]); // eslint-disable-line react-hooks/exhaustive-deps
+  const caughtUp = (events.at(-1)?.seq ?? 0n) >= (s.progress?.lastEventSeq ?? 0n) && shownBackTo(sentAfter);
   const idleAndEmpty =
     machineConnected &&
     caughtUp &&
@@ -246,6 +262,7 @@ export function Chat({ s, events, drafting, live: liveDraft, failed }: { s: Sess
         }
         jump={jumpTarget}
         unread={unread ? <Unread s={s} failed={failed} /> : undefined}
+        earlier={earlier}
         head={
           <>
             {/* Moved to another machine (工单 #250): the note over the conversation says so, and where it goes on. */}
@@ -316,7 +333,7 @@ export function Chat({ s, events, drafting, live: liveDraft, failed }: { s: Sess
  * counting the messages that came in meanwhile (工单 #241).
  * `control`, while a turn is live, sits over its bottom edge; `dock` (a message box) under it, at the very bottom.
  */
-export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top, head, foot, unread, control, mergeJump = false, dock, follow, sent = 0, jump }: {
+export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top, head, foot, unread, earlier, control, mergeJump = false, dock, follow, sent = 0, jump }: {
   rows: R[];
   initial: Record<string, number>;
   label: string;
@@ -325,6 +342,8 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
   head?: ReactNode;
   foot?: ReactNode;
   unread?: ReactNode;
+  /** What is before the rows, not read yet: asked for as they near the top; `head` shows once there is none. */
+  earlier?: Earlier;
   control?: (onHeight: (h: number) => void, lift: number, jumpToEnd: { away: boolean; unread: number; toEnd: () => void }) => ReactNode;
   /** When true, the live jump-to-bottom button merges into the live control dock instead of stacking a second pill. */
   mergeJump?: boolean;
@@ -375,11 +394,28 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
     if (gliding.current) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
     else el.scrollTop = el.scrollHeight;
   };
+  // Reading above the end, the row at the top of the view stays where it is.
+  const anchor = useRef<{ key: string; top: number } | null>(null);
+  const holdPlace = (el: HTMLElement) => {
+    const row = anchor.current && el.querySelector<HTMLElement>(`[data-step-key="${CSS.escape(anchor.current.key)}"]`);
+    if (row) el.scrollTop += row.getBoundingClientRect().top - el.getBoundingClientRect().top - anchor.current!.top;
+  };
+  const firstRow = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
     const el = scroll.current;
+    const cameAbove = firstRow.current !== undefined && firstRow.current !== rows[0]?.key;
+    firstRow.current = rows[0]?.key;
     if (el && atEnd.current) stick(el);
+    else if (el && cameAbove) holdPlace(el); // earlier rows, before they are painted (工单 #308)
     if (el) lastTop.current = el.scrollTop;
   }, [rows, bottom, follow]);
+
+  // Earlier rows are asked for a screen and a half before the top is reached; a failed reading waits for the person.
+  const askEarlier = () => {
+    const el = scroll.current;
+    if (el && earlier?.state === "idle" && el.scrollTop < 1.5 * el.clientHeight) earlier.load();
+  };
+  useEffect(askEarlier, [rows, earlier?.state]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!jump || !rows.some((r) => r.key === jump.key)) return;
@@ -400,9 +436,8 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
     };
   }, [jump?.nonce, jump?.key]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Fonts, formulas, diagrams and tables can resize without a new event. Reading above the end, the row at the top
-  // of the view stays where it is; at the end, the end stays in view.
-  const anchor = useRef<{ key: string; top: number } | null>(null);
+  // Fonts, formulas, diagrams and tables can resize without a new event: the place is held then too, and at the end,
+  // the end stays in view.
   const rememberAnchor = () => {
     const el = scroll.current;
     if (!el) return;
@@ -430,10 +465,7 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
       }
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        if (anchor.current) {
-          const row = el.querySelector<HTMLElement>(`[data-step-key="${CSS.escape(anchor.current.key)}"]`);
-          if (row) el.scrollTop += row.getBoundingClientRect().top - el.getBoundingClientRect().top - anchor.current.top;
-        }
+        holdPlace(el);
         lastTop.current = el.scrollTop;
         rememberAnchor();
       });
@@ -470,6 +502,7 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
     setFollowing(atEnd.current);
     setAway(!atEnd.current && el.scrollHeight - el.scrollTop - el.clientHeight > AWAY);
     rememberAnchor();
+    askEarlier();
   };
   const toEnd = () => {
     const el = scroll.current;
@@ -518,7 +551,7 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
       {top}
       <div className="cscroll markdown-chat" ref={scrollRef} onScroll={onScroll} onWheel={touch} onTouchMove={touch} onKeyDown={touch} onPointerDown={hold}>
         {empty ? unread : <div className="dbody" style={bottom > 0 ? { paddingBottom: bottom + 40 } : undefined}>
-          {head}
+          {earlier ? <EarlierRow earlier={earlier} /> : head}
           <div className="tr" role="log" aria-live="off" aria-label={label} ref={setList} data-rows={rows.length}>
             {/* One flat list of keyed rows and spaces: a row keeps its element (and what is selected in it) however the parts change. */}
             {virtual.parts.flatMap((part) =>
@@ -539,6 +572,23 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
       {control?.(setCtlHeight, dock ? dockHeight : 0, { away, unread: unreadCount, toEnd })}
       {dock?.(setDockHeight)}
     </>
+  );
+}
+
+/** Over the first row shown while there are earlier ones: they are coming, or could not be read (工单 #308). As high either way. */
+function EarlierRow({ earlier }: { earlier: Earlier }) {
+  const { t } = useTranslation("session");
+  const failed = earlier.state === "failed";
+  return (
+    <div className="earlier" role="status" data-testid="earlier" data-state={earlier.state}>
+      {failed ? <Icon name="warn" className="sm" /> : <span className="busy" aria-hidden="true"><i /></span>}
+      <span>{t(failed ? "chat.earlier.failed" : "chat.earlier.loading")}</span>
+      {failed && (
+        <button type="button" className="btn sm" onClick={earlier.load}>
+          {t("chat.retry")}
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -685,14 +735,19 @@ const rowHeights: Record<string, number> = { agentControl: 30, compacted: 30, tu
 /**
  * The rows the conversation draws, in order: the items but those that draw nothing (a time line within half an hour of
  * the turn before, a question still pending, a turn that went well, the session's current failure, told at the end).
+ * partial: earlier items are not read yet (工单 #308); the first turn's time line waits for the turn before it, and the
+ * words of a reply whose start is among them are not given as the whole of it.
  */
-function rowsOf(items: Step[], turns: Map<bigint, TurnText>, current: Failure | undefined): ChatRow[] {
+function rowsOf(items: Step[], turns: Map<bigint, TurnText>, current: Failure | undefined, partial: boolean): ChatRow[] {
   const out: ChatRow[] = [];
+  let begun = !partial; // a turn's start came by
   items.forEach((it, i) => {
     const previous = previousTurn(items, i);
-    if (!draws(it, previous, current)) return;
+    const first = it.kind === "turn" && !begun;
+    if (it.kind === "turn") begun = true;
+    if ((first && !it.woken) || !draws(it, previous, current)) return;
     const turn = turns.get(it.seq);
-    out.push({ key: String(it.seq), kind: it.kind, it, end: turn !== undefined, turn, live: false, previous });
+    out.push({ key: String(it.seq), kind: it.kind, it, end: turn !== undefined, turn: begun ? turn : undefined, live: false, previous });
   });
   return out;
 }
@@ -2094,9 +2149,9 @@ function LostSpans({ s }: { s: Session }) {
   return <span className="ph lostspan" title={spans.map((x) => `${hm(x.from)}–${x.to ? hm(x.to) : ""}`).join(coreT("conn.listSeparator"))}>{text}</span>;
 }
 
-/** When the turn in progress started: from its events, else when the session was created. */
+/** When the turn in progress started: from its events, or as its machine says (its start not read yet, 工单 #308), else when the session was created. */
 export function turnStart(s: Session, events: SessionEvent[]): Date {
-  return turnStartedAt(events) ?? createdDate(s);
+  return turnStartedAt(events) ?? dateOf(s.progress?.turnStartedAt) ?? createdDate(s);
 }
 
 
