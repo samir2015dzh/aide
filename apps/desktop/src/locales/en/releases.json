@@ -1,4 +1,18 @@
 {
+  "0.2.39": {
+      "improvements": [
+          "DSH sessions now run natively inside DSH: sessions started from Aide appear in the DSH Desktop sidebar immediately with their titles and stay in sync both ways (bridge plugin 0.7.0)",
+          "Interrupted tasks are grouped in one place with one-tap resume",
+          "When messaging a running session you can now choose whether the message queues or steers",
+          "Long sessions load in segments, and after a reconnect the relay backfills only the missing events",
+          "Rollback now previews what will be discarded and which untracked files will be removed before it runs",
+          "If the DSH bridge plugin stops responding, its status is now shown clearly with an in-place reinstall/update entry"
+      ],
+      "fixes": [
+          "Quota badge now shows remaining quota, with the dual-ring indicator on desktop and Android",
+          "Relay per-connection queues and sync frames are now bounded, improving stability on slow connections"
+      ]
+  },
   "0.2.38": {
       "improvements": [
           "Sessions you start from Aide for DSH now appear live in the DeepSeek Harness desktop sidebar \u2014 no restart needed. A new session shows up within seconds with its title and running status, filed under the right workspace."
