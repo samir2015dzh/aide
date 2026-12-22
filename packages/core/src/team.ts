@@ -1,4 +1,5 @@
 import { SessionStatus, type Question, type QuestionItem, type Session } from "@aide/proto/session";
+import { interruptionOf } from "./interruptions";
 import { createdDate, isActive, isFailed, needsAttention, updatedDate } from "./sessions";
 
 // What the owner's agents are doing, as Her's name tag, the team panel and
@@ -23,7 +24,7 @@ export interface TeamState {
   failed: Session[];
   /** At work, the newest first. */
   running: Session[];
-  /** Neither at work nor failed nor in need of the owner, the latest first. */
+  /** Neither at work nor failed nor in need of the owner nor left unfinished (工单 #306), the latest first. */
   finished: Session[];
   tag: TeamTag;
   /** The coding agents at work, each once, in the order of their sessions. */
@@ -37,7 +38,7 @@ export function teamState(sessions: Session[], requests = 0): TeamState {
   const waiting = latest(visible.filter((s) => s.status === SessionStatus.WAITING_INPUT));
   const failed = latest(visible.filter((s) => isFailed(s) && needsAttention(s)));
   const running = visible.filter(isActive).sort((a, b) => createdDate(b).getTime() - createdDate(a).getTime());
-  const finished = latest(visible.filter((s) => !isActive(s) && !isFailed(s) && !needsAttention(s)));
+  const finished = latest(visible.filter((s) => !isActive(s) && !isFailed(s) && !needsAttention(s) && !interruptionOf(s)));
   const tag: TeamTag =
     waiting.length === 1 && requests === 0 ? { kind: "waiting", agent: waiting[0].agent }
     : waiting.length + requests > 0 ? { kind: "needYou", count: waiting.length + requests }
