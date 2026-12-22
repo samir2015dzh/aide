@@ -1381,13 +1381,15 @@ func (l *localService) StartSession(ctx context.Context, req *localv1.StartSessi
 }
 
 func (l *localService) SendMessage(ctx context.Context, req *localv1.SendMessageRequest) (*localv1.SessionResponse, error) {
+	send := &sessionv1.SendMessageRequest{SessionId: req.SessionId, Text: req.Text, Attachments: req.Attachments,
+		ClientMessageId: req.ClientMessageId, ClientSeq: req.ClientSeq, Mode: req.Mode}
 	if m, ok, err := l.o().onlyMachine(); ok {
 		if err != nil {
 			return nil, err
 		}
-		return sessionResponse(m.SendWithID(ctx, req.SessionId, req.Text, req.Attachments, req.ClientMessageId, req.ClientSeq))
+		return sessionResponse(m.SendWithRequest(ctx, send))
 	}
-	return sessionResponse(l.o().SendMessageWithID(ctx, req.SessionId, req.Text, req.Attachments, req.ClientMessageId, req.ClientSeq))
+	return sessionResponse(l.o().SendMessageWithRequest(ctx, send))
 }
 
 func (l *localService) InterruptSession(ctx context.Context, req *localv1.InterruptSessionRequest) (*localv1.SessionResponse, error) {

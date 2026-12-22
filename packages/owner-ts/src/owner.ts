@@ -621,6 +621,7 @@ export class Owner {
     ask.attachments = req.attachments;
     ask.clientMessageId = req.clientMessageId;
     ask.clientSeq = req.clientSeq;
+    ask.mode = req.mode;
     return this.written(SendMessageResponse.decode(await this.call(m, SESSION, "SendMessage", ask.encode())).session);
   }
 

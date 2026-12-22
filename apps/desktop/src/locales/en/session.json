@@ -370,6 +370,22 @@
     "copyCode_win": "Copy Code",
     "copyCommand_win": "Copy Command"
   },
+  "way": {
+    "label": "How this message goes",
+    "steer": "Steer",
+    "queue": "Queue",
+    "steerHint": "Goes into the running turn: {{agent}} sees it at its next step",
+    "queueHint": "Waits for this turn to end, then goes as the next one",
+    "agentCannot": "{{agent}} can't take a message mid-turn: this one waits for the next turn",
+    "othersTurn": "Another agent asked for this turn: your message waits for the next one",
+    "sendSteer": "Steer",
+    "sendQueue": "Queue",
+    "waiting": "Queued · goes with the next turn",
+    "waitingSteerFailed": "Couldn't join this turn, queued instead · goes with the next turn",
+    "steered": "Steered in",
+    "queued": "Sent after waiting in the queue",
+    "steerFailed": "Couldn't join the previous turn, sent with this one"
+  },
   "composer": {
     "label": "Message to {{agent}}"
   },

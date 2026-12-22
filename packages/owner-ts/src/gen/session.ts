@@ -55,6 +55,26 @@ export class QuestionResolution {
   static readonly QUESTION_RESOLUTION_CANCELLED: number = 4;
 }
 
+export class SteerSupport {
+  static readonly STEER_SUPPORT_UNSPECIFIED: number = 0;
+  static readonly STEER_SUPPORT_YES: number = 1;
+  static readonly STEER_SUPPORT_AGENT_CANNOT: number = 2;
+  static readonly STEER_SUPPORT_OTHERS_TURN: number = 3;
+}
+
+export class SendMode {
+  static readonly SEND_MODE_UNSPECIFIED: number = 0;
+  static readonly SEND_MODE_STEER: number = 1;
+  static readonly SEND_MODE_QUEUE: number = 2;
+}
+
+export class MessageRoute {
+  static readonly MESSAGE_ROUTE_UNSPECIFIED: number = 0;
+  static readonly MESSAGE_ROUTE_STEERED: number = 1;
+  static readonly MESSAGE_ROUTE_QUEUED: number = 2;
+  static readonly MESSAGE_ROUTE_STEER_FAILED: number = 3;
+}
+
 export class SessionView {
   static readonly SESSION_VIEW_UNSPECIFIED: number = 0;
   static readonly SESSION_VIEW_BASIC: number = 1;
@@ -1084,6 +1104,8 @@ export class Session {
   pinned: boolean = false;
   quotaResumeAt: Timestamp | null = null;
   draft: SessionDraft | null = null;
+  steer: number = 0;
+  queuedMessages: QueuedMessage[] = [];
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -1147,6 +1169,8 @@ export class Session {
     if (f55 !== null) w.message(55, f55.encode());
     const f56 = this.draft;
     if (f56 !== null) w.message(56, f56.encode());
+    if (!(this.steer === 0)) w.tagged(57, WIRE_VARINT).int64(this.steer);
+    for (const x of this.queuedMessages) w.message(58, x.encode());
     return w.finish();
   }
 
@@ -1401,6 +1425,75 @@ export class Session {
         case 56:
           if (r.wire === WIRE_BYTES) {
             m.draft = SessionDraft.decode(r.bytes());
+          } else r.skip();
+          break;
+        case 57:
+          if (r.wire === WIRE_VARINT) {
+            m.steer = r.int64();
+          } else r.skip();
+          break;
+        case 58:
+          if (r.wire === WIRE_BYTES) m.queuedMessages.push(QueuedMessage.decode(r.bytes()));
+          else r.skip();
+          break;
+        default:
+          r.skip();
+      }
+    }
+    return m;
+  }
+}
+
+export class QueuedMessage {
+  text: string = "";
+  attachments: AttachmentInfo[] = [];
+  from: string = "";
+  fromName: string = "";
+  clientMessageIds: string[] = [];
+  route: number = 0;
+
+  encode(): Uint8Array {
+    const w = new ProtoWriter();
+    if (!(this.text === "")) w.bytes(1, utf8(this.text), true);
+    for (const x of this.attachments) w.message(2, x.encode());
+    if (!(this.from === "")) w.bytes(3, utf8(this.from), true);
+    if (!(this.fromName === "")) w.bytes(4, utf8(this.fromName), true);
+    for (const x of this.clientMessageIds) w.bytes(5, utf8(x), true);
+    if (!(this.route === 0)) w.tagged(6, WIRE_VARINT).int64(this.route);
+    return w.finish();
+  }
+
+  static decode(b: Uint8Array): QueuedMessage {
+    const m = new QueuedMessage();
+    const r = new ProtoReader(b);
+    while (r.next()) {
+      switch (r.field) {
+        case 1:
+          if (r.wire === WIRE_BYTES) {
+            m.text = r.string();
+          } else r.skip();
+          break;
+        case 2:
+          if (r.wire === WIRE_BYTES) m.attachments.push(AttachmentInfo.decode(r.bytes()));
+          else r.skip();
+          break;
+        case 3:
+          if (r.wire === WIRE_BYTES) {
+            m.from = r.string();
+          } else r.skip();
+          break;
+        case 4:
+          if (r.wire === WIRE_BYTES) {
+            m.fromName = r.string();
+          } else r.skip();
+          break;
+        case 5:
+          if (r.wire === WIRE_BYTES) m.clientMessageIds.push(r.string());
+          else r.skip();
+          break;
+        case 6:
+          if (r.wire === WIRE_VARINT) {
+            m.route = r.int64();
           } else r.skip();
           break;
         default:
@@ -3032,6 +3125,7 @@ export class UserMessage {
   fromName: string = "";
   clientMessageIds: string[] = [];
   forwarded: ForwardedInfo | null = null;
+  route: number = 0;
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -3042,6 +3136,7 @@ export class UserMessage {
     for (const x of this.clientMessageIds) w.bytes(5, utf8(x), true);
     const f6 = this.forwarded;
     if (f6 !== null) w.message(6, f6.encode());
+    if (!(this.route === 0)) w.tagged(7, WIRE_VARINT).int64(this.route);
     return w.finish();
   }
 
@@ -3076,6 +3171,11 @@ export class UserMessage {
         case 6:
           if (r.wire === WIRE_BYTES) {
             m.forwarded = ForwardedInfo.decode(r.bytes());
+          } else r.skip();
+          break;
+        case 7:
+          if (r.wire === WIRE_VARINT) {
+            m.route = r.int64();
           } else r.skip();
           break;
         default:
@@ -3399,6 +3499,7 @@ export class SendMessageRequest {
   clientSeq: number = 0;
   forwarded: ForwardedInfo | null = null;
   expectReply: boolean | null = null;
+  mode: number = 0;
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -3411,6 +3512,7 @@ export class SendMessageRequest {
     if (f6 !== null) w.message(6, f6.encode());
     const f7 = this.expectReply;
     if (f7 !== null) w.tagged(7, WIRE_VARINT).varint(f7 ? 1 : 0);
+    if (!(this.mode === 0)) w.tagged(8, WIRE_VARINT).int64(this.mode);
     return w.finish();
   }
 
@@ -3451,6 +3553,11 @@ export class SendMessageRequest {
         case 7:
           if (r.wire === WIRE_VARINT) {
             m.expectReply = r.varint() !== 0;
+          } else r.skip();
+          break;
+        case 8:
+          if (r.wire === WIRE_VARINT) {
+            m.mode = r.int64();
           } else r.skip();
           break;
         default:

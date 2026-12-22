@@ -285,6 +285,8 @@ esac
 				f = rollbackWorld(t)
 			} else if name == "background276" { // the scripted fake agent, which leaves work running in the background (工单 #276)
 				f = backgroundWorld(t)
+			} else if name == "steer302" { // the scripted fake agent, which takes a message mid-turn, and an ACP one, which can't (工单 #302)
+				f = steer302World(t)
 			} else if name == "quota293" { // the scripted fake agent hitting its quota, and a rate limit it retries (工单 #293)
 				f = quota293World(t)
 			} else if name == "receipts277" { // an agent's session whose turn ended with its work not done (工单 #277)
@@ -474,6 +476,14 @@ func rollbackWorld(t *testing.T) desktopFixture {
 // turns (background <d> <w>): the spec starts its sessions as the app does.
 func backgroundWorld(t *testing.T) desktopFixture {
 	w := newOwnerMac(t, []string{"AIDE_FAKE_PROVIDERS=1"}, &localv1.GrantSpec{}, "--retry-delay", "0")
+	return desktopFixture{Socket: w.sock, Sessions: map[string]string{}, CLI: filepath.Join(w.bin, "aide"), CLIEnv: w.cliEnv, owner: w}
+}
+
+// steer302World is backgroundWorld with fakeacp as Gemini, whose protocol
+// has no way into a running turn (工单 #302).
+func steer302World(t *testing.T) desktopFixture {
+	w := newOwnerMac(t, []string{"AIDE_FAKE_PROVIDERS=1", "AIDE_GEMINI_BIN=" + filepath.Join(binaries(t), "fakeacp"),
+		"FAKE_ACP_STATE=" + filepath.Join(t.TempDir(), "fakeacp")}, &localv1.GrantSpec{}, "--retry-delay", "0")
 	return desktopFixture{Socket: w.sock, Sessions: map[string]string{}, CLI: filepath.Join(w.bin, "aide"), CLIEnv: w.cliEnv, owner: w}
 }
 

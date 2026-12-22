@@ -853,7 +853,7 @@ func (r acpInitResult) toCapabilities() provider.Capabilities {
 		Usage:                false,
 		Fork:                 hasCap(caps.SessionCapabilities.Fork),
 		Rollback:             true,  // Aide's worktree rollback, a fresh conversation after (审计 F).
-		Steer:                false, // ACP Steer returns provider.ErrNoSteer.
+		Steer:                false, // a prompt per turn (session.Steer)
 		Resume:               caps.LoadSession || hasCap(caps.SessionCapabilities.Resume),
 		Images:               caps.PromptCapabilities.Image,
 		Audio:                caps.PromptCapabilities.Audio,
@@ -2005,6 +2005,9 @@ func (s *session) Steer(ctx context.Context, in provider.Input) error {
 	_, err := s.call(ctx, "_aide/steer", map[string]any{"sessionId": s.sessionID, "prompt": s.prompt(in)})
 	return err
 }
+
+// CanSteer: only a session the DSH Host runs (provider.Steerer).
+func (s *session) CanSteer() bool { return s.native }
 
 // SetTitle renames the session in DSH Desktop (provider.Titler); another
 // ACP agent has no name for it to change.

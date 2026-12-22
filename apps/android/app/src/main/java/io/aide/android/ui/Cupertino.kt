@@ -327,9 +327,9 @@ fun <T> GroupRows(items: List<T>, modifier: Modifier = Modifier, inset: Dp = 16.
     }
 }
 
-/** Fluent pill segmented control (工单 #106: pill outer track & inner selected pill). */
+/** Fluent pill segmented control (工单 #106: pill outer track & inner selected pill); disabled: greyed, not to be picked. */
 @Composable
-fun <T> Segmented(options: List<Pair<T, String>>, selected: T, modifier: Modifier = Modifier, onSelect: (T) -> Unit) {
+fun <T> Segmented(options: List<Pair<T, String>>, selected: T, modifier: Modifier = Modifier, disabled: T? = null, onSelect: (T) -> Unit) {
     val i = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
     val at by animateFloatAsState(i.toFloat(), tween(Motion.Short, easing = Motion.EaseOut), label = "segment")
     // Taller with a large system font (工单 #288), so its labels aren't cut.
@@ -344,9 +344,9 @@ fun <T> Segmented(options: List<Pair<T, String>>, selected: T, modifier: Modifie
             options.forEach { (v, label) ->
                 val on = v == selected
                 Box(
-                    Modifier.weight(1f).fillMaxHeight().selectable(on, remember { MutableInteractionSource() }, null, role = Role.Tab) { onSelect(v) },
+                    Modifier.weight(1f).fillMaxHeight().selectable(on, remember { MutableInteractionSource() }, null, enabled = v != disabled, role = Role.Tab) { onSelect(v) },
                     contentAlignment = Alignment.Center,
-                ) { Text(label, style = IosType.Subheadline, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                ) { Text(label, style = IosType.Subheadline, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (v == disabled) aide.disabled else Color.Unspecified, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }
     }

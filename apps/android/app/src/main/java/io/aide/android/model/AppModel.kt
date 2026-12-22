@@ -945,11 +945,11 @@ class AppModel(private val context: Context) {
      * composer's choices. What became of it is the caller's to say, in its box (工单 #61): a failure comes back as
      * the error's words, never said elsewhere.
      */
-    suspend fun converse(machineId: String, agent: String, to: Session?, p: ConvParams, text: String, key: String, files: List<io.aide.android.api.AttachmentIn> = emptyList()): Result<Session> = try {
+    suspend fun converse(machineId: String, agent: String, to: Session?, p: ConvParams, text: String, key: String, files: List<io.aide.android.api.AttachmentIn> = emptyList(), way: SendWay? = null): Result<Session> = try {
         val api = api!!
         val s = if (to != null) {
             if (to.status == io.aide.android.api.SessionStatus.ARCHIVED) api.archive(to.sessionId, false)
-            api.sendMessage(to.sessionId, text, files, clientMessageId = key)
+            api.sendMessage(to.sessionId, text, files, clientMessageId = key, mode = sendMode(way))
         } else {
             api.startSession(machineId, p.projectId, agent, text, key, p.model, p.effort, p.mode, files)
         }
@@ -1034,8 +1034,8 @@ class AppModel(private val context: Context) {
     }
 
     /** Enqueues a message locally first with monotonic clientSeq, then flushes in order (工单 #115). */
-    fun enqueueMessage(sessionId: String, text: String, files: List<io.aide.android.api.AttachmentIn> = emptyList(), afterSeq: Long? = null): OutboxMessage {
-        val (next, item) = OutboxCodec.enqueue(_outbox.value, sessionId, text, files, afterSeq = afterSeq)
+    fun enqueueMessage(sessionId: String, text: String, files: List<io.aide.android.api.AttachmentIn> = emptyList(), afterSeq: Long? = null, way: SendWay? = null): OutboxMessage {
+        val (next, item) = OutboxCodec.enqueue(_outbox.value, sessionId, text, files, afterSeq = afterSeq, way = way)
         updateOutbox(next)
         flushOutbox(sessionId)
         return item
@@ -1084,7 +1084,7 @@ class AppModel(private val context: Context) {
                     }
                     updateOutbox(OutboxCodec.markSending(_outbox.value, head.id))
                     try {
-                        localApi.sendMessage(head.sessionId, head.text, head.attachments, head.id, head.clientSeq)?.let { replace(it) }
+                        localApi.sendMessage(head.sessionId, head.text, head.attachments, head.id, head.clientSeq, sendMode(head.way))?.let { replace(it) }
                         updateOutbox(OutboxCodec.markSent(_outbox.value, head.id))
                         outboxRetries = 0
                     } catch (e: kotlinx.coroutines.CancellationException) {

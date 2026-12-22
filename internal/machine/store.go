@@ -486,6 +486,11 @@ type sessionRow struct {
 	// Background is the work its agent process leaves running in the
 	// background now (工单 #276): while that process runs, never stored.
 	Background []string
+	// Steer and Queued are the running turn's steer and the messages waiting
+	// for the next one (Session.steer, queued_messages; 工单 #302): kept with
+	// the live session, never stored here.
+	Steer  sessionv1.SteerSupport
+	Queued []*sessionv1.QueuedMessage
 	// Title is for lists: the one it was started with, else the first line
 	// of the starting prompt, until it is renamed or its agent names it
 	// (titles.go).

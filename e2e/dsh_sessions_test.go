@@ -1,14 +1,17 @@
 package e2e
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	localv1 "github.com/samir2015dzh/aide/gen/go/aide/local/v1"
+	sessionv1 "github.com/samir2015dzh/aide/gen/go/aide/session/v1"
 )
 
 // sidebarRow is a session as the stand-in Host's sidebar shows it.
@@ -125,6 +128,43 @@ func TestDSHSessionsInDesktopHost(t *testing.T) {
 	eventually(t, seconds, "the other one stopped", func() bool { return w.get(b.SessionID).Status != "running" })
 	host.sidebar(t, "neither at work", seconds, func(rows map[string]sidebarRow) bool {
 		return len(rows) == 2 && !rows[a.Ref].Running && !rows[b.Ref].Running
+	})
+
+	// The owner's own session says it takes a message mid-turn, and steers one
+	// past another that waits for the next turn (工单 #302).
+	ctx := context.Background()
+	st, err := w.app.client.GetStatus(ctx, &localv1.GetStatusRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := w.app.client.StartSession(ctx, &localv1.StartSessionRequest{MachineId: st.LocalMachineId,
+		Session: &sessionv1.StartSessionRequest{ProjectId: "demo", Agent: "deepseek", Title: "The owner's", Prompt: "wait", Model: model, Effort: "high", Mode: "danger-full-access"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mine := res.Session.SessionId
+	own := func() *sessionv1.Session {
+		l, err := w.app.client.ListSessions(ctx, &localv1.ListSessionsRequest{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return l.Sessions[slices.IndexFunc(l.Sessions, func(s *sessionv1.Session) bool { return s.SessionId == mine })]
+	}
+	eventually(t, seconds, "the owner's session at work, taking messages mid-turn", func() bool {
+		return own().Steer == sessionv1.SteerSupport_STEER_SUPPORT_YES
+	})
+	for _, m := range []*localv1.SendMessageRequest{
+		{SessionId: mine, Text: "afterwards", Mode: sessionv1.SendMode_SEND_MODE_QUEUE},
+		{SessionId: mine, Text: "and here", Mode: sessionv1.SendMode_SEND_MODE_STEER},
+	} {
+		r, err := w.app.client.SendMessage(ctx, m)
+		if err != nil || len(r.Session.QueuedMessages) != 1 || r.Session.QueuedMessages[0].Text != "afterwards" {
+			t.Fatalf("send %q: %v, waiting %v", m.Text, err, r.GetSession().GetQueuedMessages())
+		}
+	}
+	eventually(t, seconds, "the steered turn, then the queued one, done", func() bool {
+		s := own()
+		return s.Status == sessionv1.SessionStatus_SESSION_STATUS_IDLE && s.Progress.TurnCount == 2 && strings.Contains(s.Result, "you said: afterwards")
 	})
 
 	// The owner goes on with it in DSH Desktop: at work in Aide too, then done.

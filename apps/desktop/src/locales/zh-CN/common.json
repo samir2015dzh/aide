@@ -812,6 +812,8 @@
     "retry": "重试",
     "placeholder": "给 {{name}} 发消息",
     "sentIn": "已发到「{{title}}」",
+    "queuedIn": "已排队，「{{title}}」这一轮跑完就发出",
+    "steerFailedIn": "没能插进这一轮，已在「{{title}}」里排队，下一轮发出",
     "newStarted": "已开新对话",
     "newBecause": "已开新对话：换了{{what}}",
     "defaultModel": "默认模型",

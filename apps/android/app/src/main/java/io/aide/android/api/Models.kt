@@ -642,6 +642,36 @@ data class Session(
     val pinned: Boolean = false,
     /** The owner's words not sent yet, kept by its machine for every device (工单 #296); unset when none was ever kept. */
     val draft: SessionDraft? = null,
+    /** While its turn runs, whether a message can go into that turn (工单 #302): a SteerSupport; "" with none running, or from an older machine. */
+    val steer: String = "",
+    /** What waits for the next turn (工单 #302), in the order the agent will be given it. */
+    val queuedMessages: List<QueuedMessage> = emptyList(),
+)
+
+object SteerSupport {
+    const val YES = "STEER_SUPPORT_YES"
+    /** The agent takes input only between turns. */
+    const val AGENT_CANNOT = "STEER_SUPPORT_AGENT_CANNOT"
+    /** Another of the owner's agents asked for the turn. */
+    const val OTHERS_TURN = "STEER_SUPPORT_OTHERS_TURN"
+}
+
+/** How a message sent while a turn ran reached the agent (工单 #302). */
+object MessageRoute {
+    const val STEERED = "MESSAGE_ROUTE_STEERED"
+    const val QUEUED = "MESSAGE_ROUTE_QUEUED"
+    const val STEER_FAILED = "MESSAGE_ROUTE_STEER_FAILED"
+}
+
+/** A message waiting for the next turn (工单 #302); route: a MessageRoute. */
+@Serializable
+data class QueuedMessage(
+    val text: String = "",
+    val attachments: List<AttachmentInfo> = emptyList(),
+    val from: String = "",
+    val fromName: String = "",
+    val clientMessageIds: List<String> = emptyList(),
+    val route: String = "",
 )
 
 /** A message the owner is writing to a session, as its machine kept it (工单 #296): text "" once it went or was cleared. */
@@ -795,7 +825,8 @@ data class QueryWorkResponse(val sessions: List<SessionCount> = emptyList(), val
     val image: Boolean = false,
 )
 /** clientMessageIds: the sends it records (SendMessageRequest.clientMessageId), for the outbox (工单 #115). */
-@Serializable data class UserMessage(val text: String = "", val attachments: List<AttachmentInfo> = emptyList(), val from: String = "", val fromName: String = "", val clientMessageIds: List<String> = emptyList())
+/** route: a MessageRoute, for one sent while a turn ran (工单 #302). */
+@Serializable data class UserMessage(val text: String = "", val attachments: List<AttachmentInfo> = emptyList(), val from: String = "", val fromName: String = "", val clientMessageIds: List<String> = emptyList(), val route: String = "")
 @Serializable data class AgentMessage(val text: String = "")
 @Serializable data class AgentDraft(val text: String = "", val whole: Boolean = false)
 /** title: the line it shows by when summary is its raw arguments (a session read from DSH's or Claude Desktop's records). */
@@ -1114,7 +1145,14 @@ typealias StartSessionSpec = StartSessionBody
     val attachments: List<AttachmentIn> = emptyList(),
     val clientMessageId: String = "",
     @Serializable(with = Int64::class) val clientSeq: Long = 0,
+    /** Into the running turn, or the next one (工单 #302): a SendMode. */
+    val mode: String = SendMode.UNSPECIFIED,
 )
+object SendMode {
+    const val UNSPECIFIED = "SEND_MODE_UNSPECIFIED"
+    const val STEER = "SEND_MODE_STEER"
+    const val QUEUE = "SEND_MODE_QUEUE"
+}
 @Serializable data class StartSessionRequest(val machineId: String, val session: StartSessionBody)
 
 // Contacts (docs/personas.md): aide.identity.v1.Persona and LocalService's calls for them.

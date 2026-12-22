@@ -15,7 +15,7 @@ sealed interface Item {
 
     /** from: who wrote it ("owner", an agent's client id, or "" when not known); fromName: an agent's name. */
     /** files: what went with it (工单 #143); text the words alone, without the list of them the machine adds for the agent. */
-    data class User(override val key: String, val text: String, val from: String = "", val fromName: String = "", val files: List<AttachmentInfo> = emptyList(), val turn: Int = 0) : Item
+    data class User(override val key: String, val text: String, val from: String = "", val fromName: String = "", val files: List<AttachmentInfo> = emptyList(), val turn: Int = 0, val route: String = "") : Item
     /** turnId: its turn's; kept: the pictures the turn kept of what its replies showed, by path (工单 #158), once the turn ends. */
     data class Agent(override val key: String, val text: String, val turnId: String = "", val kept: Map<String, AttachmentInfo> = emptyMap()) : Item
     /** The reply the agent is writing now; gone once a stored event follows. */
@@ -108,7 +108,7 @@ class Transcript {
                 }
                 if (e.turnStarted.woken) items += Item.Woken(key, currentTurn, e.turnStarted.wokenBy)
             }
-            e.userMessage != null -> items += Item.User(key, userWords(e.userMessage.text, e.userMessage.attachments.size), e.userMessage.from, e.userMessage.fromName, e.userMessage.attachments, turn = currentTurn)
+            e.userMessage != null -> items += Item.User(key, userWords(e.userMessage.text, e.userMessage.attachments.size), e.userMessage.from, e.userMessage.fromName, e.userMessage.attachments, turn = currentTurn, route = e.userMessage.route)
             e.agentMessage != null -> if (e.agentMessage.text.isNotBlank()) items += Item.Agent(key, e.agentMessage.text, e.turnId)
             e.toolCall != null -> {
                 val t = Tool(e.toolCall.callId, e.toolCall.name.ifEmpty { e.toolCall.kind }, e.toolCall.summary, title = e.toolCall.title, reason = e.toolCall.reason, decision = e.toolCall.decision, kind = e.toolCall.kind)

@@ -1,4 +1,5 @@
 import type { SessionEvent } from "@aide/proto/session";
+import type { SendWay } from "./sessions";
 import { userWords } from "./transcript";
 
 /**
@@ -33,6 +34,8 @@ export interface OutboxMessage {
   clientSeq: number;
   text: string;
   attachments: OutboxAttachment[];
+  /** Where the owner sent it while a turn ran (工单 #302); none when there was nothing to choose. */
+  way?: SendWay;
   status: OutboxStatus;
   /** Last delivery error shown inline when pending (waiting for network) or failed. */
   error?: string;
@@ -87,6 +90,7 @@ export function parseOutboxState(raw: string | null | undefined): OutboxState {
             clientSeq: Math.floor(it.clientSeq),
             text: typeof it.text === "string" ? it.text : "",
             attachments: Array.isArray(it.attachments) ? it.attachments.filter((a) => Boolean(a && typeof a === "object")) : [],
+            way: it.way === "steer" || it.way === "queue" ? it.way : undefined,
             status: it.status === "sending" || it.status === "sent" || it.status === "failed" ? it.status : "pending",
             error: typeof it.error === "string" && it.error !== "" ? it.error : undefined,
             createdAt: typeof it.createdAt === "string" ? it.createdAt : new Date(0).toISOString(),
@@ -184,6 +188,7 @@ export function enqueueOutbox(
     sessionId: string;
     text: string;
     attachments?: OutboxAttachment[];
+    way?: SendWay;
     now?: string;
     /** The session's last event seq the client holds now (see OutboxMessage.afterSeq). */
     afterSeq?: bigint;
@@ -197,6 +202,7 @@ export function enqueueOutbox(
     clientSeq: seq,
     text: input.text,
     attachments: input.attachments ?? [],
+    way: input.way,
     status: "pending",
     createdAt: now,
     updatedAt: now,

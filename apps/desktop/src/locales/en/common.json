@@ -830,6 +830,8 @@
     "retry": "Retry",
     "placeholder": "Message {{name}}",
     "sentIn": "Sent in “{{title}}”",
+    "queuedIn": "Queued in “{{title}}”: it goes with the next turn",
+    "steerFailedIn": "Couldn’t join the running turn: queued in “{{title}}” for the next one",
     "newStarted": "New conversation started",
     "newBecause": "New conversation: you changed the {{what}}",
     "defaultModel": "Default model",

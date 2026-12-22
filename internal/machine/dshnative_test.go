@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/samir2015dzh/aide/internal/provider"
+	"github.com/samir2015dzh/aide/internal/provider/acp"
 	"github.com/samir2015dzh/aide/internal/provider/acp/dshnative"
 )
 
@@ -33,6 +34,12 @@ func TestDSHNative(t *testing.T) {
 		}
 	}
 	own("never installed", worktree)
+	// Its sessions take a message mid-turn only where DSH Desktop runs them
+	// (工单 #302).
+	dsh := &acp.Provider{Native: h.n.dshNative}
+	if c, _ := h.n.truthfulCapabilities("deepseek", dsh, provider.Info{}); c.Steer {
+		t.Fatal("over ACP, DSH takes nothing mid-turn")
+	}
 
 	profile := filepath.Join(home, "profiles", "desktop")
 	if err := os.MkdirAll(profile, 0o700); err != nil {
@@ -40,6 +47,9 @@ func TestDSHNative(t *testing.T) {
 	}
 	if err := os.WriteFile(filepath.Join(profile, "package.json"), []byte(`{"dependencies":{"@aide/dsh-bridge":"file:x.tgz"}}`), 0o600); err != nil {
 		t.Fatal(err)
+	}
+	if c, _ := h.n.truthfulCapabilities("deepseek", dsh, provider.Info{}); !c.Steer {
+		t.Fatal("in DSH Desktop, DSH takes a message mid-turn")
 	}
 	if _, err := h.n.dshNative(ctx, worktree); !errors.Is(err, dshnative.ErrBridgeNotRunning) {
 		t.Fatalf("DSH Desktop closed: %v", err)

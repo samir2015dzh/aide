@@ -360,6 +360,22 @@
     "copyCode_win": "复制代码",
     "copyCommand_win": "复制命令"
   },
+  "way": {
+    "label": "这条消息怎么送",
+    "steer": "插话",
+    "queue": "排队",
+    "steerHint": "插进正在跑的这一轮，{{agent}} 走到下一步就会看到",
+    "queueHint": "等这一轮跑完，作为下一轮发出",
+    "agentCannot": "{{agent}} 不能在一轮中途收消息，这条会排到下一轮",
+    "othersTurn": "这一轮是别的 Agent 发起的，这条会排到下一轮",
+    "sendSteer": "插话发送",
+    "sendQueue": "排队发送",
+    "waiting": "排队中 · 下一轮发出",
+    "waitingSteerFailed": "没能插进这一轮，已改为排队 · 下一轮发出",
+    "steered": "插话",
+    "queued": "排队后发出",
+    "steerFailed": "没能插进上一轮，改在这一轮发出"
+  },
   "composer": {
     "label": "发给 {{agent}} 的消息"
   },

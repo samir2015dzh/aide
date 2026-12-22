@@ -538,7 +538,22 @@ message SessionEvent {
 | archived | Refused: an archived session is read-only; `UnarchiveSession` first |
 | queued | Merged into the prompt of the turn that has not started yet |
 | preparing | Inserted into this turn as soon as the agent starts; kept for the next turn if the agent cannot start |
-| running | Inserted into the current turn: Claude Code receives it at the next tool boundary (a user message written to stream-json), Codex uses `turn/steer` (with `expectedTurnId`). ACP agents do not support input mid-turn, so the message runs as the next turn right after this one ends, without passing through idle |
+| running | As `SendMessageRequest.mode` says (below). Unspecified: inserted into the current turn where the agent takes it, else the next turn |
+| waiting for an answer | The answer; with `SEND_MODE_QUEUE`, the next turn |
+
+**Into the running turn, or the next one** (`SendMode`, 工单 #302). `SEND_MODE_STEER` puts the message into the running turn; when that fails it waits for the next turn and says so (`MESSAGE_ROUTE_STEER_FAILED`), never dropped. `SEND_MODE_QUEUE` waits for the next turn, though the agent would take it now. A steered message goes past those waiting, which keep their order and are the next turn's prompt. Interrupting is neither: it ends the turn, and what waited is discarded as before.
+
+- `Session.steer` says of a session while its turn runs whether a message can go into it: yes, its agent never takes one mid-turn, or another agent asked for the turn. Unset from a machine that does not know `mode`: the apps offer no choice then, and send none.
+- `Session.queued_messages` are those waiting, in order, on every device; `UserMessage.route` says in the conversation how each message sent while a turn ran reached the agent.
+- The apps steer unless the owner picks the queue, as machines did before there was a choice; the pick holds for the turn it was made in.
+
+| Agent | A message mid-turn |
+|---|---|
+| Claude Code | Steers: a user message written to stream-json, seen at the next tool boundary |
+| Codex | Steers: `turn/steer` with `expectedTurnId`; refused (then queued) when the turn cannot take it |
+| DSH in DSH Desktop | Steers: `_aide/steer` of the Aide plugin (docs/dsh-takeover.md) |
+| DSH without it, and every other ACP agent (Antigravity, Gemini CLI, Qwen Code, custom ones) | Queues: ACP has one `session/prompt` per turn and no way into it |
+| omp, pi, ZCode | Queues: Aide's adapter has no way into their turn |
 
 - A turn's `TurnCompleted` appears only after the agent has handled all appended messages, so both `send --wait` and `start --wait` wait until those messages are handled.
 - When there are no further tool calls, Claude Code first gives this turn's result and then runs the appended message as a new turn (measured on 2.1.292). The adapter uses the echo from `--replay-user-messages` (`isReplay`) to tell whether a message has been received, holds back the result until it has, and still presents it as one turn.

@@ -152,7 +152,7 @@ export async function attachmentsOf(files: Draft[]): Promise<{ name: string; med
 const dictation: "mac" | "win" | "" = window.aide?.platform === "darwin" ? "mac" : window.aide?.platform === "win32" ? "win" : "";
 
 export function Composer({
-  value, onChange, onSend, placeholder, ariaLabel, state, disabled = false, readOnly = false, canSend = true, why, chips, telemetry, plus, mentions, sendLabel, attach, images = true, commands, actions,
+  value, onChange, onSend, placeholder, ariaLabel, state, disabled = false, readOnly = false, canSend = true, why, way, chips, telemetry, plus, mentions, sendLabel, attach, images = true, commands, actions,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -169,6 +169,8 @@ export function Composer({
   canSend?: boolean;
   /** A line over the box: why it can't send, or what the next message does (a new conversation…). */
   why?: { text: string; tone?: "warn" | "quiet"; action?: { label: string; run: () => void } };
+  /** While a turn runs: into it, or the next one (session/SendWay.tsx, 工单 #302). */
+  way?: ReactNode;
   /** The choices the message goes with, integrated as quiet ghost micro-buttons in the bar. */
   chips?: ReactNode;
   /** Live context window, tok/s throughput, and remaining plan quota telemetry under the box. */
@@ -293,6 +295,7 @@ export function Composer({
           {why.action && <button type="button" className="link" onClick={why.action.run}>{why.action.label}</button>}
         </div>
       )}
+      {way}
       <div className={`composer-box ${disabled ? "off" : ""} ${over ? "over" : ""}`}>
         {over && (
           <div className="composer-drop" aria-hidden="true">

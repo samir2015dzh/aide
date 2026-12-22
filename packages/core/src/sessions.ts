@@ -1,5 +1,5 @@
 import { timestampDate, type Timestamp } from "@bufbuild/protobuf/wkt";
-import { FailureKind, SessionStatus, type Question, type Session, type SessionCursor } from "@aide/proto/session";
+import { FailureKind, MessageRoute, SendMode, SessionStatus, SteerSupport, type Question, type Session, type SessionCursor } from "@aide/proto/session";
 import { codingAgentTitle } from "./agents";
 import { isYesterday, sameDay, withinWeek } from "./calendar";
 import { t } from "./i18n";
@@ -49,6 +49,38 @@ export function isActive(s: Session): boolean {
   return (
     s.status === SessionStatus.QUEUED || s.status === SessionStatus.PREPARING || s.status === SessionStatus.RUNNING
   );
+}
+
+/** Where a message sent while a turn runs goes: into that turn (插话), or the next one (排队). */
+export type SendWay = "steer" | "queue";
+
+/**
+ * The ways the owner's message can go while the session's turn runs (工单 #302): steer when its agent takes one
+ * mid-turn, else why it only waits. Undefined when there is nothing to choose: no turn runs, it asks (the message is
+ * the answer), or its machine does not know the choice and would not honour it.
+ */
+export function sendWays(s: Session): { steer: true } | { steer: false; why: "agent" | "turn" } | undefined {
+  if (s.status !== SessionStatus.RUNNING) return undefined;
+  switch (s.steer) {
+    case SteerSupport.YES:
+      return { steer: true };
+    case SteerSupport.AGENT_CANNOT:
+      return { steer: false, why: "agent" };
+    case SteerSupport.OTHERS_TURN:
+      return { steer: false, why: "turn" };
+    default:
+      return undefined;
+  }
+}
+
+/** The way as a request says it; one without a choice leaves it to the machine, as before there was one. */
+export function sendMode(way: SendWay | undefined): SendMode {
+  return way === "steer" ? SendMode.STEER : way === "queue" ? SendMode.QUEUE : SendMode.UNSPECIFIED;
+}
+
+/** Whether the message with this id waits for the next turn, and whether it was to go into the running one; else unspecified. */
+export function queuedRoute(s: Session | undefined, clientMessageId: string): MessageRoute {
+  return s?.queuedMessages.find((q) => q.clientMessageIds.includes(clientMessageId))?.route ?? MessageRoute.UNSPECIFIED;
 }
 
 /** A turn that the owner can interrupt. */

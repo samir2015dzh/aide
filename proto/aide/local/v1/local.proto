@@ -1527,6 +1527,8 @@ message SendMessageRequest {
   string client_message_id = 4;
   // Optional client-local monotonic outbox sequence number (工单 #115).
   uint64 client_seq = 5;
+  // Into the running turn, or the next one (工单 #302).
+  aide.session.v1.SendMode mode = 6;
 }
 
 message InterruptSessionRequest {

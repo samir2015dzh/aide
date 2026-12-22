@@ -3,8 +3,8 @@ import { useTranslation } from "react-i18next";
 import type { Client, Machine } from "@aide/proto/local";
 import { Workspace } from "@aide/proto/identity";
 import {
-  FailureKind, SessionLink, SessionStatus,
-  type AttachmentInfo, type CacheWarmupEvent, type Failure, type ForwardedInfo, type Session, type SessionEvent, type SessionRescued, type ToolCall, type ToolResult,
+  FailureKind, MessageRoute, SessionLink, SessionStatus,
+  type AttachmentInfo, type CacheWarmupEvent, type Failure, type ForwardedInfo, type QueuedMessage, type Session, type SessionEvent, type SessionRescued, type ToolCall, type ToolResult,
 } from "@aide/proto/session";
 import {
   agoText, autoAllowTrace, checkpoints, clockText, codingBotState, dateOf, displayTitle, elapsedSeconds, codingAgentTitle, createdDate, currentTurn,
@@ -13,7 +13,7 @@ import {
   turnStartedAt, turnTimeLine, durationText, lostDuring, stateLine, t as coreT, listedModel, attachmentKind, sizeText,
   type OutboxMessage, type StageChecklist, type Step, type TurnText, type Deliverable,
   deliverableFile, replyDeliverables, turnCopyText, turnTexts, backgroundStoppedLine, backgroundStoppedTitle, wokenTitle,
-  modelSwitchHelps, retryableFailure, withContext,
+  modelSwitchHelps, retryableFailure, userWords, withContext,
   withCatalogModels,
 } from "@aide/core";
 import { AgentLogo, Mark, agentName } from "@aide/ui";
@@ -60,6 +60,7 @@ import { rememberSent, retryPictures, usePicture } from "./sentFiles";
 import { Lightbox, PicturesContext, ReplyContext, shownPictures } from "./Picture";
 import { ResetTimes, RetryAt } from "./ResetTimes";
 import { freshModels } from "../agents";
+import { SendWayChooser, WayLabel, useSendWay } from "./SendWay";
 /**
  * The conversation, newest at the bottom, ending with the reply the agent is
  * still writing (draft); while a turn is live, the control area sits over
@@ -174,6 +175,9 @@ export function Chat({ s, events, drafting, live: liveDraft, failed }: { s: Sess
   };
 
   const outbox = useSessionOutbox(s.sessionId);
+  // Those the machine has waiting for the next turn show as it says them (QueuedRows), on every device alike.
+  const waiting = new Set(s.queuedMessages.flatMap((q) => q.clientMessageIds));
+  const unsent = outbox.filter((it) => !waiting.has(it.id));
   // The person's own message, sent from here: back to the end with it, however far up they were (所有者裁定
   // 2026-12-04, 工单 #241). Only one new since this conversation opened; another conversation's are not.
   const queued = useRef<{ id: string; ids: ReadonlySet<string> } | null>(null);
@@ -286,7 +290,8 @@ export function Chat({ s, events, drafting, live: liveDraft, failed }: { s: Sess
         }}
         foot={
           <>
-            {outbox.length > 0 && <OutboxRows items={outbox} />}
+            {s.queuedMessages.length > 0 && <QueuedRows items={s.queuedMessages} starter={s.createdBy} clients={st.clients} />}
+            {unsent.length > 0 && <OutboxRows items={unsent} />}
             <Stale s={s} behind={(events.at(-1)?.seq ?? 0n) < (s.progress?.lastEventSeq ?? 0n)} failed={failed} />
             {isFailed(s) && (failure || s.error !== "" || s.status === SessionStatus.CRASHED) && <Failed s={s} failure={failure} grant={who} />}
             {s.status === SessionStatus.IDLE && !isFailed(s) && !isInterruption(failure) && items.length > 0 && <DoneLine text={mine ? t("chat.turnDoneYou") : t("chat.turnDone", { grant })} />}
@@ -787,6 +792,16 @@ function sameStep(a: Step, b: Step): boolean {
   }
 }
 
+/**
+ * Who wrote a message, when it is said: the one who started the session speaks on the right with no name (the card
+ * says who); anyone else who wrote into it (you, in a session one of your agents started; another agent) is named: by
+ * the name its connection has now, not the one kept with the message (工单 #101: "Muse (<its address>)" from before #85).
+ */
+function writtenBy(from: string, fromName: string, starter: string, clients: Client[], you: string): string | undefined {
+  if (from === "" || from === starter) return undefined;
+  return from === "owner" ? you : agentName(clients.find((c) => c.clientId === from)?.label || fromName || from);
+}
+
 function RowView({ it, rowKey, end, turn, live, sessionId, clients, grant, starter, previous, rollback, fork, editResend }: RowProps) {
   const { t } = useTranslation("session");
   switch (it.kind) {
@@ -794,16 +809,8 @@ function RowView({ it, rowKey, end, turn, live, sessionId, clients, grant, start
       if (it.woken) return <><TimeLine at={it.at} previous={previous} /><WokenLine turn={it.turn} by={it.wokenBy ?? ""} /></>;
       return <TimeLine at={it.at} previous={previous} />;
     case "user": {
-      // The one who started the session speaks on the right with no name (the card says who); anyone else
-      // who wrote into it (you, in a session one of your agents started; another agent) is named: by the name its
-      // connection has now, not the one kept with the message (工单 #101: "Muse (<its address>)" from before #85).
-      const by =
-        it.from === "" || it.from === starter
-          ? undefined
-          : it.from === "owner"
-            ? t("chat.fromYou")
-            : agentName(clients.find((c) => c.clientId === it.from)?.label || it.fromName || it.from);
-      return <UserBubble text={it.text} at={it.at} by={by} seq={it.seq} rollback={rollback} fork={fork} editResend={editResend} files={it.attachments} forwarded={it.forwarded} />;
+      const by = writtenBy(it.from, it.fromName, starter, clients, t("chat.fromYou"));
+      return <UserBubble text={it.text} at={it.at} by={by} seq={it.seq} rollback={rollback} fork={fork} editResend={editResend} files={it.attachments} forwarded={it.forwarded} route={it.route} />;
     }
     case "agent":
       // A turn's reply is one, however many times it writes: when it is over, its last words say when and Copy.
@@ -1019,7 +1026,8 @@ function CacheWarmupRow({ warmup }: { warmup: CacheWarmupEvent }) {
  * What was sent to the agent, on the right; no name (the info card says who). On hover, its actions (when it was sent,
  * Copy, Fork, Inline Edit #206, rolling back): the user-actions slot, as dsh-rewind seats its rewind (工单 #248).
  * by: who wrote it, when that isn't who the conversation belongs to. seq: its stored event's, its durable id, which
- * its actions address it by; none for a message not stored yet.
+ * its actions address it by; none for a message not stored yet. route: how it reached the agent, when it was sent
+ * while a turn ran (工单 #302).
  */
 export function UserBubble({
   text,
@@ -1031,6 +1039,7 @@ export function UserBubble({
   editResend,
   files = [],
   forwarded,
+  route,
 }: {
   text: string;
   at?: Date;
@@ -1041,6 +1050,7 @@ export function UserBubble({
   editResend?: (edited: string) => Promise<void>;
   files?: AttachmentInfo[];
   forwarded?: ForwardedInfo;
+  route?: MessageRoute;
 }) {
   const { t } = useTranslation("session");
   const [editing, setEditing] = useState(false);
@@ -1080,6 +1090,7 @@ export function UserBubble({
   return (
     <div className={`um ${editing ? "editing" : ""}`} data-message-seq={seq === undefined ? undefined : String(seq)}>
       {by && <div className="um-by">{by}</div>}
+      <WayLabel route={route} />
       {forwarded && (forwarded.sourceSessionTitle || forwarded.sourceMachineName || forwarded.sourceSessionId) && (
         <div className="um-fwd" data-testid="forwarded-attribution">
           <Icon name="reply" className="sm" />
@@ -1733,8 +1744,8 @@ export function ControlBar({ panel, onHeight, lift = 0, children }: { panel?: Re
 
 /**
  * Where the owner writes to a session the owner started: ↩ sends, ⇧↩ breaks the line, nothing is sent while an
- * input method composes. Sent while a turn runs, the message joins it or runs next, as the agent takes it; while
- * the agent asks, it is the answer. Failures become a toast and the text stays.
+ * input method composes. Sent while a turn runs, the message joins it or runs next, as chosen over the box (工单
+ * #302); while the agent asks, it is the answer. Failures become a toast and the text stays.
  */
 const MessageBox = memo(MessageBoxView);
 
@@ -1868,6 +1879,8 @@ function MessageBoxView({ s, events, onHeight }: { s: Session; events: SessionEv
     }
   };
 
+  const sendWay = useSendWay(other ? undefined : s);
+
   // Those the next message carries: not delivered, nor riding on one still queued (工单 #291 #9).
   const notesNow = () => notesToSend(loadNotes(s.sessionId), (id) => desktopOutbox().queued(id)).length;
   const [pendingNotesCount, setPendingNotesCount] = useState(notesNow);
@@ -1928,7 +1941,7 @@ function MessageBoxView({ s, events, onHeight }: { s: Session; events: SessionEv
         }
         markNotesSent(s.sessionId, notes.ids);
       } else {
-        const item = desktopOutbox().enqueue(s.sessionId, finalText, attachments, s.progress?.lastEventSeq);
+        const item = desktopOutbox().enqueue(s.sessionId, finalText, attachments, s.progress?.lastEventSeq, sendWay?.way);
         // From here they follow the queued message: delivered once it went, pending again if cancelled (工单 #291 #9).
         markNotesSent(s.sessionId, notes.ids, item.id);
         const now = desktopOutbox().outcome(item.id);
@@ -1963,6 +1976,8 @@ function MessageBoxView({ s, events, onHeight }: { s: Session; events: SessionEv
         onChange={(v) => (setText(v), state.kind === "error" && setState({ kind: "idle" }))}
         onSend={() => void send()}
         placeholder={t("composer.label", { agent })}
+        way={sendWay && <SendWayChooser agent={agent} {...sendWay} />}
+        sendLabel={sendWay?.label}
         state={state}
         attach={attach}
         images={a?.capabilities?.images ?? true}
@@ -2100,6 +2115,31 @@ export function turnStart(s: Session, events: SessionEvent[]): Date {
 }
 
 
+/** What waits on the machine for the next turn (工单 #302), in the order the agent will be given it. */
+function QueuedRows({ items, starter, clients }: { items: QueuedMessage[]; starter: string; clients: Client[] }) {
+  const { t } = useTranslation("session");
+  return (
+    <div className="outbox-list" data-testid="queued-list" aria-live="polite">
+      {items.map((q, i) => {
+        const by = writtenBy(q.from, q.fromName, starter, clients, t("chat.fromYou"));
+        return (
+          <div key={q.clientMessageIds[0] ?? i} className="outbox-item outbox-waiting">
+            {by && <div className="um-by">{by}</div>}
+            <div className="ubub">
+              <div className="umsg">{userWords(q.text, q.attachments.length)}</div>
+              {q.attachments.length > 0 && <div className="outbox-meta">{t("chat.outbox.attachments", { count: q.attachments.length })}</div>}
+              <div className="outbox-meta outbox-wait">
+                <Icon name="clock" className="sm" />
+                {t(q.route === MessageRoute.STEER_FAILED ? "way.waitingSteerFailed" : "way.waiting")}
+              </div>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 /** Local outbound queue items shown inline with truthful delivery state (工单 #115). */
 function OutboxRows({ items }: { items: OutboxMessage[] }) {
   const { t } = useTranslation("session");
@@ -2142,7 +2182,7 @@ function OutboxRows({ items }: { items: OutboxMessage[] }) {
                 )
               )}
               <div className="outbox-meta" style={{ fontSize: "12px", marginTop: "4px", display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
-                <span>#{item.clientSeq} · {statusLabel}</span>
+                <span>#{item.clientSeq} · {item.way ? `${t(`way.${item.way}`)} · ` : ""}{statusLabel}</span>
                 {/* The transport's own error is the log's (工单 #139): the state above says what it means. */}
                 {unsent && (
                   <>
