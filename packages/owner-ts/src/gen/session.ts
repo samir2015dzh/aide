@@ -1084,6 +1084,7 @@ export class Session {
   pinned: boolean = false;
   quotaResumeAt: Timestamp | null = null;
   draft: SessionDraft | null = null;
+  interruptionDismissed: boolean = false;
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -1147,6 +1148,7 @@ export class Session {
     if (f55 !== null) w.message(55, f55.encode());
     const f56 = this.draft;
     if (f56 !== null) w.message(56, f56.encode());
+    if (!(!this.interruptionDismissed)) w.tagged(57, WIRE_VARINT).varint(this.interruptionDismissed ? 1 : 0);
     return w.finish();
   }
 
@@ -1401,6 +1403,11 @@ export class Session {
         case 56:
           if (r.wire === WIRE_BYTES) {
             m.draft = SessionDraft.decode(r.bytes());
+          } else r.skip();
+          break;
+        case 57:
+          if (r.wire === WIRE_VARINT) {
+            m.interruptionDismissed = r.varint() !== 0;
           } else r.skip();
           break;
         default:

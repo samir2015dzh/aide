@@ -20907,7 +20907,7 @@ const file_aide_local_v1_local_proto_rawDesc = "" +
 	"\x14TICKET_STATE_WAITING\x10\x03\x12\x1f\n" +
 	"\x1bTICKET_STATE_PENDING_REVIEW\x10\x04\x12\x15\n" +
 	"\x11TICKET_STATE_DONE\x10\x05\x12\x1a\n" +
-	"\x16TICKET_STATE_CANCELLED\x10\x062\xe3\x8d\x01\n" +
+	"\x16TICKET_STATE_CANCELLED\x10\x062ю\x01\n" +
 	"\fLocalService\x12N\n" +
 	"\tGetStatus\x12\x1f.aide.local.v1.GetStatusRequest\x1a .aide.local.v1.GetStatusResponse\x12D\n" +
 	"\x05Watch\x12\x1b.aide.local.v1.WatchRequest\x1a\x1c.aide.local.v1.WatchResponse0\x01\x12W\n" +
@@ -20999,7 +20999,8 @@ const file_aide_local_v1_local_proto_rawDesc = "" +
 	"\rDeleteSession\x12#.aide.local.v1.DeleteSessionRequest\x1a$.aide.local.v1.DeleteSessionResponse\x12T\n" +
 	"\rRenameSession\x12#.aide.local.v1.RenameSessionRequest\x1a\x1e.aide.local.v1.SessionResponse\x12Z\n" +
 	"\x0fMarkSessionSeen\x12'.aide.session.v1.MarkSessionSeenRequest\x1a\x1e.aide.local.v1.SessionResponse\x12\\\n" +
-	"\x10SetSessionPinned\x12(.aide.session.v1.SetSessionPinnedRequest\x1a\x1e.aide.local.v1.SessionResponse\x12Z\n" +
+	"\x10SetSessionPinned\x12(.aide.session.v1.SetSessionPinnedRequest\x1a\x1e.aide.local.v1.SessionResponse\x12l\n" +
+	"\x18SetInterruptionDismissed\x120.aide.session.v1.SetInterruptionDismissedRequest\x1a\x1e.aide.local.v1.SessionResponse\x12Z\n" +
 	"\x0fSetSessionDraft\x12'.aide.session.v1.SetSessionDraftRequest\x1a\x1e.aide.local.v1.SessionResponse\x12]\n" +
 	"\x0eAnswerQuestion\x12$.aide.local.v1.AnswerQuestionRequest\x1a%.aide.local.v1.AnswerQuestionResponse\x12J\n" +
 	"\aGetDiff\x12\x1d.aide.local.v1.GetDiffRequest\x1a .aide.session.v1.GetDiffResponse\x12b\n" +
@@ -21498,68 +21499,69 @@ var file_aide_local_v1_local_proto_goTypes = []any{
 	(*v1.GetSessionStatsRequest)(nil),             // 369: aide.session.v1.GetSessionStatsRequest
 	(*v1.MarkSessionSeenRequest)(nil),             // 370: aide.session.v1.MarkSessionSeenRequest
 	(*v1.SetSessionPinnedRequest)(nil),            // 371: aide.session.v1.SetSessionPinnedRequest
-	(*v1.SetSessionDraftRequest)(nil),             // 372: aide.session.v1.SetSessionDraftRequest
-	(*v1.GetSessionInsightsRequest)(nil),          // 373: aide.session.v1.GetSessionInsightsRequest
-	(*v1.GetSessionPullRequestRequest)(nil),       // 374: aide.session.v1.GetSessionPullRequestRequest
-	(*v1.ListCheckpointsRequest)(nil),             // 375: aide.session.v1.ListCheckpointsRequest
-	(*v1.ClearCheckpointsRequest)(nil),            // 376: aide.session.v1.ClearCheckpointsRequest
-	(*v12.CheckRoomMembersRequest)(nil),           // 377: aide.machine.v1.CheckRoomMembersRequest
-	(*v12.ListFoldersResponse)(nil),               // 378: aide.machine.v1.ListFoldersResponse
-	(*v12.TestAgentResponse)(nil),                 // 379: aide.machine.v1.TestAgentResponse
-	(*v12.StartAgentLoginResponse)(nil),           // 380: aide.machine.v1.StartAgentLoginResponse
-	(*v12.ChangeAgentAccountResponse)(nil),        // 381: aide.machine.v1.ChangeAgentAccountResponse
-	(*v12.GetProjectIgnoreResponse)(nil),          // 382: aide.machine.v1.GetProjectIgnoreResponse
-	(*v12.SetProjectIgnoreResponse)(nil),          // 383: aide.machine.v1.SetProjectIgnoreResponse
-	(*v1.ToolOutputChunk)(nil),                    // 384: aide.session.v1.ToolOutputChunk
-	(*v1.ReadAttachmentResponse)(nil),             // 385: aide.session.v1.ReadAttachmentResponse
-	(*v1.AntigravitySessionStats)(nil),            // 386: aide.session.v1.AntigravitySessionStats
-	(*v1.GetDiffResponse)(nil),                    // 387: aide.session.v1.GetDiffResponse
-	(*v1.SessionInsights)(nil),                    // 388: aide.session.v1.SessionInsights
-	(*v1.SessionPullRequest)(nil),                 // 389: aide.session.v1.SessionPullRequest
-	(*v1.PushSessionResponse)(nil),                // 390: aide.session.v1.PushSessionResponse
-	(*v1.ListCheckpointsResponse)(nil),            // 391: aide.session.v1.ListCheckpointsResponse
-	(*v1.ClearCheckpointsResponse)(nil),           // 392: aide.session.v1.ClearCheckpointsResponse
-	(*v12.ReadDSHSessionResponse)(nil),            // 393: aide.machine.v1.ReadDSHSessionResponse
-	(*v12.SetDSHTakeoverResponse)(nil),            // 394: aide.machine.v1.SetDSHTakeoverResponse
-	(*v12.SendDSHMessageResponse)(nil),            // 395: aide.machine.v1.SendDSHMessageResponse
-	(*v12.InterruptDSHSessionResponse)(nil),       // 396: aide.machine.v1.InterruptDSHSessionResponse
-	(*v12.PrepareDSHBridgeResponse)(nil),          // 397: aide.machine.v1.PrepareDSHBridgeResponse
-	(*v12.InstallDSHBridgeResponse)(nil),          // 398: aide.machine.v1.InstallDSHBridgeResponse
-	(*v12.ListRoomMessagesResponse)(nil),          // 399: aide.machine.v1.ListRoomMessagesResponse
-	(*v12.RoomMessage)(nil),                       // 400: aide.machine.v1.RoomMessage
-	(*v12.DeleteRoomResponse)(nil),                // 401: aide.machine.v1.DeleteRoomResponse
-	(*v12.DeleteRoomMessageResponse)(nil),         // 402: aide.machine.v1.DeleteRoomMessageResponse
-	(*v12.CheckRoomMembersResponse)(nil),          // 403: aide.machine.v1.CheckRoomMembersResponse
-	(*v12.ListHooksResponse)(nil),                 // 404: aide.machine.v1.ListHooksResponse
-	(*v12.HookSecret)(nil),                        // 405: aide.machine.v1.HookSecret
-	(*v12.DeleteHookResponse)(nil),                // 406: aide.machine.v1.DeleteHookResponse
-	(*v12.TestHookResult)(nil),                    // 407: aide.machine.v1.TestHookResult
-	(*v12.DSHSessionOptionsResponse)(nil),         // 408: aide.machine.v1.DSHSessionOptionsResponse
-	(*v12.ReadClaudeSessionResponse)(nil),         // 409: aide.machine.v1.ReadClaudeSessionResponse
-	(*v12.ContinueClaudeSessionResponse)(nil),     // 410: aide.machine.v1.ContinueClaudeSessionResponse
-	(*v12.ReadAntigravitySessionResponse)(nil),    // 411: aide.machine.v1.ReadAntigravitySessionResponse
-	(*v12.SaveAutomationResponse)(nil),            // 412: aide.machine.v1.SaveAutomationResponse
-	(*v12.DeleteAutomationResponse)(nil),          // 413: aide.machine.v1.DeleteAutomationResponse
-	(*v12.RunAutomationResponse)(nil),             // 414: aide.machine.v1.RunAutomationResponse
-	(*v12.ListAutomationRunsResponse)(nil),        // 415: aide.machine.v1.ListAutomationRunsResponse
-	(*v12.ReleaseHeldMessageResponse)(nil),        // 416: aide.machine.v1.ReleaseHeldMessageResponse
-	(*v12.ListCustomAgentsResponse)(nil),          // 417: aide.machine.v1.ListCustomAgentsResponse
-	(*v12.SaveCustomAgentResponse)(nil),           // 418: aide.machine.v1.SaveCustomAgentResponse
-	(*v12.RemoveCustomAgentResponse)(nil),         // 419: aide.machine.v1.RemoveCustomAgentResponse
-	(*v12.TestCustomAgentResponse)(nil),           // 420: aide.machine.v1.TestCustomAgentResponse
-	(*v12.ListACPRegistryResponse)(nil),           // 421: aide.machine.v1.ListACPRegistryResponse
-	(*v12.InstallACPRegistryAgentResponse)(nil),   // 422: aide.machine.v1.InstallACPRegistryAgentResponse
-	(*v12.UpdateAgentResponse)(nil),               // 423: aide.machine.v1.UpdateAgentResponse
-	(*v12.UpdateMachineResponse)(nil),             // 424: aide.machine.v1.UpdateMachineResponse
-	(*v1.RestartSessionResponse)(nil),             // 425: aide.session.v1.RestartSessionResponse
-	(*v12.GetQuotaRecoveryPolicyResponse)(nil),    // 426: aide.machine.v1.GetQuotaRecoveryPolicyResponse
-	(*v12.SetQuotaRecoveryPolicyResponse)(nil),    // 427: aide.machine.v1.SetQuotaRecoveryPolicyResponse
-	(*v12.ListAccountSwitchLogResponse)(nil),      // 428: aide.machine.v1.ListAccountSwitchLogResponse
-	(*v12.TriggerQuotaRecoveryResponse)(nil),      // 429: aide.machine.v1.TriggerQuotaRecoveryResponse
-	(*v12.ListMachineResourcesResponse)(nil),      // 430: aide.machine.v1.ListMachineResourcesResponse
-	(*v1.UpsertAgentTodoResponse)(nil),            // 431: aide.session.v1.UpsertAgentTodoResponse
-	(*v1.DeleteAgentTodoResponse)(nil),            // 432: aide.session.v1.DeleteAgentTodoResponse
-	(*v12.RunMiniAssistantResponse)(nil),          // 433: aide.machine.v1.RunMiniAssistantResponse
+	(*v1.SetInterruptionDismissedRequest)(nil),    // 372: aide.session.v1.SetInterruptionDismissedRequest
+	(*v1.SetSessionDraftRequest)(nil),             // 373: aide.session.v1.SetSessionDraftRequest
+	(*v1.GetSessionInsightsRequest)(nil),          // 374: aide.session.v1.GetSessionInsightsRequest
+	(*v1.GetSessionPullRequestRequest)(nil),       // 375: aide.session.v1.GetSessionPullRequestRequest
+	(*v1.ListCheckpointsRequest)(nil),             // 376: aide.session.v1.ListCheckpointsRequest
+	(*v1.ClearCheckpointsRequest)(nil),            // 377: aide.session.v1.ClearCheckpointsRequest
+	(*v12.CheckRoomMembersRequest)(nil),           // 378: aide.machine.v1.CheckRoomMembersRequest
+	(*v12.ListFoldersResponse)(nil),               // 379: aide.machine.v1.ListFoldersResponse
+	(*v12.TestAgentResponse)(nil),                 // 380: aide.machine.v1.TestAgentResponse
+	(*v12.StartAgentLoginResponse)(nil),           // 381: aide.machine.v1.StartAgentLoginResponse
+	(*v12.ChangeAgentAccountResponse)(nil),        // 382: aide.machine.v1.ChangeAgentAccountResponse
+	(*v12.GetProjectIgnoreResponse)(nil),          // 383: aide.machine.v1.GetProjectIgnoreResponse
+	(*v12.SetProjectIgnoreResponse)(nil),          // 384: aide.machine.v1.SetProjectIgnoreResponse
+	(*v1.ToolOutputChunk)(nil),                    // 385: aide.session.v1.ToolOutputChunk
+	(*v1.ReadAttachmentResponse)(nil),             // 386: aide.session.v1.ReadAttachmentResponse
+	(*v1.AntigravitySessionStats)(nil),            // 387: aide.session.v1.AntigravitySessionStats
+	(*v1.GetDiffResponse)(nil),                    // 388: aide.session.v1.GetDiffResponse
+	(*v1.SessionInsights)(nil),                    // 389: aide.session.v1.SessionInsights
+	(*v1.SessionPullRequest)(nil),                 // 390: aide.session.v1.SessionPullRequest
+	(*v1.PushSessionResponse)(nil),                // 391: aide.session.v1.PushSessionResponse
+	(*v1.ListCheckpointsResponse)(nil),            // 392: aide.session.v1.ListCheckpointsResponse
+	(*v1.ClearCheckpointsResponse)(nil),           // 393: aide.session.v1.ClearCheckpointsResponse
+	(*v12.ReadDSHSessionResponse)(nil),            // 394: aide.machine.v1.ReadDSHSessionResponse
+	(*v12.SetDSHTakeoverResponse)(nil),            // 395: aide.machine.v1.SetDSHTakeoverResponse
+	(*v12.SendDSHMessageResponse)(nil),            // 396: aide.machine.v1.SendDSHMessageResponse
+	(*v12.InterruptDSHSessionResponse)(nil),       // 397: aide.machine.v1.InterruptDSHSessionResponse
+	(*v12.PrepareDSHBridgeResponse)(nil),          // 398: aide.machine.v1.PrepareDSHBridgeResponse
+	(*v12.InstallDSHBridgeResponse)(nil),          // 399: aide.machine.v1.InstallDSHBridgeResponse
+	(*v12.ListRoomMessagesResponse)(nil),          // 400: aide.machine.v1.ListRoomMessagesResponse
+	(*v12.RoomMessage)(nil),                       // 401: aide.machine.v1.RoomMessage
+	(*v12.DeleteRoomResponse)(nil),                // 402: aide.machine.v1.DeleteRoomResponse
+	(*v12.DeleteRoomMessageResponse)(nil),         // 403: aide.machine.v1.DeleteRoomMessageResponse
+	(*v12.CheckRoomMembersResponse)(nil),          // 404: aide.machine.v1.CheckRoomMembersResponse
+	(*v12.ListHooksResponse)(nil),                 // 405: aide.machine.v1.ListHooksResponse
+	(*v12.HookSecret)(nil),                        // 406: aide.machine.v1.HookSecret
+	(*v12.DeleteHookResponse)(nil),                // 407: aide.machine.v1.DeleteHookResponse
+	(*v12.TestHookResult)(nil),                    // 408: aide.machine.v1.TestHookResult
+	(*v12.DSHSessionOptionsResponse)(nil),         // 409: aide.machine.v1.DSHSessionOptionsResponse
+	(*v12.ReadClaudeSessionResponse)(nil),         // 410: aide.machine.v1.ReadClaudeSessionResponse
+	(*v12.ContinueClaudeSessionResponse)(nil),     // 411: aide.machine.v1.ContinueClaudeSessionResponse
+	(*v12.ReadAntigravitySessionResponse)(nil),    // 412: aide.machine.v1.ReadAntigravitySessionResponse
+	(*v12.SaveAutomationResponse)(nil),            // 413: aide.machine.v1.SaveAutomationResponse
+	(*v12.DeleteAutomationResponse)(nil),          // 414: aide.machine.v1.DeleteAutomationResponse
+	(*v12.RunAutomationResponse)(nil),             // 415: aide.machine.v1.RunAutomationResponse
+	(*v12.ListAutomationRunsResponse)(nil),        // 416: aide.machine.v1.ListAutomationRunsResponse
+	(*v12.ReleaseHeldMessageResponse)(nil),        // 417: aide.machine.v1.ReleaseHeldMessageResponse
+	(*v12.ListCustomAgentsResponse)(nil),          // 418: aide.machine.v1.ListCustomAgentsResponse
+	(*v12.SaveCustomAgentResponse)(nil),           // 419: aide.machine.v1.SaveCustomAgentResponse
+	(*v12.RemoveCustomAgentResponse)(nil),         // 420: aide.machine.v1.RemoveCustomAgentResponse
+	(*v12.TestCustomAgentResponse)(nil),           // 421: aide.machine.v1.TestCustomAgentResponse
+	(*v12.ListACPRegistryResponse)(nil),           // 422: aide.machine.v1.ListACPRegistryResponse
+	(*v12.InstallACPRegistryAgentResponse)(nil),   // 423: aide.machine.v1.InstallACPRegistryAgentResponse
+	(*v12.UpdateAgentResponse)(nil),               // 424: aide.machine.v1.UpdateAgentResponse
+	(*v12.UpdateMachineResponse)(nil),             // 425: aide.machine.v1.UpdateMachineResponse
+	(*v1.RestartSessionResponse)(nil),             // 426: aide.session.v1.RestartSessionResponse
+	(*v12.GetQuotaRecoveryPolicyResponse)(nil),    // 427: aide.machine.v1.GetQuotaRecoveryPolicyResponse
+	(*v12.SetQuotaRecoveryPolicyResponse)(nil),    // 428: aide.machine.v1.SetQuotaRecoveryPolicyResponse
+	(*v12.ListAccountSwitchLogResponse)(nil),      // 429: aide.machine.v1.ListAccountSwitchLogResponse
+	(*v12.TriggerQuotaRecoveryResponse)(nil),      // 430: aide.machine.v1.TriggerQuotaRecoveryResponse
+	(*v12.ListMachineResourcesResponse)(nil),      // 431: aide.machine.v1.ListMachineResourcesResponse
+	(*v1.UpsertAgentTodoResponse)(nil),            // 432: aide.session.v1.UpsertAgentTodoResponse
+	(*v1.DeleteAgentTodoResponse)(nil),            // 433: aide.session.v1.DeleteAgentTodoResponse
+	(*v12.RunMiniAssistantResponse)(nil),          // 434: aide.machine.v1.RunMiniAssistantResponse
 }
 var file_aide_local_v1_local_proto_depIdxs = []int32{
 	22,  // 0: aide.local.v1.WatchResponse.status:type_name -> aide.local.v1.GetStatusResponse
@@ -21845,300 +21847,302 @@ var file_aide_local_v1_local_proto_depIdxs = []int32{
 	172, // 280: aide.local.v1.LocalService.RenameSession:input_type -> aide.local.v1.RenameSessionRequest
 	370, // 281: aide.local.v1.LocalService.MarkSessionSeen:input_type -> aide.session.v1.MarkSessionSeenRequest
 	371, // 282: aide.local.v1.LocalService.SetSessionPinned:input_type -> aide.session.v1.SetSessionPinnedRequest
-	372, // 283: aide.local.v1.LocalService.SetSessionDraft:input_type -> aide.session.v1.SetSessionDraftRequest
-	163, // 284: aide.local.v1.LocalService.AnswerQuestion:input_type -> aide.local.v1.AnswerQuestionRequest
-	180, // 285: aide.local.v1.LocalService.GetDiff:input_type -> aide.local.v1.GetDiffRequest
-	373, // 286: aide.local.v1.LocalService.GetSessionInsights:input_type -> aide.session.v1.GetSessionInsightsRequest
-	374, // 287: aide.local.v1.LocalService.GetSessionPullRequest:input_type -> aide.session.v1.GetSessionPullRequestRequest
-	181, // 288: aide.local.v1.LocalService.PushSession:input_type -> aide.local.v1.PushSessionRequest
-	182, // 289: aide.local.v1.LocalService.RollbackSession:input_type -> aide.local.v1.RollbackSessionRequest
-	183, // 290: aide.local.v1.LocalService.ForkSession:input_type -> aide.local.v1.ForkSessionRequest
-	375, // 291: aide.local.v1.LocalService.ListSessionCheckpoints:input_type -> aide.session.v1.ListCheckpointsRequest
-	376, // 292: aide.local.v1.LocalService.ClearSessionCheckpoints:input_type -> aide.session.v1.ClearCheckpointsRequest
-	187, // 293: aide.local.v1.LocalService.ListDSHSessions:input_type -> aide.local.v1.ListDSHSessionsRequest
-	216, // 294: aide.local.v1.LocalService.ReadDSHSession:input_type -> aide.local.v1.ReadDSHSessionRequest
-	210, // 295: aide.local.v1.LocalService.SetDSHTakeover:input_type -> aide.local.v1.SetDSHTakeoverRequest
-	211, // 296: aide.local.v1.LocalService.SendDSHMessage:input_type -> aide.local.v1.SendDSHMessageRequest
-	213, // 297: aide.local.v1.LocalService.InterruptDSHSession:input_type -> aide.local.v1.InterruptDSHSessionRequest
-	214, // 298: aide.local.v1.LocalService.PrepareDSHBridge:input_type -> aide.local.v1.PrepareDSHBridgeRequest
-	215, // 299: aide.local.v1.LocalService.InstallDSHBridge:input_type -> aide.local.v1.InstallDSHBridgeRequest
-	229, // 300: aide.local.v1.LocalService.OpenDirectRoom:input_type -> aide.local.v1.OpenDirectRoomRequest
-	231, // 301: aide.local.v1.LocalService.ListRoomMessages:input_type -> aide.local.v1.ListRoomMessagesRequest
-	232, // 302: aide.local.v1.LocalService.PostRoomMessage:input_type -> aide.local.v1.PostRoomMessageRequest
-	233, // 303: aide.local.v1.LocalService.ListRooms:input_type -> aide.local.v1.ListRoomsRequest
-	235, // 304: aide.local.v1.LocalService.CreateRoom:input_type -> aide.local.v1.CreateRoomRequest
-	236, // 305: aide.local.v1.LocalService.UpdateRoom:input_type -> aide.local.v1.UpdateRoomRequest
-	237, // 306: aide.local.v1.LocalService.StopRoom:input_type -> aide.local.v1.RoomRef
-	237, // 307: aide.local.v1.LocalService.MarkRoomSeen:input_type -> aide.local.v1.RoomRef
-	237, // 308: aide.local.v1.LocalService.DeleteRoom:input_type -> aide.local.v1.RoomRef
-	238, // 309: aide.local.v1.LocalService.DeleteRoomMessage:input_type -> aide.local.v1.RoomMessageRef
-	377, // 310: aide.local.v1.LocalService.CheckRoomMembers:input_type -> aide.machine.v1.CheckRoomMembersRequest
-	16,  // 311: aide.local.v1.LocalService.ListRoomWaiting:input_type -> aide.local.v1.ListRoomWaitingRequest
-	239, // 312: aide.local.v1.LocalService.ListHooks:input_type -> aide.local.v1.ListHooksRequest
-	240, // 313: aide.local.v1.LocalService.CreateHook:input_type -> aide.local.v1.CreateHookRequest
-	241, // 314: aide.local.v1.LocalService.RenewHookSecret:input_type -> aide.local.v1.HookRef
-	241, // 315: aide.local.v1.LocalService.DeleteHook:input_type -> aide.local.v1.HookRef
-	241, // 316: aide.local.v1.LocalService.TestHook:input_type -> aide.local.v1.HookRef
-	212, // 317: aide.local.v1.LocalService.DSHSessionOptions:input_type -> aide.local.v1.DSHSessionOptionsRequest
-	191, // 318: aide.local.v1.LocalService.ListClaudeSessions:input_type -> aide.local.v1.ListClaudeSessionsRequest
-	195, // 319: aide.local.v1.LocalService.ReadClaudeSession:input_type -> aide.local.v1.ReadClaudeSessionRequest
-	196, // 320: aide.local.v1.LocalService.ContinueClaudeSession:input_type -> aide.local.v1.ContinueClaudeSessionRequest
-	197, // 321: aide.local.v1.LocalService.ListAntigravitySessions:input_type -> aide.local.v1.ListAntigravitySessionsRequest
-	201, // 322: aide.local.v1.LocalService.ReadAntigravitySession:input_type -> aide.local.v1.ReadAntigravitySessionRequest
-	242, // 323: aide.local.v1.LocalService.SearchAntigravitySessions:input_type -> aide.local.v1.SearchAntigravitySessionsRequest
-	202, // 324: aide.local.v1.LocalService.ListAutomations:input_type -> aide.local.v1.ListAutomationsRequest
-	206, // 325: aide.local.v1.LocalService.SaveAutomation:input_type -> aide.local.v1.SaveAutomationRequest
-	207, // 326: aide.local.v1.LocalService.DeleteAutomation:input_type -> aide.local.v1.DeleteAutomationRequest
-	208, // 327: aide.local.v1.LocalService.RunAutomation:input_type -> aide.local.v1.RunAutomationRequest
-	209, // 328: aide.local.v1.LocalService.ListAutomationRuns:input_type -> aide.local.v1.ListAutomationRunsRequest
-	225, // 329: aide.local.v1.LocalService.ListHeldMessages:input_type -> aide.local.v1.ListHeldMessagesRequest
-	228, // 330: aide.local.v1.LocalService.ReleaseHeldMessage:input_type -> aide.local.v1.ReleaseHeldMessageRequest
-	91,  // 331: aide.local.v1.LocalService.ListMachineCustomAgents:input_type -> aide.local.v1.ListMachineCustomAgentsRequest
-	92,  // 332: aide.local.v1.LocalService.SaveMachineCustomAgent:input_type -> aide.local.v1.SaveMachineCustomAgentRequest
-	93,  // 333: aide.local.v1.LocalService.RemoveMachineCustomAgent:input_type -> aide.local.v1.RemoveMachineCustomAgentRequest
-	94,  // 334: aide.local.v1.LocalService.TestMachineCustomAgent:input_type -> aide.local.v1.TestMachineCustomAgentRequest
-	95,  // 335: aide.local.v1.LocalService.ListMachineACPRegistry:input_type -> aide.local.v1.ListMachineACPRegistryRequest
-	96,  // 336: aide.local.v1.LocalService.InstallMachineACPRegistryAgent:input_type -> aide.local.v1.InstallMachineACPRegistryAgentRequest
-	97,  // 337: aide.local.v1.LocalService.UpdateMachineAgent:input_type -> aide.local.v1.UpdateMachineAgentRequest
-	174, // 338: aide.local.v1.LocalService.QueryWork:input_type -> aide.local.v1.QueryWorkRequest
-	19,  // 339: aide.local.v1.LocalService.RegisterPush:input_type -> aide.local.v1.RegisterPushRequest
-	245, // 340: aide.local.v1.LocalService.UpdateMachine:input_type -> aide.local.v1.UpdateMachineRequest
-	246, // 341: aide.local.v1.LocalService.ListContinueTargets:input_type -> aide.local.v1.ListContinueTargetsRequest
-	249, // 342: aide.local.v1.LocalService.ContinueSessionOn:input_type -> aide.local.v1.ContinueSessionOnRequest
-	251, // 343: aide.local.v1.LocalService.RestartSession:input_type -> aide.local.v1.RestartSessionRequest
-	237, // 344: aide.local.v1.LocalService.PauseRoom:input_type -> aide.local.v1.RoomRef
-	237, // 345: aide.local.v1.LocalService.ResumeRoom:input_type -> aide.local.v1.RoomRef
-	237, // 346: aide.local.v1.LocalService.RevealIndependentRound:input_type -> aide.local.v1.RoomRef
-	253, // 347: aide.local.v1.LocalService.ListBotComms:input_type -> aide.local.v1.ListBotCommsRequest
-	255, // 348: aide.local.v1.LocalService.GetBotDirections:input_type -> aide.local.v1.GetBotDirectionsRequest
-	257, // 349: aide.local.v1.LocalService.SetBotDirections:input_type -> aide.local.v1.SetBotDirectionsRequest
-	265, // 350: aide.local.v1.LocalService.ListWorkflows:input_type -> aide.local.v1.ListWorkflowsRequest
-	267, // 351: aide.local.v1.LocalService.GetWorkflow:input_type -> aide.local.v1.GetWorkflowRequest
-	268, // 352: aide.local.v1.LocalService.SaveWorkflow:input_type -> aide.local.v1.SaveWorkflowRequest
-	269, // 353: aide.local.v1.LocalService.DeleteWorkflow:input_type -> aide.local.v1.DeleteWorkflowRequest
-	271, // 354: aide.local.v1.LocalService.StartWorkflowRun:input_type -> aide.local.v1.StartWorkflowRunRequest
-	272, // 355: aide.local.v1.LocalService.StopWorkflowRun:input_type -> aide.local.v1.StopWorkflowRunRequest
-	273, // 356: aide.local.v1.LocalService.ListWorkflowRuns:input_type -> aide.local.v1.ListWorkflowRunsRequest
-	275, // 357: aide.local.v1.LocalService.SetWorkflowWatch:input_type -> aide.local.v1.SetWorkflowWatchRequest
-	277, // 358: aide.local.v1.LocalService.CheckWorkflowPermissions:input_type -> aide.local.v1.CheckWorkflowPermissionsRequest
-	279, // 359: aide.local.v1.LocalService.AssistWorkflowEdit:input_type -> aide.local.v1.AssistWorkflowEditRequest
-	285, // 360: aide.local.v1.LocalService.GetChancellor:input_type -> aide.local.v1.GetChancellorRequest
-	287, // 361: aide.local.v1.LocalService.SaveChancellorConfig:input_type -> aide.local.v1.SaveChancellorConfigRequest
-	288, // 362: aide.local.v1.LocalService.StartChancellorGoal:input_type -> aide.local.v1.StartChancellorGoalRequest
-	290, // 363: aide.local.v1.LocalService.ListChancellorTickets:input_type -> aide.local.v1.ListChancellorTicketsRequest
-	292, // 364: aide.local.v1.LocalService.CreateChancellorTicket:input_type -> aide.local.v1.CreateChancellorTicketRequest
-	293, // 365: aide.local.v1.LocalService.ApproveChancellorTicket:input_type -> aide.local.v1.ApproveChancellorTicketRequest
-	294, // 366: aide.local.v1.LocalService.UpdateChancellorTicket:input_type -> aide.local.v1.UpdateChancellorTicketRequest
-	295, // 367: aide.local.v1.LocalService.InjectChancellorContext:input_type -> aide.local.v1.InjectChancellorContextRequest
-	296, // 368: aide.local.v1.LocalService.ForwardSessionMessage:input_type -> aide.local.v1.ForwardSessionMessageRequest
-	298, // 369: aide.local.v1.LocalService.GetQuotaRecoveryPolicy:input_type -> aide.local.v1.GetQuotaRecoveryPolicyRequest
-	299, // 370: aide.local.v1.LocalService.SetQuotaRecoveryPolicy:input_type -> aide.local.v1.SetQuotaRecoveryPolicyRequest
-	300, // 371: aide.local.v1.LocalService.ListAccountSwitchLog:input_type -> aide.local.v1.ListAccountSwitchLogRequest
-	301, // 372: aide.local.v1.LocalService.TriggerQuotaRecovery:input_type -> aide.local.v1.TriggerQuotaRecoveryRequest
-	302, // 373: aide.local.v1.LocalService.ScheduleSessionMessage:input_type -> aide.local.v1.ScheduleSessionMessageRequest
-	303, // 374: aide.local.v1.LocalService.HandoffSession:input_type -> aide.local.v1.HandoffSessionRequest
-	305, // 375: aide.local.v1.LocalService.ListCLISessions:input_type -> aide.local.v1.ListCLISessionsRequest
-	308, // 376: aide.local.v1.LocalService.ImportCLISession:input_type -> aide.local.v1.ImportCLISessionRequest
-	310, // 377: aide.local.v1.LocalService.ListMachineResources:input_type -> aide.local.v1.ListMachineResourcesRequest
-	311, // 378: aide.local.v1.LocalService.ListAgentTodos:input_type -> aide.local.v1.ListAgentTodosRequest
-	313, // 379: aide.local.v1.LocalService.UpsertAgentTodo:input_type -> aide.local.v1.UpsertAgentTodoRequest
-	314, // 380: aide.local.v1.LocalService.DeleteAgentTodo:input_type -> aide.local.v1.DeleteAgentTodoRequest
-	315, // 381: aide.local.v1.LocalService.RunMiniAssistant:input_type -> aide.local.v1.RunMiniAssistantRequest
-	317, // 382: aide.local.v1.LocalService.ListChatCommands:input_type -> aide.local.v1.ListChatCommandsRequest
-	319, // 383: aide.local.v1.LocalService.SaveChatCommand:input_type -> aide.local.v1.SaveChatCommandRequest
-	320, // 384: aide.local.v1.LocalService.DeleteChatCommand:input_type -> aide.local.v1.DeleteChatCommandRequest
-	22,  // 385: aide.local.v1.LocalService.GetStatus:output_type -> aide.local.v1.GetStatusResponse
-	10,  // 386: aide.local.v1.LocalService.Watch:output_type -> aide.local.v1.WatchResponse
-	24,  // 387: aide.local.v1.LocalService.ListProfiles:output_type -> aide.local.v1.ListProfilesResponse
-	27,  // 388: aide.local.v1.LocalService.SwitchProfile:output_type -> aide.local.v1.SwitchProfileResponse
-	29,  // 389: aide.local.v1.LocalService.AddProfile:output_type -> aide.local.v1.AddProfileResponse
-	31,  // 390: aide.local.v1.LocalService.SignOut:output_type -> aide.local.v1.SignOutResponse
-	33,  // 391: aide.local.v1.LocalService.SignIn:output_type -> aide.local.v1.SignInResponse
-	35,  // 392: aide.local.v1.LocalService.Setup:output_type -> aide.local.v1.SetupResponse
-	37,  // 393: aide.local.v1.LocalService.LogIn:output_type -> aide.local.v1.LogInResponse
-	39,  // 394: aide.local.v1.LocalService.GetLogin:output_type -> aide.local.v1.GetLoginResponse
-	41,  // 395: aide.local.v1.LocalService.SetLogin:output_type -> aide.local.v1.SetLoginResponse
-	44,  // 396: aide.local.v1.LocalService.ListDevices:output_type -> aide.local.v1.ListDevicesResponse
-	46,  // 397: aide.local.v1.LocalService.RemoveDevice:output_type -> aide.local.v1.RemoveDeviceResponse
-	48,  // 398: aide.local.v1.LocalService.Leave:output_type -> aide.local.v1.LeaveResponse
-	50,  // 399: aide.local.v1.LocalService.EraseEverything:output_type -> aide.local.v1.EraseEverythingResponse
-	52,  // 400: aide.local.v1.LocalService.EraseStatus:output_type -> aide.local.v1.EraseStatusResponse
-	55,  // 401: aide.local.v1.LocalService.FinishErase:output_type -> aide.local.v1.FinishEraseResponse
-	58,  // 402: aide.local.v1.LocalService.SetLocalMachine:output_type -> aide.local.v1.SetLocalMachineResponse
-	64,  // 403: aide.local.v1.LocalService.ListMachines:output_type -> aide.local.v1.ListMachinesResponse
-	66,  // 404: aide.local.v1.LocalService.RenameMachine:output_type -> aide.local.v1.RenameMachineResponse
-	68,  // 405: aide.local.v1.LocalService.SetMachinePaused:output_type -> aide.local.v1.SetMachinePausedResponse
-	70,  // 406: aide.local.v1.LocalService.SetAgentDefaults:output_type -> aide.local.v1.SetAgentDefaultsResponse
-	101, // 407: aide.local.v1.LocalService.RemoveMachine:output_type -> aide.local.v1.RemoveMachineResponse
-	84,  // 408: aide.local.v1.LocalService.CheckAgents:output_type -> aide.local.v1.CheckAgentsResponse
-	73,  // 409: aide.local.v1.LocalService.SetAgentHidden:output_type -> aide.local.v1.SetAgentHiddenResponse
-	75,  // 410: aide.local.v1.LocalService.SetAgentPaused:output_type -> aide.local.v1.SetAgentPausedResponse
-	77,  // 411: aide.local.v1.LocalService.SetAgentCategory:output_type -> aide.local.v1.SetAgentCategoryResponse
-	79,  // 412: aide.local.v1.LocalService.SetAgentClientName:output_type -> aide.local.v1.SetAgentClientNameResponse
-	81,  // 413: aide.local.v1.LocalService.SetAgentKickoffPack:output_type -> aide.local.v1.SetAgentKickoffPackResponse
-	83,  // 414: aide.local.v1.LocalService.SetAgentQuotaWarmup:output_type -> aide.local.v1.SetAgentQuotaWarmupResponse
-	86,  // 415: aide.local.v1.LocalService.ListMachineRepos:output_type -> aide.local.v1.ListMachineReposResponse
-	378, // 416: aide.local.v1.LocalService.ListMachineFolders:output_type -> aide.machine.v1.ListFoldersResponse
-	379, // 417: aide.local.v1.LocalService.TestMachineAgent:output_type -> aide.machine.v1.TestAgentResponse
-	380, // 418: aide.local.v1.LocalService.StartMachineAgentLogin:output_type -> aide.machine.v1.StartAgentLoginResponse
-	381, // 419: aide.local.v1.LocalService.ChangeMachineAgentAccount:output_type -> aide.machine.v1.ChangeAgentAccountResponse
-	156, // 420: aide.local.v1.LocalService.ListExecLog:output_type -> aide.local.v1.ListExecLogResponse
-	99,  // 421: aide.local.v1.LocalService.GetDiagnostics:output_type -> aide.local.v1.GetDiagnosticsResponse
-	186, // 422: aide.local.v1.LocalService.StopScreen:output_type -> aide.local.v1.StopScreenResponse
-	104, // 423: aide.local.v1.LocalService.ListProjects:output_type -> aide.local.v1.ListProjectsResponse
-	106, // 424: aide.local.v1.LocalService.AddProject:output_type -> aide.local.v1.AddProjectResponse
-	110, // 425: aide.local.v1.LocalService.RemoveProject:output_type -> aide.local.v1.RemoveProjectResponse
-	108, // 426: aide.local.v1.LocalService.MergeProjects:output_type -> aide.local.v1.MergeProjectsResponse
-	112, // 427: aide.local.v1.LocalService.RenameProject:output_type -> aide.local.v1.RenameProjectResponse
-	114, // 428: aide.local.v1.LocalService.SetProjectPermission:output_type -> aide.local.v1.SetProjectPermissionResponse
-	116, // 429: aide.local.v1.LocalService.SetProjectAutoAllow:output_type -> aide.local.v1.SetProjectAutoAllowResponse
-	382, // 430: aide.local.v1.LocalService.GetProjectIgnore:output_type -> aide.machine.v1.GetProjectIgnoreResponse
-	383, // 431: aide.local.v1.LocalService.SetProjectIgnore:output_type -> aide.machine.v1.SetProjectIgnoreResponse
-	121, // 432: aide.local.v1.LocalService.ListClients:output_type -> aide.local.v1.ListClientsResponse
-	123, // 433: aide.local.v1.LocalService.UpdateClient:output_type -> aide.local.v1.UpdateClientResponse
-	127, // 434: aide.local.v1.LocalService.RenameClient:output_type -> aide.local.v1.RenameClientResponse
-	126, // 435: aide.local.v1.LocalService.SetClientCategory:output_type -> aide.local.v1.SetClientCategoryResponse
-	135, // 436: aide.local.v1.LocalService.RevokeClient:output_type -> aide.local.v1.RevokeClientResponse
-	129, // 437: aide.local.v1.LocalService.IssueLocalClientGrant:output_type -> aide.local.v1.IssueLocalClientGrantResponse
-	133, // 438: aide.local.v1.LocalService.GetLocalCLI:output_type -> aide.local.v1.LocalCLI
-	133, // 439: aide.local.v1.LocalService.LogInLocalCLI:output_type -> aide.local.v1.LocalCLI
-	133, // 440: aide.local.v1.LocalService.LogOutLocalCLI:output_type -> aide.local.v1.LocalCLI
-	144, // 441: aide.local.v1.LocalService.ListWakes:output_type -> aide.local.v1.ListWakesResponse
-	146, // 442: aide.local.v1.LocalService.SetWake:output_type -> aide.local.v1.SetWakeResponse
-	148, // 443: aide.local.v1.LocalService.CheckWake:output_type -> aide.local.v1.CheckWakeResponse
-	150, // 444: aide.local.v1.LocalService.ClearWake:output_type -> aide.local.v1.ClearWakeResponse
-	152, // 445: aide.local.v1.LocalService.OpenWakeLink:output_type -> aide.local.v1.OpenWakeLinkResponse
-	142, // 446: aide.local.v1.LocalService.ListWakeRequests:output_type -> aide.local.v1.ListWakeRequestsResponse
-	218, // 447: aide.local.v1.LocalService.ListPersonas:output_type -> aide.local.v1.ListPersonasResponse
-	220, // 448: aide.local.v1.LocalService.SavePersona:output_type -> aide.local.v1.SavePersonaResponse
-	222, // 449: aide.local.v1.LocalService.DeletePersona:output_type -> aide.local.v1.DeletePersonaResponse
-	224, // 450: aide.local.v1.LocalService.TalkToPersona:output_type -> aide.local.v1.TalkToPersonaResponse
-	159, // 451: aide.local.v1.LocalService.ListSessions:output_type -> aide.local.v1.ListSessionsResponse
-	161, // 452: aide.local.v1.LocalService.WatchSessions:output_type -> aide.local.v1.WatchSessionsResponse
-	326, // 453: aide.local.v1.LocalService.StreamSessionEvents:output_type -> aide.session.v1.SessionEvent
-	12,  // 454: aide.local.v1.LocalService.ListSessionEvents:output_type -> aide.local.v1.ListSessionEventsResponse
-	384, // 455: aide.local.v1.LocalService.ReadToolOutput:output_type -> aide.session.v1.ToolOutputChunk
-	385, // 456: aide.local.v1.LocalService.ReadAttachment:output_type -> aide.session.v1.ReadAttachmentResponse
-	173, // 457: aide.local.v1.LocalService.SetSessionMode:output_type -> aide.local.v1.SessionResponse
-	173, // 458: aide.local.v1.LocalService.SetSessionModel:output_type -> aide.local.v1.SessionResponse
-	173, // 459: aide.local.v1.LocalService.SetSessionAutoAllow:output_type -> aide.local.v1.SessionResponse
-	173, // 460: aide.local.v1.LocalService.RescueSession:output_type -> aide.local.v1.SessionResponse
-	173, // 461: aide.local.v1.LocalService.WarmSessionCache:output_type -> aide.local.v1.SessionResponse
-	173, // 462: aide.local.v1.LocalService.SetSessionAutoWarmup:output_type -> aide.local.v1.SessionResponse
-	386, // 463: aide.local.v1.LocalService.GetSessionStats:output_type -> aide.session.v1.AntigravitySessionStats
-	173, // 464: aide.local.v1.LocalService.StartSession:output_type -> aide.local.v1.SessionResponse
-	173, // 465: aide.local.v1.LocalService.SendMessage:output_type -> aide.local.v1.SessionResponse
-	173, // 466: aide.local.v1.LocalService.InterruptSession:output_type -> aide.local.v1.SessionResponse
-	173, // 467: aide.local.v1.LocalService.ArchiveSession:output_type -> aide.local.v1.SessionResponse
-	173, // 468: aide.local.v1.LocalService.UnarchiveSession:output_type -> aide.local.v1.SessionResponse
-	171, // 469: aide.local.v1.LocalService.DeleteSession:output_type -> aide.local.v1.DeleteSessionResponse
-	173, // 470: aide.local.v1.LocalService.RenameSession:output_type -> aide.local.v1.SessionResponse
-	173, // 471: aide.local.v1.LocalService.MarkSessionSeen:output_type -> aide.local.v1.SessionResponse
-	173, // 472: aide.local.v1.LocalService.SetSessionPinned:output_type -> aide.local.v1.SessionResponse
-	173, // 473: aide.local.v1.LocalService.SetSessionDraft:output_type -> aide.local.v1.SessionResponse
-	164, // 474: aide.local.v1.LocalService.AnswerQuestion:output_type -> aide.local.v1.AnswerQuestionResponse
-	387, // 475: aide.local.v1.LocalService.GetDiff:output_type -> aide.session.v1.GetDiffResponse
-	388, // 476: aide.local.v1.LocalService.GetSessionInsights:output_type -> aide.session.v1.SessionInsights
-	389, // 477: aide.local.v1.LocalService.GetSessionPullRequest:output_type -> aide.session.v1.SessionPullRequest
-	390, // 478: aide.local.v1.LocalService.PushSession:output_type -> aide.session.v1.PushSessionResponse
-	173, // 479: aide.local.v1.LocalService.RollbackSession:output_type -> aide.local.v1.SessionResponse
-	173, // 480: aide.local.v1.LocalService.ForkSession:output_type -> aide.local.v1.SessionResponse
-	391, // 481: aide.local.v1.LocalService.ListSessionCheckpoints:output_type -> aide.session.v1.ListCheckpointsResponse
-	392, // 482: aide.local.v1.LocalService.ClearSessionCheckpoints:output_type -> aide.session.v1.ClearCheckpointsResponse
-	188, // 483: aide.local.v1.LocalService.ListDSHSessions:output_type -> aide.local.v1.ListDSHSessionsResponse
-	393, // 484: aide.local.v1.LocalService.ReadDSHSession:output_type -> aide.machine.v1.ReadDSHSessionResponse
-	394, // 485: aide.local.v1.LocalService.SetDSHTakeover:output_type -> aide.machine.v1.SetDSHTakeoverResponse
-	395, // 486: aide.local.v1.LocalService.SendDSHMessage:output_type -> aide.machine.v1.SendDSHMessageResponse
-	396, // 487: aide.local.v1.LocalService.InterruptDSHSession:output_type -> aide.machine.v1.InterruptDSHSessionResponse
-	397, // 488: aide.local.v1.LocalService.PrepareDSHBridge:output_type -> aide.machine.v1.PrepareDSHBridgeResponse
-	398, // 489: aide.local.v1.LocalService.InstallDSHBridge:output_type -> aide.machine.v1.InstallDSHBridgeResponse
-	230, // 490: aide.local.v1.LocalService.OpenDirectRoom:output_type -> aide.local.v1.OpenDirectRoomResponse
-	399, // 491: aide.local.v1.LocalService.ListRoomMessages:output_type -> aide.machine.v1.ListRoomMessagesResponse
-	400, // 492: aide.local.v1.LocalService.PostRoomMessage:output_type -> aide.machine.v1.RoomMessage
-	234, // 493: aide.local.v1.LocalService.ListRooms:output_type -> aide.local.v1.ListRoomsResponse
-	350, // 494: aide.local.v1.LocalService.CreateRoom:output_type -> aide.machine.v1.Room
-	350, // 495: aide.local.v1.LocalService.UpdateRoom:output_type -> aide.machine.v1.Room
-	350, // 496: aide.local.v1.LocalService.StopRoom:output_type -> aide.machine.v1.Room
-	350, // 497: aide.local.v1.LocalService.MarkRoomSeen:output_type -> aide.machine.v1.Room
-	401, // 498: aide.local.v1.LocalService.DeleteRoom:output_type -> aide.machine.v1.DeleteRoomResponse
-	402, // 499: aide.local.v1.LocalService.DeleteRoomMessage:output_type -> aide.machine.v1.DeleteRoomMessageResponse
-	403, // 500: aide.local.v1.LocalService.CheckRoomMembers:output_type -> aide.machine.v1.CheckRoomMembersResponse
-	17,  // 501: aide.local.v1.LocalService.ListRoomWaiting:output_type -> aide.local.v1.ListRoomWaitingResponse
-	404, // 502: aide.local.v1.LocalService.ListHooks:output_type -> aide.machine.v1.ListHooksResponse
-	405, // 503: aide.local.v1.LocalService.CreateHook:output_type -> aide.machine.v1.HookSecret
-	405, // 504: aide.local.v1.LocalService.RenewHookSecret:output_type -> aide.machine.v1.HookSecret
-	406, // 505: aide.local.v1.LocalService.DeleteHook:output_type -> aide.machine.v1.DeleteHookResponse
-	407, // 506: aide.local.v1.LocalService.TestHook:output_type -> aide.machine.v1.TestHookResult
-	408, // 507: aide.local.v1.LocalService.DSHSessionOptions:output_type -> aide.machine.v1.DSHSessionOptionsResponse
-	192, // 508: aide.local.v1.LocalService.ListClaudeSessions:output_type -> aide.local.v1.ListClaudeSessionsResponse
-	409, // 509: aide.local.v1.LocalService.ReadClaudeSession:output_type -> aide.machine.v1.ReadClaudeSessionResponse
-	410, // 510: aide.local.v1.LocalService.ContinueClaudeSession:output_type -> aide.machine.v1.ContinueClaudeSessionResponse
-	198, // 511: aide.local.v1.LocalService.ListAntigravitySessions:output_type -> aide.local.v1.ListAntigravitySessionsResponse
-	411, // 512: aide.local.v1.LocalService.ReadAntigravitySession:output_type -> aide.machine.v1.ReadAntigravitySessionResponse
-	244, // 513: aide.local.v1.LocalService.SearchAntigravitySessions:output_type -> aide.local.v1.SearchAntigravitySessionsResponse
-	203, // 514: aide.local.v1.LocalService.ListAutomations:output_type -> aide.local.v1.ListAutomationsResponse
-	412, // 515: aide.local.v1.LocalService.SaveAutomation:output_type -> aide.machine.v1.SaveAutomationResponse
-	413, // 516: aide.local.v1.LocalService.DeleteAutomation:output_type -> aide.machine.v1.DeleteAutomationResponse
-	414, // 517: aide.local.v1.LocalService.RunAutomation:output_type -> aide.machine.v1.RunAutomationResponse
-	415, // 518: aide.local.v1.LocalService.ListAutomationRuns:output_type -> aide.machine.v1.ListAutomationRunsResponse
-	226, // 519: aide.local.v1.LocalService.ListHeldMessages:output_type -> aide.local.v1.ListHeldMessagesResponse
-	416, // 520: aide.local.v1.LocalService.ReleaseHeldMessage:output_type -> aide.machine.v1.ReleaseHeldMessageResponse
-	417, // 521: aide.local.v1.LocalService.ListMachineCustomAgents:output_type -> aide.machine.v1.ListCustomAgentsResponse
-	418, // 522: aide.local.v1.LocalService.SaveMachineCustomAgent:output_type -> aide.machine.v1.SaveCustomAgentResponse
-	419, // 523: aide.local.v1.LocalService.RemoveMachineCustomAgent:output_type -> aide.machine.v1.RemoveCustomAgentResponse
-	420, // 524: aide.local.v1.LocalService.TestMachineCustomAgent:output_type -> aide.machine.v1.TestCustomAgentResponse
-	421, // 525: aide.local.v1.LocalService.ListMachineACPRegistry:output_type -> aide.machine.v1.ListACPRegistryResponse
-	422, // 526: aide.local.v1.LocalService.InstallMachineACPRegistryAgent:output_type -> aide.machine.v1.InstallACPRegistryAgentResponse
-	423, // 527: aide.local.v1.LocalService.UpdateMachineAgent:output_type -> aide.machine.v1.UpdateAgentResponse
-	179, // 528: aide.local.v1.LocalService.QueryWork:output_type -> aide.local.v1.QueryWorkResponse
-	20,  // 529: aide.local.v1.LocalService.RegisterPush:output_type -> aide.local.v1.RegisterPushResponse
-	424, // 530: aide.local.v1.LocalService.UpdateMachine:output_type -> aide.machine.v1.UpdateMachineResponse
-	247, // 531: aide.local.v1.LocalService.ListContinueTargets:output_type -> aide.local.v1.ListContinueTargetsResponse
-	250, // 532: aide.local.v1.LocalService.ContinueSessionOn:output_type -> aide.local.v1.ContinueSessionOnProgress
-	425, // 533: aide.local.v1.LocalService.RestartSession:output_type -> aide.session.v1.RestartSessionResponse
-	350, // 534: aide.local.v1.LocalService.PauseRoom:output_type -> aide.machine.v1.Room
-	350, // 535: aide.local.v1.LocalService.ResumeRoom:output_type -> aide.machine.v1.Room
-	350, // 536: aide.local.v1.LocalService.RevealIndependentRound:output_type -> aide.machine.v1.Room
-	254, // 537: aide.local.v1.LocalService.ListBotComms:output_type -> aide.local.v1.ListBotCommsResponse
-	256, // 538: aide.local.v1.LocalService.GetBotDirections:output_type -> aide.local.v1.GetBotDirectionsResponse
-	258, // 539: aide.local.v1.LocalService.SetBotDirections:output_type -> aide.local.v1.SetBotDirectionsResponse
-	266, // 540: aide.local.v1.LocalService.ListWorkflows:output_type -> aide.local.v1.ListWorkflowsResponse
-	261, // 541: aide.local.v1.LocalService.GetWorkflow:output_type -> aide.local.v1.Workflow
-	261, // 542: aide.local.v1.LocalService.SaveWorkflow:output_type -> aide.local.v1.Workflow
-	270, // 543: aide.local.v1.LocalService.DeleteWorkflow:output_type -> aide.local.v1.DeleteWorkflowResponse
-	264, // 544: aide.local.v1.LocalService.StartWorkflowRun:output_type -> aide.local.v1.WorkflowRun
-	264, // 545: aide.local.v1.LocalService.StopWorkflowRun:output_type -> aide.local.v1.WorkflowRun
-	274, // 546: aide.local.v1.LocalService.ListWorkflowRuns:output_type -> aide.local.v1.ListWorkflowRunsResponse
-	261, // 547: aide.local.v1.LocalService.SetWorkflowWatch:output_type -> aide.local.v1.Workflow
-	278, // 548: aide.local.v1.LocalService.CheckWorkflowPermissions:output_type -> aide.local.v1.CheckWorkflowPermissionsResponse
-	280, // 549: aide.local.v1.LocalService.AssistWorkflowEdit:output_type -> aide.local.v1.AssistWorkflowEditResponse
-	286, // 550: aide.local.v1.LocalService.GetChancellor:output_type -> aide.local.v1.GetChancellorResponse
-	282, // 551: aide.local.v1.LocalService.SaveChancellorConfig:output_type -> aide.local.v1.ChancellorConfig
-	289, // 552: aide.local.v1.LocalService.StartChancellorGoal:output_type -> aide.local.v1.StartChancellorGoalResponse
-	291, // 553: aide.local.v1.LocalService.ListChancellorTickets:output_type -> aide.local.v1.ListChancellorTicketsResponse
-	284, // 554: aide.local.v1.LocalService.CreateChancellorTicket:output_type -> aide.local.v1.ChancellorTicket
-	284, // 555: aide.local.v1.LocalService.ApproveChancellorTicket:output_type -> aide.local.v1.ChancellorTicket
-	284, // 556: aide.local.v1.LocalService.UpdateChancellorTicket:output_type -> aide.local.v1.ChancellorTicket
-	283, // 557: aide.local.v1.LocalService.InjectChancellorContext:output_type -> aide.local.v1.ChancellorGoal
-	297, // 558: aide.local.v1.LocalService.ForwardSessionMessage:output_type -> aide.local.v1.ForwardSessionMessageResponse
-	426, // 559: aide.local.v1.LocalService.GetQuotaRecoveryPolicy:output_type -> aide.machine.v1.GetQuotaRecoveryPolicyResponse
-	427, // 560: aide.local.v1.LocalService.SetQuotaRecoveryPolicy:output_type -> aide.machine.v1.SetQuotaRecoveryPolicyResponse
-	428, // 561: aide.local.v1.LocalService.ListAccountSwitchLog:output_type -> aide.machine.v1.ListAccountSwitchLogResponse
-	429, // 562: aide.local.v1.LocalService.TriggerQuotaRecovery:output_type -> aide.machine.v1.TriggerQuotaRecoveryResponse
-	412, // 563: aide.local.v1.LocalService.ScheduleSessionMessage:output_type -> aide.machine.v1.SaveAutomationResponse
-	304, // 564: aide.local.v1.LocalService.HandoffSession:output_type -> aide.local.v1.HandoffSessionResponse
-	307, // 565: aide.local.v1.LocalService.ListCLISessions:output_type -> aide.local.v1.ListCLISessionsResponse
-	309, // 566: aide.local.v1.LocalService.ImportCLISession:output_type -> aide.local.v1.ImportCLISessionResponse
-	430, // 567: aide.local.v1.LocalService.ListMachineResources:output_type -> aide.machine.v1.ListMachineResourcesResponse
-	312, // 568: aide.local.v1.LocalService.ListAgentTodos:output_type -> aide.local.v1.ListAgentTodosResponse
-	431, // 569: aide.local.v1.LocalService.UpsertAgentTodo:output_type -> aide.session.v1.UpsertAgentTodoResponse
-	432, // 570: aide.local.v1.LocalService.DeleteAgentTodo:output_type -> aide.session.v1.DeleteAgentTodoResponse
-	433, // 571: aide.local.v1.LocalService.RunMiniAssistant:output_type -> aide.machine.v1.RunMiniAssistantResponse
-	318, // 572: aide.local.v1.LocalService.ListChatCommands:output_type -> aide.local.v1.ListChatCommandsResponse
-	316, // 573: aide.local.v1.LocalService.SaveChatCommand:output_type -> aide.local.v1.ChatCommand
-	321, // 574: aide.local.v1.LocalService.DeleteChatCommand:output_type -> aide.local.v1.DeleteChatCommandResponse
-	385, // [385:575] is the sub-list for method output_type
-	195, // [195:385] is the sub-list for method input_type
+	372, // 283: aide.local.v1.LocalService.SetInterruptionDismissed:input_type -> aide.session.v1.SetInterruptionDismissedRequest
+	373, // 284: aide.local.v1.LocalService.SetSessionDraft:input_type -> aide.session.v1.SetSessionDraftRequest
+	163, // 285: aide.local.v1.LocalService.AnswerQuestion:input_type -> aide.local.v1.AnswerQuestionRequest
+	180, // 286: aide.local.v1.LocalService.GetDiff:input_type -> aide.local.v1.GetDiffRequest
+	374, // 287: aide.local.v1.LocalService.GetSessionInsights:input_type -> aide.session.v1.GetSessionInsightsRequest
+	375, // 288: aide.local.v1.LocalService.GetSessionPullRequest:input_type -> aide.session.v1.GetSessionPullRequestRequest
+	181, // 289: aide.local.v1.LocalService.PushSession:input_type -> aide.local.v1.PushSessionRequest
+	182, // 290: aide.local.v1.LocalService.RollbackSession:input_type -> aide.local.v1.RollbackSessionRequest
+	183, // 291: aide.local.v1.LocalService.ForkSession:input_type -> aide.local.v1.ForkSessionRequest
+	376, // 292: aide.local.v1.LocalService.ListSessionCheckpoints:input_type -> aide.session.v1.ListCheckpointsRequest
+	377, // 293: aide.local.v1.LocalService.ClearSessionCheckpoints:input_type -> aide.session.v1.ClearCheckpointsRequest
+	187, // 294: aide.local.v1.LocalService.ListDSHSessions:input_type -> aide.local.v1.ListDSHSessionsRequest
+	216, // 295: aide.local.v1.LocalService.ReadDSHSession:input_type -> aide.local.v1.ReadDSHSessionRequest
+	210, // 296: aide.local.v1.LocalService.SetDSHTakeover:input_type -> aide.local.v1.SetDSHTakeoverRequest
+	211, // 297: aide.local.v1.LocalService.SendDSHMessage:input_type -> aide.local.v1.SendDSHMessageRequest
+	213, // 298: aide.local.v1.LocalService.InterruptDSHSession:input_type -> aide.local.v1.InterruptDSHSessionRequest
+	214, // 299: aide.local.v1.LocalService.PrepareDSHBridge:input_type -> aide.local.v1.PrepareDSHBridgeRequest
+	215, // 300: aide.local.v1.LocalService.InstallDSHBridge:input_type -> aide.local.v1.InstallDSHBridgeRequest
+	229, // 301: aide.local.v1.LocalService.OpenDirectRoom:input_type -> aide.local.v1.OpenDirectRoomRequest
+	231, // 302: aide.local.v1.LocalService.ListRoomMessages:input_type -> aide.local.v1.ListRoomMessagesRequest
+	232, // 303: aide.local.v1.LocalService.PostRoomMessage:input_type -> aide.local.v1.PostRoomMessageRequest
+	233, // 304: aide.local.v1.LocalService.ListRooms:input_type -> aide.local.v1.ListRoomsRequest
+	235, // 305: aide.local.v1.LocalService.CreateRoom:input_type -> aide.local.v1.CreateRoomRequest
+	236, // 306: aide.local.v1.LocalService.UpdateRoom:input_type -> aide.local.v1.UpdateRoomRequest
+	237, // 307: aide.local.v1.LocalService.StopRoom:input_type -> aide.local.v1.RoomRef
+	237, // 308: aide.local.v1.LocalService.MarkRoomSeen:input_type -> aide.local.v1.RoomRef
+	237, // 309: aide.local.v1.LocalService.DeleteRoom:input_type -> aide.local.v1.RoomRef
+	238, // 310: aide.local.v1.LocalService.DeleteRoomMessage:input_type -> aide.local.v1.RoomMessageRef
+	378, // 311: aide.local.v1.LocalService.CheckRoomMembers:input_type -> aide.machine.v1.CheckRoomMembersRequest
+	16,  // 312: aide.local.v1.LocalService.ListRoomWaiting:input_type -> aide.local.v1.ListRoomWaitingRequest
+	239, // 313: aide.local.v1.LocalService.ListHooks:input_type -> aide.local.v1.ListHooksRequest
+	240, // 314: aide.local.v1.LocalService.CreateHook:input_type -> aide.local.v1.CreateHookRequest
+	241, // 315: aide.local.v1.LocalService.RenewHookSecret:input_type -> aide.local.v1.HookRef
+	241, // 316: aide.local.v1.LocalService.DeleteHook:input_type -> aide.local.v1.HookRef
+	241, // 317: aide.local.v1.LocalService.TestHook:input_type -> aide.local.v1.HookRef
+	212, // 318: aide.local.v1.LocalService.DSHSessionOptions:input_type -> aide.local.v1.DSHSessionOptionsRequest
+	191, // 319: aide.local.v1.LocalService.ListClaudeSessions:input_type -> aide.local.v1.ListClaudeSessionsRequest
+	195, // 320: aide.local.v1.LocalService.ReadClaudeSession:input_type -> aide.local.v1.ReadClaudeSessionRequest
+	196, // 321: aide.local.v1.LocalService.ContinueClaudeSession:input_type -> aide.local.v1.ContinueClaudeSessionRequest
+	197, // 322: aide.local.v1.LocalService.ListAntigravitySessions:input_type -> aide.local.v1.ListAntigravitySessionsRequest
+	201, // 323: aide.local.v1.LocalService.ReadAntigravitySession:input_type -> aide.local.v1.ReadAntigravitySessionRequest
+	242, // 324: aide.local.v1.LocalService.SearchAntigravitySessions:input_type -> aide.local.v1.SearchAntigravitySessionsRequest
+	202, // 325: aide.local.v1.LocalService.ListAutomations:input_type -> aide.local.v1.ListAutomationsRequest
+	206, // 326: aide.local.v1.LocalService.SaveAutomation:input_type -> aide.local.v1.SaveAutomationRequest
+	207, // 327: aide.local.v1.LocalService.DeleteAutomation:input_type -> aide.local.v1.DeleteAutomationRequest
+	208, // 328: aide.local.v1.LocalService.RunAutomation:input_type -> aide.local.v1.RunAutomationRequest
+	209, // 329: aide.local.v1.LocalService.ListAutomationRuns:input_type -> aide.local.v1.ListAutomationRunsRequest
+	225, // 330: aide.local.v1.LocalService.ListHeldMessages:input_type -> aide.local.v1.ListHeldMessagesRequest
+	228, // 331: aide.local.v1.LocalService.ReleaseHeldMessage:input_type -> aide.local.v1.ReleaseHeldMessageRequest
+	91,  // 332: aide.local.v1.LocalService.ListMachineCustomAgents:input_type -> aide.local.v1.ListMachineCustomAgentsRequest
+	92,  // 333: aide.local.v1.LocalService.SaveMachineCustomAgent:input_type -> aide.local.v1.SaveMachineCustomAgentRequest
+	93,  // 334: aide.local.v1.LocalService.RemoveMachineCustomAgent:input_type -> aide.local.v1.RemoveMachineCustomAgentRequest
+	94,  // 335: aide.local.v1.LocalService.TestMachineCustomAgent:input_type -> aide.local.v1.TestMachineCustomAgentRequest
+	95,  // 336: aide.local.v1.LocalService.ListMachineACPRegistry:input_type -> aide.local.v1.ListMachineACPRegistryRequest
+	96,  // 337: aide.local.v1.LocalService.InstallMachineACPRegistryAgent:input_type -> aide.local.v1.InstallMachineACPRegistryAgentRequest
+	97,  // 338: aide.local.v1.LocalService.UpdateMachineAgent:input_type -> aide.local.v1.UpdateMachineAgentRequest
+	174, // 339: aide.local.v1.LocalService.QueryWork:input_type -> aide.local.v1.QueryWorkRequest
+	19,  // 340: aide.local.v1.LocalService.RegisterPush:input_type -> aide.local.v1.RegisterPushRequest
+	245, // 341: aide.local.v1.LocalService.UpdateMachine:input_type -> aide.local.v1.UpdateMachineRequest
+	246, // 342: aide.local.v1.LocalService.ListContinueTargets:input_type -> aide.local.v1.ListContinueTargetsRequest
+	249, // 343: aide.local.v1.LocalService.ContinueSessionOn:input_type -> aide.local.v1.ContinueSessionOnRequest
+	251, // 344: aide.local.v1.LocalService.RestartSession:input_type -> aide.local.v1.RestartSessionRequest
+	237, // 345: aide.local.v1.LocalService.PauseRoom:input_type -> aide.local.v1.RoomRef
+	237, // 346: aide.local.v1.LocalService.ResumeRoom:input_type -> aide.local.v1.RoomRef
+	237, // 347: aide.local.v1.LocalService.RevealIndependentRound:input_type -> aide.local.v1.RoomRef
+	253, // 348: aide.local.v1.LocalService.ListBotComms:input_type -> aide.local.v1.ListBotCommsRequest
+	255, // 349: aide.local.v1.LocalService.GetBotDirections:input_type -> aide.local.v1.GetBotDirectionsRequest
+	257, // 350: aide.local.v1.LocalService.SetBotDirections:input_type -> aide.local.v1.SetBotDirectionsRequest
+	265, // 351: aide.local.v1.LocalService.ListWorkflows:input_type -> aide.local.v1.ListWorkflowsRequest
+	267, // 352: aide.local.v1.LocalService.GetWorkflow:input_type -> aide.local.v1.GetWorkflowRequest
+	268, // 353: aide.local.v1.LocalService.SaveWorkflow:input_type -> aide.local.v1.SaveWorkflowRequest
+	269, // 354: aide.local.v1.LocalService.DeleteWorkflow:input_type -> aide.local.v1.DeleteWorkflowRequest
+	271, // 355: aide.local.v1.LocalService.StartWorkflowRun:input_type -> aide.local.v1.StartWorkflowRunRequest
+	272, // 356: aide.local.v1.LocalService.StopWorkflowRun:input_type -> aide.local.v1.StopWorkflowRunRequest
+	273, // 357: aide.local.v1.LocalService.ListWorkflowRuns:input_type -> aide.local.v1.ListWorkflowRunsRequest
+	275, // 358: aide.local.v1.LocalService.SetWorkflowWatch:input_type -> aide.local.v1.SetWorkflowWatchRequest
+	277, // 359: aide.local.v1.LocalService.CheckWorkflowPermissions:input_type -> aide.local.v1.CheckWorkflowPermissionsRequest
+	279, // 360: aide.local.v1.LocalService.AssistWorkflowEdit:input_type -> aide.local.v1.AssistWorkflowEditRequest
+	285, // 361: aide.local.v1.LocalService.GetChancellor:input_type -> aide.local.v1.GetChancellorRequest
+	287, // 362: aide.local.v1.LocalService.SaveChancellorConfig:input_type -> aide.local.v1.SaveChancellorConfigRequest
+	288, // 363: aide.local.v1.LocalService.StartChancellorGoal:input_type -> aide.local.v1.StartChancellorGoalRequest
+	290, // 364: aide.local.v1.LocalService.ListChancellorTickets:input_type -> aide.local.v1.ListChancellorTicketsRequest
+	292, // 365: aide.local.v1.LocalService.CreateChancellorTicket:input_type -> aide.local.v1.CreateChancellorTicketRequest
+	293, // 366: aide.local.v1.LocalService.ApproveChancellorTicket:input_type -> aide.local.v1.ApproveChancellorTicketRequest
+	294, // 367: aide.local.v1.LocalService.UpdateChancellorTicket:input_type -> aide.local.v1.UpdateChancellorTicketRequest
+	295, // 368: aide.local.v1.LocalService.InjectChancellorContext:input_type -> aide.local.v1.InjectChancellorContextRequest
+	296, // 369: aide.local.v1.LocalService.ForwardSessionMessage:input_type -> aide.local.v1.ForwardSessionMessageRequest
+	298, // 370: aide.local.v1.LocalService.GetQuotaRecoveryPolicy:input_type -> aide.local.v1.GetQuotaRecoveryPolicyRequest
+	299, // 371: aide.local.v1.LocalService.SetQuotaRecoveryPolicy:input_type -> aide.local.v1.SetQuotaRecoveryPolicyRequest
+	300, // 372: aide.local.v1.LocalService.ListAccountSwitchLog:input_type -> aide.local.v1.ListAccountSwitchLogRequest
+	301, // 373: aide.local.v1.LocalService.TriggerQuotaRecovery:input_type -> aide.local.v1.TriggerQuotaRecoveryRequest
+	302, // 374: aide.local.v1.LocalService.ScheduleSessionMessage:input_type -> aide.local.v1.ScheduleSessionMessageRequest
+	303, // 375: aide.local.v1.LocalService.HandoffSession:input_type -> aide.local.v1.HandoffSessionRequest
+	305, // 376: aide.local.v1.LocalService.ListCLISessions:input_type -> aide.local.v1.ListCLISessionsRequest
+	308, // 377: aide.local.v1.LocalService.ImportCLISession:input_type -> aide.local.v1.ImportCLISessionRequest
+	310, // 378: aide.local.v1.LocalService.ListMachineResources:input_type -> aide.local.v1.ListMachineResourcesRequest
+	311, // 379: aide.local.v1.LocalService.ListAgentTodos:input_type -> aide.local.v1.ListAgentTodosRequest
+	313, // 380: aide.local.v1.LocalService.UpsertAgentTodo:input_type -> aide.local.v1.UpsertAgentTodoRequest
+	314, // 381: aide.local.v1.LocalService.DeleteAgentTodo:input_type -> aide.local.v1.DeleteAgentTodoRequest
+	315, // 382: aide.local.v1.LocalService.RunMiniAssistant:input_type -> aide.local.v1.RunMiniAssistantRequest
+	317, // 383: aide.local.v1.LocalService.ListChatCommands:input_type -> aide.local.v1.ListChatCommandsRequest
+	319, // 384: aide.local.v1.LocalService.SaveChatCommand:input_type -> aide.local.v1.SaveChatCommandRequest
+	320, // 385: aide.local.v1.LocalService.DeleteChatCommand:input_type -> aide.local.v1.DeleteChatCommandRequest
+	22,  // 386: aide.local.v1.LocalService.GetStatus:output_type -> aide.local.v1.GetStatusResponse
+	10,  // 387: aide.local.v1.LocalService.Watch:output_type -> aide.local.v1.WatchResponse
+	24,  // 388: aide.local.v1.LocalService.ListProfiles:output_type -> aide.local.v1.ListProfilesResponse
+	27,  // 389: aide.local.v1.LocalService.SwitchProfile:output_type -> aide.local.v1.SwitchProfileResponse
+	29,  // 390: aide.local.v1.LocalService.AddProfile:output_type -> aide.local.v1.AddProfileResponse
+	31,  // 391: aide.local.v1.LocalService.SignOut:output_type -> aide.local.v1.SignOutResponse
+	33,  // 392: aide.local.v1.LocalService.SignIn:output_type -> aide.local.v1.SignInResponse
+	35,  // 393: aide.local.v1.LocalService.Setup:output_type -> aide.local.v1.SetupResponse
+	37,  // 394: aide.local.v1.LocalService.LogIn:output_type -> aide.local.v1.LogInResponse
+	39,  // 395: aide.local.v1.LocalService.GetLogin:output_type -> aide.local.v1.GetLoginResponse
+	41,  // 396: aide.local.v1.LocalService.SetLogin:output_type -> aide.local.v1.SetLoginResponse
+	44,  // 397: aide.local.v1.LocalService.ListDevices:output_type -> aide.local.v1.ListDevicesResponse
+	46,  // 398: aide.local.v1.LocalService.RemoveDevice:output_type -> aide.local.v1.RemoveDeviceResponse
+	48,  // 399: aide.local.v1.LocalService.Leave:output_type -> aide.local.v1.LeaveResponse
+	50,  // 400: aide.local.v1.LocalService.EraseEverything:output_type -> aide.local.v1.EraseEverythingResponse
+	52,  // 401: aide.local.v1.LocalService.EraseStatus:output_type -> aide.local.v1.EraseStatusResponse
+	55,  // 402: aide.local.v1.LocalService.FinishErase:output_type -> aide.local.v1.FinishEraseResponse
+	58,  // 403: aide.local.v1.LocalService.SetLocalMachine:output_type -> aide.local.v1.SetLocalMachineResponse
+	64,  // 404: aide.local.v1.LocalService.ListMachines:output_type -> aide.local.v1.ListMachinesResponse
+	66,  // 405: aide.local.v1.LocalService.RenameMachine:output_type -> aide.local.v1.RenameMachineResponse
+	68,  // 406: aide.local.v1.LocalService.SetMachinePaused:output_type -> aide.local.v1.SetMachinePausedResponse
+	70,  // 407: aide.local.v1.LocalService.SetAgentDefaults:output_type -> aide.local.v1.SetAgentDefaultsResponse
+	101, // 408: aide.local.v1.LocalService.RemoveMachine:output_type -> aide.local.v1.RemoveMachineResponse
+	84,  // 409: aide.local.v1.LocalService.CheckAgents:output_type -> aide.local.v1.CheckAgentsResponse
+	73,  // 410: aide.local.v1.LocalService.SetAgentHidden:output_type -> aide.local.v1.SetAgentHiddenResponse
+	75,  // 411: aide.local.v1.LocalService.SetAgentPaused:output_type -> aide.local.v1.SetAgentPausedResponse
+	77,  // 412: aide.local.v1.LocalService.SetAgentCategory:output_type -> aide.local.v1.SetAgentCategoryResponse
+	79,  // 413: aide.local.v1.LocalService.SetAgentClientName:output_type -> aide.local.v1.SetAgentClientNameResponse
+	81,  // 414: aide.local.v1.LocalService.SetAgentKickoffPack:output_type -> aide.local.v1.SetAgentKickoffPackResponse
+	83,  // 415: aide.local.v1.LocalService.SetAgentQuotaWarmup:output_type -> aide.local.v1.SetAgentQuotaWarmupResponse
+	86,  // 416: aide.local.v1.LocalService.ListMachineRepos:output_type -> aide.local.v1.ListMachineReposResponse
+	379, // 417: aide.local.v1.LocalService.ListMachineFolders:output_type -> aide.machine.v1.ListFoldersResponse
+	380, // 418: aide.local.v1.LocalService.TestMachineAgent:output_type -> aide.machine.v1.TestAgentResponse
+	381, // 419: aide.local.v1.LocalService.StartMachineAgentLogin:output_type -> aide.machine.v1.StartAgentLoginResponse
+	382, // 420: aide.local.v1.LocalService.ChangeMachineAgentAccount:output_type -> aide.machine.v1.ChangeAgentAccountResponse
+	156, // 421: aide.local.v1.LocalService.ListExecLog:output_type -> aide.local.v1.ListExecLogResponse
+	99,  // 422: aide.local.v1.LocalService.GetDiagnostics:output_type -> aide.local.v1.GetDiagnosticsResponse
+	186, // 423: aide.local.v1.LocalService.StopScreen:output_type -> aide.local.v1.StopScreenResponse
+	104, // 424: aide.local.v1.LocalService.ListProjects:output_type -> aide.local.v1.ListProjectsResponse
+	106, // 425: aide.local.v1.LocalService.AddProject:output_type -> aide.local.v1.AddProjectResponse
+	110, // 426: aide.local.v1.LocalService.RemoveProject:output_type -> aide.local.v1.RemoveProjectResponse
+	108, // 427: aide.local.v1.LocalService.MergeProjects:output_type -> aide.local.v1.MergeProjectsResponse
+	112, // 428: aide.local.v1.LocalService.RenameProject:output_type -> aide.local.v1.RenameProjectResponse
+	114, // 429: aide.local.v1.LocalService.SetProjectPermission:output_type -> aide.local.v1.SetProjectPermissionResponse
+	116, // 430: aide.local.v1.LocalService.SetProjectAutoAllow:output_type -> aide.local.v1.SetProjectAutoAllowResponse
+	383, // 431: aide.local.v1.LocalService.GetProjectIgnore:output_type -> aide.machine.v1.GetProjectIgnoreResponse
+	384, // 432: aide.local.v1.LocalService.SetProjectIgnore:output_type -> aide.machine.v1.SetProjectIgnoreResponse
+	121, // 433: aide.local.v1.LocalService.ListClients:output_type -> aide.local.v1.ListClientsResponse
+	123, // 434: aide.local.v1.LocalService.UpdateClient:output_type -> aide.local.v1.UpdateClientResponse
+	127, // 435: aide.local.v1.LocalService.RenameClient:output_type -> aide.local.v1.RenameClientResponse
+	126, // 436: aide.local.v1.LocalService.SetClientCategory:output_type -> aide.local.v1.SetClientCategoryResponse
+	135, // 437: aide.local.v1.LocalService.RevokeClient:output_type -> aide.local.v1.RevokeClientResponse
+	129, // 438: aide.local.v1.LocalService.IssueLocalClientGrant:output_type -> aide.local.v1.IssueLocalClientGrantResponse
+	133, // 439: aide.local.v1.LocalService.GetLocalCLI:output_type -> aide.local.v1.LocalCLI
+	133, // 440: aide.local.v1.LocalService.LogInLocalCLI:output_type -> aide.local.v1.LocalCLI
+	133, // 441: aide.local.v1.LocalService.LogOutLocalCLI:output_type -> aide.local.v1.LocalCLI
+	144, // 442: aide.local.v1.LocalService.ListWakes:output_type -> aide.local.v1.ListWakesResponse
+	146, // 443: aide.local.v1.LocalService.SetWake:output_type -> aide.local.v1.SetWakeResponse
+	148, // 444: aide.local.v1.LocalService.CheckWake:output_type -> aide.local.v1.CheckWakeResponse
+	150, // 445: aide.local.v1.LocalService.ClearWake:output_type -> aide.local.v1.ClearWakeResponse
+	152, // 446: aide.local.v1.LocalService.OpenWakeLink:output_type -> aide.local.v1.OpenWakeLinkResponse
+	142, // 447: aide.local.v1.LocalService.ListWakeRequests:output_type -> aide.local.v1.ListWakeRequestsResponse
+	218, // 448: aide.local.v1.LocalService.ListPersonas:output_type -> aide.local.v1.ListPersonasResponse
+	220, // 449: aide.local.v1.LocalService.SavePersona:output_type -> aide.local.v1.SavePersonaResponse
+	222, // 450: aide.local.v1.LocalService.DeletePersona:output_type -> aide.local.v1.DeletePersonaResponse
+	224, // 451: aide.local.v1.LocalService.TalkToPersona:output_type -> aide.local.v1.TalkToPersonaResponse
+	159, // 452: aide.local.v1.LocalService.ListSessions:output_type -> aide.local.v1.ListSessionsResponse
+	161, // 453: aide.local.v1.LocalService.WatchSessions:output_type -> aide.local.v1.WatchSessionsResponse
+	326, // 454: aide.local.v1.LocalService.StreamSessionEvents:output_type -> aide.session.v1.SessionEvent
+	12,  // 455: aide.local.v1.LocalService.ListSessionEvents:output_type -> aide.local.v1.ListSessionEventsResponse
+	385, // 456: aide.local.v1.LocalService.ReadToolOutput:output_type -> aide.session.v1.ToolOutputChunk
+	386, // 457: aide.local.v1.LocalService.ReadAttachment:output_type -> aide.session.v1.ReadAttachmentResponse
+	173, // 458: aide.local.v1.LocalService.SetSessionMode:output_type -> aide.local.v1.SessionResponse
+	173, // 459: aide.local.v1.LocalService.SetSessionModel:output_type -> aide.local.v1.SessionResponse
+	173, // 460: aide.local.v1.LocalService.SetSessionAutoAllow:output_type -> aide.local.v1.SessionResponse
+	173, // 461: aide.local.v1.LocalService.RescueSession:output_type -> aide.local.v1.SessionResponse
+	173, // 462: aide.local.v1.LocalService.WarmSessionCache:output_type -> aide.local.v1.SessionResponse
+	173, // 463: aide.local.v1.LocalService.SetSessionAutoWarmup:output_type -> aide.local.v1.SessionResponse
+	387, // 464: aide.local.v1.LocalService.GetSessionStats:output_type -> aide.session.v1.AntigravitySessionStats
+	173, // 465: aide.local.v1.LocalService.StartSession:output_type -> aide.local.v1.SessionResponse
+	173, // 466: aide.local.v1.LocalService.SendMessage:output_type -> aide.local.v1.SessionResponse
+	173, // 467: aide.local.v1.LocalService.InterruptSession:output_type -> aide.local.v1.SessionResponse
+	173, // 468: aide.local.v1.LocalService.ArchiveSession:output_type -> aide.local.v1.SessionResponse
+	173, // 469: aide.local.v1.LocalService.UnarchiveSession:output_type -> aide.local.v1.SessionResponse
+	171, // 470: aide.local.v1.LocalService.DeleteSession:output_type -> aide.local.v1.DeleteSessionResponse
+	173, // 471: aide.local.v1.LocalService.RenameSession:output_type -> aide.local.v1.SessionResponse
+	173, // 472: aide.local.v1.LocalService.MarkSessionSeen:output_type -> aide.local.v1.SessionResponse
+	173, // 473: aide.local.v1.LocalService.SetSessionPinned:output_type -> aide.local.v1.SessionResponse
+	173, // 474: aide.local.v1.LocalService.SetInterruptionDismissed:output_type -> aide.local.v1.SessionResponse
+	173, // 475: aide.local.v1.LocalService.SetSessionDraft:output_type -> aide.local.v1.SessionResponse
+	164, // 476: aide.local.v1.LocalService.AnswerQuestion:output_type -> aide.local.v1.AnswerQuestionResponse
+	388, // 477: aide.local.v1.LocalService.GetDiff:output_type -> aide.session.v1.GetDiffResponse
+	389, // 478: aide.local.v1.LocalService.GetSessionInsights:output_type -> aide.session.v1.SessionInsights
+	390, // 479: aide.local.v1.LocalService.GetSessionPullRequest:output_type -> aide.session.v1.SessionPullRequest
+	391, // 480: aide.local.v1.LocalService.PushSession:output_type -> aide.session.v1.PushSessionResponse
+	173, // 481: aide.local.v1.LocalService.RollbackSession:output_type -> aide.local.v1.SessionResponse
+	173, // 482: aide.local.v1.LocalService.ForkSession:output_type -> aide.local.v1.SessionResponse
+	392, // 483: aide.local.v1.LocalService.ListSessionCheckpoints:output_type -> aide.session.v1.ListCheckpointsResponse
+	393, // 484: aide.local.v1.LocalService.ClearSessionCheckpoints:output_type -> aide.session.v1.ClearCheckpointsResponse
+	188, // 485: aide.local.v1.LocalService.ListDSHSessions:output_type -> aide.local.v1.ListDSHSessionsResponse
+	394, // 486: aide.local.v1.LocalService.ReadDSHSession:output_type -> aide.machine.v1.ReadDSHSessionResponse
+	395, // 487: aide.local.v1.LocalService.SetDSHTakeover:output_type -> aide.machine.v1.SetDSHTakeoverResponse
+	396, // 488: aide.local.v1.LocalService.SendDSHMessage:output_type -> aide.machine.v1.SendDSHMessageResponse
+	397, // 489: aide.local.v1.LocalService.InterruptDSHSession:output_type -> aide.machine.v1.InterruptDSHSessionResponse
+	398, // 490: aide.local.v1.LocalService.PrepareDSHBridge:output_type -> aide.machine.v1.PrepareDSHBridgeResponse
+	399, // 491: aide.local.v1.LocalService.InstallDSHBridge:output_type -> aide.machine.v1.InstallDSHBridgeResponse
+	230, // 492: aide.local.v1.LocalService.OpenDirectRoom:output_type -> aide.local.v1.OpenDirectRoomResponse
+	400, // 493: aide.local.v1.LocalService.ListRoomMessages:output_type -> aide.machine.v1.ListRoomMessagesResponse
+	401, // 494: aide.local.v1.LocalService.PostRoomMessage:output_type -> aide.machine.v1.RoomMessage
+	234, // 495: aide.local.v1.LocalService.ListRooms:output_type -> aide.local.v1.ListRoomsResponse
+	350, // 496: aide.local.v1.LocalService.CreateRoom:output_type -> aide.machine.v1.Room
+	350, // 497: aide.local.v1.LocalService.UpdateRoom:output_type -> aide.machine.v1.Room
+	350, // 498: aide.local.v1.LocalService.StopRoom:output_type -> aide.machine.v1.Room
+	350, // 499: aide.local.v1.LocalService.MarkRoomSeen:output_type -> aide.machine.v1.Room
+	402, // 500: aide.local.v1.LocalService.DeleteRoom:output_type -> aide.machine.v1.DeleteRoomResponse
+	403, // 501: aide.local.v1.LocalService.DeleteRoomMessage:output_type -> aide.machine.v1.DeleteRoomMessageResponse
+	404, // 502: aide.local.v1.LocalService.CheckRoomMembers:output_type -> aide.machine.v1.CheckRoomMembersResponse
+	17,  // 503: aide.local.v1.LocalService.ListRoomWaiting:output_type -> aide.local.v1.ListRoomWaitingResponse
+	405, // 504: aide.local.v1.LocalService.ListHooks:output_type -> aide.machine.v1.ListHooksResponse
+	406, // 505: aide.local.v1.LocalService.CreateHook:output_type -> aide.machine.v1.HookSecret
+	406, // 506: aide.local.v1.LocalService.RenewHookSecret:output_type -> aide.machine.v1.HookSecret
+	407, // 507: aide.local.v1.LocalService.DeleteHook:output_type -> aide.machine.v1.DeleteHookResponse
+	408, // 508: aide.local.v1.LocalService.TestHook:output_type -> aide.machine.v1.TestHookResult
+	409, // 509: aide.local.v1.LocalService.DSHSessionOptions:output_type -> aide.machine.v1.DSHSessionOptionsResponse
+	192, // 510: aide.local.v1.LocalService.ListClaudeSessions:output_type -> aide.local.v1.ListClaudeSessionsResponse
+	410, // 511: aide.local.v1.LocalService.ReadClaudeSession:output_type -> aide.machine.v1.ReadClaudeSessionResponse
+	411, // 512: aide.local.v1.LocalService.ContinueClaudeSession:output_type -> aide.machine.v1.ContinueClaudeSessionResponse
+	198, // 513: aide.local.v1.LocalService.ListAntigravitySessions:output_type -> aide.local.v1.ListAntigravitySessionsResponse
+	412, // 514: aide.local.v1.LocalService.ReadAntigravitySession:output_type -> aide.machine.v1.ReadAntigravitySessionResponse
+	244, // 515: aide.local.v1.LocalService.SearchAntigravitySessions:output_type -> aide.local.v1.SearchAntigravitySessionsResponse
+	203, // 516: aide.local.v1.LocalService.ListAutomations:output_type -> aide.local.v1.ListAutomationsResponse
+	413, // 517: aide.local.v1.LocalService.SaveAutomation:output_type -> aide.machine.v1.SaveAutomationResponse
+	414, // 518: aide.local.v1.LocalService.DeleteAutomation:output_type -> aide.machine.v1.DeleteAutomationResponse
+	415, // 519: aide.local.v1.LocalService.RunAutomation:output_type -> aide.machine.v1.RunAutomationResponse
+	416, // 520: aide.local.v1.LocalService.ListAutomationRuns:output_type -> aide.machine.v1.ListAutomationRunsResponse
+	226, // 521: aide.local.v1.LocalService.ListHeldMessages:output_type -> aide.local.v1.ListHeldMessagesResponse
+	417, // 522: aide.local.v1.LocalService.ReleaseHeldMessage:output_type -> aide.machine.v1.ReleaseHeldMessageResponse
+	418, // 523: aide.local.v1.LocalService.ListMachineCustomAgents:output_type -> aide.machine.v1.ListCustomAgentsResponse
+	419, // 524: aide.local.v1.LocalService.SaveMachineCustomAgent:output_type -> aide.machine.v1.SaveCustomAgentResponse
+	420, // 525: aide.local.v1.LocalService.RemoveMachineCustomAgent:output_type -> aide.machine.v1.RemoveCustomAgentResponse
+	421, // 526: aide.local.v1.LocalService.TestMachineCustomAgent:output_type -> aide.machine.v1.TestCustomAgentResponse
+	422, // 527: aide.local.v1.LocalService.ListMachineACPRegistry:output_type -> aide.machine.v1.ListACPRegistryResponse
+	423, // 528: aide.local.v1.LocalService.InstallMachineACPRegistryAgent:output_type -> aide.machine.v1.InstallACPRegistryAgentResponse
+	424, // 529: aide.local.v1.LocalService.UpdateMachineAgent:output_type -> aide.machine.v1.UpdateAgentResponse
+	179, // 530: aide.local.v1.LocalService.QueryWork:output_type -> aide.local.v1.QueryWorkResponse
+	20,  // 531: aide.local.v1.LocalService.RegisterPush:output_type -> aide.local.v1.RegisterPushResponse
+	425, // 532: aide.local.v1.LocalService.UpdateMachine:output_type -> aide.machine.v1.UpdateMachineResponse
+	247, // 533: aide.local.v1.LocalService.ListContinueTargets:output_type -> aide.local.v1.ListContinueTargetsResponse
+	250, // 534: aide.local.v1.LocalService.ContinueSessionOn:output_type -> aide.local.v1.ContinueSessionOnProgress
+	426, // 535: aide.local.v1.LocalService.RestartSession:output_type -> aide.session.v1.RestartSessionResponse
+	350, // 536: aide.local.v1.LocalService.PauseRoom:output_type -> aide.machine.v1.Room
+	350, // 537: aide.local.v1.LocalService.ResumeRoom:output_type -> aide.machine.v1.Room
+	350, // 538: aide.local.v1.LocalService.RevealIndependentRound:output_type -> aide.machine.v1.Room
+	254, // 539: aide.local.v1.LocalService.ListBotComms:output_type -> aide.local.v1.ListBotCommsResponse
+	256, // 540: aide.local.v1.LocalService.GetBotDirections:output_type -> aide.local.v1.GetBotDirectionsResponse
+	258, // 541: aide.local.v1.LocalService.SetBotDirections:output_type -> aide.local.v1.SetBotDirectionsResponse
+	266, // 542: aide.local.v1.LocalService.ListWorkflows:output_type -> aide.local.v1.ListWorkflowsResponse
+	261, // 543: aide.local.v1.LocalService.GetWorkflow:output_type -> aide.local.v1.Workflow
+	261, // 544: aide.local.v1.LocalService.SaveWorkflow:output_type -> aide.local.v1.Workflow
+	270, // 545: aide.local.v1.LocalService.DeleteWorkflow:output_type -> aide.local.v1.DeleteWorkflowResponse
+	264, // 546: aide.local.v1.LocalService.StartWorkflowRun:output_type -> aide.local.v1.WorkflowRun
+	264, // 547: aide.local.v1.LocalService.StopWorkflowRun:output_type -> aide.local.v1.WorkflowRun
+	274, // 548: aide.local.v1.LocalService.ListWorkflowRuns:output_type -> aide.local.v1.ListWorkflowRunsResponse
+	261, // 549: aide.local.v1.LocalService.SetWorkflowWatch:output_type -> aide.local.v1.Workflow
+	278, // 550: aide.local.v1.LocalService.CheckWorkflowPermissions:output_type -> aide.local.v1.CheckWorkflowPermissionsResponse
+	280, // 551: aide.local.v1.LocalService.AssistWorkflowEdit:output_type -> aide.local.v1.AssistWorkflowEditResponse
+	286, // 552: aide.local.v1.LocalService.GetChancellor:output_type -> aide.local.v1.GetChancellorResponse
+	282, // 553: aide.local.v1.LocalService.SaveChancellorConfig:output_type -> aide.local.v1.ChancellorConfig
+	289, // 554: aide.local.v1.LocalService.StartChancellorGoal:output_type -> aide.local.v1.StartChancellorGoalResponse
+	291, // 555: aide.local.v1.LocalService.ListChancellorTickets:output_type -> aide.local.v1.ListChancellorTicketsResponse
+	284, // 556: aide.local.v1.LocalService.CreateChancellorTicket:output_type -> aide.local.v1.ChancellorTicket
+	284, // 557: aide.local.v1.LocalService.ApproveChancellorTicket:output_type -> aide.local.v1.ChancellorTicket
+	284, // 558: aide.local.v1.LocalService.UpdateChancellorTicket:output_type -> aide.local.v1.ChancellorTicket
+	283, // 559: aide.local.v1.LocalService.InjectChancellorContext:output_type -> aide.local.v1.ChancellorGoal
+	297, // 560: aide.local.v1.LocalService.ForwardSessionMessage:output_type -> aide.local.v1.ForwardSessionMessageResponse
+	427, // 561: aide.local.v1.LocalService.GetQuotaRecoveryPolicy:output_type -> aide.machine.v1.GetQuotaRecoveryPolicyResponse
+	428, // 562: aide.local.v1.LocalService.SetQuotaRecoveryPolicy:output_type -> aide.machine.v1.SetQuotaRecoveryPolicyResponse
+	429, // 563: aide.local.v1.LocalService.ListAccountSwitchLog:output_type -> aide.machine.v1.ListAccountSwitchLogResponse
+	430, // 564: aide.local.v1.LocalService.TriggerQuotaRecovery:output_type -> aide.machine.v1.TriggerQuotaRecoveryResponse
+	413, // 565: aide.local.v1.LocalService.ScheduleSessionMessage:output_type -> aide.machine.v1.SaveAutomationResponse
+	304, // 566: aide.local.v1.LocalService.HandoffSession:output_type -> aide.local.v1.HandoffSessionResponse
+	307, // 567: aide.local.v1.LocalService.ListCLISessions:output_type -> aide.local.v1.ListCLISessionsResponse
+	309, // 568: aide.local.v1.LocalService.ImportCLISession:output_type -> aide.local.v1.ImportCLISessionResponse
+	431, // 569: aide.local.v1.LocalService.ListMachineResources:output_type -> aide.machine.v1.ListMachineResourcesResponse
+	312, // 570: aide.local.v1.LocalService.ListAgentTodos:output_type -> aide.local.v1.ListAgentTodosResponse
+	432, // 571: aide.local.v1.LocalService.UpsertAgentTodo:output_type -> aide.session.v1.UpsertAgentTodoResponse
+	433, // 572: aide.local.v1.LocalService.DeleteAgentTodo:output_type -> aide.session.v1.DeleteAgentTodoResponse
+	434, // 573: aide.local.v1.LocalService.RunMiniAssistant:output_type -> aide.machine.v1.RunMiniAssistantResponse
+	318, // 574: aide.local.v1.LocalService.ListChatCommands:output_type -> aide.local.v1.ListChatCommandsResponse
+	316, // 575: aide.local.v1.LocalService.SaveChatCommand:output_type -> aide.local.v1.ChatCommand
+	321, // 576: aide.local.v1.LocalService.DeleteChatCommand:output_type -> aide.local.v1.DeleteChatCommandResponse
+	386, // [386:577] is the sub-list for method output_type
+	195, // [195:386] is the sub-list for method input_type
 	195, // [195:195] is the sub-list for extension type_name
 	195, // [195:195] is the sub-list for extension extendee
 	0,   // [0:195] is the sub-list for field type_name

@@ -1,0 +1,26 @@
+{
+ "cases": [
+  {"name": "stopped by hand", "session": {"status": "IDLE", "failure": "INTERRUPTED", "last_event_ago": 60}, "want": {"why": "stopped", "ago": 60, "resumes": false, "continues": true}},
+  {"name": "the agent's process gone", "session": {"status": "CRASHED", "failure": "AGENT_CRASHED", "last_event_ago": 90}, "want": {"why": "exited", "ago": 90, "resumes": false, "continues": true}},
+  {"name": "stopped by the memory guard", "session": {"status": "CRASHED", "failure": "MEMORY_LIMIT", "last_event_ago": 90}, "want": {"why": "exited", "ago": 90, "resumes": false, "continues": true}},
+  {"name": "out of quota", "session": {"status": "IDLE", "failure": "QUOTA", "last_event_ago": 120}, "want": {"why": "quota", "ago": 120, "resumes": false, "continues": true}},
+  {"name": "out of quota, the machine goes on by itself", "session": {"status": "IDLE", "failure": "QUOTA", "last_event_ago": 120, "quota_resume_in": 3600}, "want": {"why": "quota", "ago": 120, "resumes": true, "continues": false}},
+  {"name": "network dropped", "session": {"status": "IDLE", "failure": "NETWORK", "last_event_ago": 30}, "want": {"why": "network", "ago": 30, "resumes": false, "continues": true}},
+  {"name": "another failure", "session": {"status": "IDLE", "failure": "RATE_LIMIT", "last_event_ago": 30}, "want": {"why": "failed", "ago": 30, "resumes": false, "continues": true}},
+  {"name": "a failure nobody could tell apart", "session": {"status": "IDLE", "failure": "UNKNOWN", "last_event_ago": 30}, "want": {"why": "unknown", "ago": 30, "resumes": false, "continues": true}},
+  {"name": "crashed with no reason kept", "session": {"status": "CRASHED", "last_event_ago": 30}, "want": {"why": "unknown", "ago": 30, "resumes": false, "continues": true}},
+  {"name": "ended, but it says it is not done", "session": {"status": "IDLE", "unfinished": ["SAYS_UNFINISHED"], "unfinished_ago": 200, "last_event_ago": 10}, "want": {"why": "unfinished", "ago": 200, "resumes": false, "continues": true}},
+  {"name": "ended, its pull request missing and work in the background", "session": {"status": "IDLE", "unfinished": ["BACKGROUND", "NO_PULL_REQUEST"], "unfinished_ago": 200, "last_event_ago": 200}, "want": {"why": "unfinished", "ago": 200, "resumes": false, "continues": true}},
+  {"name": "ended, only work in the background left: it goes on by itself", "session": {"status": "IDLE", "unfinished": ["BACKGROUND"], "unfinished_ago": 200, "last_event_ago": 200}, "want": null},
+  {"name": "a failure goes before what was left unfinished", "session": {"status": "IDLE", "failure": "NETWORK", "unfinished": ["SAYS_UNFINISHED"], "unfinished_ago": 200, "last_event_ago": 20}, "want": {"why": "network", "ago": 20, "resumes": false, "continues": true}},
+  {"name": "an agent's session: only its agent may go on with it", "session": {"status": "IDLE", "failure": "QUOTA", "created_by": "c_muse", "last_event_ago": 20}, "want": {"why": "quota", "ago": 20, "resumes": false, "continues": false}},
+  {"name": "an older machine without the last event: when it changed", "session": {"status": "IDLE", "failure": "INTERRUPTED", "updated_ago": 70}, "want": {"why": "stopped", "ago": 70, "resumes": false, "continues": true}},
+  {"name": "put away by the owner", "session": {"status": "IDLE", "failure": "INTERRUPTED", "dismissed": true, "last_event_ago": 60}, "want": null},
+  {"name": "put away, unfinished", "session": {"status": "IDLE", "unfinished": ["SAYS_UNFINISHED"], "dismissed": true, "last_event_ago": 60}, "want": null},
+  {"name": "done", "session": {"status": "IDLE", "last_event_ago": 60}, "want": null},
+  {"name": "running again, its last failure still kept", "session": {"status": "RUNNING", "failure": "QUOTA", "last_event_ago": 5}, "want": null},
+  {"name": "queued", "session": {"status": "QUEUED", "failure": "INTERRUPTED", "last_event_ago": 5}, "want": null},
+  {"name": "waiting for an answer", "session": {"status": "WAITING_INPUT", "failure": "NETWORK", "last_event_ago": 5}, "want": null},
+  {"name": "archived", "session": {"status": "ARCHIVED", "failure": "INTERRUPTED", "last_event_ago": 60}, "want": null}
+ ]
+}

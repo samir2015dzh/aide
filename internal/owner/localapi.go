@@ -1456,6 +1456,16 @@ func (l *localService) SetSessionPinned(ctx context.Context, req *sessionv1.SetS
 	return sessionResponse(l.o().SetSessionPinned(ctx, req))
 }
 
+func (l *localService) SetInterruptionDismissed(ctx context.Context, req *sessionv1.SetInterruptionDismissedRequest) (*localv1.SessionResponse, error) {
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err != nil {
+			return nil, err
+		}
+		return sessionResponse(m.SetInterruptionDismissed(req))
+	}
+	return sessionResponse(l.o().SetInterruptionDismissed(ctx, req))
+}
+
 func (l *localService) SetSessionDraft(ctx context.Context, req *sessionv1.SetSessionDraftRequest) (*localv1.SessionResponse, error) {
 	if m, ok, err := l.o().onlyMachine(); ok {
 		if err != nil {

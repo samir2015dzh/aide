@@ -15,9 +15,11 @@ import (
 
 // Unsettled sessions need the owner or have a turn in progress: queued,
 // preparing, running, waiting for an answer or crashed, or their last turn
-// failed (not on purpose). The first page of a list carries all of them,
-// and the pinned ones with them (工单 #295: on top of every list however
-// old they are).
+// failed. The first page of a list carries all of them, and the pinned
+// ones with them (工单 #295: on top of every list however old they are);
+// and those whose last turn was stopped or ended with its work not done,
+// until the owner puts it away: the apps list them as unfinished, however
+// long ago (工单 #306).
 func Unsettled(s *sessionv1.Session) bool {
 	if s.Pinned && s.Status != sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED {
 		return true
@@ -29,8 +31,12 @@ func Unsettled(s *sessionv1.Session) bool {
 	case sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED:
 		return false
 	}
-	f := s.GetProgress().GetLastFailure()
-	return f != nil && f.Kind != sessionv1.FailureKind_FAILURE_KIND_INTERRUPTED
+	if f := s.GetProgress().GetLastFailure(); f != nil && f.Kind != sessionv1.FailureKind_FAILURE_KIND_INTERRUPTED {
+		return true
+	}
+	return !s.InterruptionDismissed && (s.GetProgress().GetLastFailure() != nil || slices.ContainsFunc(s.GetUnfinished().GetReasons(), func(r *sessionv1.UnfinishedReason) bool {
+		return r.Kind != sessionv1.UnfinishedReason_KIND_BACKGROUND
+	}))
 }
 
 // NewestFirst orders sessions as lists page them.

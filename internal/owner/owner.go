@@ -3595,6 +3595,19 @@ func (o *Owner) SetSessionPinned(ctx context.Context, req *sessionv1.SetSessionP
 	return o.written(req.SessionId)(n.Session.SetSessionPinned(ctx, req))
 }
 
+// SetInterruptionDismissed puts away what a session's last turn left broken
+// off, or brings it back, on its machine (工单 #306).
+func (o *Owner) SetInterruptionDismissed(ctx context.Context, req *sessionv1.SetInterruptionDismissedRequest) (*sessionv1.Session, error) {
+	if l := o.localSession(req.SessionId); l != nil {
+		return l.SetInterruptionDismissed(req)
+	}
+	n, err := o.sessionMachine(ctx, req.SessionId)
+	if err != nil {
+		return nil, err
+	}
+	return o.written(req.SessionId)(n.Session.SetInterruptionDismissed(ctx, req))
+}
+
 // SetSessionDraft keeps on a session's machine the words the owner is
 // writing to it (工单 #296).
 func (o *Owner) SetSessionDraft(ctx context.Context, req *sessionv1.SetSessionDraftRequest) (*sessionv1.Session, error) {

@@ -283,6 +283,9 @@ const (
 	// LocalServiceSetSessionPinnedProcedure is the fully-qualified name of the LocalService's
 	// SetSessionPinned RPC.
 	LocalServiceSetSessionPinnedProcedure = "/aide.local.v1.LocalService/SetSessionPinned"
+	// LocalServiceSetInterruptionDismissedProcedure is the fully-qualified name of the LocalService's
+	// SetInterruptionDismissed RPC.
+	LocalServiceSetInterruptionDismissedProcedure = "/aide.local.v1.LocalService/SetInterruptionDismissed"
 	// LocalServiceSetSessionDraftProcedure is the fully-qualified name of the LocalService's
 	// SetSessionDraft RPC.
 	LocalServiceSetSessionDraftProcedure = "/aide.local.v1.LocalService/SetSessionDraft"
@@ -782,6 +785,9 @@ type LocalServiceClient interface {
 	// SetSessionPinned: aide.session.v1.SessionService's, forwarded to the
 	// session's machine (工单 #295).
 	SetSessionPinned(context.Context, *v12.SetSessionPinnedRequest) (*v1.SessionResponse, error)
+	// SetInterruptionDismissed: aide.session.v1.SessionService's, forwarded to
+	// the session's machine (工单 #306).
+	SetInterruptionDismissed(context.Context, *v12.SetInterruptionDismissedRequest) (*v1.SessionResponse, error)
 	// SetSessionDraft: aide.session.v1.SessionService's, forwarded to the
 	// session's machine (工单 #296).
 	SetSessionDraft(context.Context, *v12.SetSessionDraftRequest) (*v1.SessionResponse, error)
@@ -1526,6 +1532,12 @@ func NewLocalServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(localServiceMethods.ByName("SetSessionPinned")),
 			connect.WithClientOptions(opts...),
 		),
+		setInterruptionDismissed: connect.NewClient[v12.SetInterruptionDismissedRequest, v1.SessionResponse](
+			httpClient,
+			baseURL+LocalServiceSetInterruptionDismissedProcedure,
+			connect.WithSchema(localServiceMethods.ByName("SetInterruptionDismissed")),
+			connect.WithClientOptions(opts...),
+		),
 		setSessionDraft: connect.NewClient[v12.SetSessionDraftRequest, v1.SessionResponse](
 			httpClient,
 			baseURL+LocalServiceSetSessionDraftProcedure,
@@ -2231,6 +2243,7 @@ type localServiceClient struct {
 	renameSession                  *connect.Client[v1.RenameSessionRequest, v1.SessionResponse]
 	markSessionSeen                *connect.Client[v12.MarkSessionSeenRequest, v1.SessionResponse]
 	setSessionPinned               *connect.Client[v12.SetSessionPinnedRequest, v1.SessionResponse]
+	setInterruptionDismissed       *connect.Client[v12.SetInterruptionDismissedRequest, v1.SessionResponse]
 	setSessionDraft                *connect.Client[v12.SetSessionDraftRequest, v1.SessionResponse]
 	answerQuestion                 *connect.Client[v1.AnswerQuestionRequest, v1.AnswerQuestionResponse]
 	getDiff                        *connect.Client[v1.GetDiffRequest, v12.GetDiffResponse]
@@ -3105,6 +3118,15 @@ func (c *localServiceClient) MarkSessionSeen(ctx context.Context, req *v12.MarkS
 // SetSessionPinned calls aide.local.v1.LocalService.SetSessionPinned.
 func (c *localServiceClient) SetSessionPinned(ctx context.Context, req *v12.SetSessionPinnedRequest) (*v1.SessionResponse, error) {
 	response, err := c.setSessionPinned.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// SetInterruptionDismissed calls aide.local.v1.LocalService.SetInterruptionDismissed.
+func (c *localServiceClient) SetInterruptionDismissed(ctx context.Context, req *v12.SetInterruptionDismissedRequest) (*v1.SessionResponse, error) {
+	response, err := c.setInterruptionDismissed.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -4265,6 +4287,9 @@ type LocalServiceHandler interface {
 	// SetSessionPinned: aide.session.v1.SessionService's, forwarded to the
 	// session's machine (工单 #295).
 	SetSessionPinned(context.Context, *v12.SetSessionPinnedRequest) (*v1.SessionResponse, error)
+	// SetInterruptionDismissed: aide.session.v1.SessionService's, forwarded to
+	// the session's machine (工单 #306).
+	SetInterruptionDismissed(context.Context, *v12.SetInterruptionDismissedRequest) (*v1.SessionResponse, error)
 	// SetSessionDraft: aide.session.v1.SessionService's, forwarded to the
 	// session's machine (工单 #296).
 	SetSessionDraft(context.Context, *v12.SetSessionDraftRequest) (*v1.SessionResponse, error)
@@ -5003,6 +5028,12 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 		LocalServiceSetSessionPinnedProcedure,
 		svc.SetSessionPinned,
 		connect.WithSchema(localServiceMethods.ByName("SetSessionPinned")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceSetInterruptionDismissedHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceSetInterruptionDismissedProcedure,
+		svc.SetInterruptionDismissed,
+		connect.WithSchema(localServiceMethods.ByName("SetInterruptionDismissed")),
 		connect.WithHandlerOptions(opts...),
 	)
 	localServiceSetSessionDraftHandler := connect.NewUnaryHandlerSimple(
@@ -5795,6 +5826,8 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 			localServiceMarkSessionSeenHandler.ServeHTTP(w, r)
 		case LocalServiceSetSessionPinnedProcedure:
 			localServiceSetSessionPinnedHandler.ServeHTTP(w, r)
+		case LocalServiceSetInterruptionDismissedProcedure:
+			localServiceSetInterruptionDismissedHandler.ServeHTTP(w, r)
 		case LocalServiceSetSessionDraftProcedure:
 			localServiceSetSessionDraftHandler.ServeHTTP(w, r)
 		case LocalServiceAnswerQuestionProcedure:
@@ -6358,6 +6391,10 @@ func (UnimplementedLocalServiceHandler) MarkSessionSeen(context.Context, *v12.Ma
 
 func (UnimplementedLocalServiceHandler) SetSessionPinned(context.Context, *v12.SetSessionPinnedRequest) (*v1.SessionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.SetSessionPinned is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) SetInterruptionDismissed(context.Context, *v12.SetInterruptionDismissedRequest) (*v1.SessionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.SetInterruptionDismissed is not implemented"))
 }
 
 func (UnimplementedLocalServiceHandler) SetSessionDraft(context.Context, *v12.SetSessionDraftRequest) (*v1.SessionResponse, error) {
