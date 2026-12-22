@@ -29,6 +29,7 @@ export function Unfinished({ now }: { now: Date }) {
   const all = useMemo(() => interruptions(st.sessions.map((s) => st.lastKnown(s.sessionId) ?? s)), [st.sessions, st.lastKnown]);
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  // By interruption (continueMessageId): the next one starts without.
   const [errors, setErrors] = useState<Record<string, string>>({});
   // Those being continued, put away or archived: their buttons wait for the answer. inflight is checked at the click,
   // before React shows busy, so a second click sends nothing.
@@ -56,13 +57,14 @@ export function Unfinished({ now }: { now: Date }) {
     if (inflight.current.has(id)) return false;
     inflight.current.add(id);
     setBusy(new Set(inflight.current));
-    setErrors(({ [id]: _, ...rest }) => rest);
+    const key = continueMessageId(s);
+    setErrors(({ [key]: _, ...rest }) => rest);
     try {
       await run();
       pick(id, false);
       return true;
     } catch (e) {
-      setErrors((was) => ({ ...was, [id]: whyNot(st, s, e) }));
+      setErrors((was) => ({ ...was, [key]: whyNot(st, s, e) }));
       return false;
     } finally {
       inflight.current.delete(id);
@@ -130,9 +132,10 @@ export function Unfinished({ now }: { now: Date }) {
           const s = i.session;
           const id = s.sessionId;
           const pending = busy.has(id);
+          const error = errors[continueMessageId(s)];
           const machine = machineName(st, s.machineId);
           const gone = st.sessionsUnreachable.some((u) => u.machineId === s.machineId);
-          const detail = [interruptionDetail(i, now), gone && !errors[id] ? t("unfinished.unreachable", { machine }) : ""].filter(Boolean).join(" · ");
+          const detail = [interruptionDetail(i, now), gone && !error ? t("unfinished.unreachable", { machine }) : ""].filter(Boolean).join(" · ");
           return (
             <div key={id} className={`arow uf ${leaving ? "leaving" : ""}`} role="listitem" inert={leaving}>
               {pickable.length > 1 && (
@@ -147,7 +150,7 @@ export function Unfinished({ now }: { now: Date }) {
                   {[s.projectId, machine, agoText(i.at, now)].filter(Boolean).join(" · ")}
                 </span>
                 {detail !== "" && <span className="wrap">{detail}</span>}
-                {errors[id] && <span className="wrap uf-err" role="alert">{errors[id]}</span>}
+                {error && <span className="wrap uf-err" role="alert">{error}</span>}
               </div>
               <div className="arow-acts">
                 {i.continues ? (
