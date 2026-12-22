@@ -104,6 +104,18 @@ test("a turn's prompt forks a new task from before it; a rollback puts its promp
     await page.getByRole("dialog").getByRole("button", { name: "回滚", exact: true }).click();
     await expect(forked).toContainText("已回滚到第 1 轮");
     await expect(composer).toHaveValue("say 第二步");
+
+    // Not over what is being written there (所有者 2026-12-22): that stays.
+    await composer.press("Enter");
+    await expect(forked.locator(".um").filter({ hasText: "say 第二步" })).toHaveCount(2);
+    await expect(page.getByText("这一轮已完成。在下面再发一条消息即可在这个任务里继续。")).toBeVisible();
+    await composer.fill("写了一半的草稿");
+    const again = forked.locator(".um").filter({ hasText: "say 第二步" }).last();
+    await again.hover();
+    await again.getByRole("button", { name: "回滚到这条消息之前" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "回滚", exact: true }).click();
+    await expect(forked.getByText("已回滚到第 1 轮")).toHaveCount(2);
+    await expect(composer).toHaveValue("写了一半的草稿");
   } finally {
     await app.close();
   }

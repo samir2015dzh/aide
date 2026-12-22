@@ -656,7 +656,7 @@ private fun ProjectSheet(model: AppModel, m: Machine, p: io.aide.android.api.Pro
             // 归档该项目全部已完成 (工单 #292 条目 5): what finished of its sessions, as 归档全部已完成 takes it (model/Bulk.kt);
             // nothing at work, asking or failed. Said with an undo, as that one is.
             val world by model.world.collectAsState()
-            val done = io.aide.android.model.finishedOf(world.sessions.values, m.machineId, p.projectId)
+            val done = io.aide.android.model.finishedOf(world.sessions.values, m.machineId, p.projectId, world.unfinishedIds)
             SectionHeader(t("Sessions", "会话"))
             Row(
                 Modifier.fillMaxWidth().aideCard().dimPress(enabled = done.isNotEmpty()) { model.archiveAllDone(done); onDismiss() }.heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 10.dp),

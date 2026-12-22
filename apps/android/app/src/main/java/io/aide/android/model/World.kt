@@ -113,6 +113,10 @@ data class World(
 
     /** 未完成 (工单 #306), from the sessions as last known: one whose machine went offline stays. */
     val interruptions: List<Interruption> by lazy { interruptions(sessions.values) }
+    val unfinishedIds: Set<String> by lazy { interruptions.mapTo(HashSet()) { it.session.sessionId } }
+
+    /** What 需要你处理 lists and counts of the sessions (所有者 2026-12-22): one that failed is 未完成's, said and counted there. */
+    val asking: List<Session> by lazy { buckets.needsYou.filterNot(LiveNotices::failed) }
 
     /** Machines whose DSH plugin does not come up (工单 #307): 需要你处理 lists and counts them beside its sessions. */
     val silentBridges: List<Machine> by lazy { bridgesSilent(machines) }

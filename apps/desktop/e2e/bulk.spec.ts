@@ -10,6 +10,9 @@ test("全部标为已读 and 归档全部已完成 on 全部任务: one click ea
   for (const title of ["润色一", "润色二", "取文件"]) {
     await cli("session", "start", "--project", "demo", "--agent", "gemini", "--title", title, "--prompt", "say 好了", "--wait");
   }
+  // Stopped by hand: 未完成 lists it, so it is not taken until the owner puts it away there (所有者 2026-12-22).
+  const stopped = JSON.parse(await cli("session", "start", "--project", "demo", "--agent", "gemini", "--title", "停下的", "--prompt", "sleep 60s", "-o", "json")).session.session_id;
+  await cli("session", "interrupt", stopped);
   const { app, page } = await launch();
   const list = await sessionList(page);
   const bulk = page.locator(".tasks-col").getByRole("group", { name: "批量处置" });
@@ -24,7 +27,7 @@ test("全部标为已读 and 归档全部已完成 on 全部任务: one click ea
   await bulk.getByRole("button", { name: "归档全部已完成 4" }).click();
   await expect(page.getByText(/^已归档 4 个已完成的会话/)).toBeVisible();
   for (const gone of ["润色一", "润色二", "取文件", "写 hello"]) await expect(row(gone)).toHaveCount(0);
-  for (const kept of ["崩溃", "跑很久", "选颜色", "限流"]) await expect(row(kept)).toHaveCount(1);
+  for (const kept of ["崩溃", "跑很久", "选颜色", "限流", "停下的"]) await expect(row(kept)).toHaveCount(1);
 
   // The line undoes it.
   await page.getByRole("button", { name: "撤销" }).click();

@@ -27,8 +27,9 @@ export function expiringClients(st: Store, now: Date): Client[] {
 
 /**
  * What waits on the owner: silent quota burns, machines kept from working, sessions that ask, grants about to expire
- * (a machine only, its own health and sessions), as "Needs You" lists it, and the sessions whose turn failed, which
- * 「未完成」 lists right under it (工单 #306). Its count is the overview's tile and the sidebar's mark (工单 #193).
+ * (a machine only, its own health and sessions), as "Needs You" lists it. Its count is the overview's tile and the
+ * sidebar's mark (工单 #193): one number for one list. The sessions whose turn failed are 「未完成」's, listed and
+ * counted there (工单 #306, 所有者 2026-12-22).
  */
 export function needsYou(st: Store, now: Date) {
   const burns = silentBurnsOf(st.machines);
@@ -49,11 +50,10 @@ export function needsYou(st: Store, now: Date) {
     bridges,
     silentBridges,
     waiting: team.waiting,
-    failed: team.failed,
     expiring,
     wakeRequests,
     unwellBells,
-    count: burns.length + sick.length + bridges.length + silentBridges.length + wakeRequests.length + unwellBells.length + team.waiting.length + team.failed.length + expiring.length,
+    count: burns.length + sick.length + bridges.length + silentBridges.length + wakeRequests.length + unwellBells.length + team.waiting.length + expiring.length,
   };
 }
 
@@ -66,7 +66,7 @@ export function needsYou(st: Store, now: Date) {
 export function Attention({ now }: { now: Date }) {
   const { t } = useTranslation("overview");
   const st = useStore();
-  const { sick, bridges, silentBridges, waiting, failed, expiring, wakeRequests, unwellBells, count } = needsYou(st, now);
+  const { sick, bridges, silentBridges, waiting, expiring, wakeRequests, unwellBells, count } = needsYou(st, now);
   // The same rows, in the same state, as Usage shows (one shared hold: 工单 #291 #20).
   const { rows: burnRows, stop: stopBurn } = useBurns(now);
   const agentOf = (clientId: string) => {
@@ -74,12 +74,10 @@ export function Attention({ now }: { now: Date }) {
     return c ? agentName(c.label) : clientId;
   };
   const who = (clientId: string, name: string) => (name ? `${agentOf(clientId)} · ${name}` : agentOf(clientId));
-  // Those that failed are in 「未完成」 below (工单 #306): said once, there.
-  const listed = count - failed.length;
-  if (listed === 0 && burnRows.length === 0) return null;
+  if (count === 0 && burnRows.length === 0) return null;
   return (
     <section id="ov-attention" aria-label={t("attention.title")}>
-      <div className="sec-h">{t("attention.title")}<span className="n">{listed}</span></div>
+      <div className="sec-h">{t("attention.title")}<span className="n">{count}</span></div>
       <div className="card attn" role="list">
         {burnRows.map((row) => {
           const { key, alert, text } = row;

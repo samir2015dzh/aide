@@ -22,19 +22,23 @@ export function readable(s: Session): boolean {
   );
 }
 
-/** Finished (well, or stopped on purpose), nothing waiting on it: what 归档全部已完成 takes. */
-export function finished(s: Session): boolean {
+/**
+ * Finished (well, or stopped on purpose), nothing waiting on it: what 归档全部已完成 takes. Not one 「未完成」 lists
+ * (unfinished: their ids, 工单 #306, 所有者 2026-12-22), until the owner puts it away there.
+ */
+export function finished(s: Session, unfinished: ReadonlySet<string>): boolean {
   const f = s.progress?.lastFailure;
   return (
     (s.status as number) === STATUS_IDLE &&
     s.progress?.pendingQuestion === undefined &&
-    (f === undefined || (f.kind as number) === FAILURE_INTERRUPTED)
+    (f === undefined || (f.kind as number) === FAILURE_INTERRUPTED) &&
+    !unfinished.has(s.sessionId)
   );
 }
 
 /** What 归档该项目全部已完成 takes (工单 #292 条目 5): what finished, as 归档全部已完成 takes it, of the project's sessions alone. */
-export function finishedOf(sessions: readonly Session[], project: string): Session[] {
-  return sessions.filter((s) => s.projectId === project && finished(s));
+export function finishedOf(sessions: readonly Session[], project: string, unfinished: ReadonlySet<string>): Session[] {
+  return sessions.filter((s) => s.projectId === project && finished(s, unfinished));
 }
 
 /** Still not read, as a machine answered (an older one takes no read: it is opened then). */

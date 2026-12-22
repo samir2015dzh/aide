@@ -155,7 +155,7 @@ test("one put away stays away, undone or until it breaks off again; the session 
     const n = Number(await tile.innerText());
     await row.getByRole("button", { name: "忽略" }).click();
     await expect(row).toHaveCount(0);
-    await expect(tile).toHaveText(String(n - 1)); // no longer waiting on the owner either
+    await expect(tile).toHaveText(String(n)); // 需要你处理 never counted it (所有者 2026-12-22)
     await page.getByRole("status").filter({ hasText: "已忽略「先不管的」" }).getByRole("button", { name: "撤销" }).click();
     await expect(row).toHaveCount(1);
     await row.getByRole("button", { name: "忽略" }).click();

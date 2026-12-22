@@ -215,7 +215,10 @@ what the machine says already (`interruptions.ts`; Android's twin
   not know says that the reason is not known); and `done` or `done_unseen`
   whose work is not done (`Session.unfinished`, 工单 #277: the reasons an app
   shows). Not one that another session took over (a rescue).
-- A failure is listed here in place of needs you, which still counts it.
+- A failure is listed and counted here, not under needs you: the overview's
+  tile, the sidebar's mark and Android's Home badge count only what needs you
+  lists (所有者 2026-12-22). Its notification goes out as before.
+- 归档全部已完成 takes none of these, until it is put away (所有者 2026-12-22).
 - **继续** sends a fixed message in the same session (`SendMessage`), with a
   client message id made of the session and its last event, so that pressed
   twice, or on two devices, it runs once. It is not kept to be sent later:

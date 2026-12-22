@@ -131,7 +131,19 @@ class BulkActionsTest {
 
     @Test fun onlyWhatFinishedIsTaken() {
         assertEquals(unseen.map { it.sessionId }, all.filter(::readable).map { it.sessionId })
-        assertEquals(unseen.map { it.sessionId } + "d1", all.filter(::finished).map { it.sessionId })
+        assertEquals(unseen.map { it.sessionId } + "d1", all.filter { finished(it, world.value.unfinishedIds) }.map { it.sessionId })
+        // Stopped by hand: 未完成's until the owner puts it away there (所有者 2026-12-22), then finished as any other.
+        val stopped = s("x1", SessionStatus.IDLE, "停下的", 5, SessionProgress(turnCount = 1, lastFailure = Failure(kind = "FAILURE_KIND_INTERRUPTED")))
+        for (away in listOf(false, true)) {
+            val w = world.value.copy(sessions = mapOf("x1" to stopped.copy(interruptionDismissed = away)))
+            assertEquals(away, finished(w.sessions["x1"]!!, w.unfinishedIds))
+        }
+    }
+
+    /** 需要你处理 counts what it lists (所有者 2026-12-22): the one asking, not the one that failed, which 未完成 lists and counts. */
+    @Test fun aFailureIsCountedUnderUnfinishedAlone() {
+        assertEquals(listOf("q1"), world.value.asking.map { it.sessionId })
+        assertEquals(setOf("f1"), world.value.unfinishedIds)
     }
 
     @Test fun markAllReadClearsTheCountAtOnceAndTouchesNothingElse() {

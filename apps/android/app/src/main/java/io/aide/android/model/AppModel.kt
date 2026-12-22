@@ -1179,7 +1179,7 @@ class AppModel(private val context: Context) {
      * a question waiting or a failure is never taken.
      */
     fun archiveAllDone(list: List<Session>) {
-        val targets = list.filter(::finished)
+        val targets = list.filter { finished(it, world.value.unfinishedIds) }
         if (targets.isEmpty()) return
         targets.forEach { replace(it.copy(status = SessionStatus.ARCHIVED)) }
         scope.launch {

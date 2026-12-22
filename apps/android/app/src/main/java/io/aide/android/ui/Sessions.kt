@@ -109,7 +109,8 @@ fun SessionsTab(model: AppModel, openBot: (String) -> Unit = {}, open: (String) 
     val ids = world.machines.map { it.machineId }
     val all = world.buckets
     val on = { l: List<Session> -> onMachine(l, { it.machineId }, picked, ids) }
-    val b = Buckets(on(all.needsYou), on(all.unseen), on(all.inProgress), on(all.recent))
+    // One that failed is under 未完成, or, once another session took it over, under 最近.
+    val b = Buckets(on(world.asking), on(all.unseen), on(all.inProgress), on((all.recent + (all.needsYou - world.asking.toSet())).sortedByDescending { io.aide.android.model.instant(it.updatedAt) }))
     // Pinned ones (工单 #295) first, in a section of their own above the others, which show the rest; the tiles count all.
     // 未完成 (工单 #306), from what is last known: those are said there, not under 需要你处理 or 最近 again.
     val unfinished = onMachine(world.interruptions, { it.session.machineId }, picked, ids)
@@ -120,7 +121,7 @@ fun SessionsTab(model: AppModel, openBot: (String) -> Unit = {}, open: (String) 
     var showAllUnfinished by rememberSaveable { mutableStateOf(false) }
     val broken = unfinished.mapTo(HashSet()) { it.session.sessionId }
     val pinned = (b.needsYou + b.unseen + b.inProgress + b.recent).filter { it.pinned }.sortedByDescending { io.aide.android.model.instant(it.updatedAt) }
-    val rest = Buckets(b.needsYou.filterNot { it.pinned || it.sessionId in broken }, b.unseen.filterNot { it.pinned }, b.inProgress.filterNot { it.pinned }, b.recent.filterNot { it.pinned || it.sessionId in broken })
+    val rest = Buckets(b.needsYou.filterNot { it.pinned }, b.unseen.filterNot { it.pinned }, b.inProgress.filterNot { it.pinned }, b.recent.filterNot { it.pinned || it.sessionId in broken })
     // The archive (工单 #242: where 归档全部已完成 puts them), at the list's end on request.
     val archived = on(world.sessions.values.filter { it.status == SessionStatus.ARCHIVED }).sortedByDescending { io.aide.android.model.instant(it.updatedAt) }
     var showArchived by rememberSaveable { mutableStateOf(false) }
@@ -266,7 +267,8 @@ fun NeedsYouTab(model: AppModel, open: (String) -> Unit) {
 @Composable
 internal fun BulkBar(model: AppModel, sessions: List<Session>) {
     val toRead = sessions.filter(::readable)
-    val toArchive = sessions.filter(::finished)
+    val world by model.world.collectAsState()
+    val toArchive = sessions.filter { finished(it, world.unfinishedIds) }
     if (toRead.isEmpty() && toArchive.isEmpty()) return
     Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TintedButton(onClick = { model.markAllRead(toRead) }, enabled = toRead.isNotEmpty(), modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp)) {

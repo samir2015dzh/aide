@@ -238,7 +238,7 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
         model.opened()
     }
     val doorbells by model.doorbells.collectAsState()
-    val needs = world.buckets.needsYou.size + world.silentBridges.size + doorbells.count
+    val needs = world.asking.size + world.silentBridges.size + doorbells.count
     val updates = io.aide.android.model.pendingUpdates(world.machines).size
     // A tab picked from the side bar while pages show over the tabs: the pages go, as a tab tapped would show it.
     fun pickTab(to: Tab) {
