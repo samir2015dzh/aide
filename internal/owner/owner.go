@@ -3519,15 +3519,28 @@ func (o *Owner) RenameSession(ctx context.Context, id, title string) (*sessionv1
 
 // RollbackSession rolls a session back to an earlier turn on its machine:
 // turn, or the turn the message at messageSeq began (工单 #248).
-func (o *Owner) RollbackSession(ctx context.Context, id string, turn uint32, messageSeq uint64) (*sessionv1.Session, error) {
-	if l := o.localSession(id); l != nil {
-		return l.Rollback(ctx, id, turn, messageSeq)
+func (o *Owner) RollbackSession(ctx context.Context, req *sessionv1.RollbackSessionRequest) (*sessionv1.Session, error) {
+	if l := o.localSession(req.SessionId); l != nil {
+		return l.Rollback(ctx, req)
 	}
-	n, err := o.sessionMachine(ctx, id)
+	n, err := o.sessionMachine(ctx, req.SessionId)
 	if err != nil {
 		return nil, err
 	}
-	return o.written(id)(n.Session.RollbackSession(ctx, &sessionv1.RollbackSessionRequest{SessionId: id, Turn: turn, MessageSeq: messageSeq}))
+	return o.written(req.SessionId)(n.Session.RollbackSession(ctx, req))
+}
+
+// PreviewSessionRollback asks a session's machine what rolling it back
+// would do to its files (工单 #310).
+func (o *Owner) PreviewSessionRollback(ctx context.Context, req *sessionv1.PreviewRollbackRequest) (*sessionv1.RollbackPreview, error) {
+	if l := o.localSession(req.SessionId); l != nil {
+		return l.PreviewRollback(ctx, req)
+	}
+	n, err := o.sessionMachine(ctx, req.SessionId)
+	if err != nil {
+		return nil, err
+	}
+	return n.Session.PreviewRollback(ctx, req)
 }
 
 // ForkSession starts a session from an earlier turn of another, on that

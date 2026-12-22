@@ -969,6 +969,24 @@ func (s *Store) TurnCommit(sessionID string, turn uint32) (string, error) {
 	return c, err
 }
 
+// TurnCommits is the snapshots recorded for the session's turns, in order.
+func (s *Store) TurnCommits(sessionID string) ([]string, error) {
+	rows, err := s.rdb.Query(`SELECT commit_sha FROM turns WHERE session_id=? AND commit_sha<>'' ORDER BY turn`, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var c string
+		if err := rows.Scan(&c); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
 func (s *Store) Idempotent(clientID, key string) (string, error) {
 	var id string
 	err := s.rdb.QueryRow(`SELECT session_id FROM idempotency WHERE client_id=? AND key=? AND created_at>?`,

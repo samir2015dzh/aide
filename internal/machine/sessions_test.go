@@ -119,7 +119,7 @@ func newHarnessWith(t *testing.T, lim Limits, extra map[string]provider.Provider
 			MachineIds: []string{"*"}, ProjectIds: []string{"*"}, Agents: []string{"*"}}}}
 	t.Cleanup(func() {
 		cancel()
-		n.Close()
+		h.n.Close()
 	})
 	return h
 }
