@@ -930,6 +930,8 @@ class AppModel(private val context: Context) {
         try {
             _personas.value = api!!.listPersonas()
             _personasError.value = null
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e // the page that asked was left: no failure, and the names known stay
         } catch (e: Exception) {
             _personas.value = emptyList()
             _personasError.value = humanError(e)
