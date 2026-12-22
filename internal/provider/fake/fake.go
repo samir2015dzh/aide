@@ -132,6 +132,7 @@ func (Provider) Start(ctx context.Context, spec provider.StartSpec) (provider.Se
 	s.events <- provider.Event{Kind: provider.EventRef, Ref: ref}
 	if !spec.Standby {
 		s.inbox <- provider.Input{Text: spec.Prompt, Images: spec.Images, Files: spec.Files}
+		s.inTurn = true // from the start, as an agent reading its input
 	}
 	go s.run(ctx)
 	return s, nil
