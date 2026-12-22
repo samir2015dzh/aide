@@ -1,4 +1,12 @@
 {
+  "0.2.40": {
+      "improvements": [
+          "Sessions dispatched by other agents can now be archived and deleted by you too \u2014 the entry points are in place on both desktop and Android (deleting still asks you to archive first, then confirm)"
+      ],
+      "fixes": [
+          "Engine handoff now starts the new session from the source session's latest commit, so work the previous agent already committed is no longer left behind; the handoff note also describes the workspace state as it actually is"
+      ]
+  },
   "0.2.39": {
       "improvements": [
           "DSH sessions now run natively inside DSH: sessions started from Aide appear in the DSH Desktop sidebar immediately with their titles and stay in sync both ways (bridge plugin 0.7.0)",
