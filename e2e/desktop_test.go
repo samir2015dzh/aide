@@ -214,7 +214,11 @@ esac
 			}
 			if name == "dsh" || name == "dsh283" { // the owner's own DSH session, and DSH (with the Aide plugin) to take it over through; dsh283: the plugin out of date
 				dshHome = dshDesktopHome(t)
-				more = append(more, "DSH_HOME="+dshHome, "AIDE_DEEPSEEK_BIN="+filepath.Join(binaries(t), "fakeacp"+exe))
+				more = append(more, "DSH_HOME="+dshHome, "AIDE_DEEPSEEK_BIN="+filepath.Join(binaries(t), "fakeacp"+exe), "AIDE_DSH_DESKTOP_APP=DSH Desktop e2e none")
+			}
+			if name == "dsh307" { // DSH Desktop open, its Aide plugin an old one that never comes up (工单 #307)
+				dshHome = dshDesktopHome(t)
+				more = append(more, "DSH_HOME="+dshHome, "AIDE_DEEPSEEK_BIN="+filepath.Join(binaries(t), "fakeacp"+exe), "AIDE_DSH_SILENT_AFTER=1s", "AIDE_DSH_DESKTOP_APP=DSH Desktop e2e 307")
 			}
 			if name == "compaction292" { // DSH compacting its context (in its log), and the owner's own DSH session that did (工单 #292)
 				home := dshDesktopHome(t)
@@ -298,6 +302,11 @@ esac
 			if name == "dsh283" { // the Aide plugin in DSH Desktop older than the one Aide ships (工单 #283)
 				log := dshDesktopSession(t, dshHome)
 				f.DSHHost, f.DSHHome, f.DSHLog = startDSHHost(t, dshHome, log, oldDSHBridge(t, "0.3.0")), dshHome, log
+			}
+			if name == "dsh307" {
+				f.DSHHome, f.DSHLog = dshHome, dshDesktopSession(t, dshHome)
+				putDSHPlugin(t, dshHome, "0.3.0", time.Now().Add(-600*time.Hour))
+				startDSHDesktopApp(t, "DSH Desktop e2e 307")
 			}
 			if name == "list295" { // work-mac: a second machine for the rows' machine names, and a second project (工单 #292, #295)
 				f.OtherMac = otherMacSession(t, f)

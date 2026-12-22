@@ -349,6 +349,10 @@
       "notInstalled": "DSH Desktop doesn't have the Aide plugin yet, so messages can't go.",
       "notRunning": "The Aide plugin in DSH Desktop doesn't answer, so messages can't go.",
       "incompatible": "The Aide plugin in DSH Desktop can't be used.",
+      "closed": "DSH Desktop isn’t open, so messages can’t go: just open it, nothing is wrong with the plugin.",
+      "restart": "The Aide plugin is installed, but DSH Desktop hasn’t restarted yet, so messages can’t go: it takes effect once DSH Desktop restarts.",
+      "starting": "The Aide plugin in DSH Desktop isn’t online yet, so messages can’t go for now: it usually takes a minute or two.",
+      "noAnswer": "The Aide plugin in DSH Desktop doesn’t answer, so messages can’t go. Open DSH Desktop if it isn’t open; if it is, reinstall the plugin.",
       "unknown": "Not known yet whether the Aide plugin in DSH Desktop runs.",
       "outdated": "The Aide plugin in DSH Desktop is out of date ({{version}}; latest {{latest}}): messages may not go, and sessions can’t be taken over. Install the new one first.",
       "outdatedBare": "The Aide plugin in DSH Desktop is out of date: messages may not go, and sessions can’t be taken over. Install the new one first."
@@ -372,6 +376,7 @@
       "restart": "Restart DSH Desktop. You can turn it off or remove it on the same page later.",
       "handOver": "Have DSH install it",
       "again": "Have DSH try again",
+      "reinstall": "Reinstall or update the plugin",
       "handing": "Handing it to DSH…",
       "handOverNote": "DSH installs it on that computer, restarts DSH Desktop, and tells Aide when it is done: no Plugins page for you.",
       "openTask": "Open the install task",

@@ -339,6 +339,10 @@
       "notInstalled": "DSH Desktop 里还没有 Aide 插件，发不了消息。",
       "notRunning": "DSH Desktop 里的 Aide 插件没有响应，发不了消息。",
       "incompatible": "DSH Desktop 里的 Aide 插件用不了。",
+      "closed": "DSH Desktop 没开，发不了消息：打开它就行，插件没问题。",
+      "restart": "Aide 插件装好了，但 DSH Desktop 还没重启，发不了消息：重启 DSH Desktop 后生效。",
+      "starting": "DSH Desktop 里的 Aide 插件还没上线，暂时发不了消息：一般一两分钟内就好。",
+      "noAnswer": "DSH Desktop 里的 Aide 插件没有响应，发不了消息。DSH Desktop 没开就先打开它；开着还这样，就重新安装插件。",
       "unknown": "还不知道 DSH Desktop 里的 Aide 插件是否在运行。",
       "outdated": "DSH Desktop 里的 Aide 插件过旧（{{version}}，最新 {{latest}}）：消息可能发不过去，也接管不了会话。先装新版。",
       "outdatedBare": "DSH Desktop 里的 Aide 插件过旧：消息可能发不过去，也接管不了会话。先装新版。"
@@ -361,6 +365,7 @@
       "restart": "重启 DSH Desktop。以后在同一页可以关闭或移除它。",
       "handOver": "让 DSH 装好它",
       "again": "再让 DSH 试一次",
+      "reinstall": "重新安装／更新插件",
       "handing": "正在交给 DSH…",
       "handOverNote": "DSH 会在那台电脑上自己装、自己重启 DSH Desktop，装完告诉 Aide；你不用去插件页。",
       "openTask": "看安装任务",

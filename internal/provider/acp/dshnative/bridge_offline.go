@@ -48,8 +48,15 @@ const (
 var desktopNames = []string{"DSH Desktop", "DeepSeek Harness"}
 
 // DesktopStarted is when the DSH Desktop running now started (the zero time:
-// it does not run), and whether that can be told. A test puts its own.
-var DesktopStarted = func() (started time.Time, known bool) { return provider.RunningApp(desktopNames...) }
+// it does not run), and whether that can be told. A test puts its own; one
+// that runs aided names a stand-in's program in AIDE_DSH_DESKTOP_APP, so it
+// sees neither the computer's own DSH Desktop nor another test's.
+var DesktopStarted = func() (started time.Time, known bool) {
+	if app := os.Getenv("AIDE_DSH_DESKTOP_APP"); app != "" {
+		return provider.RunningApp(app)
+	}
+	return provider.RunningApp(desktopNames...)
+}
 
 // Plugin is the plugin as DSH Desktop's profile has it on disk.
 type Plugin struct {

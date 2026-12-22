@@ -89,6 +89,7 @@ function adds(r: ConnRow, m: Machine): boolean {
   switch (r.fix) {
     case "prepareBridge":
     case "installBridge":
+    case "reinstallBridge":
     case "claudeCLI":
     case "claudeLogin":
     case "agentLogin":

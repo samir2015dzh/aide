@@ -96,7 +96,7 @@ test("taking over a DSH session: off by default, asked, a message through the pl
   await expect(page.getByRole("alert")).toContainText("没有发出去：", { timeout: 30_000 });
   await expect(page.getByRole("alert")).toContainText("does not answer");
   await expect(box).toHaveValue("再看一下 CI");
-  await expect(page.getByRole("status").filter({ hasText: "DSH Desktop 里的 Aide 插件没有响应，发不了消息。" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("status").filter({ hasText: /DSH Desktop 里的 Aide 插件没有响应，发不了消息。|DSH Desktop 没开，发不了消息/ })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("button", { name: "发送" })).toBeDisabled();
   await snap(page, "dsh-takeover-gone");
 

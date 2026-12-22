@@ -423,10 +423,10 @@ export function BotPage({ botKey, native, settings = false }: { botKey: string; 
           <Icon name="pin" />
         </button>
       </header>
-      {/* DSH's Aide plugin out of date (工单 #283): the install, right here — where its reminder leads; the head above says why. */}
-      {coding && b.state.alert === "bridgeOutdated" && (
+      {/* DSH's Aide plugin out of date (工单 #283), or not coming up (工单 #307): the install, right here — where its reminder leads; the head above says why. */}
+      {coding && b.state.alert && (
         <section className="bot-alert" role="region" aria-label={b.state.word}>
-          {((d) => <Install machineId={m!.machineId} packagePath={d?.packagePath} install={d?.install} onPrepared={() => void local.checkAgents({ machineId: m!.local ? "" : m!.machineId, onPurpose: true }).catch(() => {})} />)(
+          {((d) => <Install machineId={m!.machineId} packagePath={d?.packagePath} install={d?.install} reinstall={b.state.fix === "reinstallBridge"} onPrepared={() => void local.checkAgents({ machineId: m!.local ? "" : m!.machineId, onPurpose: true }).catch(() => {})} />)(
             m!.status?.agents.find((a) => a.name === "deepseek")?.dshBridge,
           )}
         </section>

@@ -1,5 +1,5 @@
 import type { Client, Machine } from "@aide/proto/local";
-import { AgentLoginState, AgentProblem, DSHBridgeInstallState, DSHBridgeState, type AgentStatus, type DSHBridge } from "@aide/proto/machine";
+import { AgentLoginState, AgentProblem, DSHBridgeInstallState, DSHBridgeOffline, DSHBridgeState, type AgentStatus, type DSHBridge } from "@aide/proto/machine";
 import { kindNamed } from "@aide/ui";
 import { codingAgentTitle } from "./agents";
 import { t } from "./i18n";
@@ -38,7 +38,7 @@ export type ConnState = "ok" | "partial" | "missing" | "unknown" | "checking";
 export type Presence = "online" | "signedIn" | "unconfirmed" | "signedOut" | "checking" | "unknown";
 
 /** What a fix takes the owner to. */
-export type ConnFix = "prepareBridge" | "installBridge" | "openDSH" | "claudeCLI" | "claudeLogin" | "agentLogin" | "signIn" | "install";
+export type ConnFix = "prepareBridge" | "installBridge" | "reinstallBridge" | "openDSH" | "claudeCLI" | "claudeLogin" | "agentLogin" | "signIn" | "install";
 
 export type ConnRow = {
   /** "claude-desktop", "claude-cli", "deepseek", "deepseek-bridge", or the agent's name. */
@@ -98,8 +98,11 @@ export type MachineConnections = {
 
 const order: ConnState[] = ["missing", "unknown", "partial", "checking", "ok"];
 
-/** The DSH bridge plugin's state as the owner tells it apart (工单 #46). */
-export type BridgeView = "unprepared" | "prepared" | "installed" | "notRunning" | "outdated" | "unknown" | "installing" | "installFailed" | "installRestart";
+/**
+ * The DSH bridge plugin's state as the owner tells it apart (工单 #46). silent: installed, DSH Desktop open, and it does
+ * not come up; noAnswer: installed and not answering, whether DSH Desktop is open not known (工单 #307).
+ */
+export type BridgeView = "unprepared" | "prepared" | "installed" | "notRunning" | "starting" | "silent" | "noAnswer" | "outdated" | "unknown" | "installing" | "installFailed" | "installRestart";
 
 /**
  * The bridge as the owner tells it apart (工单 #46), and the install handed to DSH while it is not answering yet
@@ -107,6 +110,19 @@ export type BridgeView = "unprepared" | "prepared" | "installed" | "notRunning" 
  */
 export function bridgeView(b: DSHBridge | undefined): BridgeView {
   if (!b) return "unknown";
+  // Installed and not answering: the machine works out why (工单 #307); one before that says only the rest.
+  switch (b.offline) {
+    case DSHBridgeOffline.DSH_BRIDGE_OFFLINE_DSH_CLOSED:
+      return "notRunning";
+    case DSHBridgeOffline.DSH_BRIDGE_OFFLINE_RESTART:
+      return "installRestart";
+    case DSHBridgeOffline.DSH_BRIDGE_OFFLINE_STARTING:
+      return "starting";
+    case DSHBridgeOffline.DSH_BRIDGE_OFFLINE_SILENT:
+      return "silent";
+    case DSHBridgeOffline.DSH_BRIDGE_OFFLINE_UNKNOWN:
+      return "noAnswer";
+  }
   if (b.state !== DSHBridgeState.DSH_BRIDGE_STATE_RUNNING) {
     switch (b.install?.state) {
       case DSHBridgeInstallState.DSH_BRIDGE_INSTALL_STATE_RUNNING:
@@ -130,6 +146,17 @@ export function bridgeView(b: DSHBridge | undefined): BridgeView {
     default:
       return "unknown";
   }
+}
+
+/**
+ * What a plugin that does not come up (bridgeView "silent", 工单 #307) means and what to do, the same on every page: an
+ * older version than the machine's Aide brings may be too old for that DSH; the very one it brings may be broken or off.
+ */
+export function bridgeSilentText(b: DSHBridge | undefined): string {
+  const version = b?.installedVersion ?? "";
+  const latest = b?.latestVersion ?? "";
+  if (!version || !latest) return t("conn.bridgeSilent");
+  return t(newer(latest, version) ? "conn.bridgeSilentOld" : "conn.bridgeSilentCurrent", { version, latest });
 }
 
 /**
@@ -350,6 +377,18 @@ function dshRows(a: AgentStatus, now: Date): ConnRow[] {
     case "notRunning":
       bridge.lacks = t("conn.bridgeNotRunning");
       bridge.fix = "openDSH";
+      break;
+    case "starting":
+      bridge.state = "checking";
+      bridge.lacks = t("conn.bridgeStarting");
+      break;
+    case "silent":
+      bridge.lacks = bridgeSilentText(b);
+      bridge.fix = "reinstallBridge";
+      break;
+    case "noAnswer":
+      bridge.lacks = t("conn.bridgeNoAnswer");
+      bridge.fix = "reinstallBridge";
       break;
     case "unprepared":
       bridge.lacks = t("conn.bridgeGap");
