@@ -357,12 +357,9 @@ func (s *Sessions) continueSnapshot(ctx context.Context, repo string, r *session
 	index, tree = head, head
 	if s.ws.Exists(r.ID) {
 		wt := s.ws.Path(r.ID)
-		idx, err := git(ctx, wt, "rev-parse", "--git-path", "index")
+		idx, err := indexFile(ctx, wt)
 		if err != nil {
 			return "", "", "", err
-		}
-		if idx = strings.TrimSpace(idx); !filepath.IsAbs(idx) {
-			idx = filepath.Join(wt, idx)
 		}
 		if err := os.MkdirAll(filepath.Dir(s.contFile(cid, "")), 0o700); err != nil {
 			return "", "", "", err
@@ -372,10 +369,8 @@ func (s *Sessions) continueSnapshot(ctx context.Context, repo string, r *session
 		defer os.Remove(shadow)
 		writeTree := func(add bool) (string, error) {
 			os.Remove(shadow)
-			if b, err := os.ReadFile(idx); err == nil {
-				if err := os.WriteFile(shadow, b, 0o600); err != nil {
-					return "", err
-				}
+			if err := copyIndex(idx, shadow); err != nil {
+				return "", err
 			}
 			env := []string{"GIT_INDEX_FILE=" + shadow}
 			if add {

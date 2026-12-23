@@ -7010,15 +7010,23 @@ func (x *GetDiffRequest) GetOffset() uint64 {
 }
 
 type GetDiffResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Diff          string                 `protobuf:"bytes,1,opt,name=diff,proto3" json:"diff,omitempty"`
-	Stat          *DiffStat              `protobuf:"bytes,2,opt,name=stat,proto3" json:"stat,omitempty"`
-	Truncated     bool                   `protobuf:"varint,3,opt,name=truncated,proto3" json:"truncated,omitempty"`
-	NextOffset    uint64                 `protobuf:"varint,4,opt,name=next_offset,json=nextOffset,proto3" json:"next_offset,omitempty"`
-	BaseCommit    string                 `protobuf:"bytes,5,opt,name=base_commit,json=baseCommit,proto3" json:"base_commit,omitempty"`
-	HeadCommit    string                 `protobuf:"bytes,6,opt,name=head_commit,json=headCommit,proto3" json:"head_commit,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Diff       string                 `protobuf:"bytes,1,opt,name=diff,proto3" json:"diff,omitempty"`
+	Stat       *DiffStat              `protobuf:"bytes,2,opt,name=stat,proto3" json:"stat,omitempty"`
+	Truncated  bool                   `protobuf:"varint,3,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	NextOffset uint64                 `protobuf:"varint,4,opt,name=next_offset,json=nextOffset,proto3" json:"next_offset,omitempty"`
+	BaseCommit string                 `protobuf:"bytes,5,opt,name=base_commit,json=baseCommit,proto3" json:"base_commit,omitempty"`
+	// A session that works in place has no commit of its own here: an id of
+	// its repository's files as they were read, another once they change.
+	HeadCommit string `protobuf:"bytes,6,opt,name=head_commit,json=headCommit,proto3" json:"head_commit,omitempty"`
+	// Set for a session that works in place (工单 #314): the top folder of the
+	// git repository it works in, whose changes since the session began these
+	// are, whoever made them. It may be outside the project's folder.
+	Repository string `protobuf:"bytes,7,opt,name=repository,proto3" json:"repository,omitempty"`
+	// The other repositories the session edited files in, not shown here.
+	OtherRepositories []string `protobuf:"bytes,8,rep,name=other_repositories,json=otherRepositories,proto3" json:"other_repositories,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *GetDiffResponse) Reset() {
@@ -7091,6 +7099,20 @@ func (x *GetDiffResponse) GetHeadCommit() string {
 		return x.HeadCommit
 	}
 	return ""
+}
+
+func (x *GetDiffResponse) GetRepository() string {
+	if x != nil {
+		return x.Repository
+	}
+	return ""
+}
+
+func (x *GetDiffResponse) GetOtherRepositories() []string {
+	if x != nil {
+		return x.OtherRepositories
+	}
+	return nil
 }
 
 type PushSessionRequest struct {
@@ -11997,7 +12019,7 @@ const file_aide_session_v1_session_proto_rawDesc = "" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x12\n" +
 	"\x04turn\x18\x02 \x01(\rR\x04turn\x12\x1b\n" +
 	"\tstat_only\x18\x03 \x01(\bR\bstatOnly\x12\x16\n" +
-	"\x06offset\x18\x04 \x01(\x04R\x06offset\"\xd5\x01\n" +
+	"\x06offset\x18\x04 \x01(\x04R\x06offset\"\xa4\x02\n" +
 	"\x0fGetDiffResponse\x12\x12\n" +
 	"\x04diff\x18\x01 \x01(\tR\x04diff\x12-\n" +
 	"\x04stat\x18\x02 \x01(\v2\x19.aide.session.v1.DiffStatR\x04stat\x12\x1c\n" +
@@ -12007,7 +12029,11 @@ const file_aide_session_v1_session_proto_rawDesc = "" +
 	"\vbase_commit\x18\x05 \x01(\tR\n" +
 	"baseCommit\x12\x1f\n" +
 	"\vhead_commit\x18\x06 \x01(\tR\n" +
-	"headCommit\"3\n" +
+	"headCommit\x12\x1e\n" +
+	"\n" +
+	"repository\x18\a \x01(\tR\n" +
+	"repository\x12-\n" +
+	"\x12other_repositories\x18\b \x03(\tR\x11otherRepositories\"3\n" +
 	"\x12PushSessionRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\"\xbb\x01\n" +

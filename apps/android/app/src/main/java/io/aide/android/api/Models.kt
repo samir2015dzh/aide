@@ -1496,7 +1496,12 @@ data class TalkToPersonaResponse(
     val stat: DiffStat? = null,
     val truncated: Boolean = false,
     @Serializable(with = Int64::class) val nextOffset: Long = 0,
-    val available: Boolean = true,
+    val baseCommit: String = "",
+    val headCommit: String = "",
+    /** The repository an in-place session works in, whose changes these are (工单 #314); "" for a session's own worktree. */
+    val repository: String = "",
+    /** Others it edited files in, not shown. */
+    val otherRepositories: List<String> = emptyList(),
 )
 
 @Serializable data class SessionCheckpoint(

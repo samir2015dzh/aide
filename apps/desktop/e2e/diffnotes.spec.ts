@@ -106,16 +106,30 @@ test("notes on two lines go to the agent as one message, stay, and follow their 
   }
 });
 
-test("an in-place session says it has no changes of its own to show", async () => {
+test("an in-place session shows its repository's changes since it began, wherever that is, or says why there are none (工单 #314)", async () => {
   const { app, page } = await launch();
   try {
-    await (await sessionList(page)).getByText("就地", { exact: true }).click();
+    const list = await sessionList(page);
+    await list.getByText("就地", { exact: true }).click();
     const changes = await openChanges(page);
-    await expect(changes).toContainText("这个任务直接在项目目录里工作，没有自己的改动记录可看");
+    await expect(changes.locator(".chg-repo")).toContainText("从任务开始以来的全部改动");
+    await expect(changes).toContainText("从任务开始到现在，这个仓库没有改动。");
     // Not the owner's (started from the CLI): why, one grey line under the head, not squeezed beside its buttons (工单 #270 §6).
-    await expect(changes.locator(".chg-hint")).toHaveText("这个任务不是你开的，不能从这里给它发消息。");
+    await expect(changes.locator(".chg-hint").first()).toHaveText("这个任务不是你开的，不能从这里给它发消息。");
     await expect(changes.locator(".chg-bar")).not.toContainText("这个任务不是你开的");
     await expect(changes.getByRole("button", { name: "发给 Agent 0" })).toBeDisabled();
+
+    // The project's folder is no repository: the one the session works in, elsewhere, is shown and named.
+    await list.getByText("仓库在外面", { exact: true }).click();
+    await openChanges(page);
+    await expect(changes.getByRole("group", { name: "plc.txt" })).toContainText("two");
+    await expect(changes.locator(".chg-repo")).toContainText("这里是仓库 /");
+    await snap(page, "314-changes-elsewhere");
+
+    await list.getByText("没有仓库", { exact: true }).click();
+    await openChanges(page);
+    await expect(changes.getByRole("alert")).toContainText("不是 git 仓库，这个会话也没在别的 git 仓库里干活");
+    await snap(page, "314-changes-no-repository");
   } finally {
     await app.close();
   }

@@ -3116,13 +3116,16 @@ func (s *Sessions) Diff(ctx context.Context, p *Principal, req *sessionv1.GetDif
 		r = cloneRow(l.row)
 		l.mu.Unlock()
 	}
-	if r.Workspace == identityv1.Workspace_WORKSPACE_IN_PLACE {
+	if r.Workspace == identityv1.Workspace_WORKSPACE_IN_PLACE && p.Kind != PrincipalOwner {
 		return nil, cerr(connect.CodeFailedPrecondition, "session %s works in place in its project directory, so it has no diff of its own; "+
 			"the changes are in the directory (ask the agent, e.g. for `git status`)", r.ID)
 	}
 	proj, err := s.st.Project(r.ProjectID)
 	if err != nil || proj == nil {
 		return nil, reason.New(connect.CodeFailedPrecondition, "project_gone", fmt.Sprintf("project %q no longer exists", r.ProjectID), "project", r.ProjectID)
+	}
+	if r.Workspace == identityv1.Workspace_WORKSPACE_IN_PLACE {
+		return s.inPlaceDiff(ctx, r, proj, req)
 	}
 	if r.BaseCommit == "" || len(r.BaseCommit) != 40 {
 		return &sessionv1.GetDiffResponse{}, nil
@@ -3149,9 +3152,16 @@ func (s *Sessions) Diff(ctx context.Context, p *Principal, req *sessionv1.GetDif
 			}
 		}
 	}
+	// Why, whatever it is, is said where the changes would show (工单 #314).
+	unread := func(err error) error {
+		if ctx.Err() == nil && repoOf(proj.Path) == "" {
+			return reviewErr(proj.Path, nil)
+		}
+		return reviewErr(proj.Path, snapshotReadErr(ctx, proj.Path, snapshotOf(req.Turn), err, from, to))
+	}
 	stat, err := diffStat(ctx, proj.Path, from, to)
 	if err != nil {
-		return nil, snapshotReadErr(ctx, proj.Path, snapshotOf(req.Turn), err, from, to)
+		return nil, unread(err)
 	}
 	resp := &sessionv1.GetDiffResponse{Stat: stat, BaseCommit: from, HeadCommit: to}
 	if req.StatOnly {
@@ -3159,11 +3169,11 @@ func (s *Sessions) Diff(ctx context.Context, p *Principal, req *sessionv1.GetDif
 	}
 	cmds, err := diffCommands(ctx, proj.Path, from, to)
 	if err != nil {
-		return nil, snapshotReadErr(ctx, proj.Path, snapshotOf(req.Turn), err, from, to)
+		return nil, unread(err)
 	}
 	d, more, err := gitPages(ctx, proj.Path, req.Offset, maxDiff, cmds...)
 	if err != nil {
-		return nil, snapshotReadErr(ctx, proj.Path, snapshotOf(req.Turn), err, from, to)
+		return nil, unread(err)
 	}
 	if more {
 		resp.Truncated, resp.NextOffset = true, req.Offset+uint64(len(d))

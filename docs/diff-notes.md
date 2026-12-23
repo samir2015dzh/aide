@@ -30,9 +30,23 @@ last turn that has one. So:
   refresh button.
 - A session whose project is not a git repository (no base commit) gets an
   empty answer: the view says there is nothing to compare against.
-- An **in-place** session has no snapshots: the machine refuses
-  (`FailedPrecondition`, "works in place"), and the view says so without
-  asking (the session's `workspace`).
+- An **in-place** session has no snapshots (工单 #314). The owner is shown
+  what differs, in the folder of the git repository it works in as that
+  stands now (untracked files included), from the repository's last commit
+  before the session began: whoever changed it, committed or not. The view
+  names the repository (`GetDiffResponse.repository`). It is the one the
+  project's folder is in or, when all of the session's edits were elsewhere
+  or that folder is in none, the one its tool calls name: the last it edited
+  a file in, else the last its commands went to (`cd`, `git -C`); others it
+  edited files in are named too (`other_repositories`). Nothing is written
+  in the repository: untracked files are marked in a copy of its index. No
+  turns to pick. Anyone but the owner is refused, as before.
+- When there is nothing to read, the machine says why, and the view shows
+  it in place of the changes: `review_not_git` (the folder is no repository
+  and the session worked in no other), `review_folder_gone`,
+  `review_git_failed` (with git's own words), or a snapshot's own reasons.
+  The phone offers 「重试」 only where trying again could help (not for
+  `FailedPrecondition`).
 - A diff over 10 MiB comes in pages: `truncated` and `next_offset`. The view
   shows what it has and 「加载更多」 asks for the next page with `offset`
   (`LocalService.GetDiffRequest.offset`, added for this; it was on the

@@ -120,9 +120,21 @@ const remoteTimeout = 2 * time.Minute
 
 var gitOptions = []string{"-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", "-c", "gc.auto=0", "-c", "maintenance.auto=false"}
 
+// withGitEnv has the git commands run with ctx see env too.
+func withGitEnv(ctx context.Context, env ...string) context.Context {
+	return context.WithValue(ctx, gitEnvKey{}, env)
+}
+
+type gitEnvKey struct{}
+
+func gitEnviron(ctx context.Context, env []string) []string {
+	more, _ := ctx.Value(gitEnvKey{}).([]string)
+	return append(append(env, more...), "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0")
+}
+
 func runGit(ctx context.Context, dir string, env []string, args []string) (out, errb string, err error) {
 	full := append(slices.Clone(gitOptions), args...)
-	env = append(env, "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0")
+	env = gitEnviron(ctx, env)
 	waitStart := time.Now()
 	select { // a wait its caller gave up on ends (工单 #239 R-L02)
 	case gitSem <- struct{}{}:
@@ -161,7 +173,7 @@ func gitPages(ctx context.Context, dir string, skip uint64, max int, cmds ...[]s
 	for _, args := range cmds {
 		var errb bytes.Buffer
 		err := provider.RunCommandTo(ctx, gitBin(), append(slices.Clone(gitOptions), args...), dir,
-			append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0"), w, &errb)
+			gitEnviron(ctx, os.Environ()), w, &errb)
 		if w.full {
 			break
 		}
@@ -198,6 +210,39 @@ func (w *pageWriter) Write(p []byte) (int, error) {
 	}
 	w.buf.Write(p)
 	return n, nil
+}
+
+// indexFile is the index of the worktree dir is in.
+func indexFile(ctx context.Context, dir string) (string, error) {
+	idx, err := git(ctx, dir, "rev-parse", "--git-path", "index")
+	if err != nil {
+		return "", err
+	}
+	if idx = strings.TrimSpace(idx); !filepath.IsAbs(idx) {
+		idx = filepath.Join(dir, idx)
+	}
+	return idx, nil
+}
+
+// copyIndex copies the index idx (none yet: nothing) to to, with its time:
+// by that git tells the files changed in the moment the index was written,
+// whose size and time alone say they did not.
+func copyIndex(idx, to string) error {
+	st, err := os.Stat(idx)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	b, err := os.ReadFile(idx)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(to, b, 0o600); err != nil {
+		return err
+	}
+	return os.Chtimes(to, st.ModTime(), st.ModTime())
 }
 
 // gitBin is the git binary itself: on macOS /usr/bin/git is an xcrun shim
@@ -783,8 +828,10 @@ func (w *Workspace) DiffStat(ctx context.Context, sessionID, from, to string) (*
 	return diffStat(ctx, w.Path(sessionID), from, to)
 }
 
-func diffStat(ctx context.Context, dir, from, to string) (*sessionv1.DiffStat, error) {
-	out, err := git(ctx, dir, "diff", "--shortstat", from, to)
+// diffStat counts what differs between two commits or, given one, between
+// it and dir's files.
+func diffStat(ctx context.Context, dir string, revs ...string) (*sessionv1.DiffStat, error) {
+	out, err := git(ctx, dir, append([]string{"diff", "--shortstat"}, revs...)...)
 	if err != nil {
 		return nil, err
 	}

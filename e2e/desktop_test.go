@@ -533,24 +533,35 @@ func diffNotesWorld(t *testing.T) desktopFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := w.app.client.StartSession(ctx, &localv1.StartSessionRequest{MachineId: st.LocalMachineId, Session: &sessionv1.StartSessionRequest{
-		ProjectId: "demo", Agent: "claude", Title: "批注改动",
-		Prompt: `write src/app.js const a = 1;\nconst b = 2;\nconst c = 3;` + "\n" + `write README.md # demo\n\n更多说明` + "\nsay 写好了"}})
-	if err != nil || r.GetSession().GetCreatedBy() != "owner" {
-		t.Fatalf("the owner's session: %v %v", r, err)
-	}
-	id := r.GetSession().GetSessionId()
-	eventually(t, time.Minute, "批注改动's first turn", func() bool {
-		l, err := w.app.client.ListSessions(ctx, &localv1.ListSessionsRequest{MachineId: st.LocalMachineId})
-		for _, s := range l.GetSessions() {
-			if s.GetSessionId() == id {
-				return err == nil && s.GetStatus() == sessionv1.SessionStatus_SESSION_STATUS_IDLE && s.GetProgress().GetTurnCount() == 1
-			}
+	start := func(project, title, prompt string) {
+		t.Helper()
+		r, err := w.app.client.StartSession(ctx, &localv1.StartSessionRequest{MachineId: st.LocalMachineId, Session: &sessionv1.StartSessionRequest{
+			ProjectId: project, Agent: "claude", Title: title, Prompt: prompt}})
+		if err != nil || r.GetSession().GetCreatedBy() != "owner" {
+			t.Fatalf("the owner's session: %v %v", r, err)
 		}
-		return false
-	})
-	ownerOpened(t, w, id)
-	f.Sessions["批注改动"] = id
+		id := r.GetSession().GetSessionId()
+		eventually(t, time.Minute, title+"'s first turn", func() bool {
+			l, err := w.app.client.ListSessions(ctx, &localv1.ListSessionsRequest{MachineId: st.LocalMachineId})
+			for _, s := range l.GetSessions() {
+				if s.GetSessionId() == id {
+					return err == nil && s.GetStatus() == sessionv1.SessionStatus_SESSION_STATUS_IDLE && s.GetProgress().GetTurnCount() == 1
+				}
+			}
+			return false
+		})
+		ownerOpened(t, w, id)
+		f.Sessions[title] = id
+	}
+	start("demo", "批注改动", `write src/app.js const a = 1;\nconst b = 2;\nconst c = 3;`+"\n"+`write README.md # demo\n\n更多说明`+"\nsay 写好了")
+	// A folder that only holds others, no repository itself (工单 #314): one
+	// session works in a repository elsewhere, one in none.
+	if _, err := w.app.client.AddProject(ctx, &localv1.AddProjectRequest{MachineId: st.LocalMachineId, ProjectId: "box", Path: t.TempDir()}); err != nil {
+		t.Fatalf("add the container folder: %v", err)
+	}
+	bridge := gitRepo(t, map[string]string{"plc.txt": "one\n"})
+	start("box", "仓库在外面", "write "+filepath.Join(bridge, "plc.txt")+" two\nsay 改好了")
+	start("box", "没有仓库", "write todo.txt 买牛奶\nsay 记下了")
 	return f
 }
 
