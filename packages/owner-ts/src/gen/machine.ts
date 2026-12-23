@@ -2279,6 +2279,7 @@ export class DSHBridge {
   outdatedSince: Timestamp | null = null;
   offline: number = 0;
   installedVersion: string = "";
+  attachments: boolean = false;
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -2294,6 +2295,7 @@ export class DSHBridge {
     if (f8 !== null) w.message(8, f8.encode());
     if (!(this.offline === 0)) w.tagged(9, WIRE_VARINT).int64(this.offline);
     if (!(this.installedVersion === "")) w.bytes(10, utf8(this.installedVersion), true);
+    if (!(!this.attachments)) w.tagged(11, WIRE_VARINT).varint(this.attachments ? 1 : 0);
     return w.finish();
   }
 
@@ -2350,6 +2352,11 @@ export class DSHBridge {
         case 10:
           if (r.wire === WIRE_BYTES) {
             m.installedVersion = r.string();
+          } else r.skip();
+          break;
+        case 11:
+          if (r.wire === WIRE_VARINT) {
+            m.attachments = r.varint() !== 0;
           } else r.skip();
           break;
         default:

@@ -1,11 +1,12 @@
 import { createContext, memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { useTranslation } from "react-i18next";
 import { Workspace } from "@aide/proto/identity";
 import { SessionStatus, type DiffStat, type Session } from "@aide/proto/session";
 import { local } from "../api";
 import { Icon } from "../icons";
 import { Picker } from "../Picker";
-import { errorText, useStore } from "../store";
+import { errorText, reasonText, useStore } from "../store";
 import {
   anchorOf,
   draftText,
@@ -32,7 +33,7 @@ import { desktopOutbox, useSessionOutbox } from "./outbox";
 import "./changes.css";
 
 /** base..head: the snapshot the pages are of; a page of another is not joined to them. */
-type Loaded = { text: string; files: DiffFile[]; truncated: boolean; next: bigint; stat?: DiffStat; base: string; head: string };
+type Loaded = { text: string; files: DiffFile[]; truncated: boolean; next: bigint; stat?: DiffStat; base: string; head: string; repo: string; others: string[] };
 type Anchor = { path: string; side: NoteSide; line: number; text: string };
 /**
  * The one note being written: a new one on a line, or an existing one edited; body: its text as the editor opened. What
@@ -46,6 +47,9 @@ export const OpenInChanges = createContext<((path: string) => void) | undefined>
 
 /** A file to show, as a deliverable's tag asked: n tells one ask from the next of the same path. */
 export type ChangesFocus = { path: string; n: number };
+
+/** Whether aided refused with no reason key the app could say. */
+const refusedPlainly = (e: unknown) => e instanceof ConnectError && e.code === Code.FailedPrecondition && reasonText(e) === undefined;
 
 /** Files open at first: all of a small diff, and any with notes. */
 const openAtFirst = 6;
@@ -135,14 +139,14 @@ export function Changes({ s, focus }: { s: Session; focus?: ChangesFocus }) {
   }, [s.sessionId]);
 
   const load = useCallback(() => {
-    if (inPlace) return;
     const mine = ++seq.current;
     setBusy(true);
     local.getDiff({ sessionId: s.sessionId, turn: selectedTurn }).then(
-      (r) => mine === seq.current && take({ text: r.diff, files: parseDiff(r.diff), truncated: r.truncated, next: r.nextOffset, stat: r.stat, base: r.baseCommit, head: r.headCommit }),
-      (e) => mine === seq.current && setError(errorText(e)),
+      (r) => mine === seq.current && take({ text: r.diff, files: parseDiff(r.diff), truncated: r.truncated, next: r.nextOffset, stat: r.stat, base: r.baseCommit, head: r.headCommit, repo: r.repository, others: r.otherRepositories }),
+      // An Aide of before 工单 #314 refuses these, and gives no reason to say.
+      (e) => mine === seq.current && setError(inPlace && refusedPlainly(e) ? t("changes.inPlaceOld") : errorText(e)),
     ).finally(() => mine === seq.current && setBusy(false));
-  }, [s.sessionId, inPlace, selectedTurn, take]);
+  }, [s.sessionId, inPlace, selectedTurn, take, t]);
 
   // Read again as a turn ends or when switching turn view (#255).
   useEffect(load, [load, s.status, s.progress?.turnCount]);
@@ -164,7 +168,7 @@ export function Changes({ s, focus }: { s: Session; focus?: ChangesFocus }) {
 
   // A deliverable's tag asked for a file: open it and its directory, and bring it into sight; or say it is not here.
   useEffect(() => {
-    if (!focus || focus.n === asked.current || (!data && !inPlace && error === "")) return;
+    if (!focus || focus.n === asked.current || (!data && error === "")) return;
     asked.current = focus.n;
     const f = data && fileNamed(data.files, focus.path);
     setMissing(f ? "" : focus.path);
@@ -180,7 +184,7 @@ export function Changes({ s, focus }: { s: Session; focus?: ChangesFocus }) {
       y.delete(splitPath(f.path).dir);
       return y;
     });
-  }, [focus, data, inPlace, error]);
+  }, [focus, data, error]);
   useEffect(() => {
     if (focused !== "") document.querySelector(`.chg-file[data-path="${CSS.escape(focused)}"]`)?.scrollIntoView({ block: "start" });
   }, [focused]);
@@ -294,7 +298,7 @@ export function Changes({ s, focus }: { s: Session; focus?: ChangesFocus }) {
             ]}
           />
         )}
-        {!inPlace && flatFiles.length > 0 && (
+        {flatFiles.length > 0 && (
           <button
             type="button"
             className={`btn sm ${stepMode ? "primary" : ""}`}
@@ -304,11 +308,9 @@ export function Changes({ s, focus }: { s: Session; focus?: ChangesFocus }) {
             {t("changes.stepMode")}
           </button>
         )}
-        {!inPlace && (
-          <button className="tb" title={t("changes.refresh")} aria-label={t("changes.refresh")} disabled={busy} onClick={load}>
-            {busy ? <span className="mini-spin" /> : <Icon name="retry" />}
-          </button>
-        )}
+        <button className="tb" title={t("changes.refresh")} aria-label={t("changes.refresh")} disabled={busy} onClick={load}>
+          {busy ? <span className="mini-spin" /> : <Icon name="retry" />}
+        </button>
         <span className="chg-gap" />
         {sendStatus === "delivered" && <span className="chip" role="status">{t("changes.deliveredInPlace")}</span>}
         {sendStatus === "failed" && <span className="chip chg-stale-chip" role="alert" title={sendError}>{t("changes.sendFailed")}</span>}
@@ -320,6 +322,15 @@ export function Changes({ s, focus }: { s: Session; focus?: ChangesFocus }) {
         <div className="chg-hint">
           <Icon name="info" />
           <span>{hint}</span>
+        </div>
+      )}
+      {data && data.repo !== "" && error === "" && (
+        <div className="chg-hint chg-repo">
+          <Icon name="folder" />
+          <span>
+            {t("changes.repo", { repo: data.repo })}
+            {data.others.length > 0 && <> {t("changes.otherRepos", { repos: data.others.join(t("changes.repoSep")) })}</>}
+          </span>
         </div>
       )}
       {stepMode && flatFiles.length > 0 && (
@@ -336,16 +347,14 @@ export function Changes({ s, focus }: { s: Session; focus?: ChangesFocus }) {
         </div>
       )}
       <div className="chg-scroll">
-        {inPlace ? (
-          <p className="chg-empty">{t("changes.inPlace")}</p>
-        ) : error !== "" ? (
+        {error !== "" ? (
           <p className="chg-empty" role="alert">{error}</p>
         ) : !data ? (
           <p className="chg-empty">{t("changes.loading")}</p>
         ) : data.base === "" ? (
           <p className="chg-empty">{t("changes.noBase")}</p>
         ) : data.files.length === 0 ? (
-          <p className="chg-empty">{t(running ? "changes.noneYetRunning" : "changes.none")}</p>
+          <p className="chg-empty">{t(inPlace ? "changes.noneInPlace" : running ? "changes.noneYetRunning" : "changes.none")}</p>
         ) : null}
         {missing !== "" && (
           <p className="chg-miss" role="status">

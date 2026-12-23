@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/url"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -13,7 +16,9 @@ import (
 	"github.com/oklog/ulid/v2"
 
 	machinev1 "github.com/samir2015dzh/aide/gen/go/aide/machine/v1"
+	sessionv1 "github.com/samir2015dzh/aide/gen/go/aide/session/v1"
 	"github.com/samir2015dzh/aide/internal/provider/acp/dshnative"
+	"github.com/samir2015dzh/aide/internal/reason"
 	"github.com/samir2015dzh/aide/internal/shellenv"
 )
 
@@ -26,6 +31,10 @@ import (
 // silently pending.
 
 const maxDSHMessage = 100 << 10
+
+// dshFilesKept is how long the files sent into a DSH session stay once DSH
+// has the session no more.
+const dshFilesKept = 7 * 24 * time.Hour
 
 var (
 	// dshBridgeDial bounds finding and greeting the bridge, and each quick call.
@@ -238,9 +247,10 @@ func (n *Machine) SendDSHMessage(ctx context.Context, req *machinev1.SendDSHMess
 // as its own before it goes (a retry under the same id keeps it).
 func (n *Machine) sendDSHMessage(ctx context.Context, req *machinev1.SendDSHMessageRequest, p *Principal) (*machinev1.SendDSHMessageResponse, error) {
 	text := req.Text
+	if err := checkAttachments(text, req.Attachments); err != nil {
+		return nil, err
+	}
 	switch {
-	case strings.TrimSpace(text) == "":
-		return nil, cerr(connect.CodeInvalidArgument, "the message is empty")
 	case len(text) > maxDSHMessage || !utf8.ValidString(text):
 		return nil, cerr(connect.CodeInvalidArgument, "the message is %d bytes; at most %d", len(text), maxDSHMessage)
 	}
@@ -266,6 +276,10 @@ func (n *Machine) sendDSHMessage(ctx context.Context, req *machinev1.SendDSHMess
 		return nil, err
 	}
 	defer b.Close()
+	// Said before anything goes: never the words without their files.
+	if len(req.Attachments) > 0 && !b.Hello.Has("images") {
+		return nil, dshBridgeErr(dshnative.ErrBridgeNoImages)
+	}
 	if old, _ := n.st.Get(dshSentKey(reqID)); old != nil {
 		var prev dshSent
 		if json.Unmarshal(old, &prev) == nil && prev.From != "" && prev.From != p.ID() {
@@ -292,9 +306,19 @@ func (n *Machine) sendDSHMessage(ctx context.Context, req *machinev1.SendDSHMess
 			return nil, cerr(connect.CodeFailedPrecondition, "another DSH program (not DSH Desktop) has this session open; close it there, then send again")
 		}
 	}
+	msg, drop, err := n.dshMessage(home, req.SessionId, reqID, text, req.Attachments)
+	if err != nil {
+		return nil, err
+	}
+	var images []dshnative.Image
+	for _, f := range msg.files {
+		if f.Image {
+			images = append(images, dshnative.Image{Path: f.Path, MediaType: f.MediaType})
+		}
+	}
 	pctx, cancel := context.WithTimeout(ctx, dshPromptWait)
 	defer cancel()
-	detail := "request=" + reqID + " message_sha=" + sha(text)
+	detail := "request=" + reqID + " message_sha=" + sha(text) + filesDetail(msg.files)
 	if sel.Model != nil {
 		detail += " model=" + sel.Model.Provider + "/" + sel.Model.Model + "/" + sel.Model.Effort
 	}
@@ -303,16 +327,67 @@ func (n *Machine) sendDSHMessage(ctx context.Context, req *machinev1.SendDSHMess
 	}
 	var perr error
 	if p.Kind == PrincipalOwner {
-		perr = b.Prompt(pctx, req.SessionId, reqID, text, sel)
+		perr = b.Prompt(pctx, req.SessionId, reqID, msg.text, sel, images...)
 	} else {
-		perr = b.PromptWithFrom(pctx, req.SessionId, reqID, text, sel, dshnative.From{Address: p.ID(), Name: p.Name()}, "")
+		perr = b.PromptWithFrom(pctx, req.SessionId, reqID, msg.text, sel, dshnative.From{Address: p.ID(), Name: p.Name()}, "", images...)
 	}
 	if perr != nil {
+		// Refused, it is nowhere; out of time or cut off, DSH may still have it, and its files with it.
+		if be := (*dshnative.BridgeError)(nil); errors.As(perr, &be) && be.Code != "timeout" {
+			drop()
+		}
 		n.audit.Log(AuditRecord{Kind: "dsh.send", Subject: p.ID(), Session: req.SessionId, Decision: "error", Detail: detail + " error=" + perr.Error()})
 		return nil, dshBridgeErr(perr)
 	}
 	n.audit.Log(AuditRecord{Kind: "dsh.send", Subject: p.ID(), Session: req.SessionId, Decision: "allow", Detail: detail})
 	return &machinev1.SendDSHMessageResponse{RequestId: reqID}, nil
+}
+
+// dshMessage is a message with its files saved on this machine and listed
+// after its words, as a message to one of Aide's own sessions. They stay as
+// long as DSH has the session, under a folder named by the request, so a
+// retry of it is the same message; drop removes them for one DSH refused (but
+// not those of an earlier try, which DSH may have taken).
+func (n *Machine) dshMessage(home, session, reqID, text string, atts []*sessionv1.Attachment) (message, func(), error) {
+	if len(atts) == 0 {
+		return message{text: text}, func() {}, nil
+	}
+	root := filepath.Join(n.cfg.DataDir, "dsh-attachments")
+	pruneDSHFiles(root, home)
+	dir := filepath.Join(root, url.PathEscape(session), reqID)
+	drop := func() { os.RemoveAll(dir) }
+	if dirExists(dir) {
+		drop = func() {}
+	}
+	m, err := messageIn(dir, text, atts)
+	if err == nil && len(m.text) > maxDSHMessage {
+		err = cerr(connect.CodeInvalidArgument, "the message with the list of its files is %d bytes; at most %d", len(m.text), maxDSHMessage)
+	}
+	if err != nil {
+		drop()
+		return message{}, nil, err
+	}
+	now := time.Now()
+	os.Chtimes(filepath.Dir(dir), now, now)
+	return m, drop, nil
+}
+
+// pruneDSHFiles removes the files of the sessions DSH has no more, a while
+// after the last was sent.
+func pruneDSHFiles(root, home string) {
+	ents, _ := os.ReadDir(root)
+	for _, e := range ents {
+		id, err := url.PathUnescape(e.Name())
+		if err != nil {
+			continue
+		}
+		if fi, err := e.Info(); err != nil || time.Since(fi.ModTime()) < dshFilesKept {
+			continue
+		}
+		if _, _, err := dshnative.Held(home, id); errors.Is(err, dshnative.ErrNotFound) {
+			os.RemoveAll(filepath.Join(root, e.Name()))
+		}
+	}
 }
 
 // InterruptDSHSession stops the current turn of a taken-over DSH session
@@ -357,6 +432,7 @@ func (n *Machine) dshTakeoverBridge(ctx context.Context, id string) (string, *ds
 	defer cancel()
 	b, err := dshnative.DialBridge(dctx, home)
 	if err != nil {
+		n.log.Info("DSH's Aide plugin can't be reached", "session", id, "err", err)
 		return "", nil, dshBridgeErr(err)
 	}
 	return home, b, nil
@@ -367,7 +443,12 @@ func dshBridgeErr(err error) error {
 	var be *dshnative.BridgeError
 	var ie *dshnative.IncompatibleError
 	switch {
-	case errors.Is(err, dshnative.ErrBridgeNotInstalled), errors.Is(err, dshnative.ErrBridgeNotRunning), errors.Is(err, dshnative.ErrBridgeTooOld):
+	case errors.Is(err, dshnative.ErrBridgeNoImages):
+		return reason.New(connect.CodeFailedPrecondition, "dsh_attachments_unsupported", err.Error())
+	case errors.Is(err, dshnative.ErrBridgeNotRunning):
+		// Without the system's own words after it ("connection refused"): the apps say nothing that has them.
+		return cerr(connect.CodeFailedPrecondition, "%s", dshnative.ErrBridgeNotRunning.Error())
+	case errors.Is(err, dshnative.ErrBridgeNotInstalled), errors.Is(err, dshnative.ErrBridgeTooOld):
 		return cerr(connect.CodeFailedPrecondition, "%s", err.Error())
 	case errors.As(err, &ie):
 		return cerr(connect.CodeFailedPrecondition, "%s", ie.Reason)
@@ -434,7 +515,7 @@ func dialDSHBridge(ctx context.Context, home string) *machinev1.DSHBridge {
 	switch {
 	case err == nil:
 		b.Close()
-		return &machinev1.DSHBridge{State: machinev1.DSHBridgeState_DSH_BRIDGE_STATE_RUNNING, Version: b.Hello.Version}
+		return &machinev1.DSHBridge{State: machinev1.DSHBridgeState_DSH_BRIDGE_STATE_RUNNING, Version: b.Hello.Version, Attachments: b.Hello.Has("images")}
 	case errors.Is(err, dshnative.ErrBridgeNotInstalled):
 		return &machinev1.DSHBridge{State: machinev1.DSHBridgeState_DSH_BRIDGE_STATE_NOT_INSTALLED, Detail: err.Error()}
 	case errors.As(err, &ie):

@@ -158,7 +158,11 @@ class Attachments {
     /** Why some were not added, in words naming their kind (shown in the box until the next change). */
     var refused by mutableStateOf<List<String>>(emptyList())
 
+    /** Why none can go with a message here now (工单 #315), "" when they can: said when one is picked, and none is taken. */
+    var blocked by mutableStateOf("")
+
     fun add(more: List<Draft>) {
+        if (blocked.isNotEmpty()) return refuse(blocked)
         val (take, refused) = admitAttachments(files, more) { it.pending }
         files += take
         this.refused = refused
@@ -468,7 +472,7 @@ fun Composer(
         PlusItem(t("Record", "录音")) {
             tryLaunch(t("No recorder on this phone answers Aide: pick a recording under Audio instead", "这台手机的录音程序不接受调用：可以先录好，再从「音频」里选")) { record.launch(Intent(MediaStore.Audio.Media.RECORD_SOUND_ACTION)) }
         },
-    )) + plus
+    ).map { p -> if (attach.blocked.isEmpty()) p else PlusItem(p.label) { attach.refuse(attach.blocked) } }) + plus
     Column(Modifier.fillMaxWidth().imePadding().padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         why?.let { w ->
             Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -529,7 +533,7 @@ fun Composer(
                 BasicTextField(
                     value,
                     { new ->
-                        val long = if (attach != null) longPasteIn(value, new) else null
+                        val long = if (attach != null && attach.blocked.isEmpty()) longPasteIn(value, new) else null
                         if (long != null) {
                             onChange(long.rest)
                             attach?.addText(long.text)

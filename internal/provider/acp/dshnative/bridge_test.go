@@ -46,6 +46,39 @@ func TestUserMessageFromAide(t *testing.T) {
 	}
 }
 
+// The files Aide sent with a message (工单 #315) come back as its attachments,
+// its pictures among them, not a second time as "[image]"; words of the
+// person's own that only look like the list stay words, and a picture added
+// in DSH is still named.
+func TestUserMessageWithFiles(t *testing.T) {
+	home := t.TempDir()
+	list := "看图\n\n[Aide] Attached files, saved on this machine outside the worktree:\n- /d/a (1).png (image/png, 12.0 KiB, shown as an image)\n- C:\\d\\n.txt (text/plain, 3 bytes)"
+	msg := func(rpc string, content ...any) map[string]any {
+		return ev("user/message", map[string]any{"id": "m" + rpc, "role": "user", "content": content, "source": map[string]any{"kind": "user", "rpcId": rpc}}, "surfaceOp", "append")
+	}
+	block := func(s string) map[string]any { return map[string]any{"type": "text", "text": s} }
+	img := map[string]any{"type": "image", "mediaType": "image/png", "data": "AAAA"}
+	quote := "你说的「[Aide] Attached files, saved on this machine outside the worktree:\n- 」是什么"
+	writeSession(t, home, map[string]any{"id": "s"}, true, events(0, msg("aide-1", block(list), img), msg("aide-2", block(quote)), msg("web-1", block("in DSH"), img)))
+	_, evs, err := Read(home, "s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []*sessionv1.UserMessage
+	for _, e := range evs {
+		if m := e.GetUserMessage(); m != nil {
+			got = append(got, m)
+		}
+	}
+	if len(got) != 3 || got[0].Text != list || len(got[1].Attachments) != 0 || got[1].Text != quote || got[2].Text != "in DSH\n[image]" {
+		t.Fatalf("%v", got)
+	}
+	a := got[0].Attachments
+	if len(a) != 2 || a[0].Name != "a (1).png" || a[0].Path != "/d/a (1).png" || a[0].Size != 12<<10 || !a[0].Image || a[1].Name != "n.txt" || a[1].Size != 3 || a[1].Image {
+		t.Fatalf("attachments: %v", a)
+	}
+}
+
 // Preparing: DSH's configuration backed up (not its sessions or packages),
 // the plugin's package written; nothing DSH reads changes.
 func TestPrepareBridge(t *testing.T) {

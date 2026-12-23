@@ -409,6 +409,15 @@ private fun DSHComposer(
     var busy by remember(s.sessionId) { mutableStateOf(false) }
     var note by remember(s.sessionId) { mutableStateOf<String?>(null) }
     var error by remember(s.sessionId) { mutableStateOf<String?>(null) }
+    // Files with a message (工单 #315), where the plugin there takes them: what must be updated first is said otherwise.
+    val attach = rememberAttachments(s.sessionId)
+    val blocked = if (problem != null || bridge == null) "" else when (dshFilesNeed(bridge)) {
+        DSHFilesNeed.NONE -> ""
+        DSHFilesNeed.PLUGIN -> t("The plugin is too old to send files. Install the new one above, then add them again.", "插件版本过旧，发不了附件。先在上面装新版，装好再加。")
+        DSHFilesNeed.MACHINE -> t("Aide on that computer is too old to send files. Update it, then install the DSH plugin from here once more.", "那台电脑上的 Aide 版本过旧，发不了附件。先更新它，再从这里装一次 DSH 插件。")
+    }
+    LaunchedEffect(blocked) { attach.blocked = blocked; attach.refused = emptyList() }
+    LaunchedEffect(attach.files.map { it.id }) { reqId = "" } // with other files, another message
     var options by remember(s.sessionId) { mutableStateOf<DSHSessionOptionsResponse?>(null) }
     var modelKey by remember(s.sessionId) { mutableStateOf("") }
     // The effort: what the session runs until another is picked (工单 #226: its own control, not model rows).
@@ -433,7 +442,8 @@ private fun DSHComposer(
     val activePerm = permission.ifEmpty { options?.currentPermission.orEmpty() }
 
     fun send() {
-        if (!takeover || busy || text.isBlank() || problem != null) return
+        if (!takeover || busy || (text.isBlank() && attach.files.isEmpty()) || problem != null) return
+        if (attach.files.isNotEmpty() && blocked.isNotEmpty()) return attach.refuse(blocked)
         if (reqId.isEmpty()) reqId = newDSHRequestId()
         busy = true
         error = null
@@ -442,8 +452,9 @@ private fun DSHComposer(
         val pickedPerm = permission.takeIf { it.isNotEmpty() && it != options?.currentPermission.orEmpty() }.orEmpty()
         scope.launch {
             try {
-                model.api?.sendDSHMessage(entry.machineId, s.sessionId, text, reqId, pickedModel, pickedPerm)
+                model.api?.sendDSHMessage(entry.machineId, s.sessionId, text, reqId, pickedModel, pickedPerm, attach.wire())
                 text = ""
+                attach.clear()
                 reqId = ""
                 note = if (running) t("Queued: DSH takes it up when this turn ends.", "已排队：这一轮结束后 DSH 接着处理。") else t("Sent.", "已发送。")
                 sent()
@@ -531,7 +542,18 @@ private fun DSHComposer(
         telemetry = {
             WritesTo(world, entry.machineId, style = MaterialTheme.typography.labelSmall)
         },
+        attach = attach.takeIf { takeover },
     )
+}
+
+/** What must be updated before files can go with a message to a DSH session (工单 #315; the desktop's dshFilesNeed). */
+enum class DSHFilesNeed { NONE, PLUGIN, MACHINE }
+
+/** The plugin, when that machine's Aide brings one that takes files (0.8.0 on); else that Aide, which would drop them without a word. */
+fun dshFilesNeed(b: DSHBridge): DSHFilesNeed {
+    if (b.attachments) return DSHFilesNeed.NONE
+    val v = b.latestVersion.split('.').map { it.toIntOrNull() ?: 0 }
+    return if (v[0] > 0 || (v.getOrNull(1) ?: 0) >= 8) DSHFilesNeed.PLUGIN else DSHFilesNeed.MACHINE
 }
 
 /** Compact Fluent takeover switch pill inside the composer toolbar, sized to match ParamButton. */

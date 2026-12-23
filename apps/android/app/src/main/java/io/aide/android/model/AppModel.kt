@@ -797,7 +797,12 @@ class AppModel(private val context: Context) {
     } catch (e: Exception) {
         null to humanError(e)
     }
-    suspend fun getDiff(sessionId: String, turn: Int = 0, offset: Long = 0): io.aide.android.api.GetDiffResponse? = report { api!!.getDiff(sessionId, turn, offset) }
+    /** A session's changes, or why they can't be read (工单 #314): said in their sheet, where the page's notices would be under the scrim. */
+    suspend fun getDiffOrWhy(s: Session, turn: Int = 0, offset: Long = 0): Pair<io.aide.android.api.GetDiffResponse?, ReviewFailure?> = try {
+        api!!.getDiff(s.sessionId, turn, offset) to null
+    } catch (e: Exception) {
+        null to reviewFailure(e, s)
+    }
     suspend fun listSessionCheckpoints(sessionId: String): List<io.aide.android.api.SessionCheckpoint> =
         runCatching { api!!.listSessionCheckpoints(sessionId).checkpoints }.getOrDefault(emptyList())
 
@@ -1567,6 +1572,18 @@ fun humanError(e: Throwable): String {
     }
 }
 
+/** Why a session's changes can't be shown (工单 #314), and whether asking again could help. */
+data class ReviewFailure(val text: String, val canRetry: Boolean)
+
+fun reviewFailure(e: Throwable, s: Session): ReviewFailure {
+    val refused = e is ApiError && (e.code == "failed_precondition" || e.code == "unimplemented")
+    // Refused with no reason given: an Aide of before 工单 #314, which shows none of an in-place session's changes.
+    val old = refused && (e as ApiError).reason.isEmpty() && s.workspace == "WORKSPACE_IN_PLACE"
+    val text = if (old) t("This session works in place in its project’s folder, and Aide on that computer is too old to show the changes of one. Update Aide there, then look again.", "这个会话直接在项目目录里工作，那台电脑上的 Aide 版本较旧，还看不了这种会话的变更。在那台电脑上更新 Aide 后再看。")
+    else humanError(e)
+    return ReviewFailure(text, canRetry = !refused)
+}
+
 private val internalIdRE = Regex("""(?i)\b[cmgs]_[0-9a-z_]{10,}\b""")
 private val systemRE = Regex("""(?i)dial tcp|i/o timeout|\bEOF\b|context deadline exceeded|context canceled|rpc error|panic:|goroutine \d|exit status \d|no such file or directory|connection refused|connection reset""")
 
@@ -1670,6 +1687,10 @@ fun reasonText(reason: String, args: Map<String, String>, raw: String): String? 
         "rollback_files_in_the_way" -> t("${a("path")} is where a file has to be put back, and no snapshot holds it as it is now: nothing was rolled back. Move it out of the worktree first.", "${a("path")} 占着要恢复的文件的位置，任何快照里都没有它现在的内容：什么都没回滚。请先把它移出工作区。")
         "rollback_repository_in_the_way" -> t("${a("path")} is a git repository of its own, where a file has to be put back. Rolling back would delete it whole, so nothing was rolled back. Move it out of the worktree first.", "${a("path")} 是一个单独的 git 仓库，占着要恢复的文件的位置：回滚会把它整个删掉，所以没有回滚。请先把它移出工作区。")
         "checkpoint_unavailable" -> t("That snapshot is still in the project’s repository, but its files can’t be read on this machine: some of its objects are missing and could not be fetched.", "这个快照还在项目仓库里，但这台机器上读不到它的文件：部分对象缺失，也没能取回。")
+        "dsh_attachments_unsupported" -> t("The plugin is too old to send files: install the new Aide plugin and restart DSH Desktop, then send again.", "插件版本过旧，发不了附件：装上新版的 Aide 插件并重启 DSH Desktop，再发一次。")
+        "review_not_git" -> t("${a("dir")} is not a git repository, and the session worked in no other, so there are no changes to review.", "${a("dir")} 不是 git 仓库，这个会话也没在别的 git 仓库里干活，所以没有可审阅的变更。")
+        "review_folder_gone" -> t("The folder ${a("dir")} is not there any more, so there are no changes to review.", "${a("dir")} 这个文件夹已经不在了，所以没有可审阅的变更。")
+        "review_git_failed" -> t("git can’t read the changes in ${a("dir")}: ${a("detail")}", "git 读不出 ${a("dir")} 的变更：${a("detail")}")
         "login_no_url" -> t("Claude Code’s sign-in has not printed its link yet: wait a moment and try again.", "Claude Code 的登录链接还没出来：稍等片刻再试。")
         "login_bad_code" -> t("That is not a valid sign-in code.", "这不是有效的登录码。")
         "login_no_code" -> t("This sign-in finishes in the browser and does not take a code.", "这个登录在浏览器里完成，不需要输入登录码。")

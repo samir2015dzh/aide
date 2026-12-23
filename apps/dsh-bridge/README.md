@@ -22,6 +22,10 @@ DSH's back.
   `outboxDone`). aided decides who a send may go to (an agent, only from a
   session the owner took over) and sends it; the plugin sends nothing
   itself.
+- **Pictures with a message** (0.8.0): `prompt` may name pictures aided saved
+  on this computer (`images`: path and type); the plugin reads them and hands
+  them to DSH after the text, for the session's model to see. Other files are
+  only named in the text, by their paths.
 - **Aide's sessions, run by DSH Desktop** (0.7.0): a DSH session Aide
   starts is made and run in this Host, through DSH's own services (session
   controller, workspace registry, model, permission presets), and aided

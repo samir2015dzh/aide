@@ -47,6 +47,16 @@ export function bridgeView(b: Pick<DSHBridge, "state" | "version" | "detail"> & 
   }
 }
 
+/**
+ * What must be updated before files can go with a message (工单 #315), "" where they can: the plugin, when that machine's
+ * Aide brings one that takes them (0.8.0 on); else that Aide itself, which would drop them without a word.
+ */
+export function dshFilesNeed(b: Pick<DSHBridge, "latestVersion" | "attachments">): "" | "plugin" | "machine" {
+  if (b.attachments) return "";
+  const [major, minor] = b.latestVersion.split(".").map(Number);
+  return major > 0 || minor >= 8 ? "plugin" : "machine";
+}
+
 // DSH's models in the takeover composer (工单 #226): one choice a model, named provider first (工单 #117: the machine
 // names a router's model without its route); its efforts go to an effort control of their own, never a choice each.
 // A model's value is its provider and model, apart by a NUL: a model's ID can hold "/" (a router's).

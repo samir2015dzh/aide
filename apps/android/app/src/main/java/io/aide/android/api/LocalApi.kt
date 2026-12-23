@@ -98,7 +98,7 @@ class LocalApi(port: Long, token: String) {
     suspend fun setDSHTakeover(machineId: String, sessionId: String, on: Boolean): SetDSHTakeoverResponse =
         call("SetDSHTakeover", SetDSHTakeoverRequest(machineId, sessionId, on), timeoutSeconds = 30)
 
-    /** DSH has 25 s to take it, on the machine: more here, for the way there. */
+    /** DSH has 25 s to take it, on the machine: more here, for the way there, and more still for the files on it. */
     suspend fun sendDSHMessage(
         machineId: String,
         sessionId: String,
@@ -106,8 +106,9 @@ class LocalApi(port: Long, token: String) {
         requestId: String,
         model: DSHModel? = null,
         permission: String = "",
+        files: List<AttachmentIn> = emptyList(),
     ): SendDSHMessageResponse =
-        call("SendDSHMessage", SendDSHMessageRequest(machineId, sessionId, text, requestId, model, permission), timeoutSeconds = 45)
+        call("SendDSHMessage", SendDSHMessageRequest(machineId, sessionId, text, requestId, model, permission, files), timeoutSeconds = if (files.isEmpty()) 45 else 150)
 
     suspend fun dshSessionOptions(machineId: String, sessionId: String): DSHSessionOptionsResponse =
         call("DSHSessionOptions", DSHSessionOptionsRequest(machineId, sessionId), timeoutSeconds = 30)

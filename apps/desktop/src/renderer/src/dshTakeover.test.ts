@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Code, ConnectError } from "@connectrpc/connect";
 import type { DSHBridge } from "@aide/proto/machine";
-import { bridgeView, dshEffortFor, dshModelChoices, dshPickedModel, newRequestId, retryKeepsId } from "./dshTakeover.ts";
+import { bridgeView, dshEffortFor, dshFilesNeed, dshModelChoices, dshPickedModel, newRequestId, retryKeepsId } from "./dshTakeover.ts";
 
 test("a message's id is aide- and 26 lowercase letters and digits, as the machine takes it", () => {
   const id = newRequestId();
@@ -29,6 +29,14 @@ test("the bridge as the page tells it", () => {
   assert.deepEqual([1, 2, 3, 4, 5].map((offline) => bridgeView({ ...b(2), offline }).key), ["closed", "restart", "starting", "silent", "noAnswer"]);
   assert.equal(bridgeView(b(4)).key, "incompatible");
   assert.deepEqual(bridgeView(undefined), { ok: false, key: "unknown", detail: "" });
+});
+
+test("工单 #315: what must be updated before files can go: the plugin where that Aide brings one that takes them, else that Aide", () => {
+  assert.equal(dshFilesNeed({ latestVersion: "0.8.0", attachments: true }), "");
+  assert.equal(dshFilesNeed({ latestVersion: "0.8.0", attachments: false }), "plugin");
+  assert.equal(dshFilesNeed({ latestVersion: "1.0.0", attachments: false }), "plugin");
+  assert.equal(dshFilesNeed({ latestVersion: "0.7.0", attachments: false }), "machine");
+  assert.equal(dshFilesNeed({ latestVersion: "", attachments: false }), "machine");
 });
 
 test("工单 #226: one choice a model, provider first; its efforts apart; sent combined, nothing when unchanged", () => {

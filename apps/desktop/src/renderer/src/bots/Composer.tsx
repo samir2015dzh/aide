@@ -39,6 +39,8 @@ export type Attachments = {
   clear: (ids?: readonly string[], from?: string) => void;
   /** Why some were not added, in words naming their kind (shown in the box until the next change). */
   refused: string[];
+  /** Why none can go with a message here (useAttachments); "" when they can. */
+  blocked: string;
 };
 
 /**
@@ -70,8 +72,12 @@ export function useComposerDraft(key: string): [string, Dispatch<SetStateAction<
   return [cur.text, set, settle];
 }
 
-/** key: the conversation they go to, kept in memory under it while the box is gone (工单 #291 #7); none, the box's own. */
-export function useAttachments(key?: string): Attachments {
+/**
+ * key: the conversation they go to, kept in memory under it while the box is gone (工单 #291 #7); none, the box's own.
+ * blocked: why the conversation can't be sent any now (工单 #315): said in the box when one is picked, pasted or dropped,
+ * and none is taken; "" when it can.
+ */
+export function useAttachments(key?: string, blocked = ""): Attachments {
   const [box, setBox] = useState<{ key?: string; files: Draft[] }>(() => ({ key, files: key ? readDraftFiles<Draft>(key) : [] }));
   let cur = box;
   if (box.key !== key) {
@@ -80,6 +86,7 @@ export function useAttachments(key?: string): Attachments {
   }
   const files = cur.files;
   const [refused, setRefused] = useState<string[]>([]);
+  useEffect(() => setRefused([]), [blocked]);
   const live = useRef(files);
   live.current = files;
   const setFiles = useCallback((f: (x: Draft[]) => Draft[]) => {
@@ -93,6 +100,7 @@ export function useAttachments(key?: string): Attachments {
   const keyed = key !== undefined;
   useEffect(() => () => void (!keyed && live.current.forEach((d) => d.url && URL.revokeObjectURL(d.url))), [keyed]);
   const add = useCallback((more: File[]) => {
+    if (blocked) return setRefused([blocked]);
     const pending = (fs: File[]) => fs.map((file) => ({ file, name: file.name || "file", type: file.type, size: file.size }));
     // The same file pasted or dropped twice goes once (工单 #143).
     const have = pending(live.current.map((d) => d.file));
@@ -104,7 +112,7 @@ export function useAttachments(key?: string): Attachments {
     live.current = [...live.current, ...drafts];
     setFiles((x) => [...x, ...drafts]);
     setRefused(refused);
-  }, [setFiles]);
+  }, [setFiles, blocked]);
   // Its own name for each paste (pasted-text.txt, pasted-text-2.txt…), so two pastes of the same size both go.
   const addText = useCallback((text: string) => {
     const name = pastedFileName(live.current.map((d) => ({ name: d.file.name, pasted: d.pasted })), text);
@@ -140,7 +148,7 @@ export function useAttachments(key?: string): Attachments {
     setFiles((x) => (which ? x.filter((d) => !which.has(d.id)) : []));
     setRefused([]);
   }, [setFiles]);
-  return { files, add, addText, remove, clear, refused };
+  return { files, add, addText, remove, clear, refused, blocked };
 }
 
 /** The files as a message carries them (aide.session.v1.Attachment). */
@@ -241,7 +249,7 @@ export function Composer({
     if (pasteAttaches(text, fs.length, fs.map((f) => window.aide?.pathForFile(f) ?? ""))) {
       e.preventDefault();
       attach.add(fs);
-    } else if (longPaste(text)) {
+    } else if (longPaste(text) && !attach.blocked) {
       e.preventDefault();
       attach.addText(text);
     }
@@ -282,7 +290,7 @@ export function Composer({
   }, []);
   const items: PlusItem[] = [
     ...(attach
-      ? (["image", "file", "audio"] as const).map((k) => ({ id: `attach-${k}`, label: t(`composer.attach.${k}`), icon: k === "image" ? "image" : k === "audio" ? "audio" : "doc", run: () => pick.current[k]?.click() }))
+      ? (["image", "file", "audio"] as const).map((k) => ({ id: `attach-${k}`, label: t(`composer.attach.${k}`), icon: k === "image" ? "image" : k === "audio" ? "audio" : "doc", run: () => (attach.blocked ? attach.add([]) : pick.current[k]?.click()) }))
       : []),
     ...(plus ?? []),
   ];

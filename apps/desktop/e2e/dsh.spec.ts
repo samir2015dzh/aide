@@ -89,6 +89,39 @@ test("taking over a DSH session: off by default, asked, a message through the pl
   await expect(page.locator(".dsh-msg.user").filter({ hasText: "看一下 README" })).not.toContainText("经 Aide 发送");
   await snap(page, "dsh-takeover-sent");
 
+  // Files, as in any session's box (工单 #315): + picks a picture and a file, which go with the words; DSH gets the
+  // picture itself and the file by where it was saved on that computer; read back, they are the message's files.
+  const composer = page.locator(".dsh-dock .composer");
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  await composer.getByRole("button", { name: "更多", exact: true }).click();
+  for (const name of ["图片", "文件", "音频"]) await expect(page.getByRole("menuitem", { name: new RegExp(`^${name}`) })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await composer.locator('input[data-attach="image"]').setInputFiles({ name: "截图 1.png", mimeType: "image/png", buffer: png });
+  await composer.locator('input[data-attach="file"]').setInputFiles({ name: "清单.txt", mimeType: "text/plain", buffer: Buffer.from("一\n二\n") });
+  await expect(composer.getByRole("list", { name: "已附上" }).getByRole("listitem")).toHaveCount(2);
+  await box.fill("按这张图改");
+  await snap(page, "315-dsh-files-picked");
+  await box.press("Enter");
+  const withFiles = page.locator(".dsh-msg.user").filter({ hasText: "按这张图改" });
+  await expect(withFiles).toContainText("清单.txt", { timeout: 30_000 });
+  await expect(withFiles).toContainText("截图 1.png");
+  await expect(withFiles).not.toContainText("[Aide]");
+  await expect(withFiles).not.toContainText("[image]");
+  await expect(composer.locator(".composer-file")).toHaveCount(0);
+  await snap(page, "315-dsh-files-sent");
+  const got = fs.readFileSync(fixture.dshLog!, "utf8").trim().split("\n").map((l) => JSON.parse(l)).findLast((e) => e.type === "user/message").data.content as { type: string; text?: string; data?: string }[];
+  expect(got.map((c) => c.type)).toEqual(["text", "image"]);
+  expect(got[1].data).toBe(png.toString("base64"));
+  expect(fs.readFileSync(/^- (.*清单\.txt) \(/m.exec(got[0].text!)![1], "utf8")).toBe("一\n二\n");
+  // A file alone is a message; too many are not taken, and why is said under the box.
+  await composer.locator('input[data-attach="file"]').setInputFiles({ name: "补充.txt", mimeType: "text/plain", buffer: Buffer.from("x") });
+  await box.press("Enter");
+  await expect(page.locator(".dsh-msg.user").filter({ hasText: "补充.txt" })).toBeVisible({ timeout: 30_000 });
+  await composer.locator('input[data-attach="file"]').setInputFiles(Array.from({ length: 21 }, (_, i) => ({ name: `f${i}.txt`, mimeType: "text/plain", buffer: Buffer.from(`${i}`) })));
+  await expect(composer.getByRole("alert")).toContainText("20");
+  for (let n = 20; n > 0; n--) await composer.locator(".composer-file-x").first().click();
+  await expect(composer.locator(".composer-file")).toHaveCount(0);
+
   // DSH Desktop quits: the send says what to do, nothing goes, the text stays.
   process.kill(fixture.dshHost!, "SIGKILL");
   await box.fill("再看一下 CI");

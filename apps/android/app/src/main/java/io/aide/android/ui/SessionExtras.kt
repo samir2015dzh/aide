@@ -37,10 +37,12 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.aide.android.api.ForwardSessionMessageRequest
+import io.aide.android.api.GetDiffResponse
 import io.aide.android.api.Session
 import io.aide.android.api.SessionCheckpoint
 import io.aide.android.model.AppModel
 import io.aide.android.model.Item
+import io.aide.android.model.ReviewFailure
 import io.aide.android.model.agentTitle
 import io.aide.android.model.displayTitle
 import androidx.compose.foundation.lazy.LazyColumn
@@ -95,9 +97,10 @@ fun ChangesSheet(model: AppModel, s: Session, close: () -> Unit) {
     var checkpoints by remember(s.sessionId) { mutableStateOf<List<SessionCheckpoint>>(emptyList()) }
     var selectedTurn by remember(s.sessionId) { mutableIntStateOf(0) }
     var diffText by remember(s.sessionId) { mutableStateOf("") }
+    var from by remember(s.sessionId) { mutableStateOf(GetDiffResponse()) }
     var loading by remember(s.sessionId) { mutableStateOf(true) }
-    var failed by remember(s.sessionId) { mutableStateOf(false) }
-    var unavailable by remember(s.sessionId) { mutableStateOf(false) }
+    var failure by remember(s.sessionId) { mutableStateOf<ReviewFailure?>(null) }
+    var moreFailure by remember(s.sessionId) { mutableStateOf("") }
     var nextOffset by remember(s.sessionId) { mutableStateOf<Long?>(null) }
     var fileIndex by remember(s.sessionId) { mutableIntStateOf(0) }
     var loadJob by remember { mutableStateOf<Job?>(null) }
@@ -106,20 +109,26 @@ fun ChangesSheet(model: AppModel, s: Session, close: () -> Unit) {
     // turn. More of a cut diff comes from where it stopped (nextOffset), added to what is shown.
     fun load(turn: Int, more: Boolean = false) {
         loadJob?.cancel()
+        moreFailure = ""
         if (!more) {
             loading = true
-            failed = false
+            failure = null
         }
         loadJob = scope.launch {
-            val res = model.getDiff(s.sessionId, turn = turn, offset = if (more) nextOffset ?: 0 else 0)
+            val (res, why) = model.getDiffOrWhy(s, turn = turn, offset = if (more) nextOffset ?: 0 else 0)
             if (res == null) {
-                if (!more) {
+                if (more) moreFailure = why?.text.orEmpty()
+                else {
                     diffText = ""
-                    failed = true
+                    failure = why
                 }
+            } else if (more && (res.baseCommit != from.baseCommit || res.headCommit != from.headCommit)) {
+                // The files changed since the part shown was read: this is no part of the same diff. From its start again.
+                load(turn)
+                return@launch
             } else {
                 diffText = if (more) diffText + res.diff else res.diff
-                unavailable = !res.available
+                from = res
                 nextOffset = res.nextOffset.takeIf { res.truncated && it > 0 }
                 if (!more) fileIndex = 0
             }
@@ -154,24 +163,35 @@ fun ChangesSheet(model: AppModel, s: Session, close: () -> Unit) {
                     }
                 }
             }
+            if (!loading && failure == null && from.repository.isNotEmpty()) {
+                Text(
+                    listOfNotNull(
+                        t("This session works in place: these are all the changes in the repository ${from.repository} since it began, others’ included.", "这个会话直接在文件夹里工作，这里是仓库 ${from.repository} 从会话开始以来的全部变更，别人在里面改的也算。"),
+                        from.otherRepositories.takeIf { it.isNotEmpty() }?.let { t("It also changed these repositories, not shown here: ${it.joinToString(", ")}", "它还改过这些仓库，不在这里显示：${it.joinToString("、")}") },
+                    ).joinToString("\n"),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             if (loading) {
                 Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                     ActivityIndicator(size = 24.dp)
                 }
-            } else if (failed || (files.isEmpty() && unavailable)) {
-                // Not "no changes": the changes could not be read (an error is said too), and can be asked again.
+            } else if (failure != null) {
+                // Not "no changes": why they can't be read (工单 #314), and asking again only where that could help.
                 Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        if (failed) t("Couldn't load the changes.", "变更加载失败。")
-                        else t("The changes of this turn can't be read now.", "这一轮的变更暂时读不到。"),
+                        failure?.text.orEmpty(),
+                        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    TintedButton(onClick = { load(selectedTurn) }) { Text(t("Try again", "重试")) }
+                    if (failure?.canRetry == true) TintedButton(onClick = { load(selectedTurn) }) { Text(t("Try again", "重试")) }
                 }
             } else if (files.isEmpty()) {
                 Text(
-                    t("No diff changes recorded for this turn.", "该轮次暂无代码变更。"),
+                    if (from.repository.isNotEmpty()) t("Nothing in this repository changed since the session began.", "从会话开始到现在，这个仓库没有变更。")
+                    else t("No diff changes recorded for this turn.", "该轮次暂无代码变更。"),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = 16.dp),
@@ -223,7 +243,7 @@ fun ChangesSheet(model: AppModel, s: Session, close: () -> Unit) {
                 if (nextOffset != null) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            t("The diff is large; only its start is shown.", "变更较大，只显示了前面一部分。"),
+                            moreFailure.ifEmpty { t("The diff is large; only its start is shown.", "变更较大，只显示了前面一部分。") },
                             Modifier.weight(1f),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,

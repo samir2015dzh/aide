@@ -8,13 +8,16 @@
 // pipe is is not enough. One JSON object per line each way.
 //
 // Methods: hello; state {sessionId}; prompt {sessionId, requestId, text,
-// model?: {provider, model, effort?}, permission?}; options {sessionId};
+// model?: {provider, model, effort?}, permission?, images?: [{path,
+// mediaType}]}; options {sessionId};
 // cancel {sessionId}; outbox {waitMs}; outboxDone {id, ok, messageId?, to?,
 // error?}; attach {sessionId, title?}; archive {sessionId, archived}; acp. hello
 // lists the features beyond the first version ("options", "selections";
 // "from": a prompt may name the agent it is from and its message id, which
 // the session's model reads before the text; "outbox": the session's sends
 // through Aide, which aided takes with outbox and answers with outboxDone;
+// "images": a prompt may name pictures aided saved on this computer, which
+// go to the session's model with the text, 工单 #315;
 // "attach": a session an older Aide started in a DSH process of its own goes
 // in DSH Desktop's sidebar, 工单 #279;
 // "archive": a session archived in Aide is archived in DSH Desktop through
@@ -27,10 +30,11 @@
 // hangs.
 
 import { randomBytes, timingSafeEqual } from "node:crypto";
+import { open } from "node:fs/promises";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync, chmodSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
-import { join } from "node:path";
-import { BridgeError, type Host, type Selections } from "./host.ts";
+import { isAbsolute, join } from "node:path";
+import { BridgeError, type Host, type Image, type Selections } from "./host.ts";
 import type { NativeConnection, NativeSessions } from "./native.ts";
 import { Outbox } from "./outbox.ts";
 
@@ -39,6 +43,10 @@ const MAX_LINE = 256 * 1024;
 // An ACP connection's: a message's images come inline (aided's own limit).
 const MAX_NATIVE_LINE = 32 * 1024 * 1024;
 const MAX_TEXT = 100 * 1024;
+// A message's pictures: as many as aided lets a message have files, each at most what it sends inline.
+const MAX_IMAGES = 20;
+const MAX_IMAGE = 3584 * 1024;
+const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
 const MAX_ID = 200;
 const MAX_OUTBOX_WAIT = 25_000;
 const MAX_TITLE = 100;
@@ -200,7 +208,7 @@ export class BridgeServer {
   private async call(method: string, p: Record<string, unknown>, connSignal: AbortSignal): Promise<unknown> {
     switch (method) {
       case "hello":
-        return { protocol: PROTOCOL, version: this.opts.version, pid: process.pid, services: this.host.services(), features: ["options", "selections", "from", "outbox", "attach", "archive", ...(this.opts.native?.available() ? ["native"] : [])] };
+        return { protocol: PROTOCOL, version: this.opts.version, pid: process.pid, services: this.host.services(), features: ["options", "selections", "from", "outbox", "attach", "archive", "images", ...(this.opts.native?.available() ? ["native"] : [])] };
       case "attach": {
         return await this.host.attach(id(p.sessionId, "sessionId"), titleOf(p.title));
       }
@@ -220,6 +228,7 @@ export class BridgeServer {
         if (text.length > MAX_TEXT) throw new BridgeError("bad-request", `the message is ${text.length} characters; at most ${MAX_TEXT}`);
         const selections = selectionsOf(p);
         const said = fromOf(p);
+        const images = await imagesOf(p.images);
         const ac = new AbortController();
         const onConnAbort = () => ac.abort();
         if (connSignal.aborted) ac.abort();
@@ -228,7 +237,7 @@ export class BridgeServer {
         const timer = setTimeout(() => ac.abort(), this.opts.promptTimeoutMs);
         try {
           await Promise.race([
-            this.host.prompt(sessionId, requestId, said ? said + text : text, ac.signal, selections),
+            this.host.prompt(sessionId, requestId, said ? said + text : text, ac.signal, selections, images),
             // A Host that ignores the signal still doesn't hold the caller.
             new Promise<never>((_, reject) => {
               if (ac.signal.aborted) reject(new BridgeError("timeout", "DSH did not accept the message in time"));
@@ -286,6 +295,36 @@ function selectionsOf(p: Record<string, unknown>): Selections | undefined {
   }
   if (p.permission !== undefined && p.permission !== null && p.permission !== "") sel.permission = name(p.permission, "permission");
   return sel.model || sel.permission ? sel : undefined;
+}
+
+// imagesOf reads a prompt's pictures from where aided saved them on this
+// computer: their paths come over the endpoint, not their bytes, so a
+// message stays one short line. Only aided, which holds the token, names them.
+async function imagesOf(v: unknown): Promise<Image[]> {
+  if (v === undefined || v === null) return [];
+  if (!Array.isArray(v) || v.length > MAX_IMAGES) throw new BridgeError("bad-request", "bad images");
+  const out: Image[] = [];
+  for (const i of v as { path?: unknown; mediaType?: unknown }[]) {
+    if (typeof i !== "object" || i === null || typeof i.path !== "string" || !isAbsolute(i.path)) throw new BridgeError("bad-request", "bad image path");
+    if (typeof i.mediaType !== "string" || !IMAGE_TYPES.has(i.mediaType)) throw new BridgeError("bad-request", `bad image type ${String(i.mediaType)}`);
+    out.push({ mediaType: i.mediaType, data: (await readImage(i.path)).toString("base64") });
+  }
+  return out;
+}
+
+async function readImage(path: string): Promise<Buffer> {
+  try {
+    const f = await open(path, "r");
+    try {
+      const st = await f.stat();
+      if (!st.isFile() || st.size > MAX_IMAGE) throw new BridgeError("bad-request", `${path} is no picture a message can carry`);
+      return await f.readFile();
+    } finally {
+      await f.close();
+    }
+  } catch (e) {
+    throw e instanceof BridgeError ? e : new BridgeError("failed", `the picture could not be read: ${e instanceof Error ? e.message : String(e)}`);
+  }
 }
 
 // fromOf is what the session's model reads before a message from an agent:

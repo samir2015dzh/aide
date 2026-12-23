@@ -64,6 +64,9 @@ func userText(e event) (text, rpcID string, ok bool) {
 		return "", "", false
 	}
 	text = m.text(true)
+	if words := m.text(false); len(provider.AttachedFiles(words)) > 0 {
+		text = words // the pictures Aide sent with it are in its list
+	}
 	if strings.HasPrefix(m.Source.RPCID, RequestPrefix) || strings.HasPrefix(m.Source.RPCID, legacy.DSHRequest) {
 		rpcID = m.Source.RPCID
 		// An agent's message, which the bridge prefaced for the model with
@@ -106,7 +109,7 @@ func (p *parsed) transcript(who Sender) []*sessionv1.SessionEvent {
 			}
 			um := &sessionv1.UserMessage{Text: text}
 			if rpcID != "" { // sent from Aide: the owner, or an agent the machine recorded
-				um.From = "owner"
+				um.From, um.Attachments = "owner", provider.AttachedFiles(text)
 				if who != nil {
 					if from, name := who(rpcID); from != "" {
 						um.From, um.FromName = from, name

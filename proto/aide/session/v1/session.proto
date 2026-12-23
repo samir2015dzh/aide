@@ -1435,7 +1435,15 @@ message GetDiffResponse {
   bool truncated = 3;
   uint64 next_offset = 4;
   string base_commit = 5;
+  // A session that works in place has no commit of its own here: an id of
+  // its repository's files as they were read, another once they change.
   string head_commit = 6;
+  // Set for a session that works in place (工单 #314): the top folder of the
+  // git repository it works in, whose changes since the session began these
+  // are, whoever made them. It may be outside the project's folder.
+  string repository = 7;
+  // The other repositories the session edited files in, not shown here.
+  repeated string other_repositories = 8;
 }
 
 message PushSessionRequest {

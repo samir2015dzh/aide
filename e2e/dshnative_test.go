@@ -3,6 +3,7 @@ package e2e
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -539,5 +540,33 @@ func TestDSHTakeoverByAgent(t *testing.T) {
 	}
 	if last == nil || last.Text != "换个模型接着做" || last.From == "" || last.From == "owner" || last.FromName != "muse" {
 		t.Fatalf("the agent's message reads as %v", last)
+	}
+
+	// The owner's with files (工单 #315): saved on that machine and named in the message, the picture
+	// also shown to the model; read back, the files are the message's own.
+	if i := slices.IndexFunc(res.Events, func(e *sessionv1.SessionEvent) bool { return len(e.GetUserMessage().GetAttachments()) > 0 }); i >= 0 {
+		t.Fatalf("files before any was sent: %v", res.Events[i])
+	}
+	png := []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
+	if _, err := w.app.client.SendDSHMessage(ctx, &localv1.SendDSHMessageRequest{MachineId: machineID, SessionId: "dsh-owners", Text: "看看这两个", Attachments: []*sessionv1.Attachment{
+		{Name: "截图.png", MediaType: "image/png", Data: png}, {Name: "清单.txt", MediaType: "text/plain", Data: []byte("一\n二\n")}}}); err != nil {
+		t.Fatalf("a message with files: %v", err)
+	}
+	if res, err = w.app.client.ReadDSHSession(ctx, &localv1.ReadDSHSessionRequest{MachineId: machineID, SessionId: "dsh-owners", Limit: 100}); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range res.Events {
+		if um := e.GetUserMessage(); um != nil {
+			last = um
+		}
+	}
+	if !strings.HasPrefix(last.Text, "看看这两个\n\n") || last.From != "owner" || len(last.Attachments) != 2 || !last.Attachments[0].Image || last.Attachments[1].Name != "清单.txt" {
+		t.Fatalf("the message with files reads as %v", last)
+	}
+	if b, err := os.ReadFile(last.Attachments[1].Path); err != nil || string(b) != "一\n二\n" {
+		t.Fatalf("the file the session was told of: %q %v", b, err)
+	}
+	if b, _ := os.ReadFile(log); !strings.Contains(string(b), base64.StdEncoding.EncodeToString(png)) {
+		t.Fatal("DSH was not given the picture")
 	}
 }

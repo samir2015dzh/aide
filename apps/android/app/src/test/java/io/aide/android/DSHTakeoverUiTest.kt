@@ -17,6 +17,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -41,9 +42,14 @@ import io.aide.android.model.AppModel
 import io.aide.android.model.World
 import io.aide.android.ui.AideTheme
 import io.aide.android.ui.ClaudeSessionPage
+import io.aide.android.ui.Attachments
+import io.aide.android.ui.DSHFilesNeed
 import io.aide.android.ui.DSHSessionPage
+import io.aide.android.ui.Draft
+import io.aide.android.ui.KeptAttachments
 import io.aide.android.ui.LocalSessions
 import io.aide.android.ui.dshEffortFor
+import io.aide.android.ui.dshFilesNeed
 import io.aide.android.ui.dshModelChoices
 import io.aide.android.ui.dshPickedModel
 import io.aide.android.ui.dshPermissionOptions
@@ -51,6 +57,7 @@ import java.time.Instant
 import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.mockwebserver.Dispatcher
@@ -318,6 +325,73 @@ class DSHTakeoverUiTest {
         rule.onNodeWithText("打断").performClick()
         rule.waitUntil(5_000) { synchronized(asked) { asked["InterruptDSHSession"] != null } }
         rule.waitUntil(5_000) { rule.onAllNodesWithText("已打断这一轮。").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun takenOver() = DSHSessionEntry("m1", "workstation", DSHSession("d1", "整理发版检查清单", cwd = "/repo/aide", state = "DSH_SESSION_STATE_IDLE", takeover = true))
+
+    /** A file kept in the box of the taken-over session's page (picking one needs another app): the page's own box finds it. */
+    private fun attached(vararg drafts: Draft): Attachments {
+        @Suppress("UNCHECKED_CAST")
+        val kept = KeptAttachments::class.java.getDeclaredField("kept").apply { isAccessible = true }.get(KeptAttachments) as Map<String, Attachments>
+        val box = kept.values.last()
+        rule.runOnIdle { box.add(drafts.toList()) }
+        rule.waitForIdle()
+        return box
+    }
+
+    /** 工单 #315: a taken-over session's box takes files as any session's, and a message may be files alone. */
+    @Test fun filesGoWithAMessageToATakenOverSession() {
+        dshState = "DSH_SESSION_STATE_IDLE"
+        bridge = """{"state":"DSH_BRIDGE_STATE_RUNNING","version":"0.8.0","latestVersion":"0.8.0","attachments":true}"""
+        // As its machine's status has it too, which the page goes by until it has asked itself.
+        val takes = AgentStatus("deepseek", available = true, loggedIn = true, dshBridge = DSHBridge("DSH_BRIDGE_STATE_RUNNING", "0.8.0", latestVersion = "0.8.0", attachments = true))
+        world.value = world.value.copy(machines = world.value.machines.map { if (it.machineId == "m1") it.copy(status = MachineStatus(agents = listOf(takes))) else it })
+        show { DSHSessionPage(model, takenOver()) {} }
+        rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("更多").fetchSemanticsNodes().isNotEmpty() }
+        rule.onAllNodesWithContentDescription("更多").onLast().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("相册").assertExists()
+        rule.onNodeWithText("文件").assertExists()
+
+        val box = attached(Draft("notes.txt", "text/plain", "two".toByteArray()))
+        rule.onNodeWithText("notes.txt").assertExists()
+        rule.onNodeWithContentDescription("发送").performClick()
+        rule.waitUntil(5_000) { synchronized(asked) { asked["SendDSHMessage"] != null } }
+        val sent = Json.parseToJsonElement(synchronized(asked) { asked.getValue("SendDSHMessage").single() }).jsonObject
+        val file = sent.getValue("attachments").jsonArray.single().jsonObject
+        assertEquals("notes.txt", file["name"]?.jsonPrimitive?.content)
+        assertEquals("text/plain", file["mediaType"]?.jsonPrimitive?.content)
+        assertEquals("two", String(java.util.Base64.getDecoder().decode(file["data"]!!.jsonPrimitive.content)))
+        rule.waitUntil(5_000) { box.files.isEmpty() }
+    }
+
+    /** A plugin too old to take files: said where one is asked for, and none is taken, so none is lost without a word; words still go. */
+    @Test fun anOldPluginSaysItTakesNoFiles() {
+        dshState = "DSH_SESSION_STATE_IDLE"
+        bridge = """{"state":"DSH_BRIDGE_STATE_RUNNING","version":"0.7.0","latestVersion":"0.8.0","outdated":true}"""
+        show { DSHSessionPage(model, takenOver()) {} }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("让 DSH 装好它").fetchSemanticsNodes().isNotEmpty() }
+        rule.onAllNodesWithContentDescription("更多").onLast().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("文件").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("插件版本过旧，发不了附件", substring = true).assertExists()
+        assertTrue(attached(Draft("notes.txt", "text/plain", "two".toByteArray())).files.isEmpty())
+        rule.onAllNodesWithText("notes.txt").assertCountEquals(0)
+
+        rule.onAllNodes(hasSetTextAction()).onFirst().performTextReplacement("继续")
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("发送").performClick()
+        rule.waitUntil(5_000) { synchronized(asked) { asked["SendDSHMessage"] != null } }
+    }
+
+    /** What is too old to take files: the plugin where that machine's Aide brings one that does, else that Aide. */
+    @Test fun whatMustBeUpdatedForFiles() {
+        assertEquals(DSHFilesNeed.NONE, dshFilesNeed(DSHBridge(latestVersion = "0.8.0", attachments = true)))
+        assertEquals(DSHFilesNeed.PLUGIN, dshFilesNeed(DSHBridge(latestVersion = "0.8.0")))
+        assertEquals(DSHFilesNeed.PLUGIN, dshFilesNeed(DSHBridge(latestVersion = "1.0.0")))
+        assertEquals(DSHFilesNeed.MACHINE, dshFilesNeed(DSHBridge(latestVersion = "0.7.0")))
+        assertEquals(DSHFilesNeed.MACHINE, dshFilesNeed(DSHBridge()))
     }
 
     @Test fun claudeNativeSessionShowsHeaderModelMachineTagAndMetaStrip() {

@@ -2495,7 +2495,7 @@ func (o *Owner) DSHSessionOptions(ctx context.Context, req *localv1.DSHSessionOp
 }
 
 func dshSend(req *localv1.SendDSHMessageRequest) *machinev1.SendDSHMessageRequest {
-	return &machinev1.SendDSHMessageRequest{SessionId: req.SessionId, Text: req.Text, RequestId: req.RequestId, Model: req.Model, Permission: req.Permission}
+	return &machinev1.SendDSHMessageRequest{SessionId: req.SessionId, Text: req.Text, RequestId: req.RequestId, Model: req.Model, Permission: req.Permission, Attachments: req.Attachments}
 }
 
 func dshRead(req *localv1.ReadDSHSessionRequest) *machinev1.ReadDSHSessionRequest {

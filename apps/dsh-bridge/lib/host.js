@@ -207,7 +207,7 @@ export class DshHost {
         if (r?.result.kind !== "success")
             throw new BridgeError("failed", `DSH did not switch the permission preset to ${permission}${r?.result.text ? `: ${r.result.text}` : ""}`);
     }
-    async prompt(sessionId, requestId, text, signal, selections) {
+    async prompt(sessionId, requestId, text, signal, selections, images = []) {
         const controller = this.controller();
         if (!controller)
             throw new BridgeError("unavailable", "this DSH has no session controller (a profile without the Web/Desktop surface)");
@@ -222,7 +222,9 @@ export class DshHost {
             }
         }
         try {
-            await controller.prompt({ sessionId, requestId, mode: "queue", content: [{ type: "text", text }] }, signal);
+            // DSH refuses an image for a model that takes none, and says so.
+            const content = [{ type: "text", text }, ...images.map((i) => ({ type: "image", mediaType: i.mediaType, data: i.data }))];
+            await controller.prompt({ sessionId, requestId, mode: "queue", content }, signal);
         }
         catch (e) {
             if (signal.aborted)

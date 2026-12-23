@@ -1540,6 +1540,10 @@ message DSHBridge {
   // While offline: the version of the plugin in DSH Desktop's profile, read
   // from disk; empty when it can't be read.
   string installed_version = 10;
+  // Files may go with a message to a taken-over session (工单 #315): the
+  // plugin answers and can take them. False from an older plugin, and from a
+  // machine of before this field.
+  bool attachments = 11;
 }
 
 // DSHBridgeOffline is why an installed plugin does not answer (工单 #307).
@@ -1624,6 +1628,13 @@ message SendDSHMessageRequest {
   // The permission preset the session goes on with (DSH's /permission);
   // "": as it is.
   string permission = 5;
+  // Files that go with it (工单 #315), within the limits of a message to one
+  // of Aide's own sessions; text may then be empty. They are saved on that
+  // machine and listed by path after the text; pictures are also shown to the
+  // session's model. Only where DSHBridge.attachments: a plugin without it is
+  // refused (reason dsh_attachments_unsupported) and nothing goes, but a
+  // machine of before this field drops them, so ask no such one.
+  repeated aide.session.v1.Attachment attachments = 6;
 }
 
 // DSHModel is a model as DSH names it: its provider, the model, and the

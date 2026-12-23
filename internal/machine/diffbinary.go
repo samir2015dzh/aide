@@ -22,11 +22,12 @@ const maxBigBinaryArgs = 16 << 10
 var statBinRE = regexp.MustCompile(`\| *Bin (\d+) -> (\d+) bytes$`)
 
 // diffCommands are the git commands whose output, one after the other, is
-// the diff from..to: git diff --binary, but with each binary file bigger than
+// the diff between revs (two commits, or one and dir's files): git diff --binary, but with each binary file bigger than
 // bigBinary left out of it and shown at the end, without its bytes.
-func diffCommands(ctx context.Context, dir, from, to string) ([][]string, error) {
-	whole := [][]string{{"diff", "--binary", from, to}}
-	big, err := bigBinaries(ctx, dir, from, to)
+func diffCommands(ctx context.Context, dir string, revs ...string) ([][]string, error) {
+	diff := func(args ...string) []string { return append([]string{"diff"}, args...) }
+	whole := [][]string{diff(append([]string{"--binary"}, revs...)...)}
+	big, err := bigBinaries(ctx, dir, revs...)
 	if err != nil || len(big) == 0 {
 		return whole, err
 	}
@@ -35,10 +36,10 @@ func diffCommands(ctx context.Context, dir, from, to string) ([][]string, error)
 		n += len(p) + len(":(exclude,top,literal)") + 1
 	}
 	if n > maxBigBinaryArgs {
-		return [][]string{{"diff", from, to}}, nil
+		return [][]string{diff(revs...)}, nil
 	}
-	rest := []string{"diff", "--binary", from, to, "--", ":(top)"}
-	only := []string{"diff", from, to, "--"}
+	rest := append(whole[0], "--", ":(top)")
+	only := append(diff(revs...), "--")
 	for _, p := range big {
 		rest = append(rest, ":(exclude,top,literal)"+p)
 		only = append(only, ":(top,literal)"+p)
@@ -47,12 +48,12 @@ func diffCommands(ctx context.Context, dir, from, to string) ([][]string, error)
 }
 
 // bigBinaries are the paths, from the top of the repository, of the binary
-// files that from..to changes and that are bigger than bigBinary on either
+// files that differ between revs and that are bigger than bigBinary on either
 // side. git diff --numstat names the binary files exactly (its "-" counts),
 // and --stat, which lists the same files in the same order, gives their
 // sizes.
-func bigBinaries(ctx context.Context, dir, from, to string) ([]string, error) {
-	num, err := git(ctx, dir, "diff", "--no-renames", "--numstat", "-z", from, to)
+func bigBinaries(ctx context.Context, dir string, revs ...string) ([]string, error) {
+	num, err := git(ctx, dir, append([]string{"diff", "--no-renames", "--numstat", "-z"}, revs...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -74,7 +75,7 @@ func bigBinaries(ctx context.Context, dir, from, to string) ([]string, error) {
 	if !any {
 		return nil, nil
 	}
-	st, err := git(ctx, dir, "diff", "--no-renames", "--stat=100000,100000", "--stat-count=1000000", from, to)
+	st, err := git(ctx, dir, append([]string{"diff", "--no-renames", "--stat=100000,100000", "--stat-count=1000000"}, revs...)...)
 	if err != nil {
 		return nil, err
 	}

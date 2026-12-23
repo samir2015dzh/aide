@@ -22,8 +22,11 @@ export interface DshContext {
   on?(name: string, listener: (...args: never[]) => unknown, options?: object): unknown;
 }
 
+/** A message's content as DSH takes it. */
+export type PromptPart = { type: "text"; text: string } | { type: "image"; mediaType: string; data: string };
+
 interface SessionController {
-  prompt(request: { sessionId: string; requestId: string; mode: "queue" | "steer"; content: { type: "text"; text: string }[] }, signal: AbortSignal): Promise<unknown>;
+  prompt(request: { sessionId: string; requestId: string; mode: "queue" | "steer"; content: PromptPart[] }, signal: AbortSignal): Promise<unknown>;
   resolveAgent?(sessionId: string): Promise<{ agent: Agent } | { error: unknown }>;
   selectModel?(request: { sessionId: string; provider: string; model: string; reasoningEffort?: string }): Promise<unknown>;
 }
@@ -66,6 +69,12 @@ export interface Model {
   provider: string;
   model: string;
   effort?: string;
+}
+
+/** A picture that goes with a message, for the session's model to see: base64. */
+export interface Image {
+  mediaType: string;
+  data: string;
 }
 
 /** What the session goes on with, set before a message (unset: as it is). */
@@ -147,8 +156,8 @@ export interface Host {
   services(): { sessionController: boolean; agents: boolean };
   /** live: the session's Agent runs in this Host (it holds the session); status: its own word for it. */
   state(sessionId: string): { live: boolean; status: string };
-  /** Queues text as the next message in the session (a new turn when idle), after setting what selections name. */
-  prompt(sessionId: string, requestId: string, text: string, signal: AbortSignal, selections?: Selections): Promise<void>;
+  /** Queues text, with images, as the next message in the session (a new turn when idle), after setting what selections name. */
+  prompt(sessionId: string, requestId: string, text: string, signal: AbortSignal, selections?: Selections, images?: Image[]): Promise<void>;
   /** The models and permission presets the session may be set to, and its own. */
   options(sessionId: string): Promise<SessionOptions>;
   /** Stops the session's current turn; false when no Agent runs it here. */
@@ -340,7 +349,7 @@ export class DshHost implements Host {
     if (r?.result.kind !== "success") throw new BridgeError("failed", `DSH did not switch the permission preset to ${permission}${r?.result.text ? `: ${r.result.text}` : ""}`);
   }
 
-  async prompt(sessionId: string, requestId: string, text: string, signal: AbortSignal, selections?: Selections) {
+  async prompt(sessionId: string, requestId: string, text: string, signal: AbortSignal, selections?: Selections, images: Image[] = []) {
     const controller = this.controller();
     if (!controller) throw new BridgeError("unavailable", "this DSH has no session controller (a profile without the Web/Desktop surface)");
     if (selections?.model || selections?.permission) {
@@ -352,7 +361,9 @@ export class DshHost implements Host {
       }
     }
     try {
-      await controller.prompt({ sessionId, requestId, mode: "queue", content: [{ type: "text", text }] }, signal);
+      // DSH refuses an image for a model that takes none, and says so.
+      const content: PromptPart[] = [{ type: "text", text }, ...images.map((i): PromptPart => ({ type: "image", mediaType: i.mediaType, data: i.data }))];
+      await controller.prompt({ sessionId, requestId, mode: "queue", content }, signal);
     } catch (e) {
       if (signal.aborted) throw new BridgeError("timeout", "DSH did not accept the message in time");
       throw new BridgeError(dshCode(e), dshMessage(e));

@@ -20,7 +20,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { realpath } from "node:fs/promises";
 import { isAbsolute } from "node:path";
-import { type Agent, BridgeError, type DshContext, type DshHost, type Llm, type PermissionPresets, dshCode, dshMessage } from "./host.ts";
+import { type Agent, BridgeError, type DshContext, type DshHost, type Llm, type PermissionPresets, type PromptPart, dshCode, dshMessage } from "./host.ts";
 
 /** A session's live Agent, as far as running one needs it (@deepseek-ai/dsh-agent). */
 interface NativeAgent extends Agent {
@@ -57,7 +57,6 @@ interface UserMessage {
   source: { kind: string; rpcId?: string };
 }
 
-type PromptPart = { type: "text"; text: string } | { type: "image"; mediaType: string; data: string };
 
 interface Controller {
   create?(r: { workspaceId: string }): Promise<{ sessionId: string }>;
