@@ -123,7 +123,7 @@ test("an in-place session shows its repository's changes since it began, whereve
     await list.getByText("仓库在外面", { exact: true }).click();
     await openChanges(page);
     await expect(changes.getByRole("group", { name: "plc.txt" })).toContainText("two");
-    await expect(changes.locator(".chg-repo")).toContainText("这里是仓库 /");
+    await expect(changes.locator(".chg-repo")).toContainText(/这里是仓库 (\/|[A-Za-z]:\\)/);
     await snap(page, "314-changes-elsewhere");
 
     await list.getByText("没有仓库", { exact: true }).click();
