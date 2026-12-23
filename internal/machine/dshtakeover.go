@@ -332,8 +332,8 @@ func (n *Machine) sendDSHMessage(ctx context.Context, req *machinev1.SendDSHMess
 		perr = b.PromptWithFrom(pctx, req.SessionId, reqID, msg.text, sel, dshnative.From{Address: p.ID(), Name: p.Name()}, "", images...)
 	}
 	if perr != nil {
-		// Out of time, DSH may still have it, and its files with it.
-		if err := dshBridgeErr(perr); connect.CodeOf(err) != connect.CodeDeadlineExceeded {
+		// Refused, it is nowhere; out of time or cut off, DSH may still have it, and its files with it.
+		if be := (*dshnative.BridgeError)(nil); errors.As(perr, &be) && be.Code != "timeout" {
 			drop()
 		}
 		n.audit.Log(AuditRecord{Kind: "dsh.send", Subject: p.ID(), Session: req.SessionId, Decision: "error", Detail: detail + " error=" + perr.Error()})

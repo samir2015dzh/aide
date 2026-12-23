@@ -514,7 +514,16 @@ func TestDSHTakeoverAttachments(t *testing.T) {
 	if _, err := send("再看", "", files[1:2]); err == nil || saved() != 3 {
 		t.Fatalf("a refused message: %v; %d files", err, saved())
 	}
-	set(func() { b.refuse = "" })
+	// Out of time, DSH may have it yet: its files stay for it.
+	set(func() { b.refuse, b.hang = "", true })
+	dshPromptWait = 300 * time.Millisecond
+	t.Cleanup(func() { dshPromptWait = 25 * time.Second })
+	if _, err := send("还在吗", "aide-slow", files[1:2]); codeOf(err) != connect.CodeDeadlineExceeded || saved() != 4 {
+		t.Fatalf("a message DSH was slow to take: %v; %d files", err, saved())
+	}
+	set(func() { b.hang = false })
+	os.RemoveAll(filepath.Join(root, "owners", "aide-slow"))
+	dshPromptWait = 25 * time.Second
 
 	// Files alone; and the limits of any message, said before anything is saved.
 	if _, err := send("", "", files[1:2]); err != nil || !strings.HasPrefix(b.prompts[2]["text"].(string), provider.AttachedList) {
