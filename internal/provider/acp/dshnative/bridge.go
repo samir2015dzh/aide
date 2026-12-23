@@ -54,6 +54,9 @@ var (
 	// ErrBridgeTooOld: the plugin in DSH Desktop predates choosing a
 	// session's model and permissions from Aide.
 	ErrBridgeTooOld = errors.New("the Aide plugin in DSH Desktop is older than this Aide and can't set a session's model or permissions: install the new one (准备安装…), then restart DSH Desktop")
+	// ErrBridgeNoImages: the plugin in DSH Desktop predates pictures in a
+	// message (工单 #315).
+	ErrBridgeNoImages = errors.New("the Aide plugin in DSH Desktop is too old to take files with a message: install the new one (准备安装…), then restart DSH Desktop")
 	// ErrBridgeNoNative: the plugin in DSH Desktop can't run Aide's sessions
 	// there: it predates it, or that DSH lacks what it takes.
 	ErrBridgeNoNative = errors.New("the Aide plugin in DSH Desktop can't run Aide's sessions there: install the one this Aide brings (Connect page, or `aided dsh-bridge prepare`), then restart DSH Desktop; if it is that one already, update DSH Desktop")
@@ -83,7 +86,7 @@ type Hello struct {
 	// Features beyond the first version: "options" (Options), "selections"
 	// (a prompt's model and permission), "from" (a prompt names the agent
 	// it is from: PromptFrom), "outbox" (the sessions' sends through Aide:
-	// Outbox, OutboxDone), "native" (it runs Aide's sessions in the Host:
+	// Outbox, OutboxDone), "images" (a prompt's pictures), "native" (it runs Aide's sessions in the Host:
 	// ACP). An older plugin has none.
 	Features []string `json:"features"`
 }
@@ -199,24 +202,20 @@ func (c *Bridge) State(ctx context.Context, sessionID string) (live bool, status
 	return r.Live, r.Status, err
 }
 
-// Prompt queues text as the next message in the session, named by
-// requestID (DSH drops a second one with the same id), after setting the
-// model and permission preset sel names. A bridge without "selections"
-// is not sent any: ErrBridgeTooOld.
-func (c *Bridge) Prompt(ctx context.Context, sessionID, requestID, text string, sel Selections) error {
-	p := map[string]any{"sessionId": sessionID, "requestId": requestID, "text": text}
-	if sel.Model != nil || sel.Permission != "" {
-		if !c.Hello.Has("selections") {
-			return ErrBridgeTooOld
-		}
-		if sel.Model != nil {
-			p["model"] = sel.Model
-		}
-		if sel.Permission != "" {
-			p["permission"] = sel.Permission
-		}
-	}
-	return c.call(ctx, "prompt", p, nil)
+// Image is a picture that goes with a prompt: a file on this computer,
+// which the bridge reads and shows the session's model.
+type Image struct {
+	Path      string `json:"path"`
+	MediaType string `json:"mediaType"`
+}
+
+// Prompt queues text, with images, as the next message in the session,
+// named by requestID (DSH drops a second one with the same id), after
+// setting the model and permission preset sel names. A bridge without
+// "selections" is not sent any: ErrBridgeTooOld; nor one without "images"
+// a message with some: ErrBridgeNoImages.
+func (c *Bridge) Prompt(ctx context.Context, sessionID, requestID, text string, sel Selections, images ...Image) error {
+	return c.PromptWithFrom(ctx, sessionID, requestID, text, sel, From{}, "", images...)
 }
 
 // From is the agent a prompt is from, as the session's model reads it.
@@ -233,7 +232,7 @@ func (c *Bridge) PromptFrom(ctx context.Context, sessionID, requestID, text stri
 }
 
 // PromptWithFrom sends a prompt with optional selections and agent attribution.
-func (c *Bridge) PromptWithFrom(ctx context.Context, sessionID, requestID, text string, sel Selections, from From, messageID string) error {
+func (c *Bridge) PromptWithFrom(ctx context.Context, sessionID, requestID, text string, sel Selections, from From, messageID string, images ...Image) error {
 	p := map[string]any{"sessionId": sessionID, "requestId": requestID, "text": text}
 	if sel.Model != nil || sel.Permission != "" {
 		if !c.Hello.Has("selections") {
@@ -245,6 +244,12 @@ func (c *Bridge) PromptWithFrom(ctx context.Context, sessionID, requestID, text 
 		if sel.Permission != "" {
 			p["permission"] = sel.Permission
 		}
+	}
+	if len(images) > 0 {
+		if !c.Hello.Has("images") {
+			return ErrBridgeNoImages
+		}
+		p["images"] = images
 	}
 	if from.Address != "" && c.Hello.Has("from") {
 		p["from"] = from

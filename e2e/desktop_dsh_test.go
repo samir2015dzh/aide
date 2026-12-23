@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -9,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/mod/semver"
 
 	"github.com/samir2015dzh/aide/internal/provider/acp/dshnative"
 )
@@ -152,6 +155,12 @@ func oldDSHBridge(t *testing.T, version string) string {
 				t.Fatal("the plugin's VERSION not found")
 			}
 			b = re.ReplaceAll(b, []byte(`export const VERSION = "`+version+`";`))
+		}
+		if filepath.Base(f) == "server.ts" && semver.Compare("v"+version, "v0.8.0") < 0 { // no files with a message yet (工单 #315)
+			if !bytes.Contains(b, []byte(`"images", `)) {
+				t.Fatal("the plugin's feature images not found")
+			}
+			b = bytes.Replace(b, []byte(`"images", `), nil, 1)
 		}
 		if err := os.WriteFile(filepath.Join(dir, filepath.Base(f)), b, 0o644); err != nil {
 			t.Fatal(err)

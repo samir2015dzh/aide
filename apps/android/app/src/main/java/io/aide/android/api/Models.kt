@@ -1021,6 +1021,8 @@ data class UpdateAgentResponse(val succeeded: Boolean = false, val command: Stri
     val offline: String = "",
     /** The version in DSH Desktop's profile, whether it answers or not (工单 #307); "" when it can't be read. */
     val installedVersion: String = "",
+    /** Files may go with a message (工单 #315): false from an older plugin, and from an older machine. */
+    val attachments: Boolean = false,
 )
 
 /** How the install handed to DSH went (工单 #59): DSH_BRIDGE_INSTALL_STATE_RUNNING, _DONE, _RESTART, _FAILED. */
@@ -1053,6 +1055,7 @@ data class UpdateAgentResponse(val succeeded: Boolean = false, val command: Stri
     val requestId: String,
     val model: DSHModel? = null,
     val permission: String = "",
+    val attachments: List<AttachmentIn> = emptyList(),
 )
 @Serializable data class SendDSHMessageResponse(val requestId: String = "")
 @Serializable data class InterruptDSHSessionRequest(val machineId: String, val sessionId: String)

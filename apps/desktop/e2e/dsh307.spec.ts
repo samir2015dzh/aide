@@ -11,7 +11,7 @@ import { showSidebar } from "./sessions";
 
 test.describe.configure({ timeout: 240_000 });
 
-const why = "装的是 0.3.0，配套的是 0.7.0，可能太旧，在现在的 DSH 里跑不起来。重启解决不了，点「重新安装／更新插件」换上新版";
+const why = "装的是 0.3.0，配套的是 0.8.0，可能太旧，在现在的 DSH 里跑不起来。重启解决不了，点「重新安装／更新插件」换上新版";
 const reinstall = { name: "重新安装／更新插件" };
 
 test("a plugin that never comes up: said so on every page, installed again from there, then a restart asked for", async () => {
@@ -83,7 +83,7 @@ test("a plugin that never comes up: said so on every page, installed again from 
 
   // The new one in, DSH Desktop not restarted: now it is a restart, on every page.
   const dir = path.join(fixture.dshHome!, "profiles", "desktop", "node_modules", "@aide", "dsh-bridge");
-  fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: "@aide/dsh-bridge", version: "0.7.0" }));
+  fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: "@aide/dsh-bridge", version: "0.8.0" }));
   fs.utimesSync(dir, new Date(), new Date());
   fs.writeFileSync(path.join(fixture.dshHome!, "aide-bridge", "install-report.json"), JSON.stringify({ ok: true, reason: "没能重启 DSH Desktop", at: new Date().toISOString() }));
   await expect(dock.getByRole("status").filter({ hasText: "重启 DSH Desktop 后生效" })).toBeVisible({ timeout: 30_000 });

@@ -1851,6 +1851,7 @@ message SendDSHMessageRequest {
   string request_id = 4;
   aide.machine.v1.DSHModel model = 5;
   string permission = 6;
+  repeated aide.session.v1.Attachment attachments = 7;
 }
 
 message DSHSessionOptionsRequest {

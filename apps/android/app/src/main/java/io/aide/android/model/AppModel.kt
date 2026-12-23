@@ -1687,6 +1687,7 @@ fun reasonText(reason: String, args: Map<String, String>, raw: String): String? 
         "rollback_files_in_the_way" -> t("${a("path")} is where a file has to be put back, and no snapshot holds it as it is now: nothing was rolled back. Move it out of the worktree first.", "${a("path")} 占着要恢复的文件的位置，任何快照里都没有它现在的内容：什么都没回滚。请先把它移出工作区。")
         "rollback_repository_in_the_way" -> t("${a("path")} is a git repository of its own, where a file has to be put back. Rolling back would delete it whole, so nothing was rolled back. Move it out of the worktree first.", "${a("path")} 是一个单独的 git 仓库，占着要恢复的文件的位置：回滚会把它整个删掉，所以没有回滚。请先把它移出工作区。")
         "checkpoint_unavailable" -> t("That snapshot is still in the project’s repository, but its files can’t be read on this machine: some of its objects are missing and could not be fetched.", "这个快照还在项目仓库里，但这台机器上读不到它的文件：部分对象缺失，也没能取回。")
+        "dsh_attachments_unsupported" -> t("The plugin is too old to send files: install the new Aide plugin and restart DSH Desktop, then send again.", "插件版本过旧，发不了附件：装上新版的 Aide 插件并重启 DSH Desktop，再发一次。")
         "review_not_git" -> t("${a("dir")} is not a git repository, and the session worked in no other, so there are no changes to review.", "${a("dir")} 不是 git 仓库，这个会话也没在别的 git 仓库里干活，所以没有可审阅的变更。")
         "review_folder_gone" -> t("The folder ${a("dir")} is not there any more, so there are no changes to review.", "${a("dir")} 这个文件夹已经不在了，所以没有可审阅的变更。")
         "review_git_failed" -> t("git can’t read the changes in ${a("dir")}: ${a("detail")}", "git 读不出 ${a("dir")} 的变更：${a("detail")}")

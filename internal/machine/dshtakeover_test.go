@@ -20,7 +20,9 @@ import (
 	machinev1 "github.com/samir2015dzh/aide/gen/go/aide/machine/v1"
 	sessionv1 "github.com/samir2015dzh/aide/gen/go/aide/session/v1"
 	"github.com/samir2015dzh/aide/internal/localipc"
+	"github.com/samir2015dzh/aide/internal/provider"
 	"github.com/samir2015dzh/aide/internal/provider/acp/dshnative"
+	"github.com/samir2015dzh/aide/internal/reason"
 )
 
 // fakeBridge speaks the Aide bridge plugin's protocol (apps/dsh-bridge)
@@ -436,5 +438,127 @@ func appendDSHPrompts(t *testing.T, home, id, cwd string, prompts [][2]string) {
 			f.Write(append(j, '\n'))
 		}
 		seq += 3
+	}
+}
+
+// Files with a message to a taken-over session (工单 #315): saved on this
+// machine and listed by path after the words, the pictures handed to the
+// plugin for the model to see; a retry is the same message. What does not go
+// leaves nothing, and an older plugin is refused whole, before the words go.
+func TestDSHTakeoverAttachments(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("DSH_HOME", home)
+	h := newHarness(t, Limits{})
+	writeDSHSession(t, home, "owners", "/home/alex/app", 1)
+	b := startFakeBridge(t, home)
+	ctx := context.Background()
+	if _, err := h.n.SetDSHTakeover(&machinev1.SetDSHTakeoverRequest{SessionId: "owners", On: true}); err != nil {
+		t.Fatal(err)
+	}
+	set := func(f func()) { b.mu.Lock(); defer b.mu.Unlock(); f() }
+	files := []*sessionv1.Attachment{{Name: "截图 1.png", MediaType: "image/png", Data: pngBytes(t)}, {Name: "notes.txt", Data: []byte("two")}, {Name: "fake.png", MediaType: "image/png", Data: []byte("no picture")}}
+	send := func(text, reqID string, atts []*sessionv1.Attachment) (*machinev1.SendDSHMessageResponse, error) {
+		return h.n.SendDSHMessage(ctx, &machinev1.SendDSHMessageRequest{SessionId: "owners", Text: text, RequestId: reqID, Attachments: atts})
+	}
+	root := filepath.Join(h.n.cfg.DataDir, "dsh-attachments")
+	saved := func() (n int) {
+		filepath.Walk(root, func(_ string, fi os.FileInfo, err error) error {
+			if err == nil && !fi.IsDir() {
+				n++
+			}
+			return nil
+		})
+		return n
+	}
+
+	// The plugin of before: said, with the reason the apps know, and not even the words go.
+	if l, _ := h.n.DSHSessions(ctx); l.Bridge.Attachments {
+		t.Fatal("an older plugin said to take files")
+	}
+	if _, err := send("看看", "", files); reason.Of(err) != "dsh_attachments_unsupported" || codeOf(err) != connect.CodeFailedPrecondition || len(b.prompts) != 0 || saved() != 0 {
+		t.Fatalf("to an older plugin: %v; it got %v; %d files left", err, b.prompts, saved())
+	}
+	set(func() { b.features = []string{"options", "selections", "from", "images"} })
+	if l, _ := h.n.DSHSessions(ctx); !l.Bridge.Attachments {
+		t.Fatal("the plugin takes files, and the list does not say so")
+	}
+
+	res, err := send("看看", "", files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := b.prompts[0]
+	text := got["text"].(string)
+	infos := provider.AttachedFiles(text)
+	if len(infos) != 3 || !strings.HasPrefix(text, "看看\n\n"+provider.AttachedList) || infos[0].Name != "截图 1.png" || !infos[0].Image || infos[1].Image || infos[2].Image {
+		t.Fatalf("the session was sent %q (%v)", text, infos)
+	}
+	for i, f := range infos {
+		if data, err := os.ReadFile(f.Path); err != nil || string(data) != string(files[i].Data) {
+			t.Errorf("%s: %v", f.Path, err)
+		}
+	}
+	if imgs, _ := got["images"].([]any); len(imgs) != 1 || fmt.Sprint(imgs[0]) != "map[mediaType:image/png path:"+infos[0].Path+"]" {
+		t.Fatalf("pictures handed to the plugin: %v", got["images"])
+	}
+
+	// The same message again: the same words, and no second copy of the files.
+	if _, err := send("看看", res.RequestId, files); err != nil || b.prompts[1]["text"] != text || saved() != 3 {
+		t.Fatalf("a retry: %v; %d files", err, saved())
+	}
+	// Refused on a retry: the first may be in, so its files stay. Refused outright: nothing stays.
+	set(func() { b.refuse = "busy" })
+	if _, err := send("看看", res.RequestId, files); err == nil || saved() != 3 {
+		t.Fatalf("a refused retry: %v; %d files", err, saved())
+	}
+	if _, err := send("再看", "", files[1:2]); err == nil || saved() != 3 {
+		t.Fatalf("a refused message: %v; %d files", err, saved())
+	}
+	set(func() { b.refuse = "" })
+
+	// Files alone; and the limits of any message, said before anything is saved.
+	if _, err := send("", "", files[1:2]); err != nil || !strings.HasPrefix(b.prompts[2]["text"].(string), provider.AttachedList) {
+		t.Fatalf("files alone: %v", err)
+	}
+	for _, atts := range [][]*sessionv1.Attachment{make([]*sessionv1.Attachment, maxAttachments+1), {{Name: "big.bin", Data: make([]byte, maxAttachmentBytes+1)}}} {
+		for i := range atts {
+			if atts[i] == nil {
+				atts[i] = &sessionv1.Attachment{Name: "f", Data: []byte("x")}
+			}
+		}
+		if _, err := send("x", "", atts); codeOf(err) != connect.CodeInvalidArgument || saved() != 4 {
+			t.Errorf("over the limits: %v; %d files", err, saved())
+		}
+	}
+
+	// Read back: the words with their files, not the list of them, as any session's.
+	appendDSHPrompts(t, home, "owners", "/home/alex/app", [][2]string{{res.RequestId, text}})
+	read, err := h.n.ReadDSHSession(&machinev1.ReadDSHSessionRequest{SessionId: "owners", Limit: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var last *sessionv1.UserMessage
+	for _, e := range read.Events {
+		if um := e.GetUserMessage(); um != nil {
+			last = um
+		}
+	}
+	if len(last.GetAttachments()) != 3 || last.Attachments[1].Name != "notes.txt" || last.Attachments[1].Size != 3 || last.Attachments[1].MediaType != "text/plain" {
+		t.Fatalf("read back: %v", last)
+	}
+
+	// Kept while DSH has the session; gone a while after it has it no more.
+	old := time.Now().Add(-dshFilesKept - time.Hour)
+	for _, id := range []string{"owners", "gone"} {
+		if err := os.MkdirAll(filepath.Join(root, id), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(filepath.Join(root, id), old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pruneDSHFiles(root, home)
+	if dirExists(filepath.Join(root, "gone")) || saved() != 4 {
+		t.Errorf("after pruning: gone kept %v, %d files", dirExists(filepath.Join(root, "gone")), saved())
 	}
 }

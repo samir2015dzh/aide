@@ -135,21 +135,27 @@ func checkAttachments(text string, atts []*sessionv1.Attachment) error {
 // newMessage saves a message's files in a new directory under dir and
 // lists them after the text. On an error nothing of it stays.
 func newMessage(dir, text string, atts []*sessionv1.Attachment) (m message, err error) {
-	m = message{text: text}
+	if len(atts) == 0 {
+		return message{text: text}, nil
+	}
+	dir = filepath.Join(dir, strings.ToLower(ulid.Make().String()))
+	if m, err = messageIn(dir, text, atts); err != nil {
+		os.RemoveAll(dir)
+	}
+	return m, err
+}
+
+// messageIn is newMessage with the files in dir itself.
+func messageIn(dir, text string, atts []*sessionv1.Attachment) (message, error) {
+	m := message{text: text}
 	if len(atts) == 0 {
 		return m, nil
 	}
-	dir = filepath.Join(dir, strings.ToLower(ulid.Make().String()))
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return m, err
 	}
-	defer func() {
-		if err != nil {
-			os.RemoveAll(dir)
-		}
-	}()
 	var b strings.Builder
-	b.WriteString("[Aide] Attached files, saved on this machine outside the worktree:\n")
+	b.WriteString(provider.AttachedList + "\n")
 	used := map[string]bool{}
 	for _, a := range atts {
 		name := uniqueName(fileName(a.Name), used)

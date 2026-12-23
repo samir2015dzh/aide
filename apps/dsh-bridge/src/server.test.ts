@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { connect, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { test } from "node:test";
-import { type Attached, BridgeError, DshHost, type Host, type Selections, type SessionOptions } from "./host.ts";
+import { type Attached, BridgeError, DshHost, type Host, type Image, type Selections, type SessionOptions } from "./host.ts";
 import { bridgeHome } from "./index.ts";
 import { BridgeServer, type Rendezvous } from "./server.ts";
 import { Outbox, replyTool, type Send } from "./outbox.ts";
 
 class FakeHost implements Host {
-  prompts: { sessionId: string; requestId: string; text: string; selections?: Selections }[] = [];
+  prompts: { sessionId: string; requestId: string; text: string; selections?: Selections; images?: Image[] }[] = [];
   cancelled: string[] = [];
   live = new Set<string>(["s_live"]);
   hang = false;
@@ -21,11 +21,11 @@ class FakeHost implements Host {
   state(id: string) {
     return { live: this.live.has(id), status: this.live.has(id) ? "running" : "" };
   }
-  async prompt(sessionId: string, requestId: string, text: string, signal: AbortSignal, selections?: Selections) {
+  async prompt(sessionId: string, requestId: string, text: string, signal: AbortSignal, selections?: Selections, images: Image[] = []) {
     if (this.fail) throw this.fail;
     if (this.hang) return new Promise<void>(() => {}); // ignores the signal, as the worst Host would
     void signal;
-    this.prompts.push({ sessionId, requestId, text, ...(selections ? { selections } : {}) });
+    this.prompts.push({ sessionId, requestId, text, ...(selections ? { selections } : {}), ...(images.length ? { images } : {}) });
   }
   async options(sessionId: string): Promise<SessionOptions> {
     return { models: [{ provider: "deepseek", providerName: "DeepSeek", model: "m1", modelName: "M1", efforts: ["low", "high"] }], permissions: [{ id: "ask", name: "Ask", description: "" }], current: sessionId === "s_live" ? { permission: "ask" } : {} };
@@ -145,6 +145,41 @@ test("bad input is refused before DSH sees it", async () => {
   await server.close();
 });
 
+test("a prompt's pictures are read from where aided saved them; what is no picture is refused", async () => {
+  const host = new FakeHost();
+  const { server, r } = await started(host);
+  const c = await client(r);
+  assert.ok(((await c.call("hello")).result as { features: string[] }).features.includes("images"));
+  const dir = mkdtempSync(join(tmpdir(), "hmbridge-img-"));
+  // More than one request line may hold: only its path crosses.
+  const png = Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), Buffer.alloc(600 * 1024, 7)]);
+  const path = join(dir, "截图 1.png");
+  writeFileSync(path, png);
+  const prompt = (images: unknown) => c.call("prompt", { sessionId: "s_live", requestId: "aide-04", text: "看图", images });
+  assert.deepEqual((await prompt([{ path, mediaType: "image/png" }])).result, { accepted: true });
+  assert.deepEqual(host.prompts, [{ sessionId: "s_live", requestId: "aide-04", text: "看图", images: [{ mediaType: "image/png", data: png.toString("base64") }] }]);
+  host.prompts = [];
+
+  const big = join(dir, "big.png");
+  writeFileSync(big, Buffer.alloc(3584 * 1024 + 1));
+  const codes: string[] = [];
+  for (const images of [
+    "x",
+    [null],
+    [{ path: "rel.png", mediaType: "image/png" }],
+    [{ path, mediaType: "image/svg+xml" }],
+    [{ path: dir, mediaType: "image/png" }],
+    [{ path: big, mediaType: "image/png" }],
+    Array(21).fill({ path, mediaType: "image/png" }),
+    [{ path: join(dir, "gone.png"), mediaType: "image/png" }],
+  ])
+    codes.push(((await prompt(images)).error as { code: string }).code);
+  assert.deepEqual(codes, [...Array(7).fill("bad-request"), "failed"]);
+  assert.deepEqual(host.prompts, [], "no message without its picture");
+  c.close();
+  await server.close();
+});
+
 test("a Host that never answers fails the prompt as a timeout, not a silent hang", async () => {
   const host = new FakeHost();
   host.hang = true;
@@ -187,6 +222,8 @@ test("DshHost: queue mode with the request id, DSH's error codes, cancel only a 
   await host.prompt("s1", "aide-x", "hello", new AbortController().signal);
   assert.deepEqual(calls, [{ sessionId: "s1", requestId: "aide-x", mode: "queue", content: [{ type: "text", text: "hello" }] }]);
   assert.equal(flushed, 1);
+  await host.prompt("s1", "aide-y", "look", new AbortController().signal, undefined, [{ mediaType: "image/png", data: "AAAA" }]);
+  assert.deepEqual((calls.pop() as { content: unknown }).content, [{ type: "text", text: "look" }, { type: "image", mediaType: "image/png", data: "AAAA" }]);
   assert.deepEqual(host.state("s1"), { live: true, status: "running" });
   assert.deepEqual(host.state("s2"), { live: false, status: "" });
   assert.equal(host.cancel("s2"), false);
@@ -217,7 +254,7 @@ test("options and a prompt's model and permission, over the wire; a bad one refu
   const c = await client(r);
   try {
     const hello = (await c.call("hello")).result as { features: string[] };
-    assert.deepEqual(hello.features, ["options", "selections", "from", "outbox", "attach", "archive"]);
+    assert.deepEqual(hello.features, ["options", "selections", "from", "outbox", "attach", "archive", "images"]);
     const opts = (await c.call("options", { sessionId: "s_live" })).result as SessionOptions;
     assert.equal(opts.models[0].model, "m1");
     assert.deepEqual(opts.current, { permission: "ask" });

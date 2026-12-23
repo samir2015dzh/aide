@@ -30,10 +30,10 @@ next turn (`mode: 'queue'`), as one typed in DSH would be.
   the endpoint and a random token; every request carries the token.
 - **Protocol** (one JSON object per line, version 1): `hello` (version,
   which DSH services the Host has, and `features` beyond the first
-  plugin: `options`, `selections`, `from`, `outbox`, `attach`, `archive`, `native`), `state {sessionId}` (whether the
+  plugin: `options`, `selections`, `from`, `outbox`, `attach`, `archive`, `images`, `native`), `state {sessionId}` (whether the
   session's Agent runs in this Host), `prompt {sessionId, requestId,
-  text, model?: {provider, model, effort?}, permission?}`, `options
-  {sessionId}`, `cancel {sessionId}`, `outbox {waitMs}`, `outboxDone
+  text, model?: {provider, model, effort?}, permission?, images?: [{path,
+  mediaType}]}`, `options {sessionId}`, `cancel {sessionId}`, `outbox {waitMs}`, `outboxDone
   {id, ok, …}`, `attach {sessionId, title?}` (plugin 0.4.0: a session a
   DSH process of Aide's own wrote, in DSH Desktop's sidebar, §7.2), `archive {sessionId, archived}`
   (plugin 0.5.0: archived in Aide, archived there, §7.3), `acp`
@@ -63,6 +63,13 @@ next turn (`mode: 'queue'`), as one typed in DSH would be.
   <preset>` command; then queues the message. A selection DSH refuses
   stops the message (nothing is sent). aided sends selections only to a
   plugin that lists `selections`; an older one is told to be updated.
+- **Files** (plugin 0.8.0, feature `images`; 工单 #315): aided saves a
+  message's files on the computer and lists them by path after its words, as
+  for Aide's own sessions; `prompt`'s `images` names the pictures among them,
+  which the plugin reads from there (absolute path, PNG, JPEG, GIF or WebP,
+  at most 3.5 MiB, at most 20) and gives DSH as image parts after the text.
+  One it can't read stops the message. A model that takes no pictures: DSH
+  refuses the message, and its words are shown.
 - **Request ids** start `aide-`. DSH keeps the id as the message's
   `rpcId` and drops a second message with the same one, so a retry can't
   send twice; and Aide reads a message with such an `rpcId` as sent from
@@ -107,7 +114,16 @@ away; the session stays the Host's.
   holds its lock, refuses before DSH is asked ("another DSH program has
   this session open"). Then it hands the message over (25 s). Refusals are
   FAILED_PRECONDITION, DEADLINE_EXCEEDED, NOT_FOUND or INVALID_ARGUMENT,
-  each with what to do; nothing is left pending.
+  each with what to do; nothing is left pending. `attachments` (at most 20,
+  32 MiB together; the text may then be empty) are kept in aided's data
+  folder, `dsh-attachments/<session>/<request id>/`, so a retry is the same
+  message; removed when DSH refuses the message, and 7 days after the last
+  one once DSH has the session no more. A plugin without `images` gets
+  nothing, not even the words: FAILED_PRECONDITION, reason
+  `dsh_attachments_unsupported`. `DSHBridge.attachments` says beforehand
+  whether files can go; the apps go by it, because an older aided would drop
+  the field without a word, and say what to update: the plugin, or Aide there.
+  Read back, the list is the message's attachments, not its words.
 - `InterruptDSHSession`: the live Agent's `cancel({kind: 'user'})`.
 - `DSHSessionOptions`: the plugin's `options`. `SendDSHMessage` takes
   `model` (`DSHModel`) and `permission`.
@@ -466,6 +482,10 @@ approval, a question, Aide's tools; the Host closed and opened again.
 - That DSH Desktop loads the plugin and its services answer as read above
   (the plugin was not run inside a real DSH here: running DSH is not allowed
   in the environment this was built in).
+- That with plugin 0.8.0 a picture and a file sent from the phone and from
+  the desktop into a taken-over session arrive in DSH Desktop: the picture
+  shown there and seen by a model that takes pictures, the file read by its
+  path; and what DSH says for a model that takes none (工单 #315).
 - That with plugin 0.7.0 DSH Desktop, left running, lists a DSH task Aide
   starts within seconds, titled and at work, then done, and that it stays
   so when the window is loaded again or the workspace changed (§7.4).

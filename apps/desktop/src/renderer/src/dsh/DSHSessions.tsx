@@ -7,7 +7,7 @@ import { ToBottomStick, useFollowEnd } from "../session/FollowEnd";
 import { followRows } from "../session/followEndLogic";
 import { ReadRows, turnShows } from "../session/ReadRows";
 import { readRows, type ReadRow } from "../session/readOnlyRows";
-import { Composer as ChatComposer, type ComposerState } from "../bots/Composer";
+import { attachmentsOf, Composer as ChatComposer, useAttachments, type ComposerState } from "../bots/Composer";
 import { WritesTo } from "../MachineTag";
 import { ContextStrip, RunBar, SessionHead } from "../SessionHead";
 import { useTranslation } from "react-i18next";
@@ -17,7 +17,7 @@ import { DSHBridgeInstallState, DSHSessionState, type DSHBridge, type DSHBridgeI
 import type { DSHSessionEntry } from "@aide/proto/local";
 import { EventView, type SessionEvent } from "@aide/proto/session";
 import { local } from "../api";
-import { bridgeView, dshEffortFor, dshModelChoices, dshModelValue, dshPickedModel, newRequestId, retryKeepsId } from "../dshTakeover";
+import { bridgeView, dshEffortFor, dshFilesNeed, dshModelChoices, dshModelValue, dshPickedModel, newRequestId, retryKeepsId } from "../dshTakeover";
 import { effortMark } from "../modelOptions";
 import { Switch } from "../settings/common";
 import { errorText, useNow } from "../store";
@@ -195,7 +195,7 @@ export function DSHTranscript({
                 : undefined;
           return (
             <div className="dsh-msg user">
-              <UserBubble text={it.text} at={it.at} by={via} />
+              <UserBubble text={it.text} at={it.at} by={via} files={it.attachments} />
             </div>
           );
         }
@@ -433,6 +433,11 @@ function DSHComposer({
   const installShown = b.key === "notRunning" && (bridge?.install?.state === DSHBridgeInstallState.DSH_BRIDGE_INSTALL_STATE_RUNNING || bridge?.install?.state === DSHBridgeInstallState.DSH_BRIDGE_INSTALL_STATE_FAILED);
   const [text, setText] = useState("");
   const reqId = useRef("");
+  // Files with a message (工单 #315), where the plugin there takes them: an older one is said, with the way to the new
+  // one above the box; so is an older Aide on that machine, which would drop them without a word.
+  const need = b.ok && bridge ? dshFilesNeed(bridge) : "";
+  const attach = useAttachments(undefined, need && t(need === "plugin" ? "dsh.filesPluginOld" : "dsh.filesMachineOld"));
+  useEffect(() => void (reqId.current = ""), [attach.files]); // with other files, another message
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -461,34 +466,36 @@ function DSHComposer({
   const currentPerm = options?.currentPermission ?? "";
   const activePerm = permission || currentPerm;
   const isFullAccess = activePerm === "danger-full-access";
-  const send = () => {
-    if (!takeover || !text.trim() || busy || !b.ok) return;
+  const send = async () => {
+    const files = attach.files;
+    if (!takeover || (!text.trim() && files.length === 0) || busy || !b.ok) return;
+    if (files.length > 0 && attach.blocked) return attach.add([]);
     reqId.current ||= newRequestId();
     setBusy(true);
     setError("");
     setNotice("");
-    local.sendDSHMessage({
-      machineId: entry.machineId,
-      sessionId: s.sessionId,
-      text,
-      requestId: reqId.current,
-      model: picked,
-      permission: permission && permission !== options?.currentPermission ? permission : "",
-    }).then(
-      () => {
-        reqId.current = "";
-        setText("");
-        setNotice(t(running ? "dsh.queued" : "dsh.sent"));
-        setBusy(false);
-        sent();
-      },
-      (e) => {
-        if (!retryKeepsId(e)) reqId.current = "";
-        setError(t("dsh.notSent", { reason: errorText(e) }));
-        setBusy(false);
-        failed(); // the plugin's state, as it is now, above the box
-      },
-    );
+    try {
+      await local.sendDSHMessage({
+        machineId: entry.machineId,
+        sessionId: s.sessionId,
+        text,
+        requestId: reqId.current,
+        model: picked,
+        permission: permission && permission !== options?.currentPermission ? permission : "",
+        attachments: await attachmentsOf(files),
+      });
+      reqId.current = "";
+      setText("");
+      attach.clear(files.map((f) => f.id));
+      setNotice(t(running ? "dsh.queued" : "dsh.sent"));
+      setBusy(false);
+      sent();
+    } catch (e) {
+      if (!retryKeepsId(e)) reqId.current = "";
+      setError(t("dsh.notSent", { reason: errorText(e) }));
+      setBusy(false);
+      failed(); // the plugin's state, as it is now, above the box
+    }
   };
   const interrupt = () => {
     setError("");
@@ -553,7 +560,8 @@ function DSHComposer({
       <ChatComposer
         value={text}
         onChange={(v) => ((reqId.current = ""), setText(v), error && setError(""), notice && setNotice(""))}
-        onSend={send}
+        onSend={() => void send()}
+        attach={off ? undefined : attach}
         ariaLabel={t("dsh.message")}
         placeholder={off ? t("dsh.takeoverToSend") : t(running ? "dsh.placeholderRunning" : "dsh.placeholder")}
         sendLabel={t("dsh.send")}

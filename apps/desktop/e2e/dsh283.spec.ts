@@ -60,7 +60,7 @@ test("DSH's plugin out of date: 插件过旧 on its bot, one reminder, the insta
   const bot = page.getByRole("region", { name: /^DSH/ });
   const alert = bot.getByRole("region", { name: "插件过旧" });
   await expect(alert).toBeVisible();
-  await expect(bot.locator("header").first()).toContainText("DSH 的 Aide 插件过旧（0.3.0，最新 0.7.0）");
+  await expect(bot.locator("header").first()).toContainText("DSH 的 Aide 插件过旧（0.3.0，最新 0.8.0）");
   const card = alert.getByRole("region", { name: "安装 Aide 插件" });
   await expect(card).toContainText("这一单落在 Aide 专用的项目 aide-dsh-bridge");
   await expect(card).toContainText("不进你的项目列表，装完自动注销");
@@ -92,5 +92,23 @@ test("DSH's plugin out of date: 插件过旧 on its bot, one reminder, the insta
   await snap(page, "283-bot-install-after");
   // Still out of date (the stand-in installs nothing): still the one reminder.
   expect(await bridgeNotices(app)).toEqual([{ ...n, first: true }]);
+
+  // Taking a session of DSH's over with it (工单 #315): it is too old to take files. Said where one is asked for, with
+  // the way to the new one above the box, and none is taken, so none is lost without a word. Words still go.
+  await bot.getByRole("button", { name: /全部对话/ }).click();
+  await bot.getByRole("region", { name: "它自己的会话" }).getByRole("button", { name: /看一下 README/ }).click({ timeout: 30_000 });
+  await page.getByRole("switch", { name: "接管" }).click();
+  await page.getByRole("dialog", { name: "开启接管？" }).getByRole("button", { name: "开启接管" }).click();
+  const dock = page.locator(".dsh-dock");
+  await expect(dock.getByRole("region", { name: "安装 Aide 插件" })).toBeVisible({ timeout: 30_000 });
+  await dock.getByRole("button", { name: "更多", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^文件/ }).click();
+  await expect(dock.locator(".composer").getByRole("alert")).toContainText("插件版本过旧，发不了附件");
+  await dock.locator('input[data-attach="file"]').setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("x") });
+  await expect(dock.locator(".composer-file")).toHaveCount(0);
+  await snap(page, "315-old-plugin");
+  await page.getByRole("textbox", { name: "给 DSH 的消息" }).fill("只发文字");
+  await page.getByRole("textbox", { name: "给 DSH 的消息" }).press("Enter");
+  await expect(page.locator(".dsh-msg.user").filter({ hasText: "只发文字" })).toBeVisible({ timeout: 30_000 });
   await app.close();
 });

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -163,6 +164,23 @@ func TestDSHBridgePlugin(t *testing.T) {
 	if p["sessionId"] != "s_cold" || p["requestId"] != "aide-01h" || p["mode"] != "queue" || m["signal"] != true ||
 		!strings.Contains(asJSON(p["content"]), `"text":"继续，按计划"`) {
 		t.Fatalf("DSH was asked %v", m)
+	}
+	// A message's pictures (工单 #315): the plugin reads them where Aide saved
+	// them, and DSH gets them after the text; one that is gone goes nowhere.
+	shot := filepath.Join(home, "截图 1.png")
+	if err := os.WriteFile(shot, []byte("a picture"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Prompt(ctx, "s_cold", "aide-img", "看图", dshnative.Selections{}, dshnative.Image{Path: shot, MediaType: "image/png"}); err != nil {
+		t.Fatal(err)
+	}
+	p, _ = next("prompt with a picture")["prompt"].(map[string]any)
+	if c, _ := p["content"].([]any); len(c) != 2 || asJSON(c[0]) != `{"text":"看图","type":"text"}` ||
+		asJSON(c[1]) != asJSON(map[string]any{"type": "image", "mediaType": "image/png", "data": base64.StdEncoding.EncodeToString([]byte("a picture"))}) {
+		t.Fatalf("DSH was asked %v", p)
+	}
+	if err := b.Prompt(ctx, "s_cold", "aide-img2", "看图", dshnative.Selections{}, dshnative.Image{Path: shot + "x", MediaType: "image/png"}); !errors.As(err, new(*dshnative.BridgeError)) {
+		t.Fatalf("a picture that is gone: %v", err)
 	}
 	// The session's options, then a message that sets its model and permission preset first,
 	// as DSH's own pickers do; only what changes is set.

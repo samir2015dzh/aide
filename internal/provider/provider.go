@@ -375,10 +375,6 @@ type File struct {
 	Size                  int64
 }
 
-// ShownAsImage is how the text listing attached files marks an image the
-// agent is also shown; an agent that turns out to take no images drops it.
-const ShownAsImage = ", shown as an image"
-
 // Input is a user message: its text (which lists attached files by path),
 // the attached images and the other attached files.
 type Input struct {
