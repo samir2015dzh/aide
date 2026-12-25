@@ -1,4 +1,17 @@
 {
+  "0.2.41": {
+      "improvements": [
+          "Sessions that work directly in a folder now show their changes, even when the repository is outside the project's folder. When there is nothing to show, Aide says why.",
+          "You can send images and files to a DSH session you have taken over. This needs version 0.8.0 of the Aide plugin for DSH.",
+          "DSH sessions started by an agent are archived once that agent has read the result, so they no longer pile up in the list. Nothing is lost, and you can bring one back at any time.",
+          "Empty DSH sessions that were never used are cleared the next time DSH Desktop starts (needs the updated Aide plugin in DSH)"
+      ],
+      "fixes": [
+          "On Android, reviewing changes now shows file names with Chinese characters or spaces correctly, and counts changed lines accurately.",
+          "On Android, unpinning a session right after pinning it no longer pins it again.",
+          "Updated underlying components to fix a set of security vulnerabilities in network communication"
+      ]
+  },
   "0.2.40": {
       "improvements": [
           "Sessions dispatched by other agents can now be archived and deleted by you too \u2014 the entry points are in place on both desktop and Android (deleting still asks you to archive first, then confirm)"
