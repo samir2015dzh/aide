@@ -136,7 +136,10 @@ func TestSessionList(t *testing.T) {
 		t.Fatalf("paged %d sessions, not the %d newest first", len(got), len(all.Sessions))
 	}
 
-	// Watching: changes arrive within a second of happening.
+	// Watching: changes arrive within a second of happening. A session's
+	// times are cut to whole seconds (machine's shownAt), so one that
+	// happened late in its second reads up to a second longer ago.
+	const late = 2 * time.Second
 	wctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	stream, err := w.app.client.WatchSessions(wctx, &localv1.WatchSessionsRequest{})
@@ -183,12 +186,12 @@ func TestSessionList(t *testing.T) {
 	}
 	a := next("new session", with(0))
 	created := a.m.Sessions[slices.IndexFunc(a.m.Sessions, func(x *sessionv1.Session) bool { return x.SessionId == s.SessionID })].CreatedAt.AsTime()
-	if d := a.at.Sub(created); d > time.Second {
+	if d := a.at.Sub(created); d > late {
 		t.Fatalf("the new session arrived %v after it started", d)
 	}
 	a = next("idle session", with(sessionv1.SessionStatus_SESSION_STATUS_IDLE))
 	idle := a.m.Sessions[slices.IndexFunc(a.m.Sessions, func(x *sessionv1.Session) bool { return x.SessionId == s.SessionID })]
-	if d := a.at.Sub(idle.UpdatedAt.AsTime()); d > time.Second {
+	if d := a.at.Sub(idle.UpdatedAt.AsTime()); d > late {
 		t.Fatalf("the session's idle status arrived %v after it changed", d)
 	}
 
