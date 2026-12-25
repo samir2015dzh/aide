@@ -6,7 +6,7 @@
 # that serves HTTPS (then set AIDE_RELAY_PUBLIC_URL). Each AIDE_ variable
 # is read as AIDE_ too, as containers from before the rename set it.
 # Built on the build platform for each target (linux/amd64, linux/arm64).
-FROM --platform=$BUILDPLATFORM golang:1.27 AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5 AS build
 ARG TARGETOS TARGETARCH
 WORKDIR /src
 COPY go.mod go.sum ./
