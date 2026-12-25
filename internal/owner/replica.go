@@ -1112,17 +1112,6 @@ func (r *replica) feeds(fn func(map[string]*feed)) {
 	}
 }
 
-// offline says whether the relay last listed the machine offline (false
-// while the sources are stopped: not known).
-func (r *replica) offline(machineID string) bool {
-	off := false
-	r.feeds(func(feeds map[string]*feed) {
-		f := feeds[machineID]
-		off = f != nil && !f.online
-	})
-	return off
-}
-
 // listed is a copy of a relay list, as last polled.
 func listed[T proto.Message](p *polled[T]) ([]T, error) {
 	out := make([]T, 0, len(p.list))

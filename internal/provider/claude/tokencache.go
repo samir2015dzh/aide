@@ -33,23 +33,7 @@ type oauthToken struct {
 	refresh   string
 	expiresAt time.Time
 	clientID  string
-	scopes    []string
 	src       tokenWriteback // how to persist a refreshed token, if asked
-}
-
-// grantsInference reports whether the token's scopes let it call the usage
-// endpoint (user:inference). A token that lists no scopes is tried anyway:
-// the endpoint is the real check.
-func (t oauthToken) grantsInference() bool {
-	if len(t.scopes) == 0 {
-		return true
-	}
-	for _, s := range t.scopes {
-		if s == "user:inference" {
-			return true
-		}
-	}
-	return false
 }
 
 // tokenWriteback persists a refreshed token to the source it came from,
@@ -83,11 +67,10 @@ func credentialsPath(home string) string {
 
 type credentialsFile struct {
 	ClaudeAIOAuth struct {
-		AccessToken  string   `json:"accessToken"`
-		RefreshToken string   `json:"refreshToken"`
-		ExpiresAt    int64    `json:"expiresAt"` // Unix milliseconds
-		Scopes       []string `json:"scopes"`
-		ClientID     string   `json:"clientId"`
+		AccessToken  string `json:"accessToken"`
+		RefreshToken string `json:"refreshToken"`
+		ExpiresAt    int64  `json:"expiresAt"` // Unix milliseconds
+		ClientID     string `json:"clientId"`
 	} `json:"claudeAiOauth"`
 }
 
@@ -113,7 +96,6 @@ func credentialsToken(home string) (oauthToken, bool, error) {
 		refresh:   o.RefreshToken,
 		expiresAt: msTime(o.ExpiresAt),
 		clientID:  o.ClientID,
-		scopes:    o.Scopes,
 		src:       &credentialsWriteback{path: path, refresh: o.RefreshToken},
 	}, true, nil
 }
@@ -247,7 +229,6 @@ func desktopToken(dirs []string, keyFn oscryptKeyFunc) (oauthToken, string) {
 			refresh:   e.refreshToken,
 			expiresAt: msTime(e.expiresAt),
 			clientID:  e.clientID,
-			scopes:    e.scopes,
 			src: &desktopWriteback{
 				cfgPath: cfgPath,
 				cfgKey:  cfg.cacheKey,

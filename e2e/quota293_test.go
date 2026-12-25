@@ -78,6 +78,19 @@ func TestQuotaResetShown(t *testing.T) {
 		}
 		return out
 	}
+	// failedEvents are a session's events once its turn's failure, with its
+	// reset, is among them: the list can say so a moment before.
+	failedEvents := func(id string, f *sessionv1.Failure) []*sessionv1.SessionEvent {
+		t.Helper()
+		var out []*sessionv1.SessionEvent
+		eventually(t, 30*time.Second, "the turn's failure with its reset", func() bool {
+			out = events(id)
+			return slices.ContainsFunc(out, func(e *sessionv1.SessionEvent) bool {
+				return e.GetTurnCompleted().GetFailure().GetResetsAt().AsTime().Equal(f.ResetsAt.AsTime())
+			})
+		})
+		return out
+	}
 	agent := func(what string, cond func(*machinev1.AgentStatus) bool) *localv1.Machine {
 		t.Helper()
 		var m *localv1.Machine
@@ -121,12 +134,7 @@ func TestQuotaResetShown(t *testing.T) {
 	if exactS.QuotaResumeAt != nil {
 		t.Fatalf("a resume scheduled with the policy off: %v", exactS.QuotaResumeAt)
 	}
-	exactEvents := events(exact)
-	if !slices.ContainsFunc(exactEvents, func(e *sessionv1.SessionEvent) bool {
-		return e.GetTurnCompleted().GetFailure().GetResetsAt().AsTime().Equal(f.ResetsAt.AsTime())
-	}) {
-		t.Fatalf("the turn's failure without its reset: %v", exactEvents)
-	}
+	exactEvents := failedEvents(exact, f)
 
 	// The owner's policy on; the agent says nothing of when: an estimate, and the resume scheduled.
 	if _, err := phone.SetQuotaRecoveryPolicy(ctx, &localv1.SetQuotaRecoveryPolicyRequest{MachineId: machineID,
@@ -147,7 +155,7 @@ func TestQuotaResetShown(t *testing.T) {
 	}
 	near("the estimated reset", g.ResetsAt.AsTime(), before.Add(15*time.Minute), time.Minute)
 	near("the scheduled resume", guessS.QuotaResumeAt.AsTime(), g.ResetsAt.AsTime(), time.Minute)
-	guessEvents := events(guess)
+	guessEvents := failedEvents(guess, g)
 
 	// A rate limit the machine retries in ten minutes: the note says when.
 	before = time.Now()

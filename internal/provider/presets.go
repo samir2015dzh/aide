@@ -274,8 +274,6 @@ func InsideDir(dir, p string) bool {
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
 }
 
-func insideDir(dir, p string) bool { return InsideDir(dir, p) }
-
 func isWindowsDriveRelative(p string) bool {
 	if filepath.VolumeName(p) != "" && !filepath.IsAbs(p) {
 		return true

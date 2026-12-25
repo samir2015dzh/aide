@@ -390,12 +390,6 @@ func apportionContextCategories(usedTokens uint64, raw []rawCategoryGroup) []*se
 	return out
 }
 
-type anomalyResult struct {
-	kind         string
-	gapMs        uint64
-	wastedTokens uint64
-}
-
 // annotateTurnCacheAnomalies flags short-interval (<= 180s) cache drops ("cleared",
 // "dropped", "missed") across turns per model, resetting on compaction.
 func annotateTurnCacheAnomalies(turns []*sessionv1.AntigravityTurnStat, compactionSteps map[uint32]bool) (count uint32, lastCause string, lastWasted uint64) {

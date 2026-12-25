@@ -12,7 +12,12 @@ $bin = Join-Path $env:LOCALAPPDATA "Programs\Aide\bin"
 $link = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Aide.lnk"
 $pipe = Join-Path $env:LOCALAPPDATA "Aide\run\aided.pipe"
 $task = "Aide ($env:USERNAME)"
-function Fail($what) { throw "check-windows-setup: $what" }
+function Fail($what) {
+  # What there is, to see why: the app's steps, and Squirrel's.
+  Get-Content (Join-Path $env:LOCALAPPDATA "Aide\logs\setup.log") -Tail 20 -ErrorAction SilentlyContinue
+  Get-Content (Join-Path $root "Squirrel-Update.log") -Tail 40 -ErrorAction SilentlyContinue
+  throw "check-windows-setup: $what"
+}
 function UserPath { (Get-Item "HKCU:\Environment").GetValue("Path", "", "DoNotExpandEnvironmentNames") -split ';' }
 function Link { (Get-ItemProperty "HKCU:\Software\Classes\aide\shell\open\command" -ErrorAction SilentlyContinue).'(default)' }
 
@@ -26,6 +31,13 @@ Write-Host "installed $($version.Name)"
 if (-not (Test-Path $link)) { Fail "no Start menu shortcut" }
 if (Test-Path (Join-Path ([Environment]::GetFolderPath("Desktop")) "Aide.lnk")) { Fail "a desktop shortcut" }
 if ((UserPath) -notcontains $bin) { Fail "$bin is not on the user's PATH" }
+
+# No updates while this runs: 30 s after it starts the app looks at the real feed, whose release is newer than this
+# build, downloads it and has Update.exe install it; an uninstall meanwhile can't take Squirrel's update lock and exits
+# with -1 (工单 #316: the daily runs of 2026-12-21 and 12-24).
+$desktop = Join-Path $env:LOCALAPPDATA "Aide\desktop"
+New-Item $desktop -ItemType Directory -Force | Out-Null
+Set-Content (Join-Path $desktop "updates.json") '{"autoDownload":false}' -Encoding ascii
 
 Write-Host "> opening it from the Start menu's shortcut"
 Start-Process $link
@@ -73,10 +85,6 @@ if ((UserPath) -contains $bin) { $left += "$bin on PATH" }
 if (Link) { $left += "aide: links" }
 if (Test-Path $bin) { $left += $bin }
 if (Test-Path (Join-Path $root "Aide.exe")) { $left += "the app" }
-if ($left) {
-  # What the app's steps said.
-  Get-Content (Join-Path $env:LOCALAPPDATA "Aide\logs\setup.log") -ErrorAction SilentlyContinue
-  Fail "these stayed: $($left -join ', ')"
-}
+if ($left) { Fail "these stayed: $($left -join ', ')" }
 if (-not (Test-Path (Join-Path $env:LOCALAPPDATA "Aide"))) { Fail "the data folder went" }
 Write-Host "✓ installed, opened and uninstalled"

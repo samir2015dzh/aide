@@ -172,12 +172,6 @@ func (o *Owner) SetBotDirections(ctx context.Context, req *localv1.SetBotDirecti
 	}, nil
 }
 
-// isBotDirectionAllowed evaluates the current bot direction policy (default: allow all).
-func (o *Owner) isBotDirectionAllowed(ctx context.Context, fromKey, toKey string) bool {
-	pol := o.loadBotDirections(ctx)
-	return identity.IsBotDirectionAllowed(pol, fromKey, toKey)
-}
-
 // ListBotComms builds a unified ledger of bot-to-bot messages across rooms and sessions,
 // enriched with live delivery status, offline awareness, directional blocks, and reply links (工单 #257).
 func (o *Owner) ListBotComms(ctx context.Context, req *localv1.ListBotCommsRequest) (*localv1.ListBotCommsResponse, error) {

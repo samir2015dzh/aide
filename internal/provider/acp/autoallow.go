@@ -763,14 +763,6 @@ func cleanWorkspace(workDir string) string {
 	return provider.CleanWorkspace(workDir)
 }
 
-func withinWorkspace(workDir, p string) bool {
-	cleanWork := cleanWorkspace(workDir)
-	if cleanWork == "" {
-		return false
-	}
-	return withinWorkspaceResolved(cleanWork, p)
-}
-
 func pathsWithinWorkspace(cleanWork string, paths []string) bool {
 	if len(paths) == 0 {
 		return false

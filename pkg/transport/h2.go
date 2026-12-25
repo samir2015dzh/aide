@@ -4,7 +4,6 @@ import (
 	"context"
 	"net"
 	"net/http"
-	"sync"
 	"time"
 
 	"golang.org/x/net/http2"
@@ -74,45 +73,3 @@ func (c *H2Client) Close() error {
 
 // Alive reports whether the connection can take new requests.
 func (c *H2Client) Alive() bool { return c.cc.CanTakeNewRequest() }
-
-// ConnListener turns pushed connections into a net.Listener.
-type ConnListener struct {
-	ch     chan net.Conn
-	once   sync.Once
-	closed chan struct{}
-	addr   net.Addr
-}
-
-func NewConnListener() *ConnListener {
-	return &ConnListener{ch: make(chan net.Conn), closed: make(chan struct{}), addr: dummyAddr("tunnel")}
-}
-
-func (l *ConnListener) Push(c net.Conn) error {
-	select {
-	case l.ch <- c:
-		return nil
-	case <-l.closed:
-		return net.ErrClosed
-	}
-}
-
-func (l *ConnListener) Accept() (net.Conn, error) {
-	select {
-	case c := <-l.ch:
-		return c, nil
-	case <-l.closed:
-		return nil, net.ErrClosed
-	}
-}
-
-func (l *ConnListener) Close() error {
-	l.once.Do(func() { close(l.closed) })
-	return nil
-}
-
-func (l *ConnListener) Addr() net.Addr { return l.addr }
-
-type dummyAddr string
-
-func (a dummyAddr) Network() string { return string(a) }
-func (a dummyAddr) String() string  { return string(a) }

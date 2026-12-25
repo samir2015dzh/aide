@@ -33,7 +33,6 @@ import (
 
 	sessionv1 "github.com/samir2015dzh/aide/gen/go/aide/session/v1"
 	"github.com/samir2015dzh/aide/internal/provider"
-	"github.com/samir2015dzh/aide/internal/shellenv"
 )
 
 // Agent describes how to start one ACP agent.
@@ -491,15 +490,6 @@ func (p *Provider) Discover(ctx context.Context) provider.Info {
 	return info
 }
 
-// withPath sets PATH so node-based CLIs find `node` (version probes run
-// outside a session environment).
-func withPath(env []string, path string) []string {
-	if path == "" {
-		return env
-	}
-	return append(shellenv.Without(env, "PATH"), "PATH="+path)
-}
-
 func (p *Provider) Start(ctx context.Context, spec provider.StartSpec) (provider.Session, error) {
 	var native *Native
 	if p.Native != nil {
@@ -762,8 +752,6 @@ func initializeParamsFor(protoVer uint32, client string) map[string]any {
 		"clientInfo": map[string]any{"name": client, "version": "0.1.0"},
 	}
 }
-
-var initializeParams = initializeParamsFor(protocolVersion, aideClientName)
 
 // aideClientName is what Aide calls itself to an ACP agent (initialize's
 // clientInfo.name).

@@ -4,6 +4,7 @@ import io.aide.android.api.Room
 import io.aide.android.model.agentTitle
 import io.aide.android.ui.parseSimpleDiffFiles
 import io.aide.android.ui.roomLine
+import io.aide.android.ui.unquoteGitPath
 import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -43,6 +44,26 @@ class Batch253To269Test {
         assertEquals("README.md", files[1].path)
         assertEquals(1, files[1].adds)
         assertEquals(1, files[1].dels)
+    }
+
+    /** 工单 #316: what git writes for a Chinese name, names with spaces, and lines that start as a file header does. */
+    @Test
+    fun diffParserReadsQuotedAndSpacedNamesAndCountsByHunk() {
+        val diff = listOf(
+            "diff --git a/big pic.bin b/big pic.bin", "new file mode 100644", "index 0000000..bdc955b", "Binary files /dev/null and b/big pic.bin differ",
+            "diff --git a/my file.md b/my file2.md", "similarity index 100%", "rename from my file.md", "rename to my file2.md",
+            "diff --git a/q.sql b/q.sql", "--- a/q.sql", "+++ b/q.sql", "@@ -1,2 +1,2 @@", "--- old comment", " select 1;", "+++i;",
+            "diff --git a/my notes.md b/my notes.md", "--- a/my notes.md\t", "+++ b/my notes.md\t", "@@ -1 +1 @@", "-x", "\\ No newline at end of file", "+y",
+            """diff --git "a/\350\257\264\346\230\216.md" "b/\350\257\264\346\230\216.md"""", """--- "a/\350\257\264\346\230\216.md"""",
+            """+++ "b/\350\257\264\346\230\216.md"""", "@@ -1 +1 @@", "-x", "+y",
+            """diff --git "a/\346\227\247.md" "b/\346\227\247.md"""", "deleted file mode 100644", """--- "a/\346\227\247.md"""", "+++ /dev/null", "@@ -1 +0,0 @@", "-x", "",
+        ).joinToString("\n")
+        assertEquals(
+            listOf("big pic.bin +0 -0", "my file2.md +0 -0", "q.sql +1 -1", "my notes.md +1 -1", "说明.md +1 -1", "旧.md +0 -1"),
+            parseSimpleDiffFiles(diff).map { "${it.path} +${it.adds} -${it.dels}" },
+        )
+        assertEquals("a\tb\"c", unquoteGitPath("\"a\\tb\\\"c\""))
+        assertEquals("plain", unquoteGitPath("plain"))
     }
 
     @Test
