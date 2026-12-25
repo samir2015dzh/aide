@@ -50,44 +50,88 @@ import androidx.compose.foundation.layout.PaddingValues
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
+/** A line of a diff as drawn: '+' added, '-' removed, '@' a hunk's header, ' ' anything else (text keeps its own first character). */
+internal data class SimpleDiffLine(val kind: Char, val text: String)
+
 /** Parsed unified-diff file entry for Android read-only step-by-file review (#255). */
 internal data class SimpleDiffFile(
     val path: String,
-    val lines: List<String>,
+    val lines: List<SimpleDiffLine>,
     val adds: Int,
     val dels: Int,
 )
 
-/** Splits a unified `git diff` string into per-file blocks with +/- line counts. */
+private val hunkHead = Regex("""^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@""")
+
+/**
+ * Splits a unified `git diff` string into per-file blocks with +/- line counts, as the desktop's parseDiff
+ * (diffNotes.ts): a hunk is read by its counts, not by its lines' first characters, so a removed line that itself
+ * starts with "--" is not taken for a file header.
+ */
 internal fun parseSimpleDiffFiles(diff: String): List<SimpleDiffFile> {
-    if (diff.isBlank()) return emptyList()
     val files = mutableListOf<SimpleDiffFile>()
-    var curPath = ""
-    var curLines = mutableListOf<String>()
-    var adds = 0
-    var dels = 0
+    var path = ""
+    var lines = mutableListOf<SimpleDiffLine>()
+    var oldLeft = 0
+    var newLeft = 0
     fun flush() {
-        if (curPath.isNotEmpty()) {
-            files += SimpleDiffFile(curPath, curLines.toList(), adds, dels)
-        }
+        if (path.isNotEmpty()) files += SimpleDiffFile(path, lines, lines.count { it.kind == '+' }, lines.count { it.kind == '-' })
     }
-    for (raw in diff.lineSequence()) {
-        if (raw.startsWith("diff --git ")) {
-            flush()
-            val parts = raw.removePrefix("diff --git ").split(" ")
-            curPath = parts.lastOrNull()?.removePrefix("b/")?.trim('"') ?: raw
-            curLines = mutableListOf()
-            adds = 0
-            dels = 0
-        } else if (curPath.isNotEmpty()) {
-            if (raw.startsWith("+++ b/")) curPath = raw.removePrefix("+++ b/").trim('"')
-            if (raw.startsWith("+") && !raw.startsWith("+++")) adds++
-            if (raw.startsWith("-") && !raw.startsWith("---")) dels++
-            curLines += raw
+    for (raw in diff.split('\n')) {
+        val l = raw.removeSuffix("\r")
+        val kind = l.firstOrNull() ?: ' '
+        when {
+            kind == '+' && newLeft > 0 -> { newLeft--; lines += SimpleDiffLine('+', l) }
+            kind == '-' && oldLeft > 0 -> { oldLeft--; lines += SimpleDiffLine('-', l) }
+            kind == ' ' && oldLeft > 0 && newLeft > 0 -> { oldLeft--; newLeft--; lines += SimpleDiffLine(' ', l) }
+            l.startsWith("diff --git ") -> {
+                flush()
+                path = headerPath(l.removePrefix("diff --git "))
+                lines = mutableListOf()
+                oldLeft = 0
+                newLeft = 0
+            }
+            path.isNotEmpty() -> {
+                val hunk = hunkHead.find(l)
+                if (hunk != null) {
+                    oldLeft = hunk.groupValues[1].ifEmpty { "1" }.toInt()
+                    newLeft = hunk.groupValues[2].ifEmpty { "1" }.toInt()
+                } else if (l.startsWith("rename to ")) {
+                    path = unquoteGitPath(l.removePrefix("rename to "))
+                } else if (l.startsWith("+++ ") && l != "+++ /dev/null") {
+                    path = unquoteGitPath(l.removePrefix("+++ ").substringBefore('\t')).removePrefix("b/")
+                }
+                lines += SimpleDiffLine(if (hunk != null) '@' else ' ', l)
+            }
         }
     }
     flush()
     return files
+}
+
+/** The new path of a "diff --git" header: a quoted one, or the same path twice (a/x b/x), or what follows the last " b/". */
+private fun headerPath(s: String): String {
+    if (s.endsWith('"')) return unquoteGitPath(s.substring(s.lastIndexOf(" \"") + 1)).removePrefix("b/")
+    val half = s.length / 2
+    val same = s.drop(half + 1).removePrefix("b/")
+    return if (s == "a/$same b/$same") same else s.substringAfterLast(" b/")
+}
+
+/** Git quotes a path with unusual characters C-style, non-ASCII ones as octal UTF-8 bytes. */
+internal fun unquoteGitPath(s: String): String {
+    if (s.length < 2 || !s.startsWith('"') || !s.endsWith('"')) return s
+    val body = s.substring(1, s.length - 1)
+    val out = java.io.ByteArrayOutputStream()
+    var i = 0
+    while (i < body.length) {
+        val at = body.indexOf('\\', i).takeIf { it in 0 until body.length - 1 } ?: body.length
+        out.write(body.substring(i, at).toByteArray())
+        if (at == body.length) break
+        val octal = body.drop(at + 1).take(3).takeIf { it.length == 3 }?.toIntOrNull(8)
+        out.write(octal ?: "abtnvfr".indexOf(body[at + 1]).let { if (it < 0) body[at + 1].code else intArrayOf(7, 8, 9, 10, 11, 12, 13)[it] })
+        i = at + if (octal != null) 4 else 2
+    }
+    return out.toString("UTF-8")
 }
 
 /** Read-only step-by-file changes viewer sheet on Android (#255). */
@@ -226,14 +270,14 @@ fun ChangesSheet(model: AppModel, s: Session, close: () -> Unit) {
                 ) {
                     items(cur.lines.size) { i ->
                         val line = cur.lines[i]
-                        val bg = when {
-                            line.startsWith("+") && !line.startsWith("+++") -> aide.green.copy(alpha = 0.14f)
-                            line.startsWith("-") && !line.startsWith("---") -> aide.red.copy(alpha = 0.14f)
-                            line.startsWith("@@") -> aide.accent.copy(alpha = 0.12f)
+                        val bg = when (line.kind) {
+                            '+' -> aide.green.copy(alpha = 0.14f)
+                            '-' -> aide.red.copy(alpha = 0.14f)
+                            '@' -> aide.accent.copy(alpha = 0.12f)
                             else -> Color.Transparent
                         }
                         Text(
-                            line,
+                            line.text,
                             style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                             softWrap = false,
                             modifier = Modifier.background(bg).padding(horizontal = 4.dp, vertical = 1.dp),
