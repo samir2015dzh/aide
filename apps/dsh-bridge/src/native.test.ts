@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { FakeDsh } from "../testing/dsh.ts";
-import { DshHost } from "./host.ts";
+import { type BridgeError, DshHost } from "./host.ts";
 import { NativeSessions } from "./native.ts";
 import { BridgeServer } from "./server.ts";
 
@@ -17,8 +17,8 @@ const MCP = [{ name: "aide", command: "/bin/aided", args: ["message-mcp"], env: 
 async function host(t: TestContext) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "hmnative-")));
   const dsh = new FakeDsh();
-  const native = new NativeSessions(dsh.ctx, new DshHost(dsh.ctx), "0-test", async () => ({ Config: (c: object) => c }));
-  const server = new BridgeServer(new DshHost(dsh.ctx), { home: join(root, "b"), version: "0-test", native });
+  const native = new NativeSessions(dsh.ctx, new DshHost(dsh.ctx, root), "0-test", async () => ({ Config: (c: object) => c }));
+  const server = new BridgeServer(new DshHost(dsh.ctx, root), { home: join(root, "b"), version: "0-test", native });
   const r = await server.start();
   t.after(async () => {
     await server.close();
@@ -205,5 +205,68 @@ test("Aide's tools not started, or a Host without DSH Desktop's services: said, 
   dsh.mcpFails = "spawn ENOENT";
   const a = await aided();
   assert.match((await a.call("session/new", { cwd: folder("p"), mcpServers: MCP })).error!.message, /spawn ENOENT/);
-  assert.equal(new NativeSessions({ get: () => undefined }, new DshHost({ get: () => undefined }), "0").available(), false);
+  assert.equal(new NativeSessions({ get: () => undefined }, new DshHost({ get: () => undefined }, ""), "0").available(), false);
+});
+
+test("discard deletes a session that never got a message, once DSH has it no longer open, and no other", async (t) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "hmdiscard-")));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const folder = join(root, "work");
+  mkdirSync(folder);
+  const params = (aide: object) => ({ cwd: folder, mcpServers: [], _meta: { aide } });
+  // aided's own requests, answered in order.
+  const connect = (dsh: FakeDsh) => {
+    const waiting = new Map<number, (m: Msg) => void>();
+    const c = new NativeSessions(dsh.ctx, new DshHost(dsh.ctx, root), "0-test").connect((m) => waiting.get((m as Msg).id!)?.(m as Msg));
+    let n = 0;
+    return (method: string, p: object) => new Promise<Msg>((res) => (waiting.set(++n, res), c.receive(JSON.stringify({ jsonrpc: "2.0", id: n, method, params: p }))));
+  };
+  const refused = (code: string) => (e: BridgeError) => e.code === code;
+
+  const before = new FakeDsh(root);
+  const make = async (sessionId: string) => {
+    const call = connect(before);
+    const r = await call("session/new", params({ title: sessionId, sessionId }));
+    assert.equal(r.result.sessionId, sessionId); // under the id aided chose
+    await call("session/set_config_option", { sessionId, configId: "mode", value: "danger-full-access" });
+    return call;
+  };
+  await make("shell");
+  await (await make("worked"))("session/prompt", { sessionId: "worked", prompt: [{ type: "text", text: "hello" }] });
+  await make("queued");
+  before.agents.get("queued")!.append("agent/inbox/spliced", { target: "next-turn", start: 0, inserted: [{ source: { kind: "user" } }] });
+  await make("strange");
+  before.agents.get("strange")!.append("something/new", {});
+  await make("with-files");
+  const [project] = readdirSync(join(root, "sessions"));
+  const dir = (id: string) => join(root, "sessions", project!, id);
+  writeFileSync(join(dir("with-files"), "notes.txt"), "the owner's");
+
+  // Open in DSH: kept, whatever is in it.
+  await assert.rejects(new DshHost(before.ctx, root).discard("shell"), refused("busy"));
+  assert.ok(existsSync(dir("shell")));
+  await assert.rejects(new DshHost(before.ctx, root).discard("worked"), refused("used"));
+
+  // DSH restarted.
+  const dsh = new FakeDsh(root);
+  const h = new DshHost(dsh.ctx, root);
+  // Another DSH process has it open.
+  const lock = await dsh.stored!.persistence.open("shell", "write");
+  await assert.rejects(h.discard("shell"), refused("busy"));
+  await lock.close();
+  const cache = join(root, "storages", "session_projcache", "sessions");
+  mkdirSync(cache, { recursive: true });
+  writeFileSync(join(cache, "shell.json"), "{}");
+  await h.discard("shell");
+  assert.ok(!existsSync(dir("shell")) && !existsSync(join(cache, "shell.json")));
+  assert.deepEqual(dsh.workspaces[0]!.sessionIds, ["worked", "queued", "strange", "with-files"]);
+  await assert.rejects(h.discard("shell"), refused("not-found"));
+
+  for (const id of ["worked", "queued", "strange", "with-files"]) {
+    await assert.rejects(h.discard(id), refused("used"), id);
+    assert.ok(existsSync(join(dir(id), "session.v4.jsonl")), id);
+    await (await dsh.stored!.persistence.open(id, "write")).close(); // its lock let go
+  }
+  await assert.rejects(h.discard(".."), refused("bad-request"));
+  await assert.rejects(new DshHost({ get: () => undefined }, root).discard("worked"), refused("unavailable"));
 });

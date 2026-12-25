@@ -63,7 +63,7 @@ var (
 )
 
 // BridgeError is a refusal the bridge (or DSH behind it) answered with:
-// Code is "timeout", "busy", "held", "not-found", "unavailable",
+// Code is "timeout", "busy", "held", "used", "not-found", "unavailable",
 // "bad-request" or "failed".
 type BridgeError struct{ Code, Message string }
 
@@ -86,8 +86,9 @@ type Hello struct {
 	// Features beyond the first version: "options" (Options), "selections"
 	// (a prompt's model and permission), "from" (a prompt names the agent
 	// it is from: PromptFrom), "outbox" (the sessions' sends through Aide:
-	// Outbox, OutboxDone), "images" (a prompt's pictures), "native" (it runs Aide's sessions in the Host:
-	// ACP). An older plugin has none.
+	// Outbox, OutboxDone), "images" (a prompt's pictures), "attach", "archive" and "discard" (a
+	// session's place in the sidebar, and deleting one never used), "native"
+	// (it runs Aide's sessions in the Host: ACP). An older plugin has none.
 	Features []string `json:"features"`
 }
 
@@ -371,6 +372,22 @@ func (c *Bridge) Archive(ctx context.Context, sessionID string, archived bool) e
 		return ErrBridgeTooOld
 	}
 	return c.call(ctx, "archive", map[string]any{"sessionId": sessionID, "archived": archived}, nil)
+}
+
+// SessionID is the id a DSH session Aide makes in the Host goes by, for the
+// UUID uuid: as DSH's own go.
+func SessionID(uuid string) string { return "session-" + uuid }
+
+// Discard deletes a session that never got a message (工单 #317), and its
+// place in DSH Desktop's sidebar. The bridge's refusals: "used" (it got one,
+// or holds more than a session is made with), "busy" (DSH has it open, which
+// it stays until DSH restarts), "not-found", "unavailable". ErrBridgeTooOld
+// from a bridge without "discard".
+func (c *Bridge) Discard(ctx context.Context, sessionID string) error {
+	if !c.Hello.Has("discard") {
+		return ErrBridgeTooOld
+	}
+	return c.call(ctx, "discard", map[string]string{"sessionId": sessionID}, nil)
 }
 
 // Cancel stops the session's current turn; false when no Agent runs it in

@@ -2,11 +2,13 @@
 // e2e tests: the services and events native.ts runs a session with, in the
 // shapes and the order DSH 0.3.0-rc.4 has them (session-controller, agent,
 // session, user-approval, user-questions). Its model does what a message
-// says: see reply.
+// says: see reply. Given a home, it keeps its sessions there as DSH does,
+// and one made on the same home afterwards (DSH restarted) has them, not
+// open: see StoredSessions.
 
 import { randomUUID } from "node:crypto";
-import { existsSync, realpathSync } from "node:fs";
-import { basename } from "node:path";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
 
 type Listener = (...args: never[]) => unknown;
 type Content = { type: string; text?: string }[];
@@ -61,6 +63,7 @@ export class FakeAgent {
   append(type: string, data: unknown) {
     this.session.log.push({ type, data });
     this.session.seq++;
+    this.dsh.stored?.append(this.id, { type, seq: this.session.seq, time: Date.now(), data });
     this.dsh.emit("session/event", this.session, { type, seq: this.session.seq, data });
   }
 
@@ -73,6 +76,7 @@ export class FakeAgent {
   }
 
   send(m: Message, target: "nextTurn" | "nextStep") {
+    this.append("agent/inbox/spliced", { target: target === "nextTurn" ? "next-turn" : "next-step", start: this.inbox[target].length, inserted: [m] });
     this.inbox[target].push(m);
     if (this.status === "idle") {
       this.abort = new AbortController();
@@ -162,17 +166,137 @@ interface FakeWorkspace {
   title: string;
   sessionIds: string[];
   attachSession(id: string): Promise<void>;
+  detachSession(id: string): Promise<void>;
+}
+
+interface Header {
+  id: string;
+  cwd: string;
+  createdAt: number;
+}
+
+const named = (name: string, message: string) => Object.assign(new Error(message), { name });
+
+/**
+ * DSH's sessions on disk (@deepseek-ai/dsh-session-persistence-jsonl,
+ * uncompressed) and its workspaces' file. A session has its write lock taken
+ * while an Agent runs it or a "write" handle is open.
+ */
+class StoredSessions {
+  readonly home: string;
+  private readonly dsh: FakeDsh;
+  private readonly writers = new Set<string>();
+  constructor(dsh: FakeDsh, home: string) {
+    this.dsh = dsh;
+    this.home = home;
+  }
+
+  private folder(id: string): string | undefined {
+    const root = join(this.home, "sessions");
+    const dirs = existsSync(root) ? readdirSync(root).map((p) => join(root, p, id)) : [];
+    return dirs.find((d) => existsSync(join(d, "session.v4.jsonl")));
+  }
+
+  create(h: Header) {
+    const dir = join(this.home, "sessions", h.cwd.replace(/[^A-Za-z0-9]+/g, "-"), h.id);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "session.lock"), "");
+    writeFileSync(join(dir, "session.v4.jsonl"), JSON.stringify({ type: "session", version: 4, isSeeded: false, ...h }) + "\n");
+  }
+
+  append(id: string, event: object) {
+    appendFileSync(join(this.folder(id)!, "session.v4.jsonl"), JSON.stringify(event) + "\n");
+  }
+
+  read(id: string): { header: Header; events: { type: string; data: unknown }[] } | undefined {
+    const dir = this.folder(id);
+    if (!dir) return undefined;
+    const [header, ...events] = readFileSync(join(dir, "session.v4.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    return { header, events };
+  }
+
+  readonly persistence = {
+    stat: async (id: string) => this.read(id),
+    open: async (id: string, access: "read" | "write") => {
+      const s = this.read(id);
+      if (!s) throw named("SessionPersistenceNotFoundError", `session "${id}" not found`);
+      if (access === "write") {
+        if (this.dsh.agents.has(id) || this.writers.has(id)) throw named("SessionAlreadyOwnedError", `session "${id}" is already owned by an active write handle`);
+        this.writers.add(id);
+      }
+      return { header: s.header, read: async (from = 0, n = s.events.length) => ({ events: s.events.slice(from, from + n) }), close: async () => void this.writers.delete(id) };
+    },
+  };
+
+  private get workspaceFile() {
+    return join(this.home, "storages", "fake-workspaces.json");
+  }
+
+  workspaces(): { id: string; path: string; title: string; sessionIds: string[] }[] {
+    return existsSync(this.workspaceFile) ? JSON.parse(readFileSync(this.workspaceFile, "utf8")) : [];
+  }
+
+  private get archiveFile() {
+    return join(this.home, "storages", "fake-archive.json");
+  }
+
+  archived(): string[] {
+    return existsSync(this.archiveFile) ? JSON.parse(readFileSync(this.archiveFile, "utf8")) : [];
+  }
+
+  saveWorkspaces() {
+    mkdirSync(join(this.home, "storages"), { recursive: true });
+    writeFileSync(this.workspaceFile, JSON.stringify(this.dsh.workspaces));
+    writeFileSync(this.archiveFile, JSON.stringify(this.dsh.archived));
+  }
 }
 
 export class FakeDsh {
   private readonly listeners = new Map<string, Listener[]>();
+  readonly stored: StoredSessions | undefined;
   readonly agents = new Map<string, FakeAgent>();
   readonly workspaces: FakeWorkspace[] = [];
+  archived: string[] = [];
   defaultModel: Selection = { provider: "magpie", model: "group/deepseek-v4.1-flash" };
   /** A DSH that keeps the model it has, whatever it is told. */
   keepsModel = false;
   /** Why an MCP server does not start; "": it does. */
   mcpFails = "";
+
+  constructor(home?: string) {
+    this.stored = home ? new StoredSessions(this, home) : undefined;
+    this.services.sessionPersistence = this.stored?.persistence;
+    Object.defineProperty(this.services.workspaceRegistry, "archivedSessionIds", { get: () => this.archived });
+    this.archived = this.stored?.archived() ?? [];
+    for (const w of this.stored?.workspaces() ?? []) this.workspaces.push(this.workspace(w.id, w.path, w.title, w.sessionIds));
+  }
+
+  private workspace(id: string, path: string, title: string, sessionIds: string[]): FakeWorkspace {
+    const ws: FakeWorkspace = {
+      id,
+      path,
+      title,
+      sessionIds,
+      attachSession: async (id) => {
+        const cwd = (this.agents.get(id)?.session ?? this.stored?.read(id))?.header.cwd;
+        if (!cwd || !existsSync(cwd) || realpathSync(cwd) !== path) throw new Error(`session ${id} does not work in ${path}`);
+        if (!ws.sessionIds.includes(id)) ws.sessionIds.push(id);
+        this.stored?.saveWorkspaces();
+      },
+      detachSession: async (id) => {
+        ws.sessionIds = ws.sessionIds.filter((x) => x !== id);
+        this.stored?.saveWorkspaces();
+      },
+    };
+    return ws;
+  }
+
+  private setArchived(id: string, archived: boolean) {
+    if (!this.workspaces.some((w) => w.sessionIds.includes(id))) throw named("WorkspaceUnknownSessionError", `session "${id}" not found`);
+    if (archived && this.agents.get(id)?.status === "running") throw named("WorkspaceActiveSessionError", `session "${id}" is at work`);
+    this.archived = [...this.archived.filter((x) => x !== id), ...(archived ? [id] : [])];
+    this.stored?.saveWorkspaces();
+  }
 
   on(name: string, f: Listener, options?: { prepend?: boolean }) {
     const all = this.listeners.get(name) ?? [];
@@ -201,19 +325,30 @@ export class FakeDsh {
     this.agents.get(sessionId)!.send(this.message([{ type: "text", text }], randomUUID()), "nextTurn");
   }
 
-  private live(id: string): FakeAgent {
-    const a = this.agents.get(id);
+  /** The session's Agent, restored from disk for one not open. */
+  live(id: string): FakeAgent {
+    let a = this.agents.get(id);
+    const s = a ? undefined : this.stored?.read(id);
+    if (s) {
+      a = new FakeAgent(this, id, s.header.cwd);
+      a.session.log.push(...s.events);
+      a.session.title = (s.events.findLast((e) => e.type === "session/title")?.data as { title: string } | undefined)?.title ?? "";
+      a.session.seq = s.events.length;
+      a.turn = s.events.filter((e) => e.type === "turn/start").length;
+      this.agents.set(id, a);
+    }
     if (!a) throw Object.assign(new Error(`session "${id}" not found`), { code: "session/not-found" });
     return a;
   }
 
   readonly services: Record<string, unknown> = {
     sessionController: {
-      create: async ({ workspaceId }: { workspaceId: string }) => {
+      create: async ({ workspaceId, sessionId = `session-${randomUUID()}` }: { workspaceId: string; sessionId?: string }) => {
         const ws = this.workspaces.find((w) => w.id === workspaceId);
         if (!ws) throw Object.assign(new Error(`workspace "${workspaceId}" not found`), { code: "workspace/not-found" });
-        const agent = new FakeAgent(this, `session-${randomUUID()}`, ws.path);
+        const agent = new FakeAgent(this, sessionId, ws.path);
         this.agents.set(agent.id, agent);
+        this.stored?.create(agent.session.header);
         this.emit("session/created", agent.session);
         await ws.attachSession(agent.id);
         return { sessionId: agent.id };
@@ -240,6 +375,7 @@ export class FakeDsh {
       },
       rename: async ({ sessionId, title }: { sessionId: string; title: string }) => {
         this.live(sessionId).session.title = title;
+        this.live(sessionId).append("session/title", { title });
         return { title, seq: 1 };
       },
     },
@@ -251,20 +387,13 @@ export class FakeDsh {
         return this.workspaces.find((w) => w.path === real);
       },
       create: async (path: string, title?: string) => {
-        const ws: FakeWorkspace = {
-          id: `ws-${this.workspaces.length + 1}`,
-          path: realpathSync(path),
-          title: title ?? basename(path),
-          sessionIds: [],
-          attachSession: async (id) => {
-            const cwd = this.agents.get(id)?.session.header.cwd;
-            if (!cwd || !existsSync(cwd) || realpathSync(cwd) !== ws.path) throw new Error(`session ${id} does not work in ${ws.path}`);
-            if (!ws.sessionIds.includes(id)) ws.sessionIds.push(id);
-          },
-        };
+        const ws = this.workspace(`ws-${this.workspaces.length + 1}`, realpathSync(path), title ?? basename(path), []);
         this.workspaces.push(ws);
         return ws;
       },
+      list: () => this.workspaces,
+      archiveSession: async (id: string) => this.setArchived(id, true),
+      unarchiveSession: async (id: string) => this.setArchived(id, false),
     },
     llm: {
       listProviders: () => [{ id: "magpie", name: "Magpie" }],
@@ -285,6 +414,10 @@ export class FakeDsh {
       find: (_agent: unknown, name: string) => (name === "permission" ? {} : undefined),
       execute: async (agent: FakeAgent, line: string) => {
         agent.permission = line.split(" ")[1]!;
+        agent.append("command/run", { name: "permission", args: ` ${agent.permission}` });
+        agent.append("permission/preset", { preset: agent.permission });
+        agent.append("agent/inbox/spliced", { target: "next-step", start: 0, inserted: [{ id: randomUUID(), role: "user", content: [], source: { kind: "user-approval" } }] });
+        agent.append("command/done", { kind: "success" });
         return { result: { kind: "success" } };
       },
     },

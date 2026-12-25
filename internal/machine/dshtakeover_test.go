@@ -42,6 +42,8 @@ type fakeBridge struct {
 	attachErr map[string]string // session → the code attach answers it with
 	archived  []map[string]any
 	archErr   map[string]string // session → the code archive answers it with
+	discarded []string
+	discErr   map[string]string // session → the code discard answers it with
 }
 
 func startFakeBridge(t *testing.T, home string) *fakeBridge {
@@ -145,6 +147,14 @@ func (f *fakeBridge) serve(c net.Conn) {
 			}
 			f.archived = append(f.archived, req.Params)
 			reply(map[string]any{"result": map[string]any{"archived": req.Params["archived"], "changed": true}})
+		case "discard":
+			id, _ := req.Params["sessionId"].(string)
+			if code := f.discErr[id]; code != "" {
+				reply(map[string]any{"error": map[string]string{"code": code, "message": code}})
+				break
+			}
+			f.discarded = append(f.discarded, id)
+			reply(map[string]any{"result": map[string]any{"discarded": true}})
 		case "cancel":
 			id, _ := req.Params["sessionId"].(string)
 			ok := f.live[id]

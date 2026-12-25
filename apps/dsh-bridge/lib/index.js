@@ -4,17 +4,18 @@
 // stop its turn, and the Host that owns the session does it, as its own
 // window would; to run Aide's own DSH sessions in this Host, as its own
 // (工单 #303); to put the ones from before that in DSH Desktop's sidebar
-// (工单 #279); and to archive them there as the owner archives them in Aide.
+// (工单 #279); to archive them there as the owner archives them in Aide; and
+// to delete those that never got a message (工单 #317).
 // Turned off or removed in DSH's Plugins
 // page (or by aided), it leaves nothing running.
 import { homedir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { DshHost } from "./host.js";
 import { NativeSessions } from "./native.js";
 import { replyTool } from "./outbox.js";
 import { BridgeServer } from "./server.js";
 export const name = "aide-dsh-bridge";
-export const VERSION = "0.8.0";
+export const VERSION = "0.9.0";
 /** Where the bridge meets aided: <DSH_HOME>/aide-bridge, as aided finds DSH's home. */
 export function bridgeHome(env = process.env) {
     let dsh = env.DSH_HOME?.trim() ?? "";
@@ -25,7 +26,7 @@ export function bridgeHome(env = process.env) {
     return join(dsh, "aide-bridge");
 }
 export function apply(ctx) {
-    const host = new DshHost(ctx);
+    const host = new DshHost(ctx, dirname(bridgeHome()));
     const server = new BridgeServer(host, { home: bridgeHome(), version: VERSION, native: new NativeSessions(ctx, host, VERSION) });
     // A bridge that cannot start must not take the Host down with it.
     const started = server.start().catch((e) => {

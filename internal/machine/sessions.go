@@ -30,6 +30,7 @@ import (
 	"github.com/samir2015dzh/aide/internal/agyapp"
 	"github.com/samir2015dzh/aide/internal/provider"
 	"github.com/samir2015dzh/aide/internal/provider/acp"
+	"github.com/samir2015dzh/aide/internal/provider/acp/dshnative"
 	"github.com/samir2015dzh/aide/internal/provider/claude"
 	"github.com/samir2015dzh/aide/internal/reason"
 	"github.com/samir2015dzh/aide/internal/resident"
@@ -1099,11 +1100,14 @@ func (s *Sessions) Get(p *Principal, id string) (*sessionv1.Session, error) {
 	if err != nil {
 		return nil, err
 	}
-	if l != nil { // r is the live row, changed by the session's goroutines
-		l.mu.Lock()
-		defer l.mu.Unlock()
+	if l == nil {
+		return ownersOnly(p, s.toProto(r)), nil
 	}
-	return ownersOnly(p, s.toProto(r)), nil
+	l.mu.Lock() // r is the live row, changed by the session's goroutines
+	sess := ownersOnly(p, s.toProto(r))
+	l.mu.Unlock()
+	s.noteResultRead(p, sess)
+	return sess, nil
 }
 
 // List returns the sessions p can read: all of them, or one page (with
@@ -2005,6 +2009,11 @@ func (s *Sessions) InterruptByClient(clientID, reason string) {
 // have (Workspace.Unsaved) is kept instead, and archived with it: the
 // session says so (Session.workspace_kept), and Unarchive goes on in it.
 func (s *Sessions) Archive(ctx context.Context, p *Principal, id string) (*sessionv1.Session, error) {
+	return s.archive(ctx, p, id, "archived by "+p.ID())
+}
+
+// archive is Archive, with why the session's record says it was.
+func (s *Sessions) archive(ctx context.Context, p *Principal, id, why string) (*sessionv1.Session, error) {
 	l, r, err := s.findToControl(p, id)
 	if err != nil {
 		return nil, err
@@ -2066,7 +2075,6 @@ func (s *Sessions) Archive(ctx context.Context, p *Principal, id string) (*sessi
 	s.archiveInAgent(ctx, row, true)
 	if changed {
 		s.controlledFor(l, p, r, "archive")
-		why := "archived by " + p.ID()
 		if kept != "" {
 			why += "; worktree kept: " + kept
 		}
@@ -2187,6 +2195,12 @@ func (s *Sessions) Unarchive(ctx context.Context, p *Principal, id string) (*ses
 	s.archiveInAgent(ctx, r, false)
 	r.meta = s.loadSessionMeta(id)
 	r.metaLoaded = true
+	if rc := r.meta.Receipt; rc != nil && !rc.Kept { // brought back: not put away again for the same turn (dshtidy.go)
+		c := *rc
+		c.Kept = true
+		r.meta.Receipt = &c
+		s.saveSessionMeta(id, r.meta)
+	}
 	seq, _ := s.st.MaxSeq(id)
 	r.Status = sessionv1.SessionStatus_SESSION_STATUS_IDLE
 	r.Progress.Phase = phaseOf(r.Status)
@@ -3560,6 +3574,7 @@ func (s *Sessions) prepare(l *live) {
 		spec.Env = append(spec.Env, extra...)
 	}
 	startAt := time.Now()
+	s.noteDSHShell(agent, dshnative.SessionID(spec.NewRef), spec.NewRef != "")
 	ps, err := prov.Start(ctx, spec)
 	mProviderStart.Since(startAt)
 	if err != nil && spec.ResumeRef != "" && ctx.Err() == nil {
@@ -3580,6 +3595,7 @@ func (s *Sessions) prepare(l *live) {
 		if pack := ensureKickoff(); pack != "" {
 			spec.Prompt = pack + "\n\n" + spec.Prompt
 		}
+		s.noteDSHShell(agent, dshnative.SessionID(spec.NewRef), true)
 		ps, err = prov.Start(ctx, spec)
 	} else if err == nil && spec.ResumeRef != "" {
 		countResume(agent, "resumed")
@@ -3803,6 +3819,7 @@ func (s *Sessions) onEvent(l *live, ps provider.Session, e provider.Event) {
 	switch e.Kind {
 	case provider.EventRef:
 		l.mu.Lock()
+		s.noteDSHShell(l.row.Agent, e.Ref, e.Ref != l.row.ProviderRef)
 		l.row.ProviderRef = e.Ref
 		if e.Model != "" {
 			l.row.AgentModel, l.row.AgentEffort = e.Model, e.Effort

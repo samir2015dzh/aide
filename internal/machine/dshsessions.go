@@ -138,6 +138,13 @@ func (n *Machine) dshSessions(visible func(cwd string) bool) (*machinev1.ListDSH
 	if err != nil {
 		return nil, err
 	}
+	shells, err := n.st.WithPrefix(dshShellPrefix)
+	if err != nil {
+		return nil, err
+	}
+	for k := range shells { // Aide's too, though no session of its kept the id
+		refs[strings.TrimPrefix(k, dshShellPrefix)] = true
+	}
 	roots := withReal(n.sessions.ws.root)
 	list, err := dshnative.List(home, func(id, cwd string) bool {
 		return refs[id] || within(roots, cwd) || !visible(cwd)

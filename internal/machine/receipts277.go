@@ -84,6 +84,9 @@ type receiptMeta struct {
 	Turn uint32      `json:"turn,omitempty"`
 	Kind string      `json:"kind,omitempty"`
 	To   []receiptTo `json:"to,omitempty"`
+	// Kept: the session was brought back from the archive since (Unarchive),
+	// so it is not archived for this turn's receipt again (dshtidy.go).
+	Kept bool `json:"kept,omitempty"`
 }
 
 type receiptTo struct {

@@ -18,8 +18,8 @@ import (
 // sidebarRow is a session as the stand-in Host's sidebar shows it.
 type sidebarRow struct {
 	SessionID, Workspace, WorkspaceTitle, Title, Model, Effort, Permission string
-	Running                                                                bool
-	Tools                                                                  []string
+	Running, Archived, Open                                                bool
+	Tools, Texts                                                           []string
 }
 
 // sidebar waits for a sidebar that says ok, within d, as it changes.
@@ -77,7 +77,7 @@ func TestDSHSessionsInDesktopHost(t *testing.T) {
 	if err := os.MkdirAll(profile, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(profile, "package.json"), []byte(`{"dependencies":{"@aide/dsh-bridge":"0.8.0"}}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(profile, "package.json"), []byte(`{"dependencies":{"@aide/dsh-bridge":"0.9.0"}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	host := startDSHHostScript(t, "dsh-native-host.mjs", home, "")

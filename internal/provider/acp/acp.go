@@ -33,6 +33,7 @@ import (
 
 	sessionv1 "github.com/samir2015dzh/aide/gen/go/aide/session/v1"
 	"github.com/samir2015dzh/aide/internal/provider"
+	"github.com/samir2015dzh/aide/internal/provider/acp/dshnative"
 )
 
 // Agent describes how to start one ACP agent.
@@ -633,7 +634,11 @@ func (p *Provider) Start(ctx context.Context, spec provider.StartSpec) (provider
 	}
 	params := map[string]any{"cwd": spec.WorkDir, "mcpServers": servers}
 	if native != nil {
-		params["_meta"] = map[string]any{"aide": map[string]string{"title": spec.Title, "workspaceTitle": native.WorkspaceTitle}}
+		aide := map[string]string{"title": spec.Title, "workspaceTitle": native.WorkspaceTitle}
+		if spec.NewRef != "" {
+			aide["sessionId"] = dshnative.SessionID(spec.NewRef)
+		}
+		params["_meta"] = map[string]any{"aide": aide}
 	}
 	caps := init.AgentCapabilities
 	switch {

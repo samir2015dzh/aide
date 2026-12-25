@@ -61,6 +61,8 @@ type sessionMeta struct {
 	ExpectPullRequest bool            `json:"expect_pull_request,omitempty"`
 	Unfinished        *unfinishedMeta `json:"unfinished,omitempty"`
 	Receipt           *receiptMeta    `json:"receipt,omitempty"`
+	// Which agents fetched the last turn's whole result (工单 #317, dshtidy.go).
+	ResultRead *resultRead `json:"result_read,omitempty"`
 	// What the client that started it asked for (工单 #280): its model,
 	// effort and mode, "" for one it named none of.
 	RequestedModel  string `json:"requested_model,omitempty"`
@@ -81,7 +83,7 @@ type sessionMeta struct {
 
 func (m sessionMeta) isZero() bool {
 	if len(m.Skills) > 0 || len(m.MCPServers) > 0 || len(m.ExpectedOutputs) > 0 || m.OutputCheck != nil ||
-		m.ExpectPullRequest || m.Unfinished != nil || m.Receipt != nil || m.Pinned || m.InterruptionDismissed || m.Draft != nil {
+		m.ExpectPullRequest || m.Unfinished != nil || m.Receipt != nil || m.ResultRead != nil || m.Pinned || m.InterruptionDismissed || m.Draft != nil {
 		return false
 	}
 	return m.ForkedFromSessionID == "" && m.ForkedFromTurn == 0 && !m.ForkNative &&

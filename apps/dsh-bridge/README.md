@@ -41,10 +41,17 @@ DSH's back.
   (`archiveSession`, `unarchiveSession`), which writes DSH's file itself.
   A session at work in DSH Desktop is not stopped: the plugin says it is
   busy, and aided asks again later.
+- **Never used, deleted** (0.9.0): aided asks the plugin (`discard`) to
+  delete a session Aide made that never got a message, by its id; the
+  plugin refuses one that holds anything but what setting it up wrote. DSH
+  has no such service, so the plugin removes the session's files itself,
+  holding DSH's own write lock on it, and has the workspace registry drop
+  it. One DSH has open is refused, so it goes at DSH Desktop's next start.
 - **DSH 0.3.0** (0.4.0): `engines.dsh` `>=0.2.2-rc.1 <0.4.0-0`; checked
   against 0.3.0-rc.2 in Aide's `docs/dsh-takeover.md` §7.
 - **What it does not do**: read or write DSH's files (sessions, workspaces:
-  only through DSH's services), change the owner's settings, or talk to
+  only through DSH's services; but for deleting a session never used, above),
+  change the owner's settings, or talk to
   anything off this computer.
 - **Install / remove**: from Aide, which hands installing it to DSH (it
   backs up the profile first, then a DSH task installs it with DSH Desktop's
