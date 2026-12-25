@@ -64,6 +64,7 @@ import org.robolectric.annotation.Config
 import java.io.File
 import java.time.Instant
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 /**
  * 工单 #292 条目 2、5 and #295 条目 1、3 on Android, through the app's own pages against a local core that keeps what it
@@ -79,6 +80,8 @@ class List295Test {
     @get:Rule val rule = createMainThreadComposeRule()
     private val server = MockWebServer()
     private val asked = mutableListOf<Pair<String, String>>()
+    /** What a SetSessionPinned's answer does, by its place among them (工单 #316): late, or refused. */
+    private var pinAnswer: (Int, MockResponse) -> MockResponse = { _, r -> r }
     private lateinit var model: AppModel
     private lateinit var world: MutableStateFlow<World>
 
@@ -114,7 +117,8 @@ class List295Test {
                     else -> null
                 }
                 val json = out?.let { "{\"session\":${Json.encodeToString(Session.serializer(), it)}}" } ?: "{}"
-                return MockResponse().setBody(json).setHeader("Content-Type", "application/json")
+                val answer = MockResponse().setBody(json).setHeader("Content-Type", "application/json")
+                return if (method == "SetSessionPinned") pinAnswer(calls(method).size, answer) else answer
             }
         }
         server.start()
@@ -205,6 +209,36 @@ class List295Test {
         rule.onNodeWithText("取消置顶").performClick()
         rule.waitUntilMain(5_000) { calls("SetSessionPinned").size == 2 && count("已置顶") == 0 }
         assertTrue("\"pinned\"" !in calls("SetSessionPinned")[1])
+    }
+
+    /** 工单 #316: unpinned before the pin was answered, it stays unpinned when that late answer comes. */
+    @Test fun aLateAnswerToThePinDoesNotUndoTheUnpin() {
+        world.value = worldOf(listOf(asking, done, elsewhere))
+        pinAnswer = { n, r -> if (n == 1) r.setHeadersDelay(500, TimeUnit.MILLISECONDS) else r }
+        show { SessionsTab(model) {} }
+        val session = { model.world.value.sessions["done"]!! }
+        model.togglePinned(session())
+        assertTrue(session().pinned)
+        model.togglePinned(session())
+        assertTrue(!session().pinned)
+        rule.waitUntilMain(5_000) { calls("SetSessionPinned").size == 2 }
+        val until = System.currentTimeMillis() + 1_000
+        rule.waitUntilMain(5_000) { System.currentTimeMillis() > until }
+        assertTrue("\"pinned\":true" in calls("SetSessionPinned")[0] && "\"pinned\"" !in calls("SetSessionPinned")[1])
+        assertTrue(!session().pinned)
+    }
+
+    /** 工单 #316: neither taken by the machine, the session is as the machine has it, not as the first press left it. */
+    @Test fun pinsTheMachineRefusedLeaveTheSessionAsItWas() {
+        world.value = worldOf(listOf(asking, done, elsewhere))
+        pinAnswer = { _, _ -> MockResponse().setResponseCode(503).setBody("{\"code\":\"unavailable\",\"message\":\"away\"}").setHeader("Content-Type", "application/json") }
+        show { SessionsTab(model) {} }
+        val session = { model.world.value.sessions["done"]!! }
+        model.togglePinned(session())
+        model.togglePinned(session())
+        model.togglePinned(session())
+        assertTrue(session().pinned)
+        rule.waitUntilMain(5_000) { calls("SetSessionPinned").size == 3 && !session().pinned }
     }
 
     /** The phone's own read of a pinned and an unpinned session (TestPinnedSession295's record): the pinned one first. */

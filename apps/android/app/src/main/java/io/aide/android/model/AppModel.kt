@@ -60,6 +60,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -1208,19 +1210,36 @@ class AppModel(private val context: Context) {
         list.chunked(6).forEach { chunk -> chunk.map { s -> async { archive(s, false) } }.awaitAll().filterNotNull().firstOrNull()?.let(::say) }
     }
 
+    /** A session's pin on its way: what its machine last took, and how many changes were asked for, sent one by one. */
+    private class Pinning(var held: Boolean) {
+        var asked = 0
+        val inOrder = Mutex()
+    }
+    private val pinning = mutableMapOf<String, Pinning>()
+
     /**
      * 置顶 / 取消置顶 from a row's long press (工单 #295): moved there at once, kept by its machine so every device has it;
-     * put back, and said why, when the machine did not take it.
+     * put back, and said why, when the machine did not take it. Pressed again before the machine answered, the changes
+     * go in order and only the last one's answer counts: an earlier one would undo it here (工单 #316).
      */
     fun togglePinned(s: Session) {
         if (s.status == SessionStatus.ARCHIVED) return
+        val p = pinning.getOrPut(s.sessionId) { Pinning(s.pinned) }
+        val mine = ++p.asked
         replace(s.copy(pinned = !s.pinned))
         scope.launch {
-            try {
-                api!!.setPinned(s.sessionId, !s.pinned)?.let { replace(it) }
-            } catch (e: Exception) {
-                replace(s)
-                say(humanError(e))
+            p.inOrder.withLock {
+                var kept: Session? = null
+                try {
+                    kept = api!!.setPinned(s.sessionId, !s.pinned)
+                    p.held = !s.pinned
+                } catch (e: Exception) {
+                    say(humanError(e))
+                }
+                if (mine == p.asked) {
+                    pinning.remove(s.sessionId)
+                    (kept ?: _world.value.sessions[s.sessionId]?.copy(pinned = p.held))?.let { replace(it) }
+                }
             }
         }
     }
