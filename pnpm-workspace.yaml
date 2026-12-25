@@ -2,3 +2,9 @@ packages:
   - packages/*
   - apps/desktop
   - apps/dsh-bridge
+# Patched versions of what our dependencies bring (pnpm audit): each goes once the dependency asks for it itself.
+overrides:
+  mermaid>dompurify: ^3.5.0
+  rehype-katex>katex: 0.18.10
+  micromark-extension-math>katex: 0.18.10
+  "@malept/cross-spawn-promise>cross-spawn": ^7.1.1

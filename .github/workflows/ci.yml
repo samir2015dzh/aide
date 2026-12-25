@@ -269,6 +269,26 @@ jobs:
             case "$r" in select=success|*=success|*=skipped) ;; *) echo "::error::$r"; exit 1 ;; esac
           done
           case "$RESULTS" in select=success*) ;; *) echo "::error::select did not succeed"; exit 1 ;; esac
+  # Known vulnerabilities in what we depend on (工单 #316), daily and by hand: one published
+  # since is no fault of a pull request. govulncheck fails on those our code reaches, pnpm audit
+  # from high up; what is only built with counts too, as it runs on the release's machines.
+  vulnerabilities:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Go
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+      - name: npm
+        if: always()
+        run: pnpm audit --audit-level high
   # Windows (docs/windows.md): what is ported so far.
   windows:
     if: github.event_name != 'schedule'
