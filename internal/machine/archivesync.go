@@ -120,6 +120,7 @@ func (n *Machine) archiveWatch(ctx context.Context) {
 			return
 		case <-t.C:
 			n.sessions.SyncArchives(ctx)
+			n.archiveReadBackDSH(ctx, time.Now())
 		}
 	}
 }

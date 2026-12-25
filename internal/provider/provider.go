@@ -413,7 +413,8 @@ type StartSpec struct {
 	// ForkRef names a source provider session to fork natively via ACP
 	// session/fork when supported (工单 #206).
 	ForkRef string
-	// NewRef is the session id to use for a new Claude session.
+	// NewRef is the session id to use for a new Claude session, or the UUID
+	// in a new DSH one's (dshnative.SessionID).
 	NewRef string
 	// ACPAutoAllow configures scoped auto-allow in workspace-write mode for
 	// ACP sessions (工单 #210): "" = off, "once" = auto-allow whitelisted

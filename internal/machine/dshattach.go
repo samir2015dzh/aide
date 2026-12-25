@@ -34,6 +34,8 @@ func dshAttachedKey(ref string) string { return "dsh-attached/" + ref }
 type dshAttacher struct {
 	later        map[string]time.Time
 	archiveLater map[string]time.Time
+	// discardLater: likewise, to be deleted unless used (dshtidy.go).
+	discardLater map[string]time.Time
 	// archiveTooOld: said once that the plugin can't archive yet.
 	archiveTooOld bool
 }

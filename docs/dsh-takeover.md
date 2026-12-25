@@ -30,13 +30,15 @@ next turn (`mode: 'queue'`), as one typed in DSH would be.
   the endpoint and a random token; every request carries the token.
 - **Protocol** (one JSON object per line, version 1): `hello` (version,
   which DSH services the Host has, and `features` beyond the first
-  plugin: `options`, `selections`, `from`, `outbox`, `attach`, `archive`, `images`, `native`), `state {sessionId}` (whether the
+  plugin: `options`, `selections`, `from`, `outbox`, `attach`, `archive`, `discard`, `images`, `native`), `state {sessionId}` (whether the
   session's Agent runs in this Host), `prompt {sessionId, requestId,
   text, model?: {provider, model, effort?}, permission?, images?: [{path,
   mediaType}]}`, `options {sessionId}`, `cancel {sessionId}`, `outbox {waitMs}`, `outboxDone
   {id, ok, …}`, `attach {sessionId, title?}` (plugin 0.4.0: a session a
   DSH process of Aide's own wrote, in DSH Desktop's sidebar, §7.2), `archive {sessionId, archived}`
-  (plugin 0.5.0: archived in Aide, archived there, §7.3), `acp`
+  (plugin 0.5.0: archived in Aide, archived there, §7.3), `discard
+  {sessionId}` (plugin 0.9.0: a session that never got a message, deleted,
+  §7.5), `acp`
   (plugin 0.7.0: from here the connection speaks ACP, for one session the
   Host runs, §2.4).
 - **Agents both ways** (plugin 0.3.0, features `from` and `outbox`;
@@ -89,9 +91,10 @@ message per line) with the Host as the agent, for one session:
 and `elicitation/create`. Values and updates are as DSH's own ACP bridge
 has them. Beyond ACP:
 
-- `session/new` takes `_meta.aide {title, workspaceTitle}`: the session's
-  title, and the name of the workspace made for its folder when there is
-  none.
+- `session/new` takes `_meta.aide {title, workspaceTitle, sessionId}`: the
+  session's title, the name of the workspace made for its folder when there
+  is none, and (plugin 0.9.0) the id DSH makes it under, which aided chose
+  and noted first (§7.5).
 - `_aide/steer {sessionId, prompt}`: a message into the turn under way;
   refused when none is.
 - `_aide/set_title {sessionId, title}`.
@@ -473,6 +476,65 @@ in their workspaces; the model got the model and effort asked for; a
 message mid-turn, a stop, a turn typed and stopped in the Host, an
 approval, a question, Aide's tools; the Host closed and opened again.
 
+### 7.5 Aide's sessions put away (工单 #317; plugin 0.9.0)
+
+So that the sessions Aide makes don't pile up in DSH Desktop's list. Only
+Aide's own are ever touched: a session made in DSH Desktop is neither.
+
+**Archived once read back.** A DSH session an agent dispatched (not one the
+owner started) is archived in Aide, and so in DSH Desktop (§7.3), once the
+agent that asked for its last turn has read what came of it; never deleted:
+it is the record of the work, listed under the archived ones and opened
+from there on both sides. What tells that it was read:
+
+- the turn's receipt acknowledged as handled (docs/agent-messages.md, "A
+  turn's receipt"), by a personal agent, as for what the owner has seen
+  (docs/session-states.md §7); taken, held for the owner or refused is not
+  enough;
+- and, when the result is longer than the receipt carries (2,000
+  characters), that agent having fetched the session (`session get`), which
+  returns it whole, since the turn ended.
+
+Then 10 minutes more, as an archived session takes no messages and the
+agent may go on with it. It stays while it is at work, has a message
+waiting, work left or in the background, the owner pinned it or wrote a
+draft in it; when its last turn failed; and, brought back from the archive,
+until its next turn is read back. aided looks every 30 s, whether or not
+DSH Desktop is open.
+
+**Deleted when never used.** A start that fails after DSH made the session
+(a model DSH no longer offers, DSH Desktop closed halfway) leaves an empty
+one with the task's title. aided chooses the id a session is made under and
+notes it (`dsh-shell/<id>`) before asking DSH for it, so such a one is known
+for Aide's own even though no session of Aide's kept its id; the DSH
+sessions Aide ran before are noted once. The plugin is asked to `discard`
+each one noted, and refuses ("used") unless all its log holds is what
+setting a session up writes (title, model, permissions): anything else in
+it, a queued message or an event it does not know included, and it is kept
+for good and its note goes.
+
+DSH has no way to delete a session (none in 0.3.0-rc.4 nor 0.4.0-alpha.1),
+so the plugin does what DSH's own code would have to, and only here writes
+DSH's files: it opens the session's log for writing through DSH's session
+persistence, which takes DSH's own lock on it (while DSH has the session
+open, or another DSH process does, that is refused: "busy"); reads it
+through; removes the log, the lock and the folder, refusing if there is
+anything else in it, then the session's cached projection; and has DSH's
+workspace registry drop it (`detachSession`). A session stays open in the
+Host that made it until that ends, with no way for a plugin to close it. So
+an empty one goes within about 20 s of the plugin answering after **DSH
+Desktop was next started**; until then DSH's own sidebar hides it, being
+blank, unless it is the one shown.
+
+Run against DSH 0.3.0-rc.4's published package (its `web` profile), a DSH
+home of its own: one set up and never used, with Aide's tools, archived
+even: refused while open, deleted after a restart, its id then unknown to
+DSH and still gone after another; one with a message, and a blank one made
+in DSH, listed and opened as before.
+
+An empty session left by an Aide from before this whose id Aide never
+learned can't be told from the owner's own, and stays.
+
 ## 8. Not known yet (to check on the owner's computer)
 
 - That DSH Desktop's Plugins page offers installing from a file (the plugin
@@ -489,6 +551,9 @@ approval, a question, Aide's tools; the Host closed and opened again.
 - That with plugin 0.7.0 DSH Desktop, left running, lists a DSH task Aide
   starts within seconds, titled and at work, then done, and that it stays
   so when the window is loaded again or the workspace changed (§7.4).
+- That with plugin 0.9.0 a DSH task whose result its dispatcher read back is
+  gone from DSH Desktop's sidebar, and opens from its archive; and that an
+  empty one is deleted at DSH Desktop's next start (§7.5).
 - That with plugin 0.5.0 a DSH task archived in Aide is archived in DSH
   Desktop's sidebar within about 20 s while DSH Desktop is open, and stays
   so after DSH Desktop restarts (§7.3).

@@ -47,6 +47,9 @@ class FakeHost implements Host {
     this.archives.push({ sessionId, archived });
     return { archived, changed: true };
   }
+  async discard() {
+    if (this.fail) throw this.fail;
+  }
 }
 
 /** A client speaking the bridge's protocol, one request at a time. */
@@ -217,7 +220,7 @@ test("DshHost: queue mode with the request id, DSH's error codes, cancel only a 
     agents: { get: (id: string) => (id === "s1" ? agent : undefined) },
     sessions: { flush: async () => void flushed++ },
   };
-  const host = new DshHost({ get: (n) => services[n] });
+  const host = new DshHost({ get: (n) => services[n] }, "");
   assert.deepEqual(host.services(), { sessionController: true, agents: true });
   await host.prompt("s1", "aide-x", "hello", new AbortController().signal);
   assert.deepEqual(calls, [{ sessionId: "s1", requestId: "aide-x", mode: "queue", content: [{ type: "text", text: "hello" }] }]);
@@ -234,7 +237,7 @@ test("DshHost: queue mode with the request id, DSH's error codes, cancel only a 
   services.sessionController = { prompt: async () => Promise.reject(err) };
   await assert.rejects(host.prompt("s1", "r", "x", new AbortController().signal), (e: BridgeError) => e.code === "busy" && e.message === "session/agent-busy: busy");
 
-  const none = new DshHost({ get: () => undefined });
+  const none = new DshHost({ get: () => undefined }, "");
   assert.deepEqual(none.services(), { sessionController: false, agents: false });
   await assert.rejects(none.prompt("s1", "r", "x", new AbortController().signal), (e: BridgeError) => e.code === "unavailable");
 });
@@ -254,7 +257,7 @@ test("options and a prompt's model and permission, over the wire; a bad one refu
   const c = await client(r);
   try {
     const hello = (await c.call("hello")).result as { features: string[] };
-    assert.deepEqual(hello.features, ["options", "selections", "from", "outbox", "attach", "archive", "images"]);
+    assert.deepEqual(hello.features, ["options", "selections", "from", "outbox", "attach", "archive", "discard", "images"]);
     const opts = (await c.call("options", { sessionId: "s_live" })).result as SessionOptions;
     assert.equal(opts.models[0].model, "m1");
     assert.deepEqual(opts.current, { permission: "ask" });
@@ -312,7 +315,7 @@ test("DshHost: options from DSH's services; a prompt sets the model and permissi
     // DSH 0.3.0's name; snapshot, its deprecated alias, must not be the one read.
     sessionProjections: { getProjections: () => ({ values: { modelSelection: { next: model } } }), snapshot: () => assert.fail("snapshot is deprecated in DSH 0.3.0") },
   };
-  const host = new DshHost({ get: (n) => services[n] });
+  const host = new DshHost({ get: (n) => services[n] }, "");
   const opts = await host.options("s1");
   assert.deepEqual(
     opts.models.map((m) => `${m.provider}/${m.model}:${m.efforts.join(",")}`),
@@ -533,7 +536,7 @@ test("DshHost.attach: a session another DSH process wrote goes in its folder's w
     sessionPersistence: { stat: async (id: string) => (id === "s_live" || !headers.has(id) ? undefined : { header: { id, createdAt: 1, ...headers.get(id) } }) },
     sessionController: { prompt: async () => {} },
   };
-  const host = new DshHost({ get: (n) => services[n] });
+  const host = new DshHost({ get: (n) => services[n] }, "");
 
   // A worktree: its own workspace, made with the title Aide gives.
   assert.deepEqual(await host.attach("s_wt", "demo · Aide"), { workspaceId: "w1", path: wt, title: "demo · Aide", created: true, added: true });
@@ -554,7 +557,7 @@ test("DshHost.attach: a session another DSH process wrote goes in its folder's w
   assert.equal(registry.workspaces.length, 2, "no workspace for a refused session");
 
   // A profile without workspaces (DSH's acp) says so.
-  await assert.rejects(new DshHost({ get: () => undefined }).attach("s_proj"), (e: BridgeError) => e.code === "unavailable");
+  await assert.rejects(new DshHost({ get: () => undefined }, "").attach("s_proj"), (e: BridgeError) => e.code === "unavailable");
   rmSync(root, { recursive: true, force: true });
 });
 
@@ -604,7 +607,7 @@ function fakeArchive(known: Set<string>, active: Set<string>) {
 
 test("DshHost.archive: DSH's own registry archives and unarchives; an unknown or active session is refused with a code", async () => {
   const reg = fakeArchive(new Set(["s1", "s2", "s_busy"]), new Set(["s_busy"]));
-  const host = new DshHost({ get: (n) => (n === "workspaceRegistry" ? reg : undefined) });
+  const host = new DshHost({ get: (n) => (n === "workspaceRegistry" ? reg : undefined) }, "");
 
   assert.deepEqual(await host.archive("s1", true), { archived: true, changed: true });
   assert.deepEqual(await host.archive("s1", true), { archived: true, changed: false });
@@ -620,10 +623,10 @@ test("DshHost.archive: DSH's own registry archives and unarchives; an unknown or
 
   // Anything else DSH throws is a failure, with DSH's words.
   const broken = { ...reg, archiveSession: async () => Promise.reject(new Error("disk full")) };
-  await assert.rejects(new DshHost({ get: () => broken }).archive("s1", true), (e: BridgeError) => e.code === "failed" && e.message.includes("disk full"));
+  await assert.rejects(new DshHost({ get: () => broken }, "").archive("s1", true), (e: BridgeError) => e.code === "failed" && e.message.includes("disk full"));
   // A profile without workspaces, or an older registry without an archive, says so.
-  await assert.rejects(new DshHost({ get: () => undefined }).archive("s1", true), (e: BridgeError) => e.code === "unavailable");
-  await assert.rejects(new DshHost({ get: () => fakeRegistry(new Map()) }).archive("s1", true), (e: BridgeError) => e.code === "unavailable");
+  await assert.rejects(new DshHost({ get: () => undefined }, "").archive("s1", true), (e: BridgeError) => e.code === "unavailable");
+  await assert.rejects(new DshHost({ get: () => fakeRegistry(new Map()) }, "").archive("s1", true), (e: BridgeError) => e.code === "unavailable");
 });
 
 test("archive over the wire: archived must be a boolean; DSH's refusal comes back with its code", async () => {

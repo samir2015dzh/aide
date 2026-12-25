@@ -9,7 +9,8 @@
 //
 // One JSON-RPC 2.0 message per line, as ACP over stdio has it. Beyond ACP
 // (docs/dsh-takeover.md §2.4): session/new's _meta.aide {title,
-// workspaceTitle}; _aide/steer and _aide/set_title; and the notification
+// workspaceTitle, sessionId: the id to make it under, which aided has noted
+// first}; _aide/steer and _aide/set_title; and the notification
 // _aide/turn, a turn aided did not ask for (the owner went on with the
 // session in DSH Desktop) starting and ending.
 //
@@ -59,7 +60,7 @@ interface UserMessage {
 
 
 interface Controller {
-  create?(r: { workspaceId: string }): Promise<{ sessionId: string }>;
+  create?(r: { workspaceId: string; sessionId?: string }): Promise<{ sessionId: string }>;
   resolveAgent?(id: string): Promise<{ agent: NativeAgent } | { error: unknown }>;
   prompt(r: { sessionId: string; requestId: string; mode: "queue" | "steer"; content: PromptPart[] }, signal: AbortSignal): Promise<unknown>;
   cancel(r: { sessionId: string }): unknown;
@@ -268,11 +269,11 @@ export class NativeConnection {
   }
 
   private async create(p: Record<string, unknown>) {
-    const aide = (p._meta as { aide?: { title?: unknown; workspaceTitle?: unknown } } | undefined)?.aide;
+    const aide = (p._meta as { aide?: { title?: unknown; workspaceTitle?: unknown; sessionId?: unknown } } | undefined)?.aide;
     // Made in the folder's workspace, where DSH's session controller attaches
     // it: there from the start, not placed afterwards.
     const { ws } = await this.all.host.workspaceFor(cwdOf(p), typeof aide?.workspaceTitle === "string" ? aide.workspaceTitle : undefined);
-    const { sessionId } = await this.controller().create!({ workspaceId: ws.id });
+    const { sessionId } = await this.controller().create!({ workspaceId: ws.id, ...(typeof aide?.sessionId === "string" ? { sessionId: aide.sessionId } : {}) });
     const configOptions = await this.attach(sessionId, p);
     if (typeof aide?.title === "string" && aide.title.trim() !== "") {
       await this.controller()

@@ -34,6 +34,10 @@ import (
 // and is left to the owner. A link point the post office can tell: the
 // agent having fetched the result is not the owner told of it, its
 // acknowledgement after handling it is (docs/agent-messages.md).
+//
+// A DSH session an agent dispatched is archived on that acknowledgement
+// (工单 #317, dshtidy.go), so its receipt is asked after also when the owner
+// saw the turn first, and when the turn was interrupted.
 
 var (
 	// receiptAckGap: how often the post office is asked after a receipt in
@@ -79,7 +83,7 @@ func (a *receiptAcks) add(id string, now time.Time) {
 }
 
 // awaitUnseenReceipts asks again after the receipts of sessions with a
-// result not opened, after a restart.
+// result not opened, or to be archived once it is read back, after a restart.
 func (n *Machine) awaitUnseenReceipts() {
 	now := time.Now()
 	n.sessions.mu.Lock()
@@ -90,9 +94,9 @@ func (n *Machine) awaitUnseenReceipts() {
 	n.sessions.mu.Unlock()
 	for _, l := range ls {
 		l.mu.Lock()
-		unseen := l.row.Progress.GetTurnCount() > l.row.Seen.GetTurns()
+		due := l.row.Progress.GetTurnCount() > l.row.Seen.GetTurns() || dshDispatched(l.row)
 		l.mu.Unlock()
-		if unseen {
+		if due {
 			n.acks.add(l.id, now)
 		}
 	}
@@ -117,6 +121,8 @@ func (n *Machine) receiptAckWatch(ctx context.Context) {
 type ackAsk struct {
 	session string
 	turn    uint32
+	// result: the turn ended with one, new to the owner until seen.
+	result bool
 }
 
 // receiptAckTick asks the post office after the receipts due, and takes in
@@ -138,13 +144,13 @@ func (n *Machine) receiptAckTick(ctx context.Context, now time.Time) {
 	asks := map[string]ackAsk{}
 	var done []string
 	for _, id := range due {
-		msgs, turn, keep := n.receiptToAsk(id)
+		msgs, ask, keep := n.receiptToAsk(id)
 		if !keep {
 			done = append(done, id)
 			continue
 		}
 		for _, m := range msgs {
-			asks[m] = ackAsk{id, turn}
+			asks[m] = ask
 		}
 	}
 	n.acks.forget(done...)
@@ -178,7 +184,7 @@ func (n *Machine) receiptAckTick(ctx context.Context, now time.Time) {
 		switch got[m] {
 		case "handled":
 			n.sessions.receiptDelivered(a.session, m, sessionv1.ReceiptRecipient_STATE_HANDLED, "", "", "")
-			if n.sessions.seenThrough(a.session, a.turn) {
+			if a.result && n.sessions.seenThrough(a.session, a.turn) {
 				n.log.Info("a finished turn counts as seen: the personal agent that asked for it acknowledged its receipt handled", "session", a.session, "turn", a.turn)
 			}
 			n.acks.forget(a.session)
@@ -223,16 +229,17 @@ func (a *receiptAcks) later(now time.Time, ids ...string) {
 
 // receiptToAsk is what to ask after for session id: its last receipt's
 // messages to the personal agent that asked for its turn, delivered and
-// not yet acknowledged, and the turn; keep is false once there is nothing
-// to wait for (the owner saw the turn, the session is archived or gone,
-// the turn failed, or no such agent is written to).
-func (n *Machine) receiptToAsk(id string) (msgs []string, turn uint32, keep bool) {
+// not yet acknowledged, and what they are of; keep is false once there is
+// nothing to wait for (the owner saw the turn, but for a session to be
+// archived on it; the session is archived or gone, the turn failed, or no
+// such agent is written to).
+func (n *Machine) receiptToAsk(id string) (msgs []string, ask ackAsk, keep bool) {
 	s := n.sessions
 	s.mu.Lock()
 	l := s.live[id]
 	s.mu.Unlock()
 	if l == nil {
-		return nil, 0, false
+		return nil, ask, false
 	}
 	l.mu.Lock()
 	seen, done := l.row.Seen.GetTurns(), l.row.Progress.GetTurnCount()
@@ -246,8 +253,15 @@ func (n *Machine) receiptToAsk(id string) (msgs []string, turn uint32, keep bool
 		}
 		return false
 	})
-	if r == nil || r.Turn <= seen || r.Turn > done || (r.Kind != "turn_done" && r.Kind != "turn_unfinished") {
-		return nil, 0, false
+	if r == nil || r.Turn > done {
+		return nil, ask, false
+	}
+	ask = ackAsk{id, r.Turn, r.Kind == "turn_done" || r.Kind == "turn_unfinished"}
+	l.mu.Lock()
+	tidy := l.awaitsReadBack(r)
+	l.mu.Unlock()
+	if !tidy && (r.Turn <= seen || !ask.result) {
+		return nil, ask, false
 	}
 	personal := map[string]bool{}
 	for _, g := range n.Local().Grants() {
@@ -265,7 +279,7 @@ func (n *Machine) receiptToAsk(id string) (msgs []string, turn uint32, keep bool
 			waiting = true
 		}
 	}
-	return msgs, r.Turn, len(msgs) > 0 || waiting
+	return msgs, ask, len(msgs) > 0 || waiting
 }
 
 // seenThrough counts session id's finished turns up to turn as seen by

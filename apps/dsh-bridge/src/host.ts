@@ -5,15 +5,23 @@
 // an older Aide started in a DSH process of its own in DSH Desktop's sidebar
 // (工单 #279), and its archiveSession and unarchiveSession, which archive one
 // as Aide does. The sessions Aide runs in this Host are native.ts's. Nothing
-// here reads or
-// writes DSH's files, and nothing takes a session's write lock behind DSH's
-// back: a prompt goes to the Host that owns the session, as one typed in its
-// own window would.
+// here writes DSH's files but discard, and nothing takes a session's write
+// lock behind DSH's back: a prompt goes to the Host that owns the session, as
+// one typed in its own window would.
+//
+// discard (工单 #317) deletes a session Aide made that never got a message.
+// No DSH has a call for it (looked for up to 0.4.0-alpha.1), so it removes
+// the session's files itself, under the write lock DSH's own session store
+// gives it: DSH refuses the lock while the session is open anywhere, and
+// can't open it meanwhile.
 //
 // Checked against DSH 0.2.2-rc.5 and 0.3.0-rc.2 (工单 #279): every service
 // below has the same shape in both, but sessionProjections.snapshot, which
 // 0.3.0 keeps as a deprecated name of getProjections. The archive set and
 // its errors (by name) are the same in 0.2.2-rc.1 and 0.3.0-rc.2.
+
+import { readdir, rm, rmdir } from "node:fs/promises";
+import { join } from "node:path";
 
 /** The parts of a Cordis context the bridge uses. */
 export interface DshContext {
@@ -104,10 +112,25 @@ interface SessionHeader {
   id?: string;
   cwd?: string;
   origin?: string;
+  isSeeded?: boolean;
 }
 
 interface SessionPersistence {
   stat(id: string): Promise<{ header: SessionHeader } | undefined>;
+  // "write" takes the session's write lock, until close; SessionAlreadyOwnedError
+  // while it is open here or in another DSH process.
+  open?(id: string, access: "read" | "write"): Promise<SessionHandle>;
+}
+
+interface SessionHandle {
+  readonly header: SessionHeader;
+  read(offset?: number, length?: number): Promise<{ events: readonly LogEvent[] }>;
+  close(): Promise<void>;
+}
+
+interface LogEvent {
+  type: string;
+  data?: { name?: string; inserted?: { source?: { kind?: string } }[] };
 }
 
 // DSH's workspaces, as DSH Desktop's sidebar groups sessions by them
@@ -122,6 +145,7 @@ interface WorkspaceRegistry {
   archiveSession?(sessionId: string, options?: { stopActivity?: boolean }): Promise<void>;
   unarchiveSession?(sessionId: string): Promise<void>;
   readonly archivedSessionIds?: readonly string[];
+  list?(): readonly Workspace[];
 }
 
 export interface Workspace {
@@ -130,6 +154,7 @@ export interface Workspace {
   readonly title?: string;
   readonly sessionIds: readonly string[];
   attachSession(sessionId: string): Promise<void>;
+  detachSession?(sessionId: string): Promise<void>;
 }
 
 /** Where attach put a session: its workspace, whether that was made for it, whether the session was new to it. */
@@ -175,13 +200,41 @@ export interface Host {
    * workspace file. changed: false when it already was so.
    */
   archive(sessionId: string, archived: boolean): Promise<{ archived: boolean; changed: boolean }>;
+  /**
+   * Deletes a session that never got a message, and its place in the
+   * sidebar. Refused: "used", it got one, or holds anything but the settings
+   * a session is made with; "busy", DSH has it open (it stays open until
+   * DSH restarts); "not-found".
+   */
+  discard(sessionId: string): Promise<void>;
 }
+
+// What DSH writes in a session's log before its first message: how it is set
+// up, and the /permission command Aide sets it with. An event not named here
+// (a newer DSH's too) makes it a session in use.
+const SETUP = new Set(["agent-preset/selected", "approval/policy", "command/done", "model/selection", "permission/preset", "sandbox/mode", "session/title"]);
+// More than a session never used has.
+const MAX_SETUP = 100;
+
+function isSetup({ type, data }: LogEvent): boolean {
+  if (type === "command/run") return data?.name === "permission";
+  // DSH's own note to the model of the approval policy that command set.
+  if (type === "agent/inbox/spliced") return data?.inserted?.every((m) => m.source?.kind === "user-approval") === true;
+  return SETUP.has(type);
+}
+
+// The files of a session's folder (@deepseek-ai/dsh-session-persistence-jsonl).
+const LOG_FILE = /^session(\.v\d+)?\.jsonl(\.zstd)?$/;
+const LOCK_FILE = "session.lock";
 
 /** The Host as DSH's own services give it. */
 export class DshHost implements Host {
   private readonly ctx: DshContext;
-  constructor(ctx: DshContext) {
+  /** DSH's own folder (DSH_HOME). */
+  private readonly home: string;
+  constructor(ctx: DshContext, home: string) {
     this.ctx = ctx;
+    this.home = home;
   }
 
   private controller(): SessionController | undefined {
@@ -275,6 +328,57 @@ export class DshHost implements Host {
       throw new BridgeError("failed", `DSH did not ${archived ? "archive" : "unarchive"} the session: ${dshMessage(e)}`);
     }
     return { archived, changed: was === undefined ? true : was !== archived };
+  }
+
+  async discard(sessionId: string) {
+    const persistence = this.get<SessionPersistence>("sessionPersistence");
+    const registry = this.get<WorkspaceRegistry>("workspaceRegistry");
+    if (typeof persistence?.open !== "function" || typeof registry?.list !== "function") throw new BridgeError("unavailable", "this DSH has no session store a plugin can use");
+    // Also the name of its folder, which such an id is as it stands.
+    if (!/^[A-Za-z0-9_-]+$/.test(sessionId)) throw new BridgeError("bad-request", "bad sessionId");
+    const live = this.agents()?.get(sessionId);
+    if (live) {
+      const { log } = (live.session ?? {}) as { log?: readonly LogEvent[] };
+      if (log?.some((e) => e.type === "turn/start")) throw new BridgeError("used", "the session is in use");
+      throw new BridgeError("busy", "DSH has the session open");
+    }
+    let log: SessionHandle;
+    try {
+      log = await persistence.open(sessionId, "write");
+    } catch (e) {
+      const name = e instanceof Error ? e.name : "";
+      if (name === "SessionPersistenceNotFoundError") throw new BridgeError("not-found", dshMessage(e));
+      if (name === "SessionAlreadyOwnedError") throw new BridgeError("busy", dshMessage(e));
+      throw new BridgeError("failed", `DSH did not open the session: ${dshMessage(e)}`);
+    }
+    let dir: string;
+    try {
+      const { events } = await log.read(0, MAX_SETUP);
+      if (log.header.isSeeded || log.header.origin || events.length === MAX_SETUP || !events.every(isSetup)) throw new BridgeError("used", "the session is in use");
+      const found = await this.sessionFolder(sessionId);
+      if (!found) throw new BridgeError("failed", `the session's files are not in ${this.home}`);
+      dir = found.dir;
+      if (!found.files.every((f) => LOG_FILE.test(f) || f === LOCK_FILE)) throw new BridgeError("used", "the session's folder holds other files");
+      if (registry.archivedSessionIds?.includes(sessionId)) await registry.unarchiveSession?.(sessionId);
+      // Without its log it is no session to DSH: nothing opens it once the lock goes.
+      for (const f of found.files) if (f !== LOCK_FILE) await rm(join(dir, f));
+    } finally {
+      await log.close();
+    }
+    await rm(join(dir, LOCK_FILE), { force: true });
+    await rmdir(dir);
+    await rm(join(this.home, "storages", "session_projcache", "sessions", `${sessionId}.json`), { force: true });
+    for (const ws of registry.list()) if (ws.sessionIds.includes(sessionId)) await ws.detachSession?.(sessionId);
+  }
+
+  private async sessionFolder(sessionId: string): Promise<{ dir: string; files: string[] } | undefined> {
+    const root = join(this.home, "sessions");
+    for (const project of await readdir(root)) {
+      const dir = join(root, project, sessionId);
+      const files = await readdir(dir).catch(() => []);
+      if (files.some((f) => LOG_FILE.test(f))) return { dir, files };
+    }
+    return undefined;
   }
 
   async options(sessionId: string): Promise<SessionOptions> {

@@ -11,7 +11,8 @@
 // model?: {provider, model, effort?}, permission?, images?: [{path,
 // mediaType}]}; options {sessionId};
 // cancel {sessionId}; outbox {waitMs}; outboxDone {id, ok, messageId?, to?,
-// error?}; attach {sessionId, title?}; archive {sessionId, archived}; acp. hello
+// error?}; attach {sessionId, title?}; archive {sessionId, archived};
+// discard {sessionId}; acp. hello
 // lists the features beyond the first version ("options", "selections";
 // "from": a prompt may name the agent it is from and its message id, which
 // the session's model reads before the text; "outbox": the session's sends
@@ -22,6 +23,8 @@
 // in DSH Desktop's sidebar, 工单 #279;
 // "archive": a session archived in Aide is archived in DSH Desktop through
 // DSH's own workspace registry, so aided never writes DSH's files;
+// "discard": a session aided made that never got a message is deleted, once
+// DSH does not have it open, 工单 #317;
 // "native": after acp, the connection is an ACP agent's whose session is this
 // Host's own, 工单 #303: native.ts), so
 // aided knows what an older bridge lacks. A
@@ -208,7 +211,7 @@ export class BridgeServer {
   private async call(method: string, p: Record<string, unknown>, connSignal: AbortSignal): Promise<unknown> {
     switch (method) {
       case "hello":
-        return { protocol: PROTOCOL, version: this.opts.version, pid: process.pid, services: this.host.services(), features: ["options", "selections", "from", "outbox", "attach", "archive", "images", ...(this.opts.native?.available() ? ["native"] : [])] };
+        return { protocol: PROTOCOL, version: this.opts.version, pid: process.pid, services: this.host.services(), features: ["options", "selections", "from", "outbox", "attach", "archive", "discard", "images", ...(this.opts.native?.available() ? ["native"] : [])] };
       case "attach": {
         return await this.host.attach(id(p.sessionId, "sessionId"), titleOf(p.title));
       }
@@ -216,6 +219,9 @@ export class BridgeServer {
         if (typeof p.archived !== "boolean") throw new BridgeError("bad-request", "archived must be true or false");
         return await this.host.archive(id(p.sessionId, "sessionId"), p.archived);
       }
+      case "discard":
+        await this.host.discard(id(p.sessionId, "sessionId"));
+        return { discarded: true };
       case "options":
         return await this.host.options(id(p.sessionId, "sessionId"));
       case "state":

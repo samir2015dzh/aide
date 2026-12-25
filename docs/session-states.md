@@ -172,7 +172,9 @@ back from the machine, so all of them agree:
   receipt"). Once that agent acknowledges it as handled (`message_ack`,
   `message ack`: it read the result and told the owner), the machine counts
   that turn as seen (`seen.turns` = the receipt's turn) and shows the
-  receipt as `handled` (「已读并汇报」). The machine asks the post office
+  receipt as `handled` (「已读并汇报」). (A DSH session such an agent
+  dispatched is also archived some minutes later: docs/dsh-takeover.md
+  §7.5.) The machine asks the post office
   what became of each such receipt every 10 s for 10 minutes after the turn,
   every minute until an hour, then every 5 minutes, for at most 72 hours
   (and again after a restart). Only that: a receipt taken but not
