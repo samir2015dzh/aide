@@ -37,13 +37,6 @@ func verifyPeerOn(trust *identity.Trust, rawCerts [][]byte) (*identity.Subject, 
 	return sub, creds.GetRootChain(), nil
 }
 
-// VerifyPeer checks the peer's certificate against trust and returns the
-// verified subject, which must own the TLS key.
-func VerifyPeer(trust *identity.Trust, rawCerts [][]byte) (*identity.Subject, error) {
-	sub, _, err := verifyPeerOn(trust, rawCerts)
-	return sub, err
-}
-
 // ServerHandshake runs the machine side of the E2E handshake. accept decides
 // whether a verified subject may connect at all.
 func ServerHandshake(ctx context.Context, raw net.Conn, key crypto.Signer, creds CredentialsFunc,

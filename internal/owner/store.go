@@ -82,11 +82,6 @@ func (s *store) getSigned(key string) (*identityv1.Signed, error) {
 	return out, proto.Unmarshal(b, out)
 }
 
-func (s *store) setSigned(key string, v *identityv1.Signed) error {
-	b, _ := proto.Marshal(v)
-	return s.set(key, b)
-}
-
 type grantRow struct {
 	grant   *identityv1.Grant
 	signed  *identityv1.Signed
@@ -140,17 +135,4 @@ func (s *store) grants() ([]*grantRow, error) {
 		out = append(out, r)
 	}
 	return out, rows.Err()
-}
-
-func (s *store) grant(id string) (*grantRow, error) {
-	all, err := s.grants()
-	if err != nil {
-		return nil, err
-	}
-	for _, g := range all {
-		if g.grant.GrantId == id {
-			return g, nil
-		}
-	}
-	return nil, nil
 }

@@ -20,7 +20,6 @@ import (
 	identityv1 "github.com/samir2015dzh/aide/gen/go/aide/identity/v1"
 	relayv1 "github.com/samir2015dzh/aide/gen/go/aide/relay/v1"
 	"github.com/samir2015dzh/aide/gen/go/aide/relay/v1/relayv1connect"
-	"github.com/samir2015dzh/aide/internal/brandenv"
 	"github.com/samir2015dzh/aide/internal/connaddr"
 	"github.com/samir2015dzh/aide/internal/machine"
 	"github.com/samir2015dzh/aide/internal/peer"
@@ -91,23 +90,6 @@ type app struct {
 	// local: a machine on this computer is reached without the relay, and
 	// can still be used while the relay cannot be reached (local.go).
 	local bool
-}
-
-func homeDir() string {
-	if v := brandenv.Get("HOME"); v != "" {
-		return v
-	}
-	cfg, err := os.UserConfigDir()
-	if err != nil || cfg == "" {
-		h, _ := os.UserHomeDir()
-		cfg = filepath.Join(h, ".config")
-	}
-	if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" {
-		cfg = xdg
-	} else if h, _ := os.UserHomeDir(); h != "" {
-		cfg = filepath.Join(h, ".config")
-	}
-	return filepath.Join(cfg, "aide")
 }
 
 func (a *app) keyPath() string   { return filepath.Join(a.home, "client.key") }

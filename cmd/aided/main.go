@@ -941,11 +941,6 @@ func providers() map[string]provider.Provider {
 	return ps
 }
 
-func isDir(path string) bool {
-	st, err := os.Stat(path)
-	return err == nil && st.IsDir()
-}
-
 // installPages are where the coding agents Aide checks are installed from.
 var installPages = map[string]string{
 	"claude":      "https://github.com/anthropics/claude-code",

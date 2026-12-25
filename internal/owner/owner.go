@@ -562,19 +562,6 @@ func (o *Owner) keepRelay() {
 	o.mu.Unlock()
 }
 
-// dropRelay closes the relay connection, so the next call dials a new one:
-// after the network changed, the old one may be dead without anything
-// having noticed yet.
-func (o *Owner) dropRelay() {
-	o.mu.Lock()
-	c := o.client
-	o.client = nil
-	o.mu.Unlock()
-	if c != nil {
-		c.Close()
-	}
-}
-
 // reconnect verifies whether the active relay connection still answers Ping
 // before dropping it and restarting the replica. Transient network events (e.g.
 // iOS path changes) can fire without disrupting an active socket.
@@ -779,12 +766,6 @@ func (o *Owner) dialerLocked() *peer.Dialer {
 	}
 }
 
-func (o *Owner) dialer() *peer.Dialer {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	return o.dialerLocked()
-}
-
 func normalizeRelayURL(s string) string {
 	s = strings.TrimSuffix(strings.TrimSpace(s), "/")
 	if !strings.Contains(s, "://") {
@@ -980,9 +961,6 @@ func (o *Owner) stopLocalMachine() {
 
 // ---------------------------------------------------------------------------
 // Pairing.
-
-// SanitizeMachineName turns s into a machine name (see machine.SanitizeName).
-func SanitizeMachineName(s string) string { return machine.SanitizeName(s) }
 
 // renameTo is the name a rename gives: refused when nothing of s is left,
 // rather than turned into "machine" as a pairing's would be.

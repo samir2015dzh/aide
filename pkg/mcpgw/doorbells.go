@@ -1100,18 +1100,6 @@ func (g *Gateway) post(ctx context.Context, target string, body, secret, auth []
 	return res.StatusCode, nil
 }
 
-// checkWebhookURL accepts https URLs on public hosts (http, and any host,
-// only with a webhook client that may reach private addresses: tests).
-func (g *Gateway) checkWebhookURL(raw string) error {
-	if raw == "" {
-		return errors.New("no webhook URL")
-	}
-	if ps := wakeProblems(raw, "", g.localWebhooks()); len(ps) > 0 {
-		return errors.New(ps[0].Message)
-	}
-	return nil
-}
-
 // authorizationValue is the Authorization header a webhook takes, from what
 // the owner pasted: the value alone, though they pasted the whole header,
 // and "Bearer" once, though the app put it before a key that had it.
