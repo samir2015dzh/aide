@@ -25,6 +25,7 @@ mod rpc;
 mod server;
 mod services;
 pub mod store;
+mod store_account;
 mod store_messages;
 mod ws;
 
