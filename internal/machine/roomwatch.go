@@ -1,6 +1,7 @@
 package machine
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -135,7 +136,8 @@ func (n *Machine) drainRooms(ctx context.Context) {
 	for free > 0 {
 		var st *roomState
 		for _, x := range b.rooms {
-			if len(x.queue) > 0 && (st == nil || x.queue[0].At.Before(st.queue[0].At)) {
+			// Of the same instant (Windows' clock is coarse), by the copies' ids, which only grow.
+			if len(x.queue) > 0 && (st == nil || cmp.Or(x.queue[0].At.Compare(st.queue[0].At), cmp.Compare(x.queue[0].Copy, st.queue[0].Copy)) < 0) {
 				st = x
 			}
 		}
