@@ -44,11 +44,12 @@ DSH's back.
 - **Never used, deleted** (0.9.0): aided asks the plugin (`discard`) to
   delete a session Aide made that never got a message, by its id; the
   plugin refuses one that holds anything but what setting it up wrote. DSH
-  has no such service, so the plugin removes the session's files itself,
+  has no such service (0.4.0's deletes a session whatever it holds), so the
+  plugin removes the session's files itself,
   holding DSH's own write lock on it, and has the workspace registry drop
   it. One DSH has open is refused, so it goes at DSH Desktop's next start.
-- **DSH 0.3.0** (0.4.0): `engines.dsh` `>=0.2.2-rc.1 <0.4.0-0`; checked
-  against 0.3.0-rc.2 in Aide's `docs/dsh-takeover.md` §7.
+- **DSH 0.2.2 to 0.4** (0.9.1): `engines.dsh` `>=0.2.2-rc.1 <0.5.0-0`; run
+  on 0.4.0-rc.1 and 0.3.0-rc.5, Aide's `docs/dsh-takeover.md` §7.6.
 - **What it does not do**: read or write DSH's files (sessions, workspaces:
   only through DSH's services; but for deleting a session never used, above),
   change the owner's settings, or talk to

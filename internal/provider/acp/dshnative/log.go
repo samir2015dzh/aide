@@ -74,7 +74,6 @@ type event struct {
 	Type      string          `json:"type"`
 	Seq       uint64          `json:"seq"`
 	Time      int64           `json:"time"` // Unix ms
-	Ignorable bool            `json:"ignorable"`
 	SurfaceOp json.RawMessage `json:"surfaceOp"`
 	Data      json.RawMessage `json:"data"`
 }
@@ -88,9 +87,14 @@ type parsed struct {
 }
 
 // parse reads the log at path. An error means it is not a session's log
-// at all (no header); a log of another format, or with an event of a kind
-// this does not know that DSH requires readers to know, has problem set
-// and the events before it.
+// at all (no header); a log of another format, or with a line that can't be
+// read, has problem set and the events before it.
+//
+// An event of a kind this does not know is no problem: most DSH releases add
+// some (0.4.0's environment/change), and what was said stands without them.
+// DSH itself refuses such a log, but to go on with the session, which this
+// never does; a change that makes the rest read wrong gets a new format
+// version (SESSION_FORMAT_VERSION in @deepseek-ai/dsh-session).
 func parse(path string) (*parsed, error) {
 	lines, err := records(path)
 	if err != nil {
@@ -108,10 +112,6 @@ func parse(path string) (*parsed, error) {
 		var e event
 		if json.Unmarshal(l, &e) != nil {
 			p.problem = "unreadable DSH log line"
-			break
-		}
-		if !knownEvents[e.Type] && !e.Ignorable {
-			p.problem = fmt.Sprintf("unsupported DSH log format: event %q", e.Type)
 			break
 		}
 		p.events = append(p.events, e)
@@ -210,29 +210,6 @@ func zstdFrames(b []byte) ([][2]int, error) {
 		frames = append(frames, [2]int{start, off})
 	}
 	return frames, nil
-}
-
-// knownEvents is the event vocabulary of DSH 0.2.2 (KNOWN_SESSION_EVENT_TYPES
-// of @deepseek-ai/dsh-session 0.2.2-rc.1 and rc.4). DSH marks an event a
-// reader may skip without knowing it ignorable; one it does not mark could
-// change how the rest of the log reads, so a log with one this does not
-// know is not read.
-var knownEvents = map[string]bool{}
-
-func init() {
-	for _, t := range strings.Fields(`agent-preset/selected agent/inbox/spliced approval/asked approval/decided approval/policy
-		assistant/attempt assistant/message command/done command/run compaction/end compaction/prune compaction/start
-		compaction/summary deliverables/presented developer/message feedback/message-delete feedback/message-put
-		feedback/record goal/change hook/invoked hook/result image/offload job/registered job/settled llm/retry
-		llm/retry-started model/selection permission/preset plan/mode request/context request/header sandbox/mode
-		schedule/change session-log-deepseek/delivery-accepted session/end-seed session/title
-		session/title-llm-request step/end step/start subagent/catalog subagent/descriptor
-		subagent/model-selection-policy system/message team/member team/message/delivered team/message/queued
-		team/mode team/task todo/write tool-workflow/agent-end tool-workflow/agent-start tool-workflow/run-end
-		tool-workflow/run-start tool/call tool/ptc-dispatch tool/ptc-dispatch-start tool/result turn/end turn/start
-		user/message web/deepseek-search-llm-request working-directory/change workspace/changes`) {
-		knownEvents[t] = true
-	}
 }
 
 // encodeSegment is DSH's name for a session's directory: its id with every

@@ -17,7 +17,7 @@ import { replyTool } from "./outbox.ts";
 import { BridgeServer } from "./server.ts";
 
 export const name = "aide-dsh-bridge";
-export const VERSION = "0.9.0";
+export const VERSION = "0.9.1";
 
 interface Tools {
   register(definition: unknown): () => void;

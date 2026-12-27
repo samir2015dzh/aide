@@ -3030,6 +3030,13 @@ func (s *Sessions) Stream(ctx context.Context, p *Principal, req *sessionv1.Stre
 			l.mu.Unlock()
 		}()
 	}
+	// Without what is live after them, the events already emitted are waited
+	// for, as ListEvents does.
+	if ch == nil {
+		if err := s.w.sync(writeOp{}); err != nil {
+			return err
+		}
+	}
 	last := req.AfterSeq
 	for {
 		evs, err := s.st.Events(req.SessionId, last, 500)

@@ -513,8 +513,9 @@ setting a session up writes (title, model, permissions): anything else in
 it, a queued message or an event it does not know included, and it is kept
 for good and its note goes.
 
-DSH has no way to delete a session (none in 0.3.0-rc.4 nor 0.4.0-alpha.1),
-so the plugin does what DSH's own code would have to, and only here writes
+Before 0.4.0 DSH has no way to delete a session, and 0.4.0's
+(`workspaceRegistry.deleteSession`) closes one that is open and deletes it
+whatever it holds. So the plugin does what DSH's own code would have to, and only here writes
 DSH's files: it opens the session's log for writing through DSH's session
 persistence, which takes DSH's own lock on it (while DSH has the session
 open, or another DSH process does, that is refused: "busy"); reads it
@@ -535,15 +536,48 @@ in DSH, listed and opened as before.
 An empty session left by an Aide from before this whose id Aide never
 learned can't be told from the owner's own, and stays.
 
+### 7.6 DSH 0.4.0-rc.1 (plugin 0.9.1)
+
+Read against 0.3.0-rc.5's packages, and run: the published package (its
+`web` profile) with a home of its own and a model of the test's.
+
+- **What stopped it**: `engines.dsh` `<0.4.0-0`: DSH 0.4.0-rc.1 refuses to
+  install plugin 0.9.0 and names the range. 0.9.1 declares
+  `>=0.2.2-rc.1 <0.5.0-0`; a 0.5 DSH is checked again first.
+- **Its logs, in aided**: a session that gets a message now has an
+  `environment/change` event (the saved environment it follows), not marked
+  ignorable, and aided read nothing of a log with an event it did not know
+  ("unsupported DSH log format"). It now reads past any such event: DSH's
+  rule to refuse is for going on with a session, which aided leaves to DSH,
+  and a change that makes a log read wrong gets a new format version, which
+  is still refused. This is aided's, not the plugin's: it takes an updated
+  Aide.
+- **Workspaces** (registry version 3): a workspace has no `path` but a
+  default environment, which lists its folders; `attach` takes the folder
+  from `environments.mainDirectory`. A session may be in any one workspace,
+  whatever folder it works in, and `attachSession` refuses one another has:
+  one the owner moved is found (`resolveBySession`) and left where it is.
+- **Unchanged**: the rest of what the plugin uses (§7.1, §7.4, §7.5): a
+  session made, set up, titled, prompted, steered, cancelled, asked for
+  approval, archived, brought back, and an empty one deleted after a
+  restart, all as on 0.3.0-rc.5.
+
+**The rest of 0.4.** `TestRealDSHBridge` (e2e, `AIDE_REAL_DSH=<a dsh
+command>`) installs the plugin as aided packs it, runs a session of Aide's
+in that DSH's Host, two turns, reads its log back and archives it. It passes
+on every 0.4 release so far (alpha.1 to rc.1) and on 0.3.0-rc.5. CI's
+`dsh-latest` runs it and the other `TestRealDSH*` daily on DSH's latest
+release, so one that breaks something shows there; a 0.5 fails it until
+`engines.dsh` is widened.
+
 ## 8. Not known yet (to check on the owner's computer)
 
 - That DSH Desktop's Plugins page offers installing from a file (the plugin
   manager takes paths and tarballs; whether its page asks for one).
 - Where DSH Desktop keeps its profile when it is not at
   `<DSH home>/profiles/desktop` (then it is not backed up; the app says so).
-- That DSH Desktop loads the plugin and its services answer as read above
-  (the plugin was not run inside a real DSH here: running DSH is not allowed
-  in the environment this was built in).
+- That DSH Desktop itself loads the plugin as DSH's `web` profile does
+  (§7.6): the `desktop` profile runs only in the app.
 - That with plugin 0.8.0 a picture and a file sent from the phone and from
   the desktop into a taken-over session arrive in DSH Desktop: the picture
   shown there and seen by a model that takes pictures, the file read by its
