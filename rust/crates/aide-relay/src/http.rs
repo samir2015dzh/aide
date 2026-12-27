@@ -136,6 +136,7 @@ async fn handle(s: Arc<Server>, remote: SocketAddr, mut req: Request<Incoming>) 
     match req.uri().path() {
         "/v1/connect" => {}
         "/healthz" => return Ok(Response::new(Full::new(Bytes::from_static(b"ok\n")))),
+        p if p.starts_with("/aide.relay.v1.RelayPublicService/") => return Ok(public(s, remote, req).await),
         _ => return Ok(text(StatusCode::NOT_FOUND, "404 page not found")),
     }
     if s.stopping() {
@@ -168,6 +169,28 @@ async fn handle(s: Arc<Server>, remote: SocketAddr, mut req: Request<Incoming>) 
         s.serve_conn(WsIo::new(ws), remote.to_string()).await;
     });
     Ok(resp)
+}
+
+/// `RelayPublicService`: anybody's calls (info, setting up, logging in, erase
+/// acks), at most `transport.MaxPublicCall`.
+async fn public(s: Arc<Server>, remote: SocketAddr, mut req: Request<Incoming>) -> Resp {
+    use aide_proto::aide::relay::v1::RelayPublicServiceExt;
+    use tower_service::Service;
+    let limits = connectrpc::Limits::default()
+        .with_max_request_body_size(crate::limits::MAX_PUBLIC_CALL)
+        .with_max_message_size(crate::limits::MAX_PUBLIC_CALL);
+    let router = RelayPublicServiceExt::register(Arc::new(crate::rpc::PublicSvc(s)), connectrpc::Router::new());
+    let mut svc = connectrpc::ConnectRpcService::new(router)
+        .with_limits(limits)
+        .with_compression(connectrpc::CompressionRegistry::new());
+    req.extensions_mut().insert(crate::rpc::RemoteAddr(remote.to_string()));
+    let r = match svc.call(req).await {
+        Ok(r) => r,
+        Err(e) => match e {},
+    };
+    let (parts, body) = r.into_parts();
+    let body = http_body_util::BodyExt::collect(body).await.map(|c| c.to_bytes()).unwrap_or_default();
+    Response::from_parts(parts, Full::new(body))
 }
 
 impl Server {

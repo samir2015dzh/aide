@@ -20,12 +20,28 @@ use crate::server::{Peer, Server, grant_expired};
 
 /// The peer a call came from, in its request's extensions.
 #[derive(Clone)]
-#[allow(dead_code)] // read by the services (stage 3)
 pub(crate) struct PeerCtx(pub Arc<Peer>);
 
-/// The services a peer of role may call.
-fn router(_s: &Arc<Server>, _role: Role) -> Router {
-    Router::new()
+/// The services a peer of role may call (`controlMux`).
+fn router(s: &Arc<Server>, role: Role) -> Router {
+    use crate::rpc::*;
+    use aide_proto::aide::relay::v1::{
+        ClientControlServiceExt, HookServiceExt, MachineControlServiceExt, MessageServiceExt, OwnerControlServiceExt,
+    };
+    let r = Router::new();
+    match role {
+        Role::ROLE_MACHINE => {
+            let r = MachineControlServiceExt::register(Arc::new(MachineSvc(s.clone())), r);
+            let r = MessageServiceExt::register(Arc::new(MessageSvc(s.clone())), r);
+            HookServiceExt::register(Arc::new(HookSvc(s.clone())), r)
+        }
+        Role::ROLE_CLIENT => {
+            let r = ClientControlServiceExt::register(Arc::new(ClientSvc(s.clone())), r);
+            MessageServiceExt::register(Arc::new(MessageSvc(s.clone())), r)
+        }
+        Role::ROLE_OWNER => OwnerControlServiceExt::register(Arc::new(OwnerSvc(s.clone())), r),
+        _ => r,
+    }
 }
 
 type Body = Either<connectrpc::ConnectRpcBody, Full<Bytes>>;
@@ -50,7 +66,9 @@ fn client_refused(s: &Server, p: &Peer) -> Option<Response<Body>> {
 
 pub(crate) async fn serve(s: Arc<Server>, p: Arc<Peer>, st: aide_yamux::Stream) {
     let limits = Limits::default().with_max_request_body_size(MAX_CONTROL_CALL).with_max_message_size(MAX_CONTROL_CALL);
-    let svc = ConnectRpcService::new(router(&s, p.role)).with_limits(limits);
+    let svc = ConnectRpcService::new(router(&s, p.role))
+        .with_limits(limits)
+        .with_compression(connectrpc::CompressionRegistry::new()); // transport.NoCompression
     let service = hyper::service::service_fn(move |mut req: Request<Incoming>| {
         let (s, p, mut svc) = (s.clone(), p.clone(), svc.clone());
         async move {

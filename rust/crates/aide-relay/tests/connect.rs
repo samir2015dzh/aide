@@ -128,7 +128,7 @@ async fn go_peers() {
     let status = run(vec![path.clone().into(), "-go".into(), dir.path().into()]).await;
     assert!(status.success(), "the Go client failed against the Go relay ({status})");
 
-    let server = Server::open(Config { data_dir: dir.path().to_path_buf() }).unwrap();
+    let server = Server::open(Config { data_dir: dir.path().to_path_buf(), ..Default::default() }).unwrap();
     let serving = tokio::spawn(server.clone().serve(ln));
     let status = run(vec![path.clone().into()]).await;
     assert!(status.success(), "the Go client failed against the Rust relay ({status})");
@@ -146,7 +146,7 @@ fn healthz_and_not_found() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     rt.block_on(async {
         let dir = tempfile::tempdir().unwrap();
-        let server = Server::open(Config { data_dir: dir.path().to_path_buf() }).unwrap();
+        let server = Server::open(Config { data_dir: dir.path().to_path_buf(), ..Default::default() }).unwrap();
         let ln = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = ln.local_addr().unwrap();
         tokio::spawn(server.clone().serve(ln));

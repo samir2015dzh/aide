@@ -2,16 +2,28 @@
 //! part at a time. Stage 2 is its connections: the WebSocket, admission,
 //! keepalive, the streams peers open (control calls, tunnels to machines).
 
+mod account;
+mod botdirections;
 mod control;
+mod doorbells;
+mod fanout;
 mod frame;
 mod gofmt;
 mod heard;
+mod hooks;
 mod http;
 pub mod limits;
 mod log;
+mod messages;
 mod migrations;
+mod ownerwatch;
+mod personas;
+mod push;
+mod rpc;
 mod server;
+mod services;
 pub mod store;
+mod store_messages;
 mod ws;
 
 pub use frame::{read_frame, write_frame};
