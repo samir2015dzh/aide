@@ -1,9 +1,11 @@
-.PHONY: generate lint test test-app e2e e2e-real e2e-chaos build app-windows release clean
+.PHONY: generate lint test test-rust test-app e2e e2e-real e2e-chaos build app-windows release clean
 
 generate:
 	go tool buf generate
 	pnpm install --frozen-lockfile
 	go tool buf generate --template buf.gen.ts.yaml
+	# What rust/crates/aide-proto generates its code from (工单 #319).
+	go tool buf build --exclude-source-info --as-file-descriptor-set -o rust/crates/aide-proto/aide.binpb
 
 # Windows is vetted too, so that nothing Unix-only creeps back (docs/windows.md, W0).
 lint:
@@ -16,6 +18,10 @@ lint:
 
 test:
 	go test ./cmd/... ./internal/... ./pkg/... -count=1
+
+# The Rust components (rust/, 工单 #319).
+test-rust:
+	cd rust && cargo fmt --all --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked
 
 # The desktop app's pure logic and types.
 test-app:

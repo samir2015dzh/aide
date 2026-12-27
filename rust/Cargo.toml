@@ -1,0 +1,18 @@
+# Aide's Rust components (工单 #319): aide-relay first, protocol unchanged.
+[workspace]
+resolver = "3"
+members = ["crates/aide-proto", "crates/aide-identity"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.88"
+license = "Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+buffa = { version = "0.9.2", features = ["json"] }
+buffa-types = { version = "0.9.2", features = ["json"] }
+connectrpc = { version = "0.10.0", default-features = false, features = ["json"] }
+connectrpc-build = "0.10.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

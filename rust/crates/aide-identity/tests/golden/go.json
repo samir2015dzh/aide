@@ -1,0 +1,334 @@
+{
+  "keys": [
+    {
+      "pkcs8": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg5MDCoOrPvf/tVJfn+eqNvt9CMoN5u7+pOS2qylXPbDmhRANCAASJh8PO1phfYmKgh4WzFXs4xYH0KPzm7lnrRnNpw+jIGrdYcsFHisaqtf0Ou9bzl1p5f93rrAknywI+Oy6Y91kQ",
+      "spki": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEiYfDztaYX2JioIeFsxV7OMWB9Cj85u5Z60ZzacPoyBq3WHLBR4rGqrX9DrvW85daeX/d66wJJ8sCPjsumPdZEA==",
+      "key_id": "w3vedk4bwggrgl5tnunlwe556udas6cmwey6jlq3nnrszxgx7sda",
+      "owner_id": "o_w3vedk4bwggrgl5tnunlwe55",
+      "machine_id": "m_w3vedk4bwggrgl5tnunlwe55",
+      "client_id": "c_w3vedk4bwggrgl5tnunlwe55",
+      "short": "w3ve dk4b"
+    },
+    {
+      "pkcs8": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgIaDet9wCWdmHvdVX7cfbtu4GNrJGFz8q+0t+0OqGWAChRANCAAQcasN0H1RAKKDjt20Yuio84s8gtud5piVDdv0J8rzp/6but0N0ZCai9D8LnBWMxm3uAx5Wgpsqjh85oQ7YWHfv",
+      "spki": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEHGrDdB9UQCig47dtGLoqPOLPILbneaYlQ3b9CfK86f+m7rdDdGQmovQ/C5wVjMZt7gMeVoKbKo4fOaEO2Fh37w==",
+      "key_id": "djouh3ueg7yjmpaxbgdqfudmsfbgkpchdyzmi4zhno5jks2u2twq",
+      "owner_id": "o_djouh3ueg7yjmpaxbgdqfudm",
+      "machine_id": "m_djouh3ueg7yjmpaxbgdqfudm",
+      "client_id": "c_djouh3ueg7yjmpaxbgdqfudm",
+      "short": "djou h3ue"
+    },
+    {
+      "pkcs8": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgPCj9qmz+G2VebHcAXmqvxDK2TpybiORU2wMZR6QocsmhRANCAASTYq9ZJMyaDikqvOAtvA/LqEuqGlNrlkomq0cXmO5vJsysCTxXvlshkoS4H7hxHHJm9Nn3LNEhKsOUcfJCOKlR",
+      "spki": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEk2KvWSTMmg4pKrzgLbwPy6hLqhpTa5ZKJqtHF5jubybMrAk8V75bIZKEuB+4cRxyZvTZ9yzRISrDlHHyQjipUQ==",
+      "key_id": "7xzdcmbfsj57ie5psyimk2xktu6cyzbmq77q7xwwfrzlktexeomq",
+      "owner_id": "o_7xzdcmbfsj57ie5psyimk2xk",
+      "machine_id": "m_7xzdcmbfsj57ie5psyimk2xk",
+      "client_id": "c_7xzdcmbfsj57ie5psyimk2xk",
+      "short": "7xzd cmbf"
+    },
+    {
+      "pkcs8": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgIXIZvWGYp5ZIhChb4/QPCDJAPRti9vDtl+k1J0zB8RyhRANCAARDCqFzrHiM4iwpVMt46tZ1Jhie+xXjHUIE2K7h8AAt5dQVXyrq1Ypakuh52tsRc0c+n5UptQyo+GdSZKW7lyZS",
+      "spki": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEQwqhc6x4jOIsKVTLeOrWdSYYnvsV4x1CBNiu4fAALeXUFV8q6tWKWpLoedrbEXNHPp+VKbUMqPhnUmSlu5cmUg==",
+      "key_id": "ypdotdzgfliubg4dvjpqkau2ftbqibeg2uhprcdzouejl4or35qq",
+      "owner_id": "o_ypdotdzgfliubg4dvjpqkau2",
+      "machine_id": "m_ypdotdzgfliubg4dvjpqkau2",
+      "client_id": "c_ypdotdzgfliubg4dvjpqkau2",
+      "short": "ypdo tdzg"
+    },
+    {
+      "pkcs8": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg7Qdf+JvrkJ5tRt92PdWk0XXN/v0f3Mulu2SQsmS+FRGhRANCAARd2An8HdbMteWqD7QtS/5KxmZFa+Hj/yUZu+YacwCCiAT72+wH2+iJpnkrnDo9vW4nusnHaShJcKSWYaIEIe/W",
+      "spki": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEXdgJ/B3WzLXlqg+0LUv+SsZmRWvh4/8lGbvmGnMAgogE+9vsB9voiaZ5K5w6Pb1uJ7rJx2koSXCklmGiBCHv1g==",
+      "key_id": "huey2ls7fflkaslhlgnyaxfvn5g4aduqnyovgbgrahqzxm57adoq",
+      "owner_id": "o_huey2ls7fflkaslhlgnyaxfv",
+      "machine_id": "m_huey2ls7fflkaslhlgnyaxfv",
+      "client_id": "c_huey2ls7fflkaslhlgnyaxfv",
+      "short": "huey 2ls7"
+    }
+  ],
+  "signed_types": {
+    "aide.identity.v1.EraseAck": "hermesh.identity.v1.EraseAck",
+    "aide.identity.v1.Grant": "hermesh.identity.v1.Grant",
+    "aide.identity.v1.RootCert": "hermesh.identity.v1.RootCert",
+    "google.protobuf.Timestamp": "google.protobuf.Timestamp"
+  },
+  "signing_input": {
+    "type": "hermesh.identity.v1.Grant",
+    "body": "CgNvX3g=",
+    "input": "aGVybWVzaC1zaWctdjEAaGVybWVzaC5pZGVudGl0eS52MS5HcmFudAAKA29feA=="
+  },
+  "owner_id": "o_w3vedk4bwggrgl5tnunlwe55",
+  "chain": "CrQCChxoZXJtZXNoLmlkZW50aXR5LnYxLlJvb3RDZXJ0EpMBChpvX3czdmVkazRid2dncmdsNXRudW5sd2U1NRprClswWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAASJh8PO1phfYmKgh4WzFXs4xYH0KPzm7lnrRnNpw+jIGrdYcsFHisaqtf0Ou9bzl1p5f93rrAknywI+Oy6Y91kQEgVmaXJzdBoFbGludXggASoGCID9udgGGjR3M3ZlZGs0YndnZ3JnbDV0bnVubHdlNTU2dWRhczZjbXdleTZqbHEzbm5yc3p4Z3g3c2RhIAEqRjBEAiAkr2JKVdOQwk25VRgZj62IOi8ZHPF6gygBUnWpCjPsmAIgXjeyoZE1AwtCHEdyGMciv0HmqezvyvGB2ndn/bz5yvEKlQMKHGhlcm1lc2guaWRlbnRpdHkudjEuUm9vdENlcnQS8wEKGm9fdzN2ZWRrNGJ3Z2dyZ2w1dG51bmx3ZTU1GmQKWzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABImHw87WmF9iYqCHhbMVezjFgfQo/ObuWetGc2nD6Mgat1hywUeKxqq1/Q671vOXWnl/3eusCSfLAj47Lpj3WRASBWZpcnN0GmUKWzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABBxqw3QfVEAooOO3bRi6KjzizyC253mmJUN2/QnyvOn/pu63Q3RkJqL0PwucFYzGbe4DHlaCmyqOHzmhDthYd+8SBnNlY29uZCACKgYIgP252AYaNHczdmVkazRid2dncmdsNXRudW5sd2U1NTZ1ZGFzNmNtd2V5NmpscTNubnJzenhneDdzZGEgASpHMEUCIBfnDlrohYpogNXCkbH/qVPFVmNwxqFQAfyZQU3maBDQAiEA5MLq0FL03evNFhs5ur98v0bgxJu688KimUEJ6MnmeGkKrwIKHGhlcm1lc2guaWRlbnRpdHkudjEuUm9vdENlcnQSjQEKGm9fdzN2ZWRrNGJ3Z2dyZ2w1dG51bmx3ZTU1GmUKWzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABBxqw3QfVEAooOO3bRi6KjzizyC253mmJUN2/QnyvOn/pu63Q3RkJqL0PwucFYzGbe4DHlaCmyqOHzmhDthYd+8SBnNlY29uZCADKgYIgP252AYaNGRqb3VoM3VlZzd5am1wYXhiZ2RxZnVkbXNmYmdrcGNoZHl6bWk0emhubzVqa3MydTJ0d3EgASpHMEUCIGFTEYxaHQ4yfD1Jnu0IZJuQEIPOxBIVaxBoA3SGQwHPAiEAoeVfi1v0u02w6O8cIVS1xYCQ01sPqXQhzuKkt5Jyz90=",
+  "cases": [
+    {
+      "name": "chain",
+      "kind": "root_chain",
+      "input": "CrQCChxoZXJtZXNoLmlkZW50aXR5LnYxLlJvb3RDZXJ0EpMBChpvX3czdmVkazRid2dncmdsNXRudW5sd2U1NRprClswWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAASJh8PO1phfYmKgh4WzFXs4xYH0KPzm7lnrRnNpw+jIGrdYcsFHisaqtf0Ou9bzl1p5f93rrAknywI+Oy6Y91kQEgVmaXJzdBoFbGludXggASoGCID9udgGGjR3M3ZlZGs0YndnZ3JnbDV0bnVubHdlNTU2dWRhczZjbXdleTZqbHEzbm5yc3p4Z3g3c2RhIAEqRjBEAiAkr2JKVdOQwk25VRgZj62IOi8ZHPF6gygBUnWpCjPsmAIgXjeyoZE1AwtCHEdyGMciv0HmqezvyvGB2ndn/bz5yvEKlQMKHGhlcm1lc2guaWRlbnRpdHkudjEuUm9vdENlcnQS8wEKGm9fdzN2ZWRrNGJ3Z2dyZ2w1dG51bmx3ZTU1GmQKWzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABImHw87WmF9iYqCHhbMVezjFgfQo/ObuWetGc2nD6Mgat1hywUeKxqq1/Q671vOXWnl/3eusCSfLAj47Lpj3WRASBWZpcnN0GmUKWzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABBxqw3QfVEAooOO3bRi6KjzizyC253mmJUN2/QnyvOn/pu63Q3RkJqL0PwucFYzGbe4DHlaCmyqOHzmhDthYd+8SBnNlY29uZCACKgYIgP252AYaNHczdmVkazRid2dncmdsNXRudW5sd2U1NTZ1ZGFzNmNtd2V5NmpscTNubnJzenhneDdzZGEgASpHMEUCIBfnDlrohYpogNXCkbH/qVPFVmNwxqFQAfyZQU3maBDQAiEA5MLq0FL03evNFhs5ur98v0bgxJu688KimUEJ6MnmeGkKrwIKHGhlcm1lc2guaWRlbnRpdHkudjEuUm9vdENlcnQSjQEKGm9fdzN2ZWRrNGJ3Z2dyZ2w1dG51bmx3ZTU1GmUKWzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABBxqw3QfVEAooOO3bRi6KjzizyC253mmJUN2/QnyvOn/pu63Q3RkJqL0PwucFYzGbe4DHlaCmyqOHzmhDthYd+8SBnNlY29uZCADKgYIgP252AYaNGRqb3VoM3VlZzd5am1wYXhiZ2RxZnVkbXNmYmdrcGNoZHl6bWk0emhubzVqa3MydTJ0d3EgASpHMEUCIGFTEYxaHQ4yfD1Jnu0IZJuQEIPOxBIVaxBoA3SGQwHPAiEAoeVfi1v0u02w6O8cIVS1xYCQ01sPqXQhzuKkt5Jyz90=",
+      "arg": "o_w3vedk4bwggrgl5tnunlwe55",
+      "err": "",
+      "want_body": "ChpvX3czdmVkazRid2dncmdsNXRudW5sd2U1NRplClswWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAQcasN0H1RAKKDjt20Yuio84s8gtud5piVDdv0J8rzp/6but0N0ZCai9D8LnBWMxm3uAx5Wgpsqjh85oQ7YWHfvEgZzZWNvbmQgAyoGCID9udgG"
+    },
+    {
+      "name": "chain other owner",
+      "kind": "root_chain",
+      "input": "CrQCChxoZXJtZXNoLmlkZW50aXR5LnYxLlJvb3RDZXJ0EpMBChpvX3czdmVkazRid2dncmdsNXRudW5sd2U1NRprClswWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAASJh8PO1phfYmKgh4WzFXs4xYH0KPzm7lnrRnNpw+jIGrdYcsFHisaqtf0Ou9bzl1p5f93rrAknywI+Oy6Y91kQEgVmaXJzdBoFbGludXggASoGCID9udgGGjR3M3ZlZGs0YndnZ3JnbDV0bnVubHdlNTU2dWRhczZjbXdleTZqbHEzbm5yc3p4Z3g3c2RhIAEqRjBEAiAkr2JKVdOQwk25VRgZj62IOi8ZHPF6gygBUnWpCjPsmAIgXjeyoZE1AwtCHEdyGMciv0HmqezvyvGB2ndn/bz5yvEKlQMKHGhlcm1lc2guaWRlbnRpdHkudjEuUm9vdENlcnQS8wEKGm9fdzN2ZWRrNGJ3Z2dyZ2w1dG51bmx3ZTU1GmQKWzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABImHw87WmF9iYqCHhbMVezjFgfQo/ObuWetGc2nD6Mgat1hywUeKxqq1/Q671vOXWnl/3eusCSfLAj47Lpj3WRASBWZpcnN0GmUKWzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABBxqw3QfVEAooOO3bRi6KjzizyC253mmJUN2/QnyvOn/pu63Q3RkJqL0PwucFYzGbe4DHlaCmyqOHzmhDthYd+8SBnNlY29uZCACKgYIgP252AYaNHczdmVkazRid2dncmdsNXRudW5sd2U1NTZ1ZGFzNmNtd2V5NmpscTNubnJzenhneDdzZGEgASpHMEUCIBfnDlrohYpogNXCkbH/qVPFVmNwxqFQAfyZQU3maBDQAiEA5MLq0FL03evNFhs5ur98v0bgxJu688KimUEJ6MnmeGkKrwIKHGhlcm1lc2guaWRlbnRpdHkudjEuUm9vdENlcnQSjQEKGm9fdzN2ZWRrNGJ3Z2dyZ2w1dG51bmx3ZTU1GmUKWzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABBxqw3QfVEAooOO3bRi6KjzizyC253mmJUN2/QnyvOn/pu63Q3RkJqL0PwucFYzGbe4DHlaCmyqOHzmhDthYd+8SBnNlY29uZCADKgYIgP252AYaNGRqb3VoM3VlZzd5am1wYXhiZ2RxZnVkbXNmYmdrcGNoZHl6bWk0emhubzVqa3MydTJ0d3EgASpHMEUCIGFTEYxaHQ4yfD1Jnu0IZJuQEIPOxBIVaxBoA3SGQwHPAiEAoeVfi1v0u02w6O8cIVS1xYCQ01sPqXQhzuKkt5Jyz90=",
+      "arg": "o_someone",
+      "err": "root cert is for a different owner"
+    },
+    {
+      "name": "chain empty",
+      "kind": "root_chain",
+      "input": null,
+      "arg": "o_w3vedk4bwggrgl5tnunlwe55",
+      "err": "empty root chain"
+    },
+    {
+      "name": "chain v1 wrong key",
+      "kind": "root_chain",
+      "input": "Cp4CChxoZXJtZXNoLmlkZW50aXR5LnYxLlJvb3RDZXJ0En0KGm9fdzN2ZWRrNGJ3Z2dyZ2w1dG51bmx3ZTU1Gl0KWzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABBxqw3QfVEAooOO3bRi6KjzizyC253mmJUN2/QnyvOn/pu63Q3RkJqL0PwucFYzGbe4DHlaCmyqOHzmhDthYd+8gARo0ZGpvdWgzdWVnN3lqbXBheGJnZHFmdWRtc2ZiZ2twY2hkeXptaTR6aG5vNWprczJ1MnR3cSABKkcwRQIhALnFqzJghJjl17jLkaxii+dnMNbvyP4dSi+L0DVz5kwxAiBr7f81M+oSHrc31YXjUqLtzCm/MQGEiOmUriM/FD7uzw==",
+      "arg": "o_w3vedk4bwggrgl5tnunlwe55",
+      "err": "root cert v1 must list the one key the owner id names"
+    },
+    {
+      "name": "chain skips a version",
+      "kind": "root_chain",
+      "input": "CrQCChxoZXJtZXNoLmlkZW50aXR5LnYxLlJvb3RDZXJ0EpMBChpvX3czdmVkazRid2dncmdsNXRudW5sd2U1NRprClswWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAASJh8PO1phfYmKgh4WzFXs4xYH0KPzm7lnrRnNpw+jIGrdYcsFHisaqtf0Ou9bzl1p5f93rrAknywI+Oy6Y91kQEgVmaXJzdBoFbGludXggASoGCID9udgGGjR3M3ZlZGs0YndnZ3JnbDV0bnVubHdlNTU2dWRhczZjbXdleTZqbHEzbm5yc3p4Z3g3c2RhIAEqRjBEAiAkr2JKVdOQwk25VRgZj62IOi8ZHPF6gygBUnWpCjPsmAIgXjeyoZE1AwtCHEdyGMciv0HmqezvyvGB2ndn/bz5yvEKnwIKHGhlcm1lc2guaWRlbnRpdHkudjEuUm9vdENlcnQSfQoab193M3ZlZGs0YndnZ3JnbDV0bnVubHdlNTUaXQpbMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEiYfDztaYX2JioIeFsxV7OMWB9Cj85u5Z60ZzacPoyBq3WHLBR4rGqrX9DrvW85daeX/d66wJJ8sCPjsumPdZECADGjR3M3ZlZGs0YndnZ3JnbDV0bnVubHdlNTU2dWRhczZjbXdleTZqbHEzbm5yc3p4Z3g3c2RhIAEqSDBGAiEA9F388VfTJU2uBt96uGy6HcF58qqWOZv1jmhGgayPOMECIQCzisrKigmeXhAK/m8W5iQrQhVQemPCnzGSO1h3ULARDQ==",
+      "arg": "o_w3vedk4bwggrgl5tnunlwe55",
+      "err": "root cert v3 does not follow v1"
+    },
+    {
+      "name": "chain duplicate keys",
+      "kind": "root_chain",
+      "input": "CrQCChxoZXJtZXNoLmlkZW50aXR5LnYxLlJvb3RDZXJ0EpMBChpvX3czdmVkazRid2dncmdsNXRudW5sd2U1NRprClswWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAASJh8PO1phfYmKgh4WzFXs4xYH0KPzm7lnrRnNpw+jIGrdYcsFHisaqtf0Ou9bzl1p5f93rrAknywI+Oy6Y91kQEgVmaXJzdBoFbGludXggASoGCID9udgGGjR3M3ZlZGs0YndnZ3JnbDV0bnVubHdlNTU2dWRhczZjbXdleTZqbHEzbm5yc3p4Z3g3c2RhIAEqRjBEAiAkr2JKVdOQwk25VRgZj62IOi8ZHPF6gygBUnWpCjPsmAIgXjeyoZE1AwtCHEdyGMciv0HmqezvyvGB2ndn/bz5yvEK/gIKHGhlcm1lc2guaWRlbnRpdHkudjEuUm9vdENlcnQS3AEKGm9fdzN2ZWRrNGJ3Z2dyZ2w1dG51bmx3ZTU1Gl0KWzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABImHw87WmF9iYqCHhbMVezjFgfQo/ObuWetGc2nD6Mgat1hywUeKxqq1/Q671vOXWnl/3eusCSfLAj47Lpj3WRAaXQpbMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEiYfDztaYX2JioIeFsxV7OMWB9Cj85u5Z60ZzacPoyBq3WHLBR4rGqrX9DrvW85daeX/d66wJJ8sCPjsumPdZECACGjR3M3ZlZGs0YndnZ3JnbDV0bnVubHdlNTU2dWRhczZjbXdleTZqbHEzbm5yc3p4Z3g3c2RhIAEqRzBFAiEAp0Pqt2fL1hmM1xZQeKOYt6LEP2PJfHhYy63YQi3fTbcCIEFXhEOSL+oU7GSXXBjJjA4OFFo5hKlZO0Y3H1/JxXVq",
+      "arg": "o_w3vedk4bwggrgl5tnunlwe55",
+      "err": "root cert needs distinct root keys"
+    },
+    {
+      "name": "chain not signed by previous",
+      "kind": "root_chain",
+      "input": "CrQCChxoZXJtZXNoLmlkZW50aXR5LnYxLlJvb3RDZXJ0EpMBChpvX3czdmVkazRid2dncmdsNXRudW5sd2U1NRprClswWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAASJh8PO1phfYmKgh4WzFXs4xYH0KPzm7lnrRnNpw+jIGrdYcsFHisaqtf0Ou9bzl1p5f93rrAknywI+Oy6Y91kQEgVmaXJzdBoFbGludXggASoGCID9udgGGjR3M3ZlZGs0YndnZ3JnbDV0bnVubHdlNTU2dWRhczZjbXdleTZqbHEzbm5yc3p4Z3g3c2RhIAEqRjBEAiAkr2JKVdOQwk25VRgZj62IOi8ZHPF6gygBUnWpCjPsmAIgXjeyoZE1AwtCHEdyGMciv0HmqezvyvGB2ndn/bz5yvEKngIKHGhlcm1lc2guaWRlbnRpdHkudjEuUm9vdENlcnQSfQoab193M3ZlZGs0YndnZ3JnbDV0bnVubHdlNTUaXQpbMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEHGrDdB9UQCig47dtGLoqPOLPILbneaYlQ3b9CfK86f+m7rdDdGQmovQ/C5wVjMZt7gMeVoKbKo4fOaEO2Fh37yACGjRkam91aDN1ZWc3eWptcGF4YmdkcWZ1ZG1zZmJna3BjaGR5em1pNHpobm81amtzMnUydHdxIAEqRzBFAiEArTqpp2Yv5y9eJlwtL7iaaxnDZKETlH7no0v+2daF/vkCIBuFQ3IfYJN2fS2eWWwGWhiDqE6gdZLah796A7Df4cMj",
+      "arg": "o_w3vedk4bwggrgl5tnunlwe55",
+      "err": "root cert v2 is not signed by a device of v1"
+    },
+    {
+      "name": "machine cert",
+      "kind": "machine_cert",
+      "input": "Ch9oZXJtZXNoLmlkZW50aXR5LnYxLk1hY2hpbmVDZXJ0EtMBChpvX3czdmVkazRid2dncmdsNXRudW5sd2U1NRIabV83eHpkY21iZnNqNTdpZTVwc3lpbWsyeGsaWzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJNir1kkzJoOKSq84C28D8uoS6oaU2uWSiarRxeY7m8mzKwJPFe+WyGShLgfuHEccmb02fcs0SEqw5Rx8kI4qVEqBgiA/bnYBjI0aHVleTJsczdmZmxrYXNsaGxnbnlheGZ2bjVnNGFkdXFueW92Z2JncmFocXp4bTU3YWRvcRo0ZGpvdWgzdWVnN3lqbXBheGJnZHFmdWRtc2ZiZ2twY2hkeXptaTR6aG5vNWprczJ1MnR3cSABKkcwRQIhAKx1W2jpdu1uIQyDW0KvYm5dp98D4xVt3OJxcRdTb9ZqAiApYAv+769AppFuhzt0mZZucJvifQib0vuIxcxBapbuJg==",
+      "err": "",
+      "want_body": "ChpvX3czdmVkazRid2dncmdsNXRudW5sd2U1NRIabV83eHpkY21iZnNqNTdpZTVwc3lpbWsyeGsaWzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJNir1kkzJoOKSq84C28D8uoS6oaU2uWSiarRxeY7m8mzKwJPFe+WyGShLgfuHEccmb02fcs0SEqw5Rx8kI4qVEqBgiA/bnYBjI0aHVleTJsczdmZmxrYXNsaGxnbnlheGZ2bjVnNGFkdXFueW92Z2JncmFocXp4bTU3YWRvcQ=="
+    },
+    {
+      "name": "machine cert by removed root",
+      "kind": "machine_cert",
+      "input": "Ch9oZXJtZXNoLmlkZW50aXR5LnYxLk1hY2hpbmVDZXJ0Ep0BChpvX3czdmVkazRid2dncmdsNXRudW5sd2U1NRIabV83eHpkY21iZnNqNTdpZTVwc3lpbWsyeGsaWzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJNir1kkzJoOKSq84C28D8uoS6oaU2uWSiarRxeY7m8mzKwJPFe+WyGShLgfuHEccmb02fcs0SEqw5Rx8kI4qVEqBgiA/bnYBho0dzN2ZWRrNGJ3Z2dyZ2w1dG51bmx3ZTU1NnVkYXM2Y213ZXk2amxxM25ucnN6eGd4N3NkYSABKkcwRQIhAO2uBQcDtJJJJmHIUZhoDQomiWkt78JXBTXBIimwU7hOAiAOb9h7GD2BPAwUmPpqOyt5Dc2P4/6qI1sDe3gNsjN7Sg==",
+      "err": "machine cert: not signed by a current owner root key"
+    },
+    {
+      "name": "machine cert wrong id",
+      "kind": "machine_cert",
+      "input": "Ch9oZXJtZXNoLmlkZW50aXR5LnYxLk1hY2hpbmVDZXJ0EooBChpvX3czdmVkazRid2dncmdsNXRudW5sd2U1NRIHbV93cm9uZxpbMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEk2KvWSTMmg4pKrzgLbwPy6hLqhpTa5ZKJqtHF5jubybMrAk8V75bIZKEuB+4cRxyZvTZ9yzRISrDlHHyQjipUSoGCID9udgGGjRkam91aDN1ZWc3eWptcGF4YmdkcWZ1ZG1zZmJna3BjaGR5em1pNHpobm81amtzMnUydHdxIAEqRzBFAiBbapmCT/wLNcXAKJM+SKP0GrHol2AzxFgwj1S2KKF2AgIhAKryxR5eGTnXzMidBEyAXXn0c36xEwyI5xQ6l49M6rMu",
+      "err": "machine cert: machine id does not match key"
+    },
+    {
+      "name": "machine cert other owner",
+      "kind": "machine_cert",
+      "input": "Ch9oZXJtZXNoLmlkZW50aXR5LnYxLk1hY2hpbmVDZXJ0EoIBCgdvX290aGVyEhptXzd4emRjbWJmc2o1N2llNXBzeWltazJ4axpbMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEk2KvWSTMmg4pKrzgLbwPy6hLqhpTa5ZKJqtHF5jubybMrAk8V75bIZKEuB+4cRxyZvTZ9yzRISrDlHHyQjipURo0ZGpvdWgzdWVnN3lqbXBheGJnZHFmdWRtc2ZiZ2twY2hkeXptaTR6aG5vNWprczJ1MnR3cSABKkcwRQIhAMfW5CPxdHMbw1rhDUrwVO5dtISyhKmw7WQexJN0fHcqAiBE1SJ4NAeSOkaAQJrU/YrYJKWX7/pLISFOrsz2Btl5gg==",
+      "err": "machine cert: wrong owner"
+    },
+    {
+      "name": "machine cert tampered",
+      "kind": "machine_cert",
+      "input": "Ch9oZXJtZXNoLmlkZW50aXR5LnYxLk1hY2hpbmVDZXJ0EtYBChpvX3czdmVkazRid2dncmdsNXRudW5sd2U1NRIabV83eHpkY21iZnNqNTdpZTVwc3lpbWsyeGsaWzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJNir1kkzJoOKSq84C28D8uoS6oaU2uWSiarRxeY7m8mzKwJPFe+WyGShLgfuHEccmb02fcs0SEqw5Rx8kI4qVEqBgiA/bnYBjI0aHVleTJsczdmZmxrYXNsaGxnbnlheGZ2bjVnNGFkdXFueW92Z2JncmFocXp4bTU3YWRvcTIBeBo0ZGpvdWgzdWVnN3lqbXBheGJnZHFmdWRtc2ZiZ2twY2hkeXptaTR6aG5vNWprczJ1MnR3cSABKkcwRQIhAKx1W2jpdu1uIQyDW0KvYm5dp98D4xVt3OJxcRdTb9ZqAiApYAv+769AppFuhzt0mZZucJvifQib0vuIxcxBapbuJg==",
+      "err": "machine cert: bad signature"
+    },
+    {
+      "name": "machine cert bad signature",
+      "kind": "machine_cert",
+      "input": "Ch9oZXJtZXNoLmlkZW50aXR5LnYxLk1hY2hpbmVDZXJ0EtMBChpvX3czdmVkazRid2dncmdsNXRudW5sd2U1NRIabV83eHpkY21iZnNqNTdpZTVwc3lpbWsyeGsaWzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJNir1kkzJoOKSq84C28D8uoS6oaU2uWSiarRxeY7m8mzKwJPFe+WyGShLgfuHEccmb02fcs0SEqw5Rx8kI4qVEqBgiA/bnYBjI0aHVleTJsczdmZmxrYXNsaGxnbnlheGZ2bjVnNGFkdXFueW92Z2JncmFocXp4bTU3YWRvcRo0ZGpvdWgzdWVnN3lqbXBheGJnZHFmdWRtc2ZiZ2twY2hkeXptaTR6aG5vNWprczJ1MnR3cSABKkcwRQIhAKx1W2jpdu1uIQyDW0KvYm5dp98D4xVt3OJxcRdTb9ZqAiApYAv+769AppFuhzt0mZZucJvifQib0vuIxcxBapbuJw==",
+      "err": "machine cert: bad signature"
+    },
+    {
+      "name": "machine cert as grant",
+      "kind": "grant",
+      "input": "Ch9oZXJtZXNoLmlkZW50aXR5LnYxLk1hY2hpbmVDZXJ0EtMBChpvX3czdmVkazRid2dncmdsNXRudW5sd2U1NRIabV83eHpkY21iZnNqNTdpZTVwc3lpbWsyeGsaWzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJNir1kkzJoOKSq84C28D8uoS6oaU2uWSiarRxeY7m8mzKwJPFe+WyGShLgfuHEccmb02fcs0SEqw5Rx8kI4qVEqBgiA/bnYBjI0aHVleTJsczdmZmxrYXNsaGxnbnlheGZ2bjVnNGFkdXFueW92Z2JncmFocXp4bTU3YWRvcRo0ZGpvdWgzdWVnN3lqbXBheGJnZHFmdWRtc2ZiZ2twY2hkeXptaTR6aG5vNWprczJ1MnR3cSABKkcwRQIhAKx1W2jpdu1uIQyDW0KvYm5dp98D4xVt3OJxcRdTb9ZqAiApYAv+769AppFuhzt0mZZucJvifQib0vuIxcxBapbuJg==",
+      "now": "2026-12-15T00:00:00Z",
+      "err": "grant: signed type \"hermesh.identity.v1.MachineCert\", want \"hermesh.identity.v1.Grant\""
+    },
+    {
+      "name": "grant",
+      "kind": "grant",
+      "input": "ChloZXJtZXNoLmlkZW50aXR5LnYxLkdyYW50EuUBChpvX3czdmVkazRid2dncmdsNXRudW5sd2U1NRIDZ18xGAIiGmNfeXBkb3RkemdmbGl1Ymc0ZHZqcHFrYXUyKlswWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAARDCqFzrHiM4iwpVMt46tZ1Jhie+xXjHUIE2K7h8AAt5dQVXyrq1Ypakuh52tsRc0c+n5UptQyo+GdSZKW7lyZSMgZDbGF1ZGU6Gm1fN3h6ZGNtYmZzajU3aWU1cHN5aW1rMnhrOgEqSgZjbGF1ZGVgA2oGCICcuNgGcgYIgLbW2Qa6AQVjX29sZBo0ZGpvdWgzdWVnN3lqbXBheGJnZHFmdWRtc2ZiZ2twY2hkeXptaTR6aG5vNWprczJ1MnR3cSABKkcwRQIgcfF70ljnP9LXYSvcLEk3WUMcil3HqvkZnE2OJUoyUZkCIQCyjjR7ppT335s41iyTVgbQKcfdvg0tBQbt7uTk6cDjiA==",
+      "now": "2026-12-15T00:00:00Z",
+      "err": "",
+      "want_body": "ChpvX3czdmVkazRid2dncmdsNXRudW5sd2U1NRIDZ18xGAIiGmNfeXBkb3RkemdmbGl1Ymc0ZHZqcHFrYXUyKlswWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAARDCqFzrHiM4iwpVMt46tZ1Jhie+xXjHUIE2K7h8AAt5dQVXyrq1Ypakuh52tsRc0c+n5UptQyo+GdSZKW7lyZSMgZDbGF1ZGU6Gm1fN3h6ZGNtYmZzajU3aWU1cHN5aW1rMnhrOgEqSgZjbGF1ZGVgA2oGCICcuNgGcgYIgLbW2Qa6AQVjX29sZA=="
+    },
+    {
+      "name": "grant within skew before",
+      "kind": "grant",
+      "input": "ChloZXJtZXNoLmlkZW50aXR5LnYxLkdyYW50EuUBChpvX3czdmVkazRid2dncmdsNXRudW5sd2U1NRIDZ18xGAIiGmNfeXBkb3RkemdmbGl1Ymc0ZHZqcHFrYXUyKlswWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAARDCqFzrHiM4iwpVMt46tZ1Jhie+xXjHUIE2K7h8AAt5dQVXyrq1Ypakuh52tsRc0c+n5UptQyo+GdSZKW7lyZSMgZDbGF1ZGU6Gm1fN3h6ZGNtYmZzajU3aWU1cHN5aW1rMnhrOgEqSgZjbGF1ZGVgA2oGCICcuNgGcgYIgLbW2Qa6AQVjX29sZBo0ZGpvdWgzdWVnN3lqbXBheGJnZHFmdWRtc2ZiZ2twY2hkeXptaTR6aG5vNWprczJ1MnR3cSABKkcwRQIgcfF70ljnP9LXYSvcLEk3WUMcil3HqvkZnE2OJUoyUZkCIQCyjjR7ppT335s41iyTVgbQKcfdvg0tBQbt7uTk6cDjiA==",
+      "now": "2026-11-30T23:56:00Z",
+      "err": "",
+      "want_body": "ChpvX3czdmVkazRid2dncmdsNXRudW5sd2U1NRIDZ18xGAIiGmNfeXBkb3RkemdmbGl1Ymc0ZHZqcHFrYXUyKlswWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAARDCqFzrHiM4iwpVMt46tZ1Jhie+xXjHUIE2K7h8AAt5dQVXyrq1Ypakuh52tsRc0c+n5UptQyo+GdSZKW7lyZSMgZDbGF1ZGU6Gm1fN3h6ZGNtYmZzajU3aWU1cHN5aW1rMnhrOgEqSgZjbGF1ZGVgA2oGCICcuNgGcgYIgLbW2Qa6AQVjX29sZA=="
+    },
+    {
+      "name": "grant not yet valid",
+      "kind": "grant",
+      "input": "ChloZXJtZXNoLmlkZW50aXR5LnYxLkdyYW50EuUBChpvX3czdmVkazRid2dncmdsNXRudW5sd2U1NRIDZ18xGAIiGmNfeXBkb3RkemdmbGl1Ymc0ZHZqcHFrYXUyKlswWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAARDCqFzrHiM4iwpVMt46tZ1Jhie+xXjHUIE2K7h8AAt5dQVXyrq1Ypakuh52tsRc0c+n5UptQyo+GdSZKW7lyZSMgZDbGF1ZGU6Gm1fN3h6ZGNtYmZzajU3aWU1cHN5aW1rMnhrOgEqSgZjbGF1ZGVgA2oGCICcuNgGcgYIgLbW2Qa6AQVjX29sZBo0ZGpvdWgzdWVnN3lqbXBheGJnZHFmdWRtc2ZiZ2twY2hkeXptaTR6aG5vNWprczJ1MnR3cSABKkcwRQIgcfF70ljnP9LXYSvcLEk3WUMcil3HqvkZnE2OJUoyUZkCIQCyjjR7ppT335s41iyTVgbQKcfdvg0tBQbt7uTk6cDjiA==",
+      "now": "2026-11-30T23:00:00Z",
+      "err": "grant: not yet valid"
+    },
+    {
+      "name": "grant expired",
+      "kind": "grant",
+      "input": "ChloZXJtZXNoLmlkZW50aXR5LnYxLkdyYW50EuUBChpvX3czdmVkazRid2dncmdsNXRudW5sd2U1NRIDZ18xGAIiGmNfeXBkb3RkemdmbGl1Ymc0ZHZqcHFrYXUyKlswWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAARDCqFzrHiM4iwpVMt46tZ1Jhie+xXjHUIE2K7h8AAt5dQVXyrq1Ypakuh52tsRc0c+n5UptQyo+GdSZKW7lyZSMgZDbGF1ZGU6Gm1fN3h6ZGNtYmZzajU3aWU1cHN5aW1rMnhrOgEqSgZjbGF1ZGVgA2oGCICcuNgGcgYIgLbW2Qa6AQVjX29sZBo0ZGpvdWgzdWVnN3lqbXBheGJnZHFmdWRtc2ZiZ2twY2hkeXptaTR6aG5vNWprczJ1MnR3cSABKkcwRQIgcfF70ljnP9LXYSvcLEk3WUMcil3HqvkZnE2OJUoyUZkCIQCyjjR7ppT335s41iyTVgbQKcfdvg0tBQbt7uTk6cDjiA==",
+      "now": "2026-12-31T00:06:00Z",
+      "err": "grant: expired"
+    },
+    {
+      "name": "grant wrong client",
+      "kind": "grant",
+      "input": "ChloZXJtZXNoLmlkZW50aXR5LnYxLkdyYW50EtIBChpvX3czdmVkazRid2dncmdsNXRudW5sd2U1NRIDZ18xGAIiB2Nfd3JvbmcqWzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABEMKoXOseIziLClUy3jq1nUmGJ77FeMdQgTYruHwAC3l1BVfKurVilqS6Hna2xFzRz6flSm1DKj4Z1JkpbuXJlIyBkNsYXVkZToabV83eHpkY21iZnNqNTdpZTVwc3lpbWsyeGs6ASpKBmNsYXVkZWADagYIgJy42AZyBgiAttbZBroBBWNfb2xkGjRkam91aDN1ZWc3eWptcGF4YmdkcWZ1ZG1zZmJna3BjaGR5em1pNHpobm81amtzMnUydHdxIAEqRjBEAiAg2NCdK28nfYYBSwqF94gSX+zIjii9Sh4N0sk7h27CfQIgTkn8G4m2Xd1aW4dhyhe3Bl0h5fKkAo8zM5W4sUD6B2I=",
+      "now": "2026-12-15T00:00:00Z",
+      "err": "grant: client id does not match key"
+    },
+    {
+      "name": "grant no expiry",
+      "kind": "grant",
+      "input": "ChloZXJtZXNoLmlkZW50aXR5LnYxLkdyYW50Et0BChpvX3czdmVkazRid2dncmdsNXRudW5sd2U1NRIDZ18xGAIiGmNfeXBkb3RkemdmbGl1Ymc0ZHZqcHFrYXUyKlswWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAARDCqFzrHiM4iwpVMt46tZ1Jhie+xXjHUIE2K7h8AAt5dQVXyrq1Ypakuh52tsRc0c+n5UptQyo+GdSZKW7lyZSMgZDbGF1ZGU6Gm1fN3h6ZGNtYmZzajU3aWU1cHN5aW1rMnhrOgEqSgZjbGF1ZGVgA2oGCICcuNgGugEFY19vbGQaNGRqb3VoM3VlZzd5am1wYXhiZ2RxZnVkbXNmYmdrcGNoZHl6bWk0emhubzVqa3MydTJ0d3EgASpHMEUCIB1X4GeqKGpvoHGmDzwldhcRQdGtglCSmniQlmxF35KuAiEA2CGws/9lSDOz0GEf4tK6wRWfyvlT9EQEXMrEnBAOEo8=",
+      "now": "2026-12-15T00:00:00Z",
+      "err": "grant: expired"
+    },
+    {
+      "name": "device cert",
+      "kind": "device_cert",
+      "input": "CiNoZXJtZXNoLmlkZW50aXR5LnYxLk93bmVyRGV2aWNlQ2VydBKIAQoab193M3ZlZGs0YndnZ3JnbDV0bnVubHdlNTUSWzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABF3YCfwd1sy15aoPtC1L/krGZkVr4eP/JRm75hpzAIKIBPvb7Afb6ImmeSucOj29bie6ycdpKElwpJZhogQh79YaBXBob25lIgYIgP252AYaNGRqb3VoM3VlZzd5am1wYXhiZ2RxZnVkbXNmYmdrcGNoZHl6bWk0emhubzVqa3MydTJ0d3EgASpHMEUCIHDGDHYhYp2mX5+9GQR1C02GJA96udnTqMKLHAAl0pZpAiEApJ+iDk7jWLG96+5aRjKyUCDozGJkolCp4wxWTHzcw8Y=",
+      "err": "",
+      "want_body": "ChpvX3czdmVkazRid2dncmdsNXRudW5sd2U1NRJbMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEXdgJ/B3WzLXlqg+0LUv+SsZmRWvh4/8lGbvmGnMAgogE+9vsB9voiaZ5K5w6Pb1uJ7rJx2koSXCklmGiBCHv1hoFcGhvbmUiBgiA/bnYBg=="
+    },
+    {
+      "name": "admin command",
+      "kind": "admin_command",
+      "input": "CiBoZXJtZXNoLmlkZW50aXR5LnYxLkFkbWluQ29tbWFuZBJIChpvX3czdmVkazRid2dncmdsNXRudW5sd2U1NRIEY21kMRoabV83eHpkY21iZnNqNTdpZTVwc3lpbWsyeGsiBgiAv73YBmoAGjRkam91aDN1ZWc3eWptcGF4YmdkcWZ1ZG1zZmJna3BjaGR5em1pNHpobm81amtzMnUydHdxIAEqSDBGAiEAte25a6t389i3A8Jow817tGLM4Ck8IVrYEChtgI8zv7oCIQClH0XWhXD75sl/QNauZLD/D957Rctb9km8cLOF2WSw7w==",
+      "now": "2026-12-01T12:00:00Z",
+      "arg": "m_7xzdcmbfsj57ie5psyimk2xk",
+      "err": "",
+      "want_body": "ChpvX3czdmVkazRid2dncmdsNXRudW5sd2U1NRIEY21kMRoabV83eHpkY21iZnNqNTdpZTVwc3lpbWsyeGsiBgiAv73YBmoA"
+    },
+    {
+      "name": "admin command expired",
+      "kind": "admin_command",
+      "input": "CiBoZXJtZXNoLmlkZW50aXR5LnYxLkFkbWluQ29tbWFuZBJIChpvX3czdmVkazRid2dncmdsNXRudW5sd2U1NRIEY21kMRoabV83eHpkY21iZnNqNTdpZTVwc3lpbWsyeGsiBgiAv73YBmoAGjRkam91aDN1ZWc3eWptcGF4YmdkcWZ1ZG1zZmJna3BjaGR5em1pNHpobm81amtzMnUydHdxIAEqSDBGAiEAte25a6t389i3A8Jow817tGLM4Ck8IVrYEChtgI8zv7oCIQClH0XWhXD75sl/QNauZLD/D957Rctb9km8cLOF2WSw7w==",
+      "now": "2026-12-02T00:00:01Z",
+      "arg": "m_7xzdcmbfsj57ie5psyimk2xk",
+      "err": "admin command: expired"
+    },
+    {
+      "name": "admin command other target",
+      "kind": "admin_command",
+      "input": "CiBoZXJtZXNoLmlkZW50aXR5LnYxLkFkbWluQ29tbWFuZBJIChpvX3czdmVkazRid2dncmdsNXRudW5sd2U1NRIEY21kMRoabV83eHpkY21iZnNqNTdpZTVwc3lpbWsyeGsiBgiAv73YBmoAGjRkam91aDN1ZWc3eWptcGF4YmdkcWZ1ZG1zZmJna3BjaGR5em1pNHpobm81amtzMnUydHdxIAEqSDBGAiEAte25a6t389i3A8Jow817tGLM4Ck8IVrYEChtgI8zv7oCIQClH0XWhXD75sl/QNauZLD/D957Rctb9km8cLOF2WSw7w==",
+      "now": "2026-12-01T12:00:00Z",
+      "arg": "m_other",
+      "err": "admin command: wrong owner or target"
+    },
+    {
+      "name": "erase order",
+      "kind": "erase_order",
+      "input": "Ch5oZXJtZXNoLmlkZW50aXR5LnYxLkVyYXNlT3JkZXISLwoab193M3ZlZGs0YndnZ3JnbDV0bnVubHdlNTUSAmUxGgYIgP252AYiBXBob25lGjRkam91aDN1ZWc3eWptcGF4YmdkcWZ1ZG1zZmJna3BjaGR5em1pNHpobm81amtzMnUydHdxIAEqRzBFAiBlq2KeFmavKLaM4XGBdNLJuoZ+mYUAutdfFpTC+zJJcAIhAOabgLjSMFHGZZyrft+sQsS+HQHbjWsV00DW7SHuUPxk",
+      "err": "",
+      "want_body": "ChpvX3czdmVkazRid2dncmdsNXRudW5sd2U1NRICZTEaBgiA/bnYBiIFcGhvbmU="
+    },
+    {
+      "name": "erase order without id",
+      "kind": "erase_order",
+      "input": "Ch5oZXJtZXNoLmlkZW50aXR5LnYxLkVyYXNlT3JkZXISHAoab193M3ZlZGs0YndnZ3JnbDV0bnVubHdlNTUaNGRqb3VoM3VlZzd5am1wYXhiZ2RxZnVkbXNmYmdrcGNoZHl6bWk0emhubzVqa3MydTJ0d3EgASpIMEYCIQCVJLwn6Uv5WY91it4iZSWSrr4VmYy+eJY3Bgb6y+rLuAIhAKypi3SFTrzyk0tCqvrgRASwQIQYnQpFb8JvjedK8Sp9",
+      "err": "erase order: wrong owner"
+    },
+    {
+      "name": "erase ack machine",
+      "kind": "erase_ack",
+      "input": "ChxoZXJtZXNoLmlkZW50aXR5LnYxLkVyYXNlQWNrEn0KAmUxElswWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAASTYq9ZJMyaDikqvOAtvA/LqEuqGlNrlkomq0cXmO5vJsysCTxXvlshkoS4H7hxHHJm9Nn3LNEhKsOUcfJCOKlRGhptXzd4emRjbWJmc2o1N2llNXBzeWltazJ4axo0N3h6ZGNtYmZzajU3aWU1cHN5aW1rMnhrdHU2Y3l6Ym1xNzdxN3h3d2ZyemxrdGV4ZW9tcSABKkgwRgIhANVm61ZulEtANj349XnJ3gYXz4SpYqE0gOaxq0iS6+eeAiEA/wwZMNqXXFhXW/31+PLssKkT98Hayw76xPger029VI0=",
+      "err": "",
+      "want_body": "CgJlMRJbMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEk2KvWSTMmg4pKrzgLbwPy6hLqhpTa5ZKJqtHF5jubybMrAk8V75bIZKEuB+4cRxyZvTZ9yzRISrDlHHyQjipURoabV83eHpkY21iZnNqNTdpZTVwc3lpbWsyeGs="
+    },
+    {
+      "name": "erase ack device",
+      "kind": "erase_ack",
+      "input": "ChxoZXJtZXNoLmlkZW50aXR5LnYxLkVyYXNlQWNrEssDCgJlMRJbMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEXdgJ/B3WzLXlqg+0LUv+SsZmRWvh4/8lGbvmGnMAgogE+9vsB9voiaZ5K5w6Pb1uJ7rJx2koSXCklmGiBCHv1ho0aHVleTJsczdmZmxrYXNsaGxnbnlheGZ2bjVnNGFkdXFueW92Z2JncmFocXp4bTU3YWRvcSKxAgojaGVybWVzaC5pZGVudGl0eS52MS5Pd25lckRldmljZUNlcnQSiAEKGm9fdzN2ZWRrNGJ3Z2dyZ2w1dG51bmx3ZTU1ElswWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAARd2An8HdbMteWqD7QtS/5KxmZFa+Hj/yUZu+YacwCCiAT72+wH2+iJpnkrnDo9vW4nusnHaShJcKSWYaIEIe/WGgVwaG9uZSIGCID9udgGGjRkam91aDN1ZWc3eWptcGF4YmdkcWZ1ZG1zZmJna3BjaGR5em1pNHpobm81amtzMnUydHdxIAEqRzBFAiBwxgx2IWKdpl+fvRkEdQtNhiQPernZ06jCixwAJdKWaQIhAKSfog5O41ixvevuWkYyslAg6MxiZKJQqeMMVkx83MPGGjRodWV5MmxzN2ZmbGthc2xobGdueWF4ZnZuNWc0YWR1cW55b3ZnYmdyYWhxenhtNTdhZG9xIAEqSDBGAiEA2mqy48tuiyMelqMrdkH6rTqnVxLoDFJ5/hF3S4EZWRoCIQCpU/pOzp1KgtiOLtlvNPgANBoWqr4fOpFvRcCwlU2uYw==",
+      "err": "",
+      "want_body": "CgJlMRJbMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEXdgJ/B3WzLXlqg+0LUv+SsZmRWvh4/8lGbvmGnMAgogE+9vsB9voiaZ5K5w6Pb1uJ7rJx2koSXCklmGiBCHv1ho0aHVleTJsczdmZmxrYXNsaGxnbnlheGZ2bjVnNGFkdXFueW92Z2JncmFocXp4bTU3YWRvcSKxAgojaGVybWVzaC5pZGVudGl0eS52MS5Pd25lckRldmljZUNlcnQSiAEKGm9fdzN2ZWRrNGJ3Z2dyZ2w1dG51bmx3ZTU1ElswWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAARd2An8HdbMteWqD7QtS/5KxmZFa+Hj/yUZu+YacwCCiAT72+wH2+iJpnkrnDo9vW4nusnHaShJcKSWYaIEIe/WGgVwaG9uZSIGCID9udgGGjRkam91aDN1ZWc3eWptcGF4YmdkcWZ1ZG1zZmJna3BjaGR5em1pNHpobm81amtzMnUydHdxIAEqRzBFAiBwxgx2IWKdpl+fvRkEdQtNhiQPernZ06jCixwAJdKWaQIhAKSfog5O41ixvevuWkYyslAg6MxiZKJQqeMMVkx83MPG"
+    },
+    {
+      "name": "erase ack wrong subject",
+      "kind": "erase_ack",
+      "input": "ChxoZXJtZXNoLmlkZW50aXR5LnYxLkVyYXNlQWNrEmwKAmUxElswWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAASTYq9ZJMyaDikqvOAtvA/LqEuqGlNrlkomq0cXmO5vJsysCTxXvlshkoS4H7hxHHJm9Nn3LNEhKsOUcfJCOKlRGgltX3NvbWVvbmUaNDd4emRjbWJmc2o1N2llNXBzeWltazJ4a3R1NmN5emJtcTc3cTd4d3dmcnpsa3RleGVvbXEgASpGMEQCIB46ii+AUusSJnSbejrL8ZCr7yIpQEaFRP+7wcg/2pscAiAVDfDE02pN8jjepxxvDvy//ljKaORE8BOAEU3tGBeojg==",
+      "err": "erase ack: its subject is not named by its key"
+    },
+    {
+      "name": "credentials machine",
+      "kind": "credentials",
+      "input": "KoEICrQCChxoZXJtZXNoLmlkZW50aXR5LnYxLlJvb3RDZXJ0EpMBChpvX3czdmVkazRid2dncmdsNXRudW5sd2U1NRprClswWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAASJh8PO1phfYmKgh4WzFXs4xYH0KPzm7lnrRnNpw+jIGrdYcsFHisaqtf0Ou9bzl1p5f93rrAknywI+Oy6Y91kQEgVmaXJzdBoFbGludXggASoGCID9udgGGjR3M3ZlZGs0YndnZ3JnbDV0bnVubHdlNTU2dWRhczZjbXdleTZqbHEzbm5yc3p4Z3g3c2RhIAEqRjBEAiAkr2JKVdOQwk25VRgZj62IOi8ZHPF6gygBUnWpCjPsmAIgXjeyoZE1AwtCHEdyGMciv0HmqezvyvGB2ndn/bz5yvEKlQMKHGhlcm1lc2guaWRlbnRpdHkudjEuUm9vdENlcnQS8wEKGm9fdzN2ZWRrNGJ3Z2dyZ2w1dG51bmx3ZTU1GmQKWzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABImHw87WmF9iYqCHhbMVezjFgfQo/ObuWetGc2nD6Mgat1hywUeKxqq1/Q671vOXWnl/3eusCSfLAj47Lpj3WRASBWZpcnN0GmUKWzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABBxqw3QfVEAooOO3bRi6KjzizyC253mmJUN2/QnyvOn/pu63Q3RkJqL0PwucFYzGbe4DHlaCmyqOHzmhDthYd+8SBnNlY29uZCACKgYIgP252AYaNHczdmVkazRid2dncmdsNXRudW5sd2U1NTZ1ZGFzNmNtd2V5NmpscTNubnJzenhneDdzZGEgASpHMEUCIBfnDlrohYpogNXCkbH/qVPFVmNwxqFQAfyZQU3maBDQAiEA5MLq0FL03evNFhs5ur98v0bgxJu688KimUEJ6MnmeGkKrwIKHGhlcm1lc2guaWRlbnRpdHkudjEuUm9vdENlcnQSjQEKGm9fdzN2ZWRrNGJ3Z2dyZ2w1dG51bmx3ZTU1GmUKWzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABBxqw3QfVEAooOO3bRi6KjzizyC253mmJUN2/QnyvOn/pu63Q3RkJqL0PwucFYzGbe4DHlaCmyqOHzmhDthYd+8SBnNlY29uZCADKgYIgP252AYaNGRqb3VoM3VlZzd5am1wYXhiZ2RxZnVkbXNmYmdrcGNoZHl6bWk0emhubzVqa3MydTJ0d3EgASpHMEUCIGFTEYxaHQ4yfD1Jnu0IZJuQEIPOxBIVaxBoA3SGQwHPAiEAoeVfi1v0u02w6O8cIVS1xYCQ01sPqXQhzuKkt5Jyz90yBXZwcy0xEvgCCh9oZXJtZXNoLmlkZW50aXR5LnYxLk1hY2hpbmVDZXJ0EtMBChpvX3czdmVkazRid2dncmdsNXRudW5sd2U1NRIabV83eHpkY21iZnNqNTdpZTVwc3lpbWsyeGsaWzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJNir1kkzJoOKSq84C28D8uoS6oaU2uWSiarRxeY7m8mzKwJPFe+WyGShLgfuHEccmb02fcs0SEqw5Rx8kI4qVEqBgiA/bnYBjI0aHVleTJsczdmZmxrYXNsaGxnbnlheGZ2bjVnNGFkdXFueW92Z2JncmFocXp4bTU3YWRvcRo0ZGpvdWgzdWVnN3lqbXBheGJnZHFmdWRtc2ZiZ2twY2hkeXptaTR6aG5vNWprczJ1MnR3cSABKkcwRQIhAKx1W2jpdu1uIQyDW0KvYm5dp98D4xVt3OJxcRdTb9ZqAiApYAv+769AppFuhzt0mZZucJvifQib0vuIxcxBapbuJg==",
+      "now": "2026-12-15T00:00:00Z",
+      "err": "",
+      "want": "m_7xzdcmbfsj57ie5psyimk2xk"
+    },
+    {
+      "name": "credentials grant",
+      "kind": "credentials",
+      "input": "KoEICrQCChxoZXJtZXNoLmlkZW50aXR5LnYxLlJvb3RDZXJ0EpMBChpvX3czdmVkazRid2dncmdsNXRudW5sd2U1NRprClswWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAASJh8PO1phfYmKgh4WzFXs4xYH0KPzm7lnrRnNpw+jIGrdYcsFHisaqtf0Ou9bzl1p5f93rrAknywI+Oy6Y91kQEgVmaXJzdBoFbGludXggASoGCID9udgGGjR3M3ZlZGs0YndnZ3JnbDV0bnVubHdlNTU2dWRhczZjbXdleTZqbHEzbm5yc3p4Z3g3c2RhIAEqRjBEAiAkr2JKVdOQwk25VRgZj62IOi8ZHPF6gygBUnWpCjPsmAIgXjeyoZE1AwtCHEdyGMciv0HmqezvyvGB2ndn/bz5yvEKlQMKHGhlcm1lc2guaWRlbnRpdHkudjEuUm9vdENlcnQS8wEKGm9fdzN2ZWRrNGJ3Z2dyZ2w1dG51bmx3ZTU1GmQKWzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABImHw87WmF9iYqCHhbMVezjFgfQo/ObuWetGc2nD6Mgat1hywUeKxqq1/Q671vOXWnl/3eusCSfLAj47Lpj3WRASBWZpcnN0GmUKWzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABBxqw3QfVEAooOO3bRi6KjzizyC253mmJUN2/QnyvOn/pu63Q3RkJqL0PwucFYzGbe4DHlaCmyqOHzmhDthYd+8SBnNlY29uZCACKgYIgP252AYaNHczdmVkazRid2dncmdsNXRudW5sd2U1NTZ1ZGFzNmNtd2V5NmpscTNubnJzenhneDdzZGEgASpHMEUCIBfnDlrohYpogNXCkbH/qVPFVmNwxqFQAfyZQU3maBDQAiEA5MLq0FL03evNFhs5ur98v0bgxJu688KimUEJ6MnmeGkKrwIKHGhlcm1lc2guaWRlbnRpdHkudjEuUm9vdENlcnQSjQEKGm9fdzN2ZWRrNGJ3Z2dyZ2w1dG51bmx3ZTU1GmUKWzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABBxqw3QfVEAooOO3bRi6KjzizyC253mmJUN2/QnyvOn/pu63Q3RkJqL0PwucFYzGbe4DHlaCmyqOHzmhDthYd+8SBnNlY29uZCADKgYIgP252AYaNGRqb3VoM3VlZzd5am1wYXhiZ2RxZnVkbXNmYmdrcGNoZHl6bWk0emhubzVqa3MydTJ0d3EgASpHMEUCIGFTEYxaHQ4yfD1Jnu0IZJuQEIPOxBIVaxBoA3SGQwHPAiEAoeVfi1v0u02w6O8cIVS1xYCQ01sPqXQhzuKkt5Jyz90ahAMKGWhlcm1lc2guaWRlbnRpdHkudjEuR3JhbnQS5QEKGm9fdzN2ZWRrNGJ3Z2dyZ2w1dG51bmx3ZTU1EgNnXzEYAiIaY195cGRvdGR6Z2ZsaXViZzRkdmpwcWthdTIqWzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABEMKoXOseIziLClUy3jq1nUmGJ77FeMdQgTYruHwAC3l1BVfKurVilqS6Hna2xFzRz6flSm1DKj4Z1JkpbuXJlIyBkNsYXVkZToabV83eHpkY21iZnNqNTdpZTVwc3lpbWsyeGs6ASpKBmNsYXVkZWADagYIgJy42AZyBgiAttbZBroBBWNfb2xkGjRkam91aDN1ZWc3eWptcGF4YmdkcWZ1ZG1zZmJna3BjaGR5em1pNHpobm81amtzMnUydHdxIAEqRzBFAiBx8XvSWOc/0tdhK9wsSTdZQxyKXceq+RmcTY4lSjJRmQIhALKONHumlPffmzjWLJNWBtApx92+DS0FBu3u5OTpwOOI",
+      "now": "2026-12-15T00:00:00Z",
+      "err": "",
+      "want": "c_ypdotdzgfliubg4dvjpqkau2"
+    },
+    {
+      "name": "credentials expired grant",
+      "kind": "credentials",
+      "input": "KoEICrQCChxoZXJtZXNoLmlkZW50aXR5LnYxLlJvb3RDZXJ0EpMBChpvX3czdmVkazRid2dncmdsNXRudW5sd2U1NRprClswWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAASJh8PO1phfYmKgh4WzFXs4xYH0KPzm7lnrRnNpw+jIGrdYcsFHisaqtf0Ou9bzl1p5f93rrAknywI+Oy6Y91kQEgVmaXJzdBoFbGludXggASoGCID9udgGGjR3M3ZlZGs0YndnZ3JnbDV0bnVubHdlNTU2dWRhczZjbXdleTZqbHEzbm5yc3p4Z3g3c2RhIAEqRjBEAiAkr2JKVdOQwk25VRgZj62IOi8ZHPF6gygBUnWpCjPsmAIgXjeyoZE1AwtCHEdyGMciv0HmqezvyvGB2ndn/bz5yvEKlQMKHGhlcm1lc2guaWRlbnRpdHkudjEuUm9vdENlcnQS8wEKGm9fdzN2ZWRrNGJ3Z2dyZ2w1dG51bmx3ZTU1GmQKWzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABImHw87WmF9iYqCHhbMVezjFgfQo/ObuWetGc2nD6Mgat1hywUeKxqq1/Q671vOXWnl/3eusCSfLAj47Lpj3WRASBWZpcnN0GmUKWzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABBxqw3QfVEAooOO3bRi6KjzizyC253mmJUN2/QnyvOn/pu63Q3RkJqL0PwucFYzGbe4DHlaCmyqOHzmhDthYd+8SBnNlY29uZCACKgYIgP252AYaNHczdmVkazRid2dncmdsNXRudW5sd2U1NTZ1ZGFzNmNtd2V5NmpscTNubnJzenhneDdzZGEgASpHMEUCIBfnDlrohYpogNXCkbH/qVPFVmNwxqFQAfyZQU3maBDQAiEA5MLq0FL03evNFhs5ur98v0bgxJu688KimUEJ6MnmeGkKrwIKHGhlcm1lc2guaWRlbnRpdHkudjEuUm9vdENlcnQSjQEKGm9fdzN2ZWRrNGJ3Z2dyZ2w1dG51bmx3ZTU1GmUKWzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABBxqw3QfVEAooOO3bRi6KjzizyC253mmJUN2/QnyvOn/pu63Q3RkJqL0PwucFYzGbe4DHlaCmyqOHzmhDthYd+8SBnNlY29uZCADKgYIgP252AYaNGRqb3VoM3VlZzd5am1wYXhiZ2RxZnVkbXNmYmdrcGNoZHl6bWk0emhubzVqa3MydTJ0d3EgASpHMEUCIGFTEYxaHQ4yfD1Jnu0IZJuQEIPOxBIVaxBoA3SGQwHPAiEAoeVfi1v0u02w6O8cIVS1xYCQ01sPqXQhzuKkt5Jyz90ahAMKGWhlcm1lc2guaWRlbnRpdHkudjEuR3JhbnQS5QEKGm9fdzN2ZWRrNGJ3Z2dyZ2w1dG51bmx3ZTU1EgNnXzEYAiIaY195cGRvdGR6Z2ZsaXViZzRkdmpwcWthdTIqWzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABEMKoXOseIziLClUy3jq1nUmGJ77FeMdQgTYruHwAC3l1BVfKurVilqS6Hna2xFzRz6flSm1DKj4Z1JkpbuXJlIyBkNsYXVkZToabV83eHpkY21iZnNqNTdpZTVwc3lpbWsyeGs6ASpKBmNsYXVkZWADagYIgJy42AZyBgiAttbZBroBBWNfb2xkGjRkam91aDN1ZWc3eWptcGF4YmdkcWZ1ZG1zZmJna3BjaGR5em1pNHpobm81amtzMnUydHdxIAEqRzBFAiBx8XvSWOc/0tdhK9wsSTdZQxyKXceq+RmcTY4lSjJRmQIhALKONHumlPffmzjWLJNWBtApx92+DS0FBu3u5OTpwOOI",
+      "now": "2026-12-31T00:06:00Z",
+      "err": "grant: expired"
+    },
+    {
+      "name": "credentials device",
+      "kind": "credentials",
+      "input": "KoEICrQCChxoZXJtZXNoLmlkZW50aXR5LnYxLlJvb3RDZXJ0EpMBChpvX3czdmVkazRid2dncmdsNXRudW5sd2U1NRprClswWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAASJh8PO1phfYmKgh4WzFXs4xYH0KPzm7lnrRnNpw+jIGrdYcsFHisaqtf0Ou9bzl1p5f93rrAknywI+Oy6Y91kQEgVmaXJzdBoFbGludXggASoGCID9udgGGjR3M3ZlZGs0YndnZ3JnbDV0bnVubHdlNTU2dWRhczZjbXdleTZqbHEzbm5yc3p4Z3g3c2RhIAEqRjBEAiAkr2JKVdOQwk25VRgZj62IOi8ZHPF6gygBUnWpCjPsmAIgXjeyoZE1AwtCHEdyGMciv0HmqezvyvGB2ndn/bz5yvEKlQMKHGhlcm1lc2guaWRlbnRpdHkudjEuUm9vdENlcnQS8wEKGm9fdzN2ZWRrNGJ3Z2dyZ2w1dG51bmx3ZTU1GmQKWzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABImHw87WmF9iYqCHhbMVezjFgfQo/ObuWetGc2nD6Mgat1hywUeKxqq1/Q671vOXWnl/3eusCSfLAj47Lpj3WRASBWZpcnN0GmUKWzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABBxqw3QfVEAooOO3bRi6KjzizyC253mmJUN2/QnyvOn/pu63Q3RkJqL0PwucFYzGbe4DHlaCmyqOHzmhDthYd+8SBnNlY29uZCACKgYIgP252AYaNHczdmVkazRid2dncmdsNXRudW5sd2U1NTZ1ZGFzNmNtd2V5NmpscTNubnJzenhneDdzZGEgASpHMEUCIBfnDlrohYpogNXCkbH/qVPFVmNwxqFQAfyZQU3maBDQAiEA5MLq0FL03evNFhs5ur98v0bgxJu688KimUEJ6MnmeGkKrwIKHGhlcm1lc2guaWRlbnRpdHkudjEuUm9vdENlcnQSjQEKGm9fdzN2ZWRrNGJ3Z2dyZ2w1dG51bmx3ZTU1GmUKWzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABBxqw3QfVEAooOO3bRi6KjzizyC253mmJUN2/QnyvOn/pu63Q3RkJqL0PwucFYzGbe4DHlaCmyqOHzmhDthYd+8SBnNlY29uZCADKgYIgP252AYaNGRqb3VoM3VlZzd5am1wYXhiZ2RxZnVkbXNmYmdrcGNoZHl6bWk0emhubzVqa3MydTJ0d3EgASpHMEUCIGFTEYxaHQ4yfD1Jnu0IZJuQEIPOxBIVaxBoA3SGQwHPAiEAoeVfi1v0u02w6O8cIVS1xYCQ01sPqXQhzuKkt5Jyz90isQIKI2hlcm1lc2guaWRlbnRpdHkudjEuT3duZXJEZXZpY2VDZXJ0EogBChpvX3czdmVkazRid2dncmdsNXRudW5sd2U1NRJbMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEXdgJ/B3WzLXlqg+0LUv+SsZmRWvh4/8lGbvmGnMAgogE+9vsB9voiaZ5K5w6Pb1uJ7rJx2koSXCklmGiBCHv1hoFcGhvbmUiBgiA/bnYBho0ZGpvdWgzdWVnN3lqbXBheGJnZHFmdWRtc2ZiZ2twY2hkeXptaTR6aG5vNWprczJ1MnR3cSABKkcwRQIgcMYMdiFinaZfn70ZBHULTYYkD3q52dOowoscACXSlmkCIQCkn6IOTuNYsb3r7lpGMrJQIOjMYmSiUKnjDFZMfNzDxg==",
+      "now": "2026-12-15T00:00:00Z",
+      "err": "",
+      "want": "o_w3vedk4bwggrgl5tnunlwe55"
+    },
+    {
+      "name": "credentials short chain",
+      "kind": "credentials",
+      "input": "KrcCCrQCChxoZXJtZXNoLmlkZW50aXR5LnYxLlJvb3RDZXJ0EpMBChpvX3czdmVkazRid2dncmdsNXRudW5sd2U1NRprClswWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAASJh8PO1phfYmKgh4WzFXs4xYH0KPzm7lnrRnNpw+jIGrdYcsFHisaqtf0Ou9bzl1p5f93rrAknywI+Oy6Y91kQEgVmaXJzdBoFbGludXggASoGCID9udgGGjR3M3ZlZGs0YndnZ3JnbDV0bnVubHdlNTU2dWRhczZjbXdleTZqbHEzbm5yc3p4Z3g3c2RhIAEqRjBEAiAkr2JKVdOQwk25VRgZj62IOi8ZHPF6gygBUnWpCjPsmAIgXjeyoZE1AwtCHEdyGMciv0HmqezvyvGB2ndn/bz5yvES+AIKH2hlcm1lc2guaWRlbnRpdHkudjEuTWFjaGluZUNlcnQS0wEKGm9fdzN2ZWRrNGJ3Z2dyZ2w1dG51bmx3ZTU1EhptXzd4emRjbWJmc2o1N2llNXBzeWltazJ4axpbMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEk2KvWSTMmg4pKrzgLbwPy6hLqhpTa5ZKJqtHF5jubybMrAk8V75bIZKEuB+4cRxyZvTZ9yzRISrDlHHyQjipUSoGCID9udgGMjRodWV5MmxzN2ZmbGthc2xobGdueWF4ZnZuNWc0YWR1cW55b3ZnYmdyYWhxenhtNTdhZG9xGjRkam91aDN1ZWc3eWptcGF4YmdkcWZ1ZG1zZmJna3BjaGR5em1pNHpobm81amtzMnUydHdxIAEqRzBFAiEArHVbaOl27W4hDINbQq9ibl2n3wPjFW3c4nFxF1Nv1moCIClgC/7vr0CmkW6HO3SZlm5wm+J9CJvS+4jFzEFqlu4m",
+      "now": "2026-12-15T00:00:00Z",
+      "err": "",
+      "want": "m_7xzdcmbfsj57ie5psyimk2xk"
+    },
+    {
+      "name": "credentials fork",
+      "kind": "credentials",
+      "input": "KsEFCrQCChxoZXJtZXNoLmlkZW50aXR5LnYxLlJvb3RDZXJ0EpMBChpvX3czdmVkazRid2dncmdsNXRudW5sd2U1NRprClswWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAASJh8PO1phfYmKgh4WzFXs4xYH0KPzm7lnrRnNpw+jIGrdYcsFHisaqtf0Ou9bzl1p5f93rrAknywI+Oy6Y91kQEgVmaXJzdBoFbGludXggASoGCID9udgGGjR3M3ZlZGs0YndnZ3JnbDV0bnVubHdlNTU2dWRhczZjbXdleTZqbHEzbm5yc3p4Z3g3c2RhIAEqRjBEAiAkr2JKVdOQwk25VRgZj62IOi8ZHPF6gygBUnWpCjPsmAIgXjeyoZE1AwtCHEdyGMciv0HmqezvyvGB2ndn/bz5yvEKhwMKHGhlcm1lc2guaWRlbnRpdHkudjEuUm9vdENlcnQS5AEKGm9fdzN2ZWRrNGJ3Z2dyZ2w1dG51bmx3ZTU1Gl0KWzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABImHw87WmF9iYqCHhbMVezjFgfQo/ObuWetGc2nD6Mgat1hywUeKxqq1/Q671vOXWnl/3eusCSfLAj47Lpj3WRAaXQpbMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEXdgJ/B3WzLXlqg+0LUv+SsZmRWvh4/8lGbvmGnMAgogE+9vsB9voiaZ5K5w6Pb1uJ7rJx2koSXCklmGiBCHv1iACKgYIgP252AYaNHczdmVkazRid2dncmdsNXRudW5sd2U1NTZ1ZGFzNmNtd2V5NmpscTNubnJzenhneDdzZGEgASpIMEYCIQDw1S/5qUylI+6k4gC7aOAsIkyYVZVPiOzGLf/i4vV09QIhAKDeb5eYwlIvUeTpCXQ8Q7v2DaTjFoO7XhSfR0XUla12EvgCCh9oZXJtZXNoLmlkZW50aXR5LnYxLk1hY2hpbmVDZXJ0EtMBChpvX3czdmVkazRid2dncmdsNXRudW5sd2U1NRIabV83eHpkY21iZnNqNTdpZTVwc3lpbWsyeGsaWzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJNir1kkzJoOKSq84C28D8uoS6oaU2uWSiarRxeY7m8mzKwJPFe+WyGShLgfuHEccmb02fcs0SEqw5Rx8kI4qVEqBgiA/bnYBjI0aHVleTJsczdmZmxrYXNsaGxnbnlheGZ2bjVnNGFkdXFueW92Z2JncmFocXp4bTU3YWRvcRo0ZGpvdWgzdWVnN3lqbXBheGJnZHFmdWRtc2ZiZ2twY2hkeXptaTR6aG5vNWprczJ1MnR3cSABKkcwRQIhAKx1W2jpdu1uIQyDW0KvYm5dp98D4xVt3OJxcRdTb9ZqAiApYAv+769AppFuhzt0mZZucJvifQib0vuIxcxBapbuJg==",
+      "now": "2026-12-15T00:00:00Z",
+      "err": "conflicting root cert v2"
+    },
+    {
+      "name": "credentials no subject",
+      "kind": "credentials",
+      "input": "KoEICrQCChxoZXJtZXNoLmlkZW50aXR5LnYxLlJvb3RDZXJ0EpMBChpvX3czdmVkazRid2dncmdsNXRudW5sd2U1NRprClswWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAASJh8PO1phfYmKgh4WzFXs4xYH0KPzm7lnrRnNpw+jIGrdYcsFHisaqtf0Ou9bzl1p5f93rrAknywI+Oy6Y91kQEgVmaXJzdBoFbGludXggASoGCID9udgGGjR3M3ZlZGs0YndnZ3JnbDV0bnVubHdlNTU2dWRhczZjbXdleTZqbHEzbm5yc3p4Z3g3c2RhIAEqRjBEAiAkr2JKVdOQwk25VRgZj62IOi8ZHPF6gygBUnWpCjPsmAIgXjeyoZE1AwtCHEdyGMciv0HmqezvyvGB2ndn/bz5yvEKlQMKHGhlcm1lc2guaWRlbnRpdHkudjEuUm9vdENlcnQS8wEKGm9fdzN2ZWRrNGJ3Z2dyZ2w1dG51bmx3ZTU1GmQKWzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABImHw87WmF9iYqCHhbMVezjFgfQo/ObuWetGc2nD6Mgat1hywUeKxqq1/Q671vOXWnl/3eusCSfLAj47Lpj3WRASBWZpcnN0GmUKWzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABBxqw3QfVEAooOO3bRi6KjzizyC253mmJUN2/QnyvOn/pu63Q3RkJqL0PwucFYzGbe4DHlaCmyqOHzmhDthYd+8SBnNlY29uZCACKgYIgP252AYaNHczdmVkazRid2dncmdsNXRudW5sd2U1NTZ1ZGFzNmNtd2V5NmpscTNubnJzenhneDdzZGEgASpHMEUCIBfnDlrohYpogNXCkbH/qVPFVmNwxqFQAfyZQU3maBDQAiEA5MLq0FL03evNFhs5ur98v0bgxJu688KimUEJ6MnmeGkKrwIKHGhlcm1lc2guaWRlbnRpdHkudjEuUm9vdENlcnQSjQEKGm9fdzN2ZWRrNGJ3Z2dyZ2w1dG51bmx3ZTU1GmUKWzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABBxqw3QfVEAooOO3bRi6KjzizyC253mmJUN2/QnyvOn/pu63Q3RkJqL0PwucFYzGbe4DHlaCmyqOHzmhDthYd+8SBnNlY29uZCADKgYIgP252AYaNGRqb3VoM3VlZzd5am1wYXhiZ2RxZnVkbXNmYmdrcGNoZHl6bWk0emhubzVqa3MydTJ0d3EgASpHMEUCIGFTEYxaHQ4yfD1Jnu0IZJuQEIPOxBIVaxBoA3SGQwHPAiEAoeVfi1v0u02w6O8cIVS1xYCQ01sPqXQhzuKkt5Jyz90=",
+      "now": "2026-12-15T00:00:00Z",
+      "err": "credentials carry no subject"
+    }
+  ],
+  "message": {
+    "private": "N/N6Zzili/+2iIcEmBxg7dQe/AB5uwne5WXwO1GU1P0=",
+    "public": "/89ClPdM33MUZfzuLOPbQXHxtrAJ+xA62tggLPhQwQY=",
+    "inbox": "m_7xzdcmbfsj57ie5psyimk2xk",
+    "id": "msg-1",
+    "sealed": "zOFT0gdoZwYMKVZmul6VdPbxXrFmbi66/D47fLbHDz4hWSiQ/8kZWKRF25elPjwm42ayxkang0eIckHWeTsbo3GCC8qVFHEUyyOp4cFA4L5bRYEu",
+    "plain": "ChpvX3czdmVkazRid2dncmdsNXRudW5sd2U1NRIGc2VhbGVk"
+  },
+  "notice": {
+    "private": "C3ReTGUCdImCxcWRTjrqibve9OH5/l7gfjNvLCgJOjc=",
+    "public": "zmsS6aegX06vLs2CgA/uzZZT56LlPLOLpOj9BfzHnxI=",
+    "sealed": "4KK0lX4W7B12pjDgAuznbj7jx4txG2e5/Y5dd2RJCQSlJ8JG43O1mNnqpmAahCIce9GICWNnTUD65LIkM0/r9Yv3RSclacTiuLQA1lO133Wj8MFe",
+    "plain": "ChpvX3czdmVkazRid2dncmdsNXRudW5sd2U1NRIGc2VhbGVk"
+  }
+}

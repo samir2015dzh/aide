@@ -24,3 +24,4 @@ xcuserdata/
 # The iPhone app: the core and the archive (scripts/build-core.sh, ios.yml), and the project xcodegen makes.
 apps/ios/build/
 apps/ios/Aide.xcodeproj/
+/rust/target/
