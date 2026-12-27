@@ -20,7 +20,8 @@ every binary raced, or none).
 
 It prints what it chose and why, and writes for the workflow, in
 $GITHUB_OUTPUT: mode (full, selective, docs), unit (packages, or empty),
-e2e (true/false), race (AIDE_E2E_RACE: 1, or empty for none);
+e2e (true/false), race (AIDE_E2E_RACE: 1, or empty for none), rust
+(true/false: whether the Rust relay's image is built, 工单 #320);
 and the same report to $GITHUB_STEP_SUMMARY.
 """
 
@@ -53,6 +54,10 @@ E2E_READS_FILES = {"package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml",
 BINARIES = ["./cmd/aide-relay", "./cmd/aided", "./cmd/aide",
             "./internal/provider/acp/fakeacp", "./bench/fakecodex"]
 UNIT_ROOTS = ("cmd/", "internal/", "pkg/")  # make test's packages
+# The Rust components (工单 #320): the rust job tests them. Of them,
+# pkg/identity's tests read the golden samples and the Unicode tables.
+RUST_PREFIX = "rust/"
+RUST_READ_BY_IDENTITY = ("rust/crates/aide-identity/tests/golden/", "rust/crates/aide-identity/src/unicode_tables.rs")
 
 
 def run(*args):
@@ -110,9 +115,14 @@ def choose(files, mod, dirs):
     e2e_reads = []
     e2e_code = False
     quiet = []            # docs and Android: nothing on this line reads them
+    rust = []             # the Rust components: the rust job's
     for f in files:
         pkg = package_of(f, dirs)
-        if f in FULL_FILES or f.startswith(FULL_PREFIXES):
+        if f.startswith(RUST_PREFIX):
+            rust.append(f)
+            if f.startswith(RUST_READ_BY_IDENTITY) and "pkg/identity" in dirs:
+                tests_only.add("pkg/identity")
+        elif f in FULL_FILES or f.startswith(FULL_PREFIXES):
             full.append(f + " (build, CI, scripts or protocol)")
         elif pkg in CORE:
             full.append(f + " (shared core package %s)" % pkg)
@@ -134,11 +144,11 @@ def choose(files, mod, dirs):
 
     if full:
         report += ["Everything runs, for:"] + ["  " + x for x in full]
-        return "full", None, True, "1", report
-    if not (changed or tests_only or e2e_reads or e2e_code):
+        return "full", None, True, "1", True, report
+    if not (changed or tests_only or e2e_reads or e2e_code or rust):
         report += ["Only docs or the Android app changed: the Go tests and the end-to-end suite are skipped."]
         report += ["  " + f for f in quiet]
-        return "docs", [], False, "", report
+        return "docs", [], False, "", False, report
 
     changed_ip = {dirs[d] for d in changed}
     tests_ip = {dirs[d] for d in tests_only}
@@ -164,6 +174,8 @@ def choose(files, mod, dirs):
         report.append("Files the end-to-end suite reads changed: " + ", ".join(e2e_reads))
     if quiet:
         report.append("Not read by this line (docs, Android): " + ", ".join(quiet))
+    if rust:
+        report.append("The Rust components changed (the rust job, and their image is built): %d files" % len(rust))
     skipped = [p for p in unit_all if p not in unit]
     report.append("Unit tests run (%d): %s" % (len(unit), " ".join(p[len(mod) + 1:] for p in unit) or "none"))
     report.append("Unit tests skipped (%d): %s" % (len(skipped), " ".join(p[len(mod) + 1:] for p in skipped) or "none"))
@@ -172,7 +184,7 @@ def choose(files, mod, dirs):
         report.append("Race detector: " + ("on every binary (the changes reach %s)" % ", ".join(race) if race
                       else "off (no binary's code changed); main's push and the daily run race them all"))
     race_env = "1" if race else ""
-    return "selective", unit, e2e, race_env, report
+    return "selective", unit, e2e, race_env, bool(rust), report
 
 
 def main():
@@ -183,11 +195,11 @@ def main():
 
     mod = module()
     if a.event != "pull_request":
-        mode, unit, e2e, race = "full", None, True, "1"
+        mode, unit, e2e, race, rust = "full", None, True, "1", True
         report = ["%s: everything runs, the race detector on every binary." % a.event]
     else:
         files = run("git", "diff", "--name-only", "--no-renames", a.base + "...HEAD").split()
-        mode, unit, e2e, race, report = choose(files, mod, packages(mod))
+        mode, unit, e2e, race, rust, report = choose(files, mod, packages(mod))
         report.insert(0, "Files changed against %s: %d" % (a.base, len(files)))
 
     unit_out = "./cmd/... ./internal/... ./pkg/..." if unit is None else " ".join(unit)
@@ -195,7 +207,7 @@ def main():
     print("\n".join(report))
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as o:
-            o.write("mode=%s\nunit=%s\ne2e=%s\nrace=%s\n" % (mode, unit_out, "true" if e2e else "false", race))
+            o.write("mode=%s\nunit=%s\ne2e=%s\nrace=%s\nrust=%s\n" % (mode, unit_out, "true" if e2e else "false", race, "true" if rust else "false"))
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as o:
             o.write("### What this run tests (scripts/ci_select.py)\n```\n" + "\n".join(report) + "\n```\n")
