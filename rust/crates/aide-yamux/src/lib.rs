@@ -11,4 +11,4 @@ mod session;
 mod stream;
 
 pub use session::{Config, Session};
-pub use stream::Stream;
+pub use stream::{Closer, Stream};

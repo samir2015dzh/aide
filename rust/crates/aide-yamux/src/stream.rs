@@ -269,6 +269,12 @@ impl Stream {
         self.core.close(&self.shared);
     }
 
+    /// A handle that half-closes this stream (FIN) from elsewhere: from a task
+    /// that does not hold it, once it is split for reading and writing.
+    pub fn closer(&self) -> Closer {
+        Closer { core: self.core.clone(), shared: self.shared.clone() }
+    }
+
     /// Resets the stream (RST): both ends' reads and writes fail.
     pub fn reset(&mut self) {
         {
@@ -387,6 +393,19 @@ impl AsyncWrite for Stream {
         let r = std::task::ready!(this.poll_pending(cx));
         this.core.close(&this.shared);
         Poll::Ready(r)
+    }
+}
+
+/// Half-closes a stream (FIN), as `Stream::close`.
+#[derive(Clone)]
+pub struct Closer {
+    core: Arc<StreamCore>,
+    shared: Arc<Shared>,
+}
+
+impl Closer {
+    pub fn close(&self) {
+        self.core.close(&self.shared);
     }
 }
 
