@@ -1,0 +1,12 @@
+# rust/
+
+Aide's components in Rust (工单 #319). They speak the same protocol as the Go code and replace it one component at a time, aide-relay first; Go's end-to-end suite is what each one must pass.
+
+| Crate | What it is |
+|---|---|
+| `crates/aide-proto` | The messages and Connect services of `proto/` (buffa + connectrpc), generated at build time from `aide.binpb` |
+| `crates/aide-identity` | `pkg/identity`'s keys, signed envelopes, trust chain and sealing |
+
+- `make generate` rebuilds `crates/aide-proto/aide.binpb` from `proto/` (CI checks it is current); building needs neither buf nor protoc.
+- `make test-rust` runs what CI runs: `cargo fmt --check`, `clippy -D warnings`, `cargo test`.
+- Golden samples shared with the Go code are in `crates/aide-identity/tests/golden`: `go.json` is made by `go test ./pkg/identity -run TestRustGolden -update-rust-golden` and checked by the Rust tests; `rust.json` is made by `AIDE_UPDATE_GOLDEN=1 cargo test -p aide-identity --test golden` and checked by the Go tests. Each side verifies what the other signed and opens what the other sealed, and the error texts must match word for word, since the relay hands them to peers.

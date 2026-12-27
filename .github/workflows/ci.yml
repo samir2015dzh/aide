@@ -253,15 +253,47 @@ jobs:
             (cd e2e && AIDE_E2E_BIN_DIR="$RUNNER_TEMP/bin-head" AIDE_E2E_UPGRADE_FROM="$RUNNER_TEMP/bin-$t" "$RUNNER_TEMP/e2e.test" -test.run '^TestUpgradeFromRelease$' -test.count=1 -test.v -test.timeout=10m)
             echo "::endgroup::"
           done
+  # The Rust components (工单 #319, rust/): formatted, linted, tested; the
+  # descriptor set their code is generated from matches proto/; the golden
+  # samples shared with pkg/identity check both ways (the Go half runs in go).
+  rust:
+    needs: select
+    if: needs.select.outputs.mode != 'docs'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: descriptor set matches proto/
+        working-directory: .
+        run: |
+          go tool buf build --exclude-source-info --as-file-descriptor-set -o rust/crates/aide-proto/aide.binpb
+          git diff --exit-code -- rust/crates/aide-proto/aide.binpb || { echo "::error::run make generate"; exit 1; }
+      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: rust-${{ runner.os }}-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: rust-${{ runner.os }}-
+      - run: cargo fmt --all --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
   # One check for the whole Linux line, whatever select skipped: red when any
   # part of it failed, green when each passed or was skipped by select.
   linux:
-    needs: [select, go, e2e-build, e2e, e2e-ledger, upgrade]
+    needs: [select, go, e2e-build, e2e, e2e-ledger, upgrade, rust]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - env:
-          RESULTS: select=${{ needs.select.result }} go=${{ needs.go.result }} e2e-build=${{ needs.e2e-build.result }} e2e=${{ needs.e2e.result }} e2e-ledger=${{ needs.e2e-ledger.result }} upgrade=${{ needs.upgrade.result }}
+          RESULTS: select=${{ needs.select.result }} go=${{ needs.go.result }} e2e-build=${{ needs.e2e-build.result }} e2e=${{ needs.e2e.result }} e2e-ledger=${{ needs.e2e-ledger.result }} upgrade=${{ needs.upgrade.result }} rust=${{ needs.rust.result }}
           MODE: ${{ needs.select.outputs.mode }}
         run: |
           echo "mode: $MODE; $RESULTS"
