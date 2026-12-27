@@ -295,6 +295,11 @@ impl Server {
         let trust = Trust::new(owner_id);
         trust.accept_root_chain(&rc).map_err(|e| format!("stored root chain of {owner_id}: {e}"))?;
         let revocations = self.store.revocations().map_err(store_err)?;
+        // The names its machines last reported, kept (工单 #84): each says
+        // its own again, and its version, once it is back.
+        let reported = (self.store.machine_names().map_err(store_err)?.into_iter())
+            .map(|(id, name)| (id, aide_proto::aide::relay::v1::ReportStatusRequest { name, ..Default::default() }))
+            .collect();
         let t = Arc::new(Tenant {
             owner_id: owner_id.to_string(),
             trust,
@@ -306,7 +311,7 @@ impl Server {
                 peers: HashMap::new(),
                 last_seen: HashMap::new(),
                 revocations,
-                reported: HashMap::new(),
+                reported,
                 watchers: HashMap::new(),
                 owner_watchers: HashMap::new(),
                 inbox_watchers: HashMap::new(),

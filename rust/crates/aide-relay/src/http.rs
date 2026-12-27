@@ -175,19 +175,15 @@ async fn handle(s: Arc<Server>, remote: SocketAddr, mut req: Request<Incoming>) 
 /// acks), at most `transport.MaxPublicCall`.
 async fn public(s: Arc<Server>, remote: SocketAddr, mut req: Request<Incoming>) -> Resp {
     use aide_proto::aide::relay::v1::RelayPublicServiceExt;
-    use tower_service::Service;
     let limits = connectrpc::Limits::default()
         .with_max_request_body_size(crate::limits::MAX_PUBLIC_CALL)
         .with_max_message_size(crate::limits::MAX_PUBLIC_CALL);
-    let router = RelayPublicServiceExt::register(Arc::new(crate::rpc::PublicSvc(s)), connectrpc::Router::new());
+    let router = RelayPublicServiceExt::register(Arc::new(crate::rpc::PublicSvc(s.clone())), connectrpc::Router::new());
     let mut svc = connectrpc::ConnectRpcService::new(router)
         .with_limits(limits)
         .with_compression(connectrpc::CompressionRegistry::new());
     req.extensions_mut().insert(crate::rpc::RemoteAddr(remote.to_string()));
-    let r = match svc.call(req).await {
-        Ok(r) => r,
-        Err(e) => match e {},
-    };
+    let r = crate::callsize::call(&s, "anybody", crate::limits::MAX_PUBLIC_CALL, &mut svc, req).await;
     let (parts, body) = r.into_parts();
     let body = http_body_util::BodyExt::collect(body).await.map(|c| c.to_bytes()).unwrap_or_default();
     Response::from_parts(parts, Full::new(body))

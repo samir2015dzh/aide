@@ -13,7 +13,6 @@ use http::{Request, Response, StatusCode};
 use http_body_util::{Either, Full};
 use hyper::body::Incoming;
 use hyper_util::rt::{TokioExecutor, TokioIo};
-use tower_service::Service;
 
 use crate::limits::{MAX_CONTROL_CALL, MAX_CONTROL_CALLS};
 use crate::server::{Peer, Server, grant_expired};
@@ -78,11 +77,9 @@ pub(crate) async fn serve(s: Arc<Server>, p: Arc<Peer>, st: aide_yamux::Stream) 
             if p.role == Role::ROLE_OWNER {
                 crate::metrics::owner_rpc(req.uri().path());
             }
+            let who = p.subject.id.clone();
             req.extensions_mut().insert(PeerCtx(p));
-            let r = match svc.call(req).await {
-                Ok(r) => r,
-                Err(e) => match e {},
-            };
+            let r = crate::callsize::call(&s, &who, MAX_CONTROL_CALL, &mut svc, req).await;
             Ok(r.map(Either::Left))
         }
     });
