@@ -97,7 +97,7 @@ func TestRealDSHDesktopProviders(t *testing.T) {
 			model = m.ID
 		}
 	}
-	if model == "" || !slices.Contains(names, "DeepSeek · deepseek-v4-flash") {
+	if model == "" || !slices.Contains(names, "DeepSeek API · deepseek-v4-flash") {
 		t.Fatalf("the desktop profile's gateway is not offered beside DeepSeek's: %q", names)
 	}
 

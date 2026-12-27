@@ -561,6 +561,45 @@ test("DshHost.attach: a session another DSH process wrote goes in its folder's w
   rmSync(root, { recursive: true, force: true });
 });
 
+// DSH 0.4.0's workspaces have no path but an environment, which has it, and
+// take a session wherever it works, but not one another workspace has.
+test("DshHost.attach on DSH 0.4.0: the folder from the workspace's environment; a session the owner moved stays where it is", async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "hmbattach-")));
+  const workspaces: { id: string; defaultEnvironmentId: string; title: string; sessionIds: string[]; attachSession(id: string): Promise<void> }[] = [];
+  const folders = new Map<string, string>();
+  const resolveBySession = (id: string) => workspaces.find((w) => w.sessionIds.includes(id));
+  const workspaceRegistry = {
+    environments: { mainDirectory: (id: string) => folders.get(id) },
+    resolveBySession,
+    resolveByPath: async (path: string) => workspaces.find((w) => folders.get(w.defaultEnvironmentId) === path),
+    async create(path: string, title?: string) {
+      const n = workspaces.length + 1;
+      folders.set(`env${n}`, path);
+      const w = {
+        id: `w${n}`,
+        defaultEnvironmentId: `env${n}`,
+        title: title ?? basename(path),
+        sessionIds: [] as string[],
+        async attachSession(id: string) {
+          const owner = resolveBySession(id);
+          if (owner && owner !== w) throw new Error(`WORKSPACE_SESSION_OWNED: workspace '${owner.id}' already accounts it`);
+          if (!owner) w.sessionIds.unshift(id);
+        },
+      };
+      workspaces.push(w);
+      return w;
+    },
+  };
+  const services: Record<string, unknown> = { workspaceRegistry, sessionPersistence: { stat: async (id: string) => ({ header: { id, cwd: root } }) } };
+  const host = new DshHost({ get: (n) => services[n] }, "");
+  assert.deepEqual(await host.attach("s1", "demo"), { workspaceId: "w1", path: root, title: "demo", created: true, added: true });
+  const moved = await workspaceRegistry.create("/elsewhere");
+  await moved.attachSession("s2");
+  assert.deepEqual(await host.attach("s2"), { workspaceId: "w2", path: "/elsewhere", title: "elsewhere", created: false, added: false });
+  assert.deepEqual(workspaces.map((w) => w.sessionIds), [["s1"], ["s2"]]);
+  rmSync(root, { recursive: true, force: true });
+});
+
 test("attach over the wire: the title is one short line; DSH's refusal comes back with its code", async () => {
   const host = new FakeHost();
   const { server, r } = await started(host);

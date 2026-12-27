@@ -212,17 +212,18 @@ func zstdFrames(b []byte) ([][2]int, error) {
 	return frames, nil
 }
 
-// knownEvents is the event vocabulary of DSH 0.2.2 (KNOWN_SESSION_EVENT_TYPES
-// of @deepseek-ai/dsh-session 0.2.2-rc.1 and rc.4). DSH marks an event a
+// knownEvents is the event vocabulary of DSH 0.2.2 to 0.4.0
+// (KNOWN_SESSION_EVENT_TYPES of @deepseek-ai/dsh-session, up to 0.4.0-rc.1;
+// none was taken out since). DSH marks an event a
 // reader may skip without knowing it ignorable; one it does not mark could
 // change how the rest of the log reads, so a log with one this does not
 // know is not read.
 var knownEvents = map[string]bool{}
 
 func init() {
-	for _, t := range strings.Fields(`agent-preset/selected agent/inbox/spliced approval/asked approval/decided approval/policy
+	for _, t := range strings.Fields(`action-cards/decision agent-preset/selected agent/inbox/spliced approval/asked approval/decided approval/policy
 		assistant/attempt assistant/message command/done command/run compaction/end compaction/prune compaction/start
-		compaction/summary deliverables/presented developer/message feedback/message-delete feedback/message-put
+		compaction/summary deliverables/presented developer/message environment/change feedback/message-delete feedback/message-put
 		feedback/record goal/change hook/invoked hook/result image/offload job/registered job/settled llm/retry
 		llm/retry-started model/selection permission/preset plan/mode request/context request/header sandbox/mode
 		schedule/change session-log-deepseek/delivery-accepted session/end-seed session/title
@@ -230,7 +231,7 @@ func init() {
 		subagent/model-selection-policy system/message team/member team/message/delivered team/message/queued
 		team/mode team/task todo/write tool-workflow/agent-end tool-workflow/agent-start tool-workflow/run-end
 		tool-workflow/run-start tool/call tool/ptc-dispatch tool/ptc-dispatch-start tool/result turn/end turn/start
-		user/message web/deepseek-search-llm-request working-directory/change workspace/changes`) {
+		user/message web/deepseek-search-llm-request working-directory/change workspace-root/change workspace/changes`) {
 		knownEvents[t] = true
 	}
 }

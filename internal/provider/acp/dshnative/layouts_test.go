@@ -101,3 +101,24 @@ func TestLayoutDefaultHomeGenerations(t *testing.T) {
 		t.Fatalf("read: %d %v", len(evs), err)
 	}
 }
+
+// Layout 3: DSH 0.4.0, whose sessions name the environment they follow
+// (each one that got a message), and whose workspace registry (version 3)
+// keeps the folders apart from the workspaces.
+func TestLayoutDSH040(t *testing.T) {
+	home := t.TempDir()
+	cwd := filepath.Join(home, "proj")
+	writeSession(t, home, map[string]any{"id": "session-040", "cwd": cwd}, true,
+		events(0, ev("environment/change", map[string]any{"id": "0b5f"}), ev("workspace-root/change", map[string]any{"cwd": cwd}), ev("action-cards/decision", map[string]any{})),
+		conversation(3, 1, "列出文件", "有 README"))
+	os.MkdirAll(filepath.Join(home, "storages"), 0o700)
+	os.WriteFile(filepath.Join(home, "storages", "workspace.json"), []byte(`{"unit":{"name":"workspace","version":3},"global":{"archivedSessionIds":["session-040"]},"tables":{"workspaces":{"w":{"title":"proj","defaultEnvironmentId":"0b5f","sessionIds":["session-040"]}},"environments":{"0b5f":{"resources":[{"kind":"dir","path":"/x"}]}}}}`), 0o600)
+
+	if got, want := listed(t, home), []string{"session-040 | 列出文件 | " + cwd + " | "}; !slices.Equal(got, want) {
+		t.Fatalf("listed:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	s, evs, err := Read(home, "session-040")
+	if err != nil || !s.Archived || len(evs) == 0 {
+		t.Fatalf("read: %v %d %v", s, len(evs), err)
+	}
+}

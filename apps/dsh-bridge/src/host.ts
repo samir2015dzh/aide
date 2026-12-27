@@ -10,7 +10,8 @@
 // one typed in its own window would.
 //
 // discard (工单 #317) deletes a session Aide made that never got a message.
-// No DSH has a call for it (looked for up to 0.4.0-alpha.1), so it removes
+// Before 0.4.0 DSH has no call for it, and 0.4.0's deleteSession closes a
+// session that is open and deletes it whatever it holds. So discard removes
 // the session's files itself, under the write lock DSH's own session store
 // gives it: DSH refuses the lock while the session is open anywhere, and
 // can't open it meanwhile.
@@ -18,7 +19,9 @@
 // Checked against DSH 0.2.2-rc.5 and 0.3.0-rc.2 (工单 #279): every service
 // below has the same shape in both, but sessionProjections.snapshot, which
 // 0.3.0 keeps as a deprecated name of getProjections. The archive set and
-// its errors (by name) are the same in 0.2.2-rc.1 and 0.3.0-rc.2.
+// its errors (by name) are the same in 0.2.2-rc.1 and 0.3.0-rc.2. In
+// 0.4.0-rc.1 a workspace names an environment, which has its folder, and a
+// session is in one workspace, whichever folder that is for.
 
 import { readdir, rm, rmdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -146,11 +149,16 @@ interface WorkspaceRegistry {
   unarchiveSession?(sessionId: string): Promise<void>;
   readonly archivedSessionIds?: readonly string[];
   list?(): readonly Workspace[];
+  // Since 0.4.0: the workspace a session is in, and the folders of workspaces.
+  resolveBySession?(sessionId: string): Workspace | undefined;
+  readonly environments?: { mainDirectory(id: string): string };
 }
 
 export interface Workspace {
   readonly id: string;
-  readonly path: string;
+  /** Its folder; since 0.4.0 its default environment has it instead. */
+  readonly path?: string;
+  readonly defaultEnvironmentId?: string;
   readonly title?: string;
   readonly sessionIds: readonly string[];
   attachSession(sessionId: string): Promise<void>;
@@ -301,14 +309,18 @@ export class DshHost implements Host {
     if (!header) throw new BridgeError("not-found", "DSH has not written this session yet");
     if (header.origin === "subagent" || header.origin === "side") throw new BridgeError("bad-request", "a subagent's or side conversation's session has no place of its own in the sidebar");
     if (!header.cwd) throw new BridgeError("bad-request", "the session names no folder it works in");
-    const { ws, created } = await this.workspaceFor(header.cwd, title);
+    const registry = this.get<WorkspaceRegistry>("workspaceRegistry");
+    // Where the owner moved it, it stays: DSH 0.4.0 takes it in no other.
+    const owner = registry?.resolveBySession?.(sessionId);
+    const { ws, created } = owner ? { ws: owner, created: false } : await this.workspaceFor(header.cwd, title);
+    const path = ws.path ?? registry?.environments?.mainDirectory(ws.defaultEnvironmentId ?? "") ?? "";
     const added = !ws.sessionIds.includes(sessionId);
     try {
       await ws.attachSession(sessionId);
     } catch (e) {
-      throw new BridgeError("failed", `DSH did not put the session in the workspace ${ws.path}: ${dshMessage(e)}`);
+      throw new BridgeError("failed", `DSH did not put the session in the workspace ${path}: ${dshMessage(e)}`);
     }
-    return { workspaceId: ws.id, path: ws.path, title: ws.title ?? "", created, added };
+    return { workspaceId: ws.id, path, title: ws.title ?? "", created, added };
   }
 
   async archive(sessionId: string, archived: boolean) {

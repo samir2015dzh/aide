@@ -102,7 +102,7 @@ func realDSHModels(t *testing.T, stored bool) {
 	}
 	w := newOwnerMac(t, env, &localv1.GrantSpec{Agents: []string{"deepseek"}})
 	names := dshModels(t, w)
-	if !slices.Contains(names, "DeepSeek · deepseek-v4-flash") || !slices.Contains(names, "GW Test · gw-think") {
+	if !slices.Contains(names, "DeepSeek API · deepseek-v4-flash") || !slices.Contains(names, "GW Test · gw-think") {
 		t.Fatalf("DSH's models before any session: %q", names)
 	}
 	// Nothing of the probe in the owner's DSH: its sessions and their projections are where they were (none).
