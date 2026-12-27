@@ -1,4 +1,4 @@
-//! aide-relay in Rust (工单 #319): the Go relay's protocol and store, one
+//! aide-relay in Rust (工单 #320): the Go relay's protocol and store, one
 //! part at a time. Stage 2 is its connections: the WebSocket, admission,
 //! keepalive, the streams peers open (control calls, tunnels to machines).
 

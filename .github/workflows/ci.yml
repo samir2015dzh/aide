@@ -253,7 +253,7 @@ jobs:
             (cd e2e && AIDE_E2E_BIN_DIR="$RUNNER_TEMP/bin-head" AIDE_E2E_UPGRADE_FROM="$RUNNER_TEMP/bin-$t" "$RUNNER_TEMP/e2e.test" -test.run '^TestUpgradeFromRelease$' -test.count=1 -test.v -test.timeout=10m)
             echo "::endgroup::"
           done
-  # The Rust components (工单 #319, rust/): formatted, linted, tested; the
+  # The Rust components (工单 #320, rust/): formatted, linted, tested; the
   # descriptor set their code is generated from matches proto/; the golden
   # samples shared with pkg/identity check both ways (the Go half runs in go).
   rust:

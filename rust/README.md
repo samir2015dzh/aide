@@ -1,6 +1,6 @@
 # rust/
 
-Aide's components in Rust (工单 #319). They speak the same protocol as the Go code and replace it one component at a time, aide-relay first; Go's end-to-end suite is what each one must pass.
+Aide's components in Rust (工单 #320). They speak the same protocol as the Go code and replace it one component at a time, aide-relay first; Go's end-to-end suite is what each one must pass.
 
 | Crate | What it is |
 |---|---|

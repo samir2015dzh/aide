@@ -1,6 +1,6 @@
 [package]
 name = "aide-relay"
-description = "aide-relay in Rust (工单 #319): the same protocol and store as the Go relay"
+description = "aide-relay in Rust (工单 #320): the same protocol and store as the Go relay"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
