@@ -21,6 +21,7 @@ test:
 
 # The Rust components (rust/, 工单 #319).
 test-rust:
+	go vet ./rust/crates/aide-yamux/tests/testdata/goyamux ./rust/crates/aide-relay/tests/testdata/goclient
 	cd rust && cargo fmt --all --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked
 
 # The desktop app's pure logic and types.

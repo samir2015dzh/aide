@@ -282,6 +282,11 @@ jobs:
             rust/target
           key: rust-${{ runner.os }}-${{ hashFiles('rust/Cargo.lock') }}
           restore-keys: rust-${{ runner.os }}-
+      - name: the Go ends of the Rust tests (testdata, which ./... leaves out)
+        working-directory: .
+        run: |
+          test -z "$(gofmt -l rust/crates/*/tests/testdata)" || { gofmt -l rust/crates/*/tests/testdata; exit 1; }
+          go vet ./rust/crates/aide-yamux/tests/testdata/goyamux ./rust/crates/aide-relay/tests/testdata/goclient
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
