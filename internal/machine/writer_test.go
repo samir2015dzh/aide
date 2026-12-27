@@ -71,3 +71,40 @@ func TestWriterTriesARefusedBatchAgain(t *testing.T) {
 		})
 	}
 }
+
+// A stream that does not follow reads the last events of a turn seen to end,
+// though the store has not taken them yet, as a page of them does.
+func TestStreamWaitsForWhatIsStored(t *testing.T) {
+	h := newHarness(t, DefaultLimits())
+	id := h.start("say one")
+	h.wait(id, idle)
+	w := h.s.w
+	if err := w.sync(writeOp{}); err != nil { // the writer is at rest: its write can be changed
+		t.Fatal(err)
+	}
+	var stuck sync.RWMutex // held: the store takes nothing
+	write := w.write
+	w.write = func(ops []writeOp) error { stuck.RLock(); defer stuck.RUnlock(); return write(ops) }
+	h.send(id, "sleep 300ms\nsay two")
+	stuck.Lock()
+	release := sync.OnceFunc(stuck.Unlock)
+	defer release()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		s, err := h.s.Get(h.p, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s.Status == idle && s.Progress.GetTurnCount() == 2 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("not idle: %v", s.Status)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	time.AfterFunc(200*time.Millisecond, release)
+	if tc := h.lastTurn(id); tc.Turn != 2 {
+		t.Fatalf("turn 2 seen to end, but the last one read is %d", tc.Turn)
+	}
+}
