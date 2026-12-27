@@ -48,6 +48,9 @@ pub struct Config {
     pub push_spool: Option<PathBuf>,
     /// How long a setup code is taken, from when it is made; zero: forever.
     pub setup_code_ttl: Duration,
+    /// How long one write to a peer may wait; None: `WRITE_STALL`. For
+    /// tests, as the Go tests set `writeStall`.
+    pub write_stall: Option<Duration>,
 }
 
 /// One owner's live state.
@@ -399,7 +402,10 @@ impl Server {
         let quiet = if admitted.role == Role::ROLE_OWNER { OWNER_QUIET } else { PEER_QUIET };
         let heard = Heard::new();
         let too_big = conn.too_big.clone();
-        let sess = Session::server(HeardIo::new(conn, heard.clone(), WRITE_STALL), aide_yamux::Config::default());
+        let sess = Session::server(
+            HeardIo::new(conn, heard.clone(), self.cfg.write_stall.unwrap_or(WRITE_STALL)),
+            aide_yamux::Config::default(),
+        );
         {
             let (sess, heard) = (sess.clone(), heard.clone());
             tokio::spawn(async move {

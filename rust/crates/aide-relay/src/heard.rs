@@ -166,3 +166,100 @@ pub async fn keep_alive(sess: &aide_yamux::Session, heard: &Heard, every: Durati
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::AtomicBool;
+
+    use super::*;
+
+    /// Holds back what it would read while set, as a suspended process reads
+    /// nothing (its kernel still takes the bytes in).
+    struct Frozen<T> {
+        io: T,
+        set: Arc<AtomicBool>,
+        nap: Option<Pin<Box<Sleep>>>,
+    }
+
+    impl<T: AsyncRead + Unpin> AsyncRead for Frozen<T> {
+        fn poll_read(self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<io::Result<()>> {
+            let this = self.get_mut();
+            while this.set.load(Ordering::Relaxed) {
+                let nap = this.nap.get_or_insert_with(|| Box::pin(tokio::time::sleep(Duration::from_millis(5))));
+                std::task::ready!(nap.as_mut().poll(cx));
+                this.nap = None;
+            }
+            Pin::new(&mut this.io).poll_read(cx, buf)
+        }
+    }
+
+    impl<T: AsyncWrite + Unpin> AsyncWrite for Frozen<T> {
+        fn poll_write(self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &[u8]) -> Poll<io::Result<usize>> {
+            Pin::new(&mut self.get_mut().io).poll_write(cx, buf)
+        }
+        fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+            Pin::new(&mut self.get_mut().io).poll_flush(cx)
+        }
+        fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+            Pin::new(&mut self.get_mut().io).poll_shutdown(cx)
+        }
+    }
+
+    /// keptAlive (keepalive_test.go): a yamux client connected to a server
+    /// kept alive with quiet, the client frozen for frozen_for; whether the
+    /// server's session is still open a while after it thawed. With busy, the
+    /// client is heard from all along (it sends, on a link too busy for its
+    /// answers to pings): where the Go test gives keepAlive time.Now as when
+    /// it was last heard from, this notes it heard every 10 ms.
+    async fn kept_alive(frozen_for: Duration, quiet: Duration, busy: bool) -> bool {
+        let ln = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = ln.local_addr().unwrap();
+        let (cc, sc) = tokio::join!(tokio::net::TcpStream::connect(addr), ln.accept());
+        let cfg = aide_yamux::Config {
+            connection_write_timeout: Duration::from_millis(100),
+            ..aide_yamux::Config::default()
+        };
+        let set = Arc::new(AtomicBool::new(false));
+        let client = aide_yamux::Session::client(Frozen { io: cc.unwrap(), set: set.clone(), nap: None }, cfg.clone());
+        let heard = Heard::new();
+        let server = aide_yamux::Session::server(HeardIo::new(sc.unwrap().0, heard.clone(), Duration::ZERO), cfg);
+        if busy {
+            let (server, heard) = (server.clone(), heard.clone());
+            tokio::spawn(async move {
+                while !server.is_closed() {
+                    heard.heard();
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            });
+        }
+        {
+            let (server, heard) = (server.clone(), heard.clone());
+            tokio::spawn(async move {
+                if keep_alive(&server, &heard, Duration::from_millis(20), quiet).await {
+                    server.close();
+                }
+            });
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        set.store(true, Ordering::Relaxed);
+        tokio::time::sleep(frozen_for).await;
+        set.store(false, Ordering::Relaxed);
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let kept = !server.is_closed();
+        client.close();
+        server.close();
+        kept
+    }
+
+    // TestKeepAlive: a peer that says nothing for a while (the iPhone app
+    // suspended; a machine asleep or off the network) keeps its connection
+    // until quiet went by, and no longer. One whose answers to pings do not
+    // come, but that is still heard from, keeps it.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn keep_alive_waits_for_quiet() {
+        let ms = Duration::from_millis;
+        assert!(kept_alive(ms(500), ms(2000), false).await, "closed after a pause shorter than quiet");
+        assert!(!kept_alive(ms(1500), ms(500), false).await, "kept after a pause longer than quiet");
+        assert!(kept_alive(ms(1500), ms(500), true).await, "closed a peer that was heard from all along");
+    }
+}
