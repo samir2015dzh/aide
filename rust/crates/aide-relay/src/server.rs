@@ -148,9 +148,6 @@ pub struct Server {
     pub(crate) logins: Mutex<crate::account::LoginGuard>,
     /// One setup, account change or conversion at a time.
     pub(crate) setup_mu: tokio::sync::Mutex<()>,
-    /// One change to an agent's grant signed again by the server at a time
-    /// (工单 #239 L-L04). Before rev_mu.
-    pub(crate) grant_mu: Mutex<()>,
     /// One change to the contacts at a time (工单 #239 L-L05).
     pub(crate) persona_mu: Mutex<()>,
     /// One information boundary published at a time.
@@ -195,7 +192,6 @@ impl Server {
             login_limit: RateLimiter::new(crate::account::LOGINS_PER_MINUTE, Duration::from_secs(60)),
             logins: Mutex::new(Default::default()),
             setup_mu: tokio::sync::Mutex::new(()),
-            grant_mu: Mutex::new(()),
             persona_mu: Mutex::new(()),
             boundary_mu: Mutex::new(()),
             inbox_mu: Mutex::new(()),

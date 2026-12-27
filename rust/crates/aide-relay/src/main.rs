@@ -274,7 +274,7 @@ enum Tls {
 }
 
 fn provider() -> Arc<tokio_rustls::rustls::crypto::CryptoProvider> {
-    Arc::new(tokio_rustls::rustls::crypto::ring::default_provider())
+    Arc::new(tokio_rustls::rustls::crypto::aws_lc_rs::default_provider())
 }
 
 fn static_tls(cert: &str, key: &str) -> Result<Arc<tokio_rustls::rustls::ServerConfig>, String> {
@@ -464,10 +464,10 @@ fn raise_no_file() -> u64 {
             }
             let n = libc::rlimit { rlim_cur: want, rlim_max: l.rlim_max };
             if libc::setrlimit(libc::RLIMIT_NOFILE, &n) == 0 {
-                return want as u64;
+                return want;
             }
         }
-        l.rlim_cur as u64
+        l.rlim_cur
     }
     #[cfg(not(unix))]
     0

@@ -29,7 +29,7 @@ tower-service = "0.3.3"
 rand_core = { version = "0.6", features = ["getrandom"] }
 base64 = "0.22"
 clap = { version = "4", features = ["derive", "env"] }
-tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12", "logging"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs", "tls12", "logging"] }
 rustls-pemfile = "2.2.0"
 libc = "0.2.192"
 rustls-acme = { version = "0.16.0", default-features = false, features = ["tokio", "webpki-roots", "tls12"] }
