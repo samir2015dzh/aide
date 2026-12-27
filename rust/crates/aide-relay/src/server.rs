@@ -3,7 +3,7 @@
 //! relay and tunnels to machines.
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicI32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
@@ -11,6 +11,7 @@ use std::time::{Duration, SystemTime};
 use aide_identity::pb::__buffa::oneof::credentials::Subject as CredSubject;
 use aide_identity::pb::{Grant, MachineCert, RevocationList, RootChain, Signed};
 use aide_identity::{Subject, SubjectKind, Trust};
+use aide_proto::aide::relay::v1::__buffa::oneof::machine_update::Update as MachineUpdateKind;
 use aide_proto::aide::relay::v1::{Challenge, Hello, HelloResult, Role, StreamHeader, StreamKind, StreamRefusal};
 use aide_yamux::Session;
 use buffa::{EnumValue, MessageField};
@@ -35,9 +36,18 @@ pub const PEER_QUIET: Duration = Duration::from_secs(20);
 /// `transport.YamuxConfig`'s keepalive interval: how often the relay pings.
 pub const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(15);
 
+#[derive(Clone, Default)]
 pub struct Config {
     /// Holds the relay's SQLite store (relay.db).
     pub data_dir: PathBuf,
+    /// The address of this relay's own MCP gateway, with its key: told to the
+    /// owner's devices alone (GetMCP). Empty: none (this relay runs none).
+    pub mcp_url: String,
+    /// Where notifications are written as files instead of being sent
+    /// (`--push-spool`, tests); None sends none.
+    pub push_spool: Option<PathBuf>,
+    /// How long a setup code is taken, from when it is made; zero: forever.
+    pub setup_code_ttl: Duration,
 }
 
 /// One owner's live state.
@@ -48,6 +58,10 @@ pub(crate) struct Tenant {
     pub rev_mu: Mutex<()>,
     /// From accepting a root chain to keeping it (`chainMu`).
     chain_mu: Mutex<()>,
+    /// From building the grants and push targets for the machines' streams
+    /// to putting them there: an older list is not put after a newer one
+    /// (`sendMu`). After rev_mu, before live.
+    pub send_mu: Mutex<()>,
     pub live: Mutex<Live>,
 }
 
@@ -57,12 +71,20 @@ pub(crate) struct Live {
     pub peers: HashMap<u64, Arc<Peer>>,
     pub last_seen: HashMap<String, SystemTime>,
     pub revocations: RevocationList,
+    /// The name and version each machine reported.
+    pub reported: HashMap<String, aide_proto::aide::relay::v1::ReportStatusRequest>,
+    /// Each machine's WatchUpdates streams.
+    pub watchers: HashMap<String, HashMap<u64, Arc<crate::fanout::Updates>>>,
+    /// Woken when what WatchOwner sends may have changed.
+    pub owner_watchers: HashMap<u64, Arc<tokio::sync::Notify>>,
+    /// Woken when a message arrives for their inbox.
+    pub inbox_watchers: HashMap<String, HashMap<u64, Arc<tokio::sync::Notify>>>,
 }
 
 // device_cert and epoch are read by the services (stage 3).
 #[allow(dead_code)]
 pub(crate) struct Peer {
-    id: u64,
+    pub(crate) id: u64,
     pub t: Arc<Tenant>,
     pub role: Role,
     pub subject: Subject,
@@ -98,20 +120,44 @@ enum Save {
     Grant(Box<Grant>, Signed),
 }
 
-struct State {
-    tenants: HashMap<String, Arc<Tenant>>,
+pub(crate) struct State {
+    pub tenants: HashMap<String, Arc<Tenant>>,
     /// The owner of the server ("" until it is set up).
-    single: String,
+    pub single: String,
 }
 
 pub struct Server {
+    pub(crate) cfg: Config,
     pub(crate) store: Store,
     relay_id: String,
-    mu: Mutex<State>,
+    pub(crate) mu: Mutex<State>,
     stop: CancellationToken,
     serving: TaskTracker,
     refusals: RateLimiter,
     next_peer: AtomicU64,
+    /// Bounds the notices each machine sends (push.go).
+    pub(crate) notice_limit: RateLimiter,
+    /// At most this many notices being sent at a time.
+    pub(crate) push_sem: Arc<tokio::sync::Semaphore>,
+    /// The post office's limits (messages.go).
+    pub(crate) message_limit: RateLimiter,
+    pub(crate) pair_limit: RateLimiter,
+    /// Logging in (account.go): attempts per address, and the account's run
+    /// of wrong passwords.
+    pub(crate) login_limit: RateLimiter,
+    pub(crate) logins: Mutex<crate::account::LoginGuard>,
+    /// One setup, account change or conversion at a time.
+    pub(crate) setup_mu: tokio::sync::Mutex<()>,
+    /// One change to the contacts at a time (工单 #239 L-L05).
+    pub(crate) persona_mu: Mutex<()>,
+    /// One information boundary published at a time.
+    pub(crate) boundary_mu: Mutex<()>,
+    /// One message taken into an inbox at a time, against its quota.
+    pub(crate) inbox_mu: Mutex<()>,
+    /// When messages were last expired (messages.go maybeExpire).
+    pub(crate) expired_at: Mutex<Option<std::time::Instant>>,
+    /// Ids for watchers' entries.
+    pub(crate) next_watch: AtomicU64,
 }
 
 pub(crate) fn role_name(r: &EnumValue<Role>) -> String {
@@ -135,13 +181,22 @@ fn store_err(e: StoreError) -> String {
 
 impl Server {
     pub fn open(cfg: Config) -> Result<Arc<Server>, String> {
-        Self::open_at(&cfg.data_dir.join("relay.db"))
-    }
-
-    fn open_at(path: &Path) -> Result<Arc<Server>, String> {
-        let store = Store::open(path).map_err(store_err)?;
+        let store = Store::open(&cfg.data_dir.join("relay.db")).map_err(store_err)?;
         let relay_id = store.relay_id().map_err(store_err)?;
         let s = Arc::new(Server {
+            cfg,
+            notice_limit: RateLimiter::new(crate::push::NOTICES_PER_MINUTE, Duration::from_secs(60)),
+            push_sem: Arc::new(tokio::sync::Semaphore::new(64)),
+            message_limit: RateLimiter::new(crate::messages::MESSAGES_PER_MINUTE, Duration::from_secs(60)),
+            pair_limit: RateLimiter::new(crate::messages::PAIR_PER_HOUR, Duration::from_secs(3600)),
+            login_limit: RateLimiter::new(crate::account::LOGINS_PER_MINUTE, Duration::from_secs(60)),
+            logins: Mutex::new(Default::default()),
+            setup_mu: tokio::sync::Mutex::new(()),
+            persona_mu: Mutex::new(()),
+            boundary_mu: Mutex::new(()),
+            inbox_mu: Mutex::new(()),
+            expired_at: Mutex::new(None),
+            next_watch: AtomicU64::new(1),
             store,
             relay_id,
             mu: Mutex::new(State { tenants: HashMap::new(), single: String::new() }),
@@ -150,6 +205,7 @@ impl Server {
             refusals: RateLimiter::new(1, Duration::from_secs(60)),
             next_peer: AtomicU64::new(1),
         });
+        s.register_metrics();
         let owner = s.store.owner_id().map_err(store_err)?;
         if !owner.is_empty() {
             s.load_tenant(&owner).map_err(|e| format!("stored owner: {e}"))?;
@@ -159,6 +215,24 @@ impl Server {
             log::warn("purging erase orders", &[("err", e.to_string())]);
         }
         Ok(s)
+    }
+
+    /// The peers connected, by role (`registerMetrics`).
+    fn register_metrics(self: &Arc<Self>) {
+        crate::metrics::init();
+        for (role, name) in
+            [(Role::ROLE_MACHINE, "machine"), (Role::ROLE_CLIENT, "client"), (Role::ROLE_OWNER, "owner")]
+        {
+            let w = Arc::downgrade(self);
+            crate::metrics::DEFAULT.gauge_fn(&format!("aide_relay_peers{{role=\"{name}\"}}"), move || {
+                let Some(s) = w.upgrade() else { return 0 };
+                let tenants: Vec<_> = s.mu.lock().unwrap().tenants.values().cloned().collect();
+                tenants
+                    .iter()
+                    .map(|t| t.live.lock().unwrap().peers.values().filter(|p| p.role == role).count() as i64)
+                    .sum()
+            });
+        }
     }
 
     pub fn relay_id(&self) -> &str {
@@ -197,6 +271,7 @@ impl Server {
     }
 
     pub(crate) fn refused(&self, why: &str, who: &str, msg: &str, mut args: Vec<(&str, String)>) {
+        crate::metrics::refused(why);
         if self.refusals.allow(&format!("{why} {who}")) {
             args.push(("who", who.to_string()));
             args.push(("more", "not logged for a minute".into()));
@@ -220,25 +295,42 @@ impl Server {
         let trust = Trust::new(owner_id);
         trust.accept_root_chain(&rc).map_err(|e| format!("stored root chain of {owner_id}: {e}"))?;
         let revocations = self.store.revocations().map_err(store_err)?;
+        // The names its machines last reported, kept (工单 #84): each says
+        // its own again, and its version, once it is back.
+        let reported = (self.store.machine_names().map_err(store_err)?.into_iter())
+            .map(|(id, name)| (id, aide_proto::aide::relay::v1::ReportStatusRequest { name, ..Default::default() }))
+            .collect();
         let t = Arc::new(Tenant {
             owner_id: owner_id.to_string(),
             trust,
             rev_mu: Mutex::new(()),
             chain_mu: Mutex::new(()),
+            send_mu: Mutex::new(()),
             live: Mutex::new(Live {
                 machines: HashMap::new(),
                 peers: HashMap::new(),
                 last_seen: HashMap::new(),
                 revocations,
+                reported,
+                watchers: HashMap::new(),
+                owner_watchers: HashMap::new(),
+                inbox_watchers: HashMap::new(),
             }),
         });
         let mut st = self.mu.lock().unwrap();
         Ok(Some(st.tenants.entry(owner_id.to_string()).or_insert(t).clone()))
     }
 
-    fn erase_order(&self, owner_id: &str) -> Option<Signed> {
+    /// `eraseOrder`: an erased owner's order, root chain and acks, while the
+    /// relay keeps them.
+    /// `tenantFor`: the owner's tenant, or why there is none.
+    pub(crate) fn tenant_for(&self, owner_id: &str) -> Result<Arc<Tenant>, String> {
+        self.load_tenant(owner_id)?.ok_or_else(|| format!("unknown owner {owner_id:?}"))
+    }
+
+    pub(crate) fn erase_order(&self, owner_id: &str) -> Option<(Signed, RootChain, Vec<String>)> {
         match self.store.erase_order(owner_id, SystemTime::now()) {
-            Ok(o) => o.map(|(order, _, _)| order),
+            Ok(o) => o,
             Err(e) => {
                 log::warn("reading an erase order", &[("owner", owner_id.into()), ("err", e.to_string())]);
                 None
@@ -248,7 +340,8 @@ impl Server {
 
     /// Installs a longer root chain for t, and disconnects the trusted
     /// devices it removed.
-    fn accept_root_chain(&self, t: &Arc<Tenant>, c: &RootChain) -> Result<(), String> {
+    pub(crate) fn accept_root_chain(&self, t: &Arc<Tenant>, c: &RootChain) -> Result<(), String> {
+        let _wake = crate::fanout::WakeOwner(t);
         let changed = {
             let _g = t.chain_mu.lock().unwrap();
             let changed = t.trust.accept_root_chain(c).map_err(|e| e.to_string())?;
@@ -263,7 +356,13 @@ impl Server {
         Ok(())
     }
 
-    fn chain_changed(&self, t: &Arc<Tenant>) {
+    pub(crate) fn chain_changed(&self, t: &Arc<Tenant>) {
+        self.broadcast_machine_update(
+            t,
+            MachineUpdateKind::RootChain(Box::new(t.trust.root_chain().unwrap_or_default())),
+        );
+        // A removed device gets no more notices.
+        self.broadcast_push_targets(t);
         let current = current_root_keys(&t.trust);
         let kick: Vec<_> = t
             .live
@@ -390,8 +489,12 @@ impl Server {
             }
             Err(_) => return None,
         };
-        match self.admit(&hello, &nonce) {
+        let admit_start = std::time::Instant::now();
+        let admitted = self.admit(&hello, &nonce);
+        crate::metrics::RELAY.admission.since(admit_start);
+        match admitted {
             Err(e) => {
+                crate::metrics::RELAY.admissions_refused.inc();
                 log::info(
                     "admission refused",
                     &[("remote", remote.into()), ("role", role_name(&hello.role)), ("err", e.clone())],
@@ -401,6 +504,7 @@ impl Server {
             }
             Ok(a) => {
                 write_frame(conn, &HelloResult { ok: true, ..Default::default() }).await.ok()?;
+                crate::metrics::RELAY.admissions_ok.inc();
                 Some(a)
             }
         }
@@ -587,6 +691,7 @@ impl Server {
                 }
             }
             live.last_seen.insert(p.subject.id.clone(), SystemTime::now());
+            crate::fanout::wake_owner_locked(&live);
             old
         };
         match save {
@@ -633,6 +738,7 @@ impl Server {
             } else if p.role == Role::ROLE_CLIENT {
                 live.last_seen.insert(p.subject.id.clone(), SystemTime::now()); // an agent: when it left
             }
+            crate::fanout::wake_owner_locked(&live);
         }
         p.sess.close();
         self.store.log_connection(p.role as i32, &p.subject.id, &p.remote, "disconnect");
@@ -640,6 +746,7 @@ impl Server {
             vec![("owner", t.owner_id.clone()), ("role", role_name(&p.role.into())), ("subject", p.subject.id.clone())];
         let why = p.heard.why();
         if !why.is_empty() {
+            crate::metrics::RELAY.dropped.inc();
             args.push(("dropped", why));
         }
         log::info("peer disconnected", &args);
@@ -719,9 +826,21 @@ impl Server {
         role: Role,
         subject_id: &str,
     ) {
+        let open_start = std::time::Instant::now();
         machine.given.fetch_add(1, Ordering::SeqCst);
         let opened = machine.sess.open().await;
         if let Ok(mut ns) = opened {
+            let m = &crate::metrics::RELAY;
+            m.tunnel_open.since(open_start);
+            m.tunnels_total.inc();
+            m.tunnels_active.add(1);
+            struct Active;
+            impl Drop for Active {
+                fn drop(&mut self) {
+                    crate::metrics::RELAY.tunnels_active.add(-1);
+                }
+            }
+            let _active = Active;
             let tid = aide_identity::random_code(12);
             let hdr = StreamHeader {
                 kind: StreamKind::STREAM_KIND_TUNNEL.into(),
@@ -762,20 +881,23 @@ pub(crate) fn is_revoked(r: &RevocationList, sub: &Subject) -> Result<(), String
                 return Err("machine removed".into());
             }
         }
-        SubjectKind::Client => {
-            let g = sub.grant.as_ref().expect("a client's grant");
-            if r.revoked_grant_ids.contains(&g.grant_id) {
-                return Err("grant revoked".into());
-            }
-            if g.version < r.min_grant_versions.get(&g.grant_id).copied().unwrap_or(0) {
-                return Err("grant superseded".into());
-            }
-        }
+        SubjectKind::Client => grant_revoked(r, sub.grant.as_ref().expect("a client's grant"))?,
         SubjectKind::OwnerDevice => {
             if r.revoked_device_keys.contains(&aide_identity::key_id(&sub.public_key)) {
                 return Err("this device was signed out".into());
             }
         }
+    }
+    Ok(())
+}
+
+/// Why an agent's grant is no longer allowed, if it is not.
+pub(crate) fn grant_revoked(r: &RevocationList, g: &Grant) -> Result<(), String> {
+    if r.revoked_grant_ids.contains(&g.grant_id) {
+        return Err("grant revoked".into());
+    }
+    if g.version < r.min_grant_versions.get(&g.grant_id).copied().unwrap_or(0) {
+        return Err("grant superseded".into());
     }
     Ok(())
 }
@@ -819,11 +941,16 @@ async fn splice(a: aide_yamux::Stream, b: aide_yamux::Stream) {
     let (ca, cb) = (a.closer(), b.closer());
     let (mut ar, mut aw) = tokio::io::split(a);
     let (mut br, mut bw) = tokio::io::split(b);
+    let bytes = &crate::metrics::RELAY.tunnel_bytes;
     let mut to_b = Box::pin(async {
-        let _ = tokio::io::copy(&mut ar, &mut bw).await;
+        if let Ok(n) = tokio::io::copy(&mut ar, &mut bw).await {
+            bytes.add(n as i64);
+        }
     });
     let mut to_a = Box::pin(async {
-        let _ = tokio::io::copy(&mut br, &mut aw).await;
+        if let Ok(n) = tokio::io::copy(&mut br, &mut aw).await {
+            bytes.add(n as i64);
+        }
     });
     let first_b = tokio::select! {
         _ = &mut to_b => true,

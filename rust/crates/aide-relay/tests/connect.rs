@@ -128,7 +128,7 @@ async fn go_peers() {
     let status = run(vec![path.clone().into(), "-go".into(), dir.path().into()]).await;
     assert!(status.success(), "the Go client failed against the Go relay ({status})");
 
-    let server = Server::open(Config { data_dir: dir.path().to_path_buf() }).unwrap();
+    let server = Server::open(Config { data_dir: dir.path().to_path_buf(), ..Default::default() }).unwrap();
     let serving = tokio::spawn(server.clone().serve(ln));
     let status = run(vec![path.clone().into()]).await;
     assert!(status.success(), "the Go client failed against the Rust relay ({status})");
@@ -146,7 +146,7 @@ fn healthz_and_not_found() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     rt.block_on(async {
         let dir = tempfile::tempdir().unwrap();
-        let server = Server::open(Config { data_dir: dir.path().to_path_buf() }).unwrap();
+        let server = Server::open(Config { data_dir: dir.path().to_path_buf(), ..Default::default() }).unwrap();
         let ln = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = ln.local_addr().unwrap();
         tokio::spawn(server.clone().serve(ln));
@@ -169,6 +169,81 @@ fn healthz_and_not_found() {
             w.starts_with("HTTP/1.1 426") && w.contains("Connection header \"close\" does not contain Upgrade"),
             "{w}"
         );
+        server.close().await;
+    });
+}
+
+/// A public call past `transport.MaxPublicCall` (1 MiB): refused as Go's
+/// `limitCalls` refuses it, `resource_exhausted` with reason `relay_too_big`.
+#[test]
+fn public_call_too_big() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    rt.block_on(async {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let dir = tempfile::tempdir().unwrap();
+        let server = Server::open(Config { data_dir: dir.path().to_path_buf(), ..Default::default() }).unwrap();
+        let ln = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = ln.local_addr().unwrap();
+        tokio::spawn(server.clone().serve(ln));
+        let body = vec![0u8; (1 << 20) + 1];
+        let mut c = tokio::net::TcpStream::connect(addr).await.unwrap();
+        let head = format!(
+            "POST /aide.relay.v1.RelayPublicService/LogIn HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\
+             Content-Type: application/proto\r\nContent-Length: {}\r\n\r\n",
+            body.len()
+        );
+        c.write_all(head.as_bytes()).await.unwrap();
+        let _ = c.write_all(&body).await; // the relay may answer, and close, before all of it
+        let mut out = Vec::new();
+        let _ = c.read_to_end(&mut out).await;
+        let out = String::from_utf8_lossy(&out);
+        assert!(out.starts_with("HTTP/1.1 429"), "{out}");
+        assert!(
+            out.contains(r#""code":"resource_exhausted""#) && out.contains("too large for the server: at most 1 MiB"),
+            "{out}"
+        );
+        assert!(out.contains(r#""type":"aide.local.v1.ErrorReason""#), "{out}");
+        server.close().await;
+    });
+}
+
+/// A WebSocket message past the most it takes: the relay closes with 1009
+/// and coder/websocket's reason (`read limited at 4194305 bytes`).
+#[test]
+fn message_too_big_closes_1009() {
+    use futures_util::{SinkExt, StreamExt};
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+    use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
+    use tokio_tungstenite::tungstenite::{Message as Ws, http::HeaderValue};
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    rt.block_on(async {
+        let dir = tempfile::tempdir().unwrap();
+        let server = Server::open(Config { data_dir: dir.path().to_path_buf(), ..Default::default() }).unwrap();
+        let ln = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = ln.local_addr().unwrap();
+        tokio::spawn(server.clone().serve(ln));
+        let mut req = format!("ws://{addr}/v1/connect").into_client_request().unwrap();
+        req.headers_mut().insert("Sec-WebSocket-Protocol", HeaderValue::from_static(aide_relay::SUBPROTOCOL));
+        let (mut ws, _) = tokio_tungstenite::connect_async_with_config(req, None, false).await.unwrap();
+        let challenge = ws.next().await.unwrap().unwrap();
+        assert!(matches!(challenge, Ws::Binary(_)), "{challenge:?}");
+        let _ = ws.send(Ws::Binary(vec![0u8; 5 << 20].into())).await;
+        let closed = tokio::time::timeout(Duration::from_secs(10), async {
+            while let Some(m) = ws.next().await {
+                if let Ok(Ws::Close(f)) = m {
+                    return f;
+                }
+                if m.is_err() {
+                    break;
+                }
+            }
+            None
+        })
+        .await
+        .expect("closed in time")
+        .expect("a close frame");
+        assert_eq!(closed.code, CloseCode::Size);
+        assert_eq!(closed.reason.as_str(), "read limited at 4194305 bytes");
         server.close().await;
     });
 }

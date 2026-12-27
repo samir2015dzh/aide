@@ -12,6 +12,8 @@ use bytes::{Buf, Bytes};
 use futures_util::{Sink, Stream};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio_tungstenite::WebSocketStream;
+use tokio_tungstenite::tungstenite::protocol::CloseFrame;
+use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 use tokio_tungstenite::tungstenite::{Error as WsError, Message, error::CapacityError};
 
 /// `transport.maxWebSocketMessage`: yamux writes a frame's header and body as
@@ -62,7 +64,16 @@ impl<S: AsyncRead + AsyncWrite + Unpin> AsyncRead for WsIo<S> {
                 Some(Ok(_)) => {} // ping, pong: answered by tungstenite
                 Some(Err(WsError::Capacity(CapacityError::MessageTooLong { .. }))) => {
                     this.too_big.store(true, Ordering::Relaxed);
-                    return Poll::Ready(Err(io::Error::new(io::ErrorKind::InvalidData, "read limited")));
+                    // coder/websocket closes with 1009 and the limit it reads
+                    // to (one byte past the most it takes).
+                    let reason = format!("read limited at {} bytes", MAX_MESSAGE + 1);
+                    if let Poll::Ready(Ok(())) = Pin::new(&mut this.ws).poll_ready(cx) {
+                        let frame = CloseFrame { code: CloseCode::Size, reason: reason.clone().into() };
+                        if Pin::new(&mut this.ws).start_send(Message::Close(Some(frame))).is_ok() {
+                            let _ = Pin::new(&mut this.ws).poll_flush(cx);
+                        }
+                    }
+                    return Poll::Ready(Err(io::Error::new(io::ErrorKind::InvalidData, reason)));
                 }
                 Some(Err(e)) => return Poll::Ready(Err(ws_err(e))),
             }

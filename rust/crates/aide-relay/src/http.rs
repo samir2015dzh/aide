@@ -136,6 +136,7 @@ async fn handle(s: Arc<Server>, remote: SocketAddr, mut req: Request<Incoming>) 
     match req.uri().path() {
         "/v1/connect" => {}
         "/healthz" => return Ok(Response::new(Full::new(Bytes::from_static(b"ok\n")))),
+        p if p.starts_with("/aide.relay.v1.RelayPublicService/") => return Ok(public(s, remote, req).await),
         _ => return Ok(text(StatusCode::NOT_FOUND, "404 page not found")),
     }
     if s.stopping() {
@@ -170,6 +171,24 @@ async fn handle(s: Arc<Server>, remote: SocketAddr, mut req: Request<Incoming>) 
     Ok(resp)
 }
 
+/// `RelayPublicService`: anybody's calls (info, setting up, logging in, erase
+/// acks), at most `transport.MaxPublicCall`.
+async fn public(s: Arc<Server>, remote: SocketAddr, mut req: Request<Incoming>) -> Resp {
+    use aide_proto::aide::relay::v1::RelayPublicServiceExt;
+    let limits = connectrpc::Limits::default()
+        .with_max_request_body_size(crate::limits::MAX_PUBLIC_CALL)
+        .with_max_message_size(crate::limits::MAX_PUBLIC_CALL);
+    let router = RelayPublicServiceExt::register(Arc::new(crate::rpc::PublicSvc(s.clone())), connectrpc::Router::new());
+    let mut svc = connectrpc::ConnectRpcService::new(router)
+        .with_limits(limits)
+        .with_compression(connectrpc::CompressionRegistry::new());
+    req.extensions_mut().insert(crate::rpc::RemoteAddr(remote.to_string()));
+    let r = crate::callsize::call(&s, "anybody", crate::limits::MAX_PUBLIC_CALL, &mut svc, req).await;
+    let (parts, body) = r.into_parts();
+    let body = http_body_util::BodyExt::collect(body).await.map(|c| c.to_bytes()).unwrap_or_default();
+    Response::from_parts(parts, Full::new(body))
+}
+
 impl Server {
     /// Serves HTTP on ln until the relay is closed.
     pub async fn serve(self: Arc<Self>, ln: TcpListener) {
@@ -181,16 +200,23 @@ impl Server {
                 },
                 _ = self.stopped() => return,
             };
-            let s = self.clone();
-            tokio::spawn(async move {
-                let svc = hyper::service::service_fn(move |req| handle(s.clone(), remote, req));
-                let _ = hyper::server::conn::http1::Builder::new()
-                    .timer(TokioTimer::new())
-                    .header_read_timeout(Duration::from_secs(15))
-                    .serve_connection(TokioIo::new(conn), svc)
-                    .with_upgrades()
-                    .await;
-            });
+            tokio::spawn(self.clone().serve_conn_http(conn, remote));
         }
+    }
+
+    /// Serves HTTP/1.1 on one connection (plain, or TLS that the caller
+    /// accepted). The header timeout holds for an idle keep-alive connection
+    /// too: one left idle goes after 15s (Go: IdleTimeout 2m).
+    pub async fn serve_conn_http<IO>(self: Arc<Self>, conn: IO, remote: SocketAddr)
+    where
+        IO: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
+    {
+        let svc = hyper::service::service_fn(move |req| handle(self.clone(), remote, req));
+        let _ = hyper::server::conn::http1::Builder::new()
+            .timer(TokioTimer::new())
+            .header_read_timeout(Duration::from_secs(15))
+            .serve_connection(TokioIo::new(conn), svc)
+            .with_upgrades()
+            .await;
     }
 }

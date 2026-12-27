@@ -67,6 +67,7 @@ var (
 	flagOut         = flag.String("out", "", "report directory (default bench-results/<time>)")
 	flagLabel       = flag.String("label", "", "label for this run")
 	flagNoWorktree  = flag.Bool("no-worktree", false, "run sessions without git worktrees (measures the daemon itself)")
+	flagRelayBin    = flag.String("relay-bin", "", "an aide-relay binary to run in place of this tree's (e.g. the Rust one, 工单 #320; it serves no pprof)")
 )
 
 func main() {
@@ -152,6 +153,15 @@ func setup(ctx context.Context) (*env, error) {
 	e.bin = filepath.Join(e.tmp, "bin")
 	if err := build(e.bin); err != nil {
 		return nil, err
+	}
+	if *flagRelayBin != "" {
+		b, err := os.ReadFile(*flagRelayBin)
+		if err != nil {
+			return nil, err
+		}
+		if err := os.WriteFile(filepath.Join(e.bin, "aide-relay"), b, 0o755); err != nil {
+			return nil, err
+		}
 	}
 	relayPort, relayDbg, daemonDbg := freePort(), freePort(), freePort()
 	e.relayURL = fmt.Sprintf("http://127.0.0.1:%d", relayPort)

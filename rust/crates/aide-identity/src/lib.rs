@@ -3,18 +3,28 @@
 //! (工单 #320). Every byte it signs, hashes or seals, and every error text
 //! a peer can be told, is the Go code's; `tests/golden` checks both ways.
 
+mod botdirections;
 mod error;
+mod goregexp;
 mod keys;
 pub mod legacy;
+mod messages;
+mod names;
 mod seal;
 mod signed;
 mod trust;
+#[rustfmt::skip] // made by the Go tests, as they make it
+mod unicode_tables;
 
+pub use botdirections::{is_bot_direction_allowed, normalize_bot_key};
 pub use error::Error;
+pub use goregexp::check_go_regexp;
 pub use keys::{
     PublicKey, Signer, SoftwareKey, client_id, fingerprint, key_id, machine_id, marshal_public_key, owner_id,
     parse_public_key, random_code, short_fingerprint,
 };
+pub use messages::{ContactInfo, check_boundary_rules, same_card, sign_registration, tier_of};
+pub use names::{MAX_NAME_LEN, normalize_name};
 pub use seal::{inbox_public_key, new_inbox_key, open_message, open_notice, seal_message, seal_notice};
 pub use signed::{message_type, self_signed, sign, signing_input, unverified, verify_raw, verify_with};
 pub use trust::{

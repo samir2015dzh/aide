@@ -15,6 +15,9 @@ use crate::migrations::MIGRATIONS;
 /// How long an erased owner's order is kept (`relay.EraseRetention`).
 pub const ERASE_RETENTION: Duration = Duration::from_secs(10 * 60);
 
+/// Bounds what anyone who knows an erase id can make a relay keep.
+const MAX_ERASE_ACKS: i64 = 1000;
+
 #[derive(Debug)]
 pub struct StoreError(pub String);
 
@@ -40,21 +43,21 @@ impl From<buffa::DecodeError> for StoreError {
 
 pub type Result<T> = std::result::Result<T, StoreError>;
 
-fn unix(t: SystemTime) -> i64 {
+pub(crate) fn unix(t: SystemTime) -> i64 {
     match t.duration_since(UNIX_EPOCH) {
         Ok(d) => d.as_secs() as i64,
         Err(e) => -(e.duration().as_secs() as i64),
     }
 }
 
-fn now() -> i64 {
+pub(crate) fn now() -> i64 {
     unix(SystemTime::now())
 }
 
 /// One connection, as the Go store (`SetMaxOpenConns(1)`): its calls run one
 /// at a time.
 pub struct Store {
-    db: Mutex<Connection>,
+    pub(crate) db: Mutex<Connection>,
 }
 
 impl Store {
@@ -88,12 +91,12 @@ impl Store {
         Ok(Store { db: Mutex::new(db) })
     }
 
-    fn get_meta(&self, key: &str) -> Result<Option<Vec<u8>>> {
+    pub(crate) fn get_meta(&self, key: &str) -> Result<Option<Vec<u8>>> {
         let db = self.db.lock().unwrap();
         Ok(db.query_row("SELECT value FROM meta WHERE key=?", [key], |r| r.get(0)).optional()?)
     }
 
-    fn set_meta(&self, key: &str, v: &[u8]) -> Result<()> {
+    pub(crate) fn set_meta(&self, key: &str, v: &[u8]) -> Result<()> {
         let db = self.db.lock().unwrap();
         db.execute(
             "INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
@@ -258,5 +261,96 @@ impl Store {
         let mut st = db.prepare("SELECT machine_id, name FROM machine_certs WHERE name != ''")?;
         let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+    }
+
+    pub fn set_revocations(&self, r: &RevocationList) -> Result<()> {
+        self.set_meta("revocations", &r.encode_to_vec())
+    }
+
+    /// Keeps the name a machine reported, with its cert (gone with it).
+    pub fn put_machine_name(&self, machine_id: &str, name: &str) -> Result<()> {
+        let db = self.db.lock().unwrap();
+        db.execute("UPDATE machine_certs SET name=? WHERE machine_id=?", params![name, machine_id])?;
+        Ok(())
+    }
+
+    pub fn delete_machine_cert(&self, machine_id: &str) -> Result<()> {
+        let db = self.db.lock().unwrap();
+        db.execute("DELETE FROM machine_certs WHERE machine_id=?", [machine_id])?;
+        Ok(())
+    }
+
+    pub fn delete_grant(&self, grant_id: &str) -> Result<()> {
+        let db = self.db.lock().unwrap();
+        db.execute("DELETE FROM grants WHERE grant_id=?", [grant_id])?;
+        Ok(())
+    }
+
+    /// The grants, oldest change first.
+    pub fn grants(&self) -> Result<Vec<Signed>> {
+        let db = self.db.lock().unwrap();
+        let mut st = db.prepare("SELECT grant FROM grants ORDER BY updated_at")?;
+        let rows = st.query_map([], |r| r.get::<_, Vec<u8>>(0))?;
+        let mut out = Vec::new();
+        for b in rows {
+            out.push(Signed::decode_from_slice(&b?)?);
+        }
+        Ok(out)
+    }
+
+    /// Forgets the record of a login (by its key id, or an agent's grant id).
+    pub fn delete_login(&self, key_id: &str) -> Result<()> {
+        let db = self.db.lock().unwrap();
+        db.execute("DELETE FROM logins WHERE key_id=?", [key_id])?;
+        Ok(())
+    }
+
+    /// Keeps the erase order and leaves the server as it was before its first
+    /// owner: a new setup code is made when one is asked for.
+    pub fn erase_owner(
+        &self,
+        owner_id: &str,
+        erase_id: &str,
+        order: &Signed,
+        chain: &RootChain,
+        at: SystemTime,
+    ) -> Result<()> {
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction()?;
+        tx.execute(
+            "INSERT INTO erase_orders(owner_id, erase_id, erase_order, root_chain, erased_at) VALUES(?,?,?,?,?)
+ON CONFLICT(owner_id) DO UPDATE SET erase_id=excluded.erase_id, erase_order=excluded.erase_order, root_chain=excluded.root_chain, erased_at=excluded.erased_at",
+            params![owner_id, erase_id, order.encode_to_vec(), chain.encode_to_vec(), unix(at)],
+        )?;
+        for q in [
+            "DELETE FROM meta WHERE key IN ('owner_id', 'root_chain', 'device_cert', 'revocations', 'claim_code', 'claim_code_until', 'server_key', 'account', 'password_login', 'logins_off')",
+            "DELETE FROM machine_certs",
+            "DELETE FROM grants",
+            "DELETE FROM logins",
+            "DELETE FROM push_targets",
+            "DELETE FROM messages",
+            "DELETE FROM inbox_registrations",
+            "DELETE FROM contact_cards",
+            "DELETE FROM connection_log",
+            "DELETE FROM personas",
+            "DELETE FROM boundary_policy",
+        ] {
+            tx.execute(q, [])?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Records that a key is erasing; unknown erase ids are ignored, and at
+    /// most `MAX_ERASE_ACKS` are kept for one.
+    pub fn ack_erase(&self, erase_id: &str, key_id: &str, at: SystemTime) -> Result<()> {
+        let db = self.db.lock().unwrap();
+        db.execute(
+            "INSERT INTO erase_acks(erase_id, key_id, acked_at) SELECT ?, ?, ?
+WHERE EXISTS (SELECT 1 FROM erase_orders WHERE erase_id=?) AND (SELECT COUNT(*) FROM erase_acks WHERE erase_id=?) < ?
+ON CONFLICT(erase_id, key_id) DO NOTHING",
+            params![erase_id, key_id, unix(at), erase_id, erase_id, MAX_ERASE_ACKS],
+        )?;
+        Ok(())
     }
 }
