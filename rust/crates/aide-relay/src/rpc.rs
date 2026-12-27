@@ -26,6 +26,18 @@ impl Call {
         Call { peer, remote }
     }
 
+    /// A control call of p's, as a test makes it.
+    #[cfg(test)]
+    pub fn of_peer(p: Arc<Peer>) -> Call {
+        Call { peer: Some(p), remote: String::new() }
+    }
+
+    /// A public call from remote, as a test makes it.
+    #[cfg(test)]
+    pub fn public(remote: &str) -> Call {
+        Call { peer: None, remote: remote.into() }
+    }
+
     /// The peer of a control call (every control call has one).
     pub fn peer(&self) -> &Arc<Peer> {
         self.peer.as_ref().expect("a control call's peer")

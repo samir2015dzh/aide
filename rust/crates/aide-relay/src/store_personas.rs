@@ -34,13 +34,16 @@ impl Store {
 
     /// The contact of that id; None for none.
     pub fn persona(&self, id: &str) -> Result<Option<Persona>> {
-        let db = self.db.lock().unwrap();
-        let b: Option<Vec<u8>> =
-            db.query_row("SELECT persona FROM personas WHERE persona_id=?", [id], |r| r.get(0)).optional()?;
-        Ok(match b {
+        let b: Option<Vec<u8>> = {
+            let db = self.db.lock().unwrap();
+            db.query_row("SELECT persona FROM personas WHERE persona_id=?", [id], |r| r.get(0)).optional()?
+        };
+        let p = match b {
             Some(b) => Some(Persona::decode_from_slice(&b)?),
             None => None,
-        })
+        };
+        self.during("persona")?;
+        Ok(p)
     }
 
     /// Adds a contact or changes one (keeping when it was added).

@@ -28,7 +28,7 @@ use crate::store_messages::{MESSAGE_RETENTION_NS, Message, StoredCard};
 
 const MAX_SEALED_MESSAGE: usize = 256 << 10;
 const MAX_INBOX_MESSAGES: usize = 1000;
-const MAX_INBOX_BYTES: usize = 16 << 20;
+pub(crate) const MAX_INBOX_BYTES: usize = 16 << 20;
 const MAX_FETCH: usize = 50;
 /// Per sender, and from one inbox to another: two agents that answer each
 /// other's every message stop at the second.

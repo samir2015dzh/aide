@@ -16,7 +16,7 @@ use crate::migrations::MIGRATIONS;
 pub const ERASE_RETENTION: Duration = Duration::from_secs(10 * 60);
 
 /// Bounds what anyone who knows an erase id can make a relay keep.
-const MAX_ERASE_ACKS: i64 = 1000;
+pub(crate) const MAX_ERASE_ACKS: i64 = 1000;
 
 #[derive(Debug)]
 pub struct StoreError(pub String);
@@ -58,6 +58,27 @@ pub(crate) fn now() -> i64 {
 /// at a time.
 pub struct Store {
     pub(crate) db: Mutex<Connection>,
+    #[cfg(test)]
+    pub(crate) hooks: Mutex<Hooks>,
+}
+
+/// What `Hooks::mid` runs.
+#[cfg(test)]
+pub(crate) type Mid = Box<dyn FnOnce() + Send>;
+
+/// What a test has a store call do (issue239_test.go's `midCall` and
+/// `failingGrants`): the method is named as it is here ("grants",
+/// "put_grant", "set_root_chain", "push_targets", "persona", "boundary",
+/// "waiting_messages", "waiting_size").
+#[cfg(test)]
+#[derive(Default)]
+pub(crate) struct Hooks {
+    /// Run once, in the next call of the method it names: after its read or
+    /// write, with the database free again, before the caller has the result
+    /// (set_root_chain: before its write).
+    pub mid: Option<(&'static str, Mid)>,
+    /// The method that fails, each time.
+    pub failing: Option<&'static str>,
 }
 
 impl Store {
@@ -88,7 +109,31 @@ impl Store {
             tx.pragma_update(None, "user_version", (i + 1) as i64)?;
             tx.commit()?;
         }
-        Ok(Store { db: Mutex::new(db) })
+        Ok(Store {
+            db: Mutex::new(db),
+            #[cfg(test)]
+            hooks: Mutex::new(Hooks::default()),
+        })
+    }
+
+    /// What a test has method do (`Hooks`); nothing outside tests.
+    #[inline]
+    pub(crate) fn during(&self, method: &str) -> Result<()> {
+        #[cfg(test)]
+        {
+            let mid = {
+                let mut h = self.hooks.lock().unwrap();
+                if h.failing == Some(method) {
+                    return Err(StoreError("the disk is full".into()));
+                }
+                if h.mid.as_ref().is_some_and(|(on, _)| *on == method) { h.mid.take() } else { None }
+            };
+            if let Some((_, f)) = mid {
+                f();
+            }
+        }
+        let _ = method;
+        Ok(())
     }
 
     pub(crate) fn get_meta(&self, key: &str) -> Result<Option<Vec<u8>>> {
@@ -149,6 +194,7 @@ impl Store {
     }
 
     pub fn set_root_chain(&self, c: &RootChain) -> Result<()> {
+        self.during("set_root_chain")?;
         self.set_meta("root_chain", &c.encode_to_vec())
     }
 
@@ -191,14 +237,16 @@ impl Store {
 
     /// Keeps g if its version is newer than the one kept.
     pub fn put_grant(&self, g: &Grant, signed: &Signed) -> Result<()> {
-        let db = self.db.lock().unwrap();
-        db.execute(
-            "INSERT INTO grants(grant_id,client_id,version,grant,updated_at) VALUES(?,?,?,?,?)
+        {
+            let db = self.db.lock().unwrap();
+            db.execute(
+                "INSERT INTO grants(grant_id,client_id,version,grant,updated_at) VALUES(?,?,?,?,?)
 		ON CONFLICT(grant_id) DO UPDATE SET client_id=excluded.client_id, version=excluded.version, grant=excluded.grant, updated_at=excluded.updated_at
 		WHERE excluded.version > grants.version",
-            params![g.grant_id, g.client_id, g.version as i64, signed.encode_to_vec(), now()],
-        )?;
-        Ok(())
+                params![g.grant_id, g.client_id, g.version as i64, signed.encode_to_vec(), now()],
+            )?;
+        }
+        self.during("put_grant")
     }
 
     pub fn grant_for_client(&self, client_id: &str) -> Result<Option<Signed>> {
@@ -288,13 +336,17 @@ impl Store {
 
     /// The grants, oldest change first.
     pub fn grants(&self) -> Result<Vec<Signed>> {
-        let db = self.db.lock().unwrap();
-        let mut st = db.prepare("SELECT grant FROM grants ORDER BY updated_at")?;
-        let rows = st.query_map([], |r| r.get::<_, Vec<u8>>(0))?;
-        let mut out = Vec::new();
-        for b in rows {
-            out.push(Signed::decode_from_slice(&b?)?);
-        }
+        let out = {
+            let db = self.db.lock().unwrap();
+            let mut st = db.prepare("SELECT grant FROM grants ORDER BY updated_at")?;
+            let rows = st.query_map([], |r| r.get::<_, Vec<u8>>(0))?;
+            let mut out = Vec::new();
+            for b in rows {
+                out.push(Signed::decode_from_slice(&b?)?);
+            }
+            out
+        };
+        self.during("grants")?;
         Ok(out)
     }
 

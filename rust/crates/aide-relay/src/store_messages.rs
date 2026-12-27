@@ -70,34 +70,41 @@ ON CONFLICT(id) DO NOTHING",
 
     /// An inbox's unacknowledged messages, oldest first.
     pub(crate) fn waiting_messages(&self, inbox: &str) -> Result<Vec<Message>> {
-        let db = self.db.lock().unwrap();
-        let mut st = db.prepare(
-            "SELECT id, sealed, received_at, expires_at, ring, room, COALESCE(sender, '') FROM messages WHERE inbox = ? AND sealed IS NOT NULL ORDER BY received_at, id",
-        )?;
-        let rows = st.query_map([inbox], |r| {
-            Ok(Message {
-                id: r.get(0)?,
-                inbox: inbox.to_string(),
-                sealed: r.get(1)?,
-                received_at: r.get(2)?,
-                expires_at: r.get(3)?,
-                ring: r.get(4)?,
-                room: r.get(5)?,
-                sender: r.get(6)?,
-            })
-        })?;
-        Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+        let out = {
+            let db = self.db.lock().unwrap();
+            let mut st = db.prepare(
+                "SELECT id, sealed, received_at, expires_at, ring, room, COALESCE(sender, '') FROM messages WHERE inbox = ? AND sealed IS NOT NULL ORDER BY received_at, id",
+            )?;
+            let rows = st.query_map([inbox], |r| {
+                Ok(Message {
+                    id: r.get(0)?,
+                    inbox: inbox.to_string(),
+                    sealed: r.get(1)?,
+                    received_at: r.get(2)?,
+                    expires_at: r.get(3)?,
+                    ring: r.get(4)?,
+                    room: r.get(5)?,
+                    sender: r.get(6)?,
+                })
+            })?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()?
+        };
+        self.during("waiting_messages")?;
+        Ok(out)
     }
 
     /// How many messages wait in an inbox and the bytes of their bodies,
     /// without reading them.
     pub(crate) fn waiting_size(&self, inbox: &str) -> Result<(usize, usize)> {
-        let db = self.db.lock().unwrap();
-        let (n, size): (i64, i64) = db.query_row(
-            "SELECT COUNT(*), COALESCE(SUM(length(sealed)), 0) FROM messages WHERE inbox = ? AND sealed IS NOT NULL",
-            [inbox],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )?;
+        let (n, size): (i64, i64) = {
+            let db = self.db.lock().unwrap();
+            db.query_row(
+                "SELECT COUNT(*), COALESCE(SUM(length(sealed)), 0) FROM messages WHERE inbox = ? AND sealed IS NOT NULL",
+                [inbox],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?
+        };
+        self.during("waiting_size")?;
         Ok((n as usize, size as usize))
     }
 
@@ -226,14 +233,19 @@ ON CONFLICT(id) DO UPDATE SET policy = excluded.policy, device_cert = excluded.d
     }
 
     pub(crate) fn boundary(&self) -> Result<Option<StoredCard>> {
-        let db = self.db.lock().unwrap();
-        let row: Option<(Vec<u8>, Vec<u8>)> = db
-            .query_row("SELECT policy, device_cert FROM boundary_policy WHERE id = 1", [], |r| {
+        let row: Option<(Vec<u8>, Vec<u8>)> = {
+            let db = self.db.lock().unwrap();
+            db.query_row("SELECT policy, device_cert FROM boundary_policy WHERE id = 1", [], |r| {
                 Ok((r.get(0)?, r.get(1)?))
             })
-            .optional()?;
-        let Some((pb, db)) = row else { return Ok(None) };
-        Ok(Some(StoredCard { card: decode_signed(&pb)?, device_cert: Some(decode_signed(&db)?) }))
+            .optional()?
+        };
+        let b = match row {
+            Some((pb, db)) => Some(StoredCard { card: decode_signed(&pb)?, device_cert: Some(decode_signed(&db)?) }),
+            None => None,
+        };
+        self.during("boundary")?;
+        Ok(b)
     }
 
     /// Keeps the owner's bot directions, as a `relayv1.BotDirections` in meta.
