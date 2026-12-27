@@ -37,6 +37,11 @@ func TestQuotaResumeTimer(t *testing.T) {
 	}
 	wait := func(id string) {
 		t.Helper()
+		// The reset is reckoned from the real time: by a clock left ahead by
+		// sleep it would be due at once, and maybe gone before the look below.
+		mu.Lock()
+		wall = time.Now()
+		mu.Unlock()
 		if _, err := n.TriggerQuotaRecovery(ctx, h.p, &machinev1.TriggerQuotaRecoveryRequest{SessionId: id, Mode: "wait_reset"}); err != nil {
 			t.Fatal(err)
 		}
