@@ -209,6 +209,7 @@ impl Server {
             refusals: RateLimiter::new(1, Duration::from_secs(60)),
             next_peer: AtomicU64::new(1),
         });
+        s.register_metrics();
         let owner = s.store.owner_id().map_err(store_err)?;
         if !owner.is_empty() {
             s.load_tenant(&owner).map_err(|e| format!("stored owner: {e}"))?;
@@ -218,6 +219,24 @@ impl Server {
             log::warn("purging erase orders", &[("err", e.to_string())]);
         }
         Ok(s)
+    }
+
+    /// The peers connected, by role (`registerMetrics`).
+    fn register_metrics(self: &Arc<Self>) {
+        crate::metrics::init();
+        for (role, name) in
+            [(Role::ROLE_MACHINE, "machine"), (Role::ROLE_CLIENT, "client"), (Role::ROLE_OWNER, "owner")]
+        {
+            let w = Arc::downgrade(self);
+            crate::metrics::DEFAULT.gauge_fn(&format!("aide_relay_peers{{role=\"{name}\"}}"), move || {
+                let Some(s) = w.upgrade() else { return 0 };
+                let tenants: Vec<_> = s.mu.lock().unwrap().tenants.values().cloned().collect();
+                tenants
+                    .iter()
+                    .map(|t| t.live.lock().unwrap().peers.values().filter(|p| p.role == role).count() as i64)
+                    .sum()
+            });
+        }
     }
 
     pub fn relay_id(&self) -> &str {
@@ -256,6 +275,7 @@ impl Server {
     }
 
     pub(crate) fn refused(&self, why: &str, who: &str, msg: &str, mut args: Vec<(&str, String)>) {
+        crate::metrics::refused(why);
         if self.refusals.allow(&format!("{why} {who}")) {
             args.push(("who", who.to_string()));
             args.push(("more", "not logged for a minute".into()));
@@ -468,8 +488,12 @@ impl Server {
             }
             Err(_) => return None,
         };
-        match self.admit(&hello, &nonce) {
+        let admit_start = std::time::Instant::now();
+        let admitted = self.admit(&hello, &nonce);
+        crate::metrics::RELAY.admission.since(admit_start);
+        match admitted {
             Err(e) => {
+                crate::metrics::RELAY.admissions_refused.inc();
                 log::info(
                     "admission refused",
                     &[("remote", remote.into()), ("role", role_name(&hello.role)), ("err", e.clone())],
@@ -479,6 +503,7 @@ impl Server {
             }
             Ok(a) => {
                 write_frame(conn, &HelloResult { ok: true, ..Default::default() }).await.ok()?;
+                crate::metrics::RELAY.admissions_ok.inc();
                 Some(a)
             }
         }
@@ -720,6 +745,7 @@ impl Server {
             vec![("owner", t.owner_id.clone()), ("role", role_name(&p.role.into())), ("subject", p.subject.id.clone())];
         let why = p.heard.why();
         if !why.is_empty() {
+            crate::metrics::RELAY.dropped.inc();
             args.push(("dropped", why));
         }
         log::info("peer disconnected", &args);
@@ -799,9 +825,21 @@ impl Server {
         role: Role,
         subject_id: &str,
     ) {
+        let open_start = std::time::Instant::now();
         machine.given.fetch_add(1, Ordering::SeqCst);
         let opened = machine.sess.open().await;
         if let Ok(mut ns) = opened {
+            let m = &crate::metrics::RELAY;
+            m.tunnel_open.since(open_start);
+            m.tunnels_total.inc();
+            m.tunnels_active.add(1);
+            struct Active;
+            impl Drop for Active {
+                fn drop(&mut self) {
+                    crate::metrics::RELAY.tunnels_active.add(-1);
+                }
+            }
+            let _active = Active;
             let tid = aide_identity::random_code(12);
             let hdr = StreamHeader {
                 kind: StreamKind::STREAM_KIND_TUNNEL.into(),
@@ -902,11 +940,16 @@ async fn splice(a: aide_yamux::Stream, b: aide_yamux::Stream) {
     let (ca, cb) = (a.closer(), b.closer());
     let (mut ar, mut aw) = tokio::io::split(a);
     let (mut br, mut bw) = tokio::io::split(b);
+    let bytes = &crate::metrics::RELAY.tunnel_bytes;
     let mut to_b = Box::pin(async {
-        let _ = tokio::io::copy(&mut ar, &mut bw).await;
+        if let Ok(n) = tokio::io::copy(&mut ar, &mut bw).await {
+            bytes.add(n as i64);
+        }
     });
     let mut to_a = Box::pin(async {
-        let _ = tokio::io::copy(&mut br, &mut aw).await;
+        if let Ok(n) = tokio::io::copy(&mut br, &mut aw).await {
+            bytes.add(n as i64);
+        }
     });
     let first_b = tokio::select! {
         _ = &mut to_b => true,

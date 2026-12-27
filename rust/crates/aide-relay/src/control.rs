@@ -75,6 +75,9 @@ pub(crate) async fn serve(s: Arc<Server>, p: Arc<Peer>, st: aide_yamux::Stream) 
             if let Some(r) = client_refused(&s, &p) {
                 return Ok::<_, Infallible>(r);
             }
+            if p.role == Role::ROLE_OWNER {
+                crate::metrics::owner_rpc(req.uri().path());
+            }
             req.extensions_mut().insert(PeerCtx(p));
             let r = match svc.call(req).await {
                 Ok(r) => r,

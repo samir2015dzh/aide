@@ -172,3 +172,44 @@ fn healthz_and_not_found() {
         server.close().await;
     });
 }
+
+/// A WebSocket message past the most it takes: the relay closes with 1009
+/// and coder/websocket's reason (`read limited at 4194305 bytes`).
+#[test]
+fn message_too_big_closes_1009() {
+    use futures_util::{SinkExt, StreamExt};
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+    use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
+    use tokio_tungstenite::tungstenite::{Message as Ws, http::HeaderValue};
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    rt.block_on(async {
+        let dir = tempfile::tempdir().unwrap();
+        let server = Server::open(Config { data_dir: dir.path().to_path_buf(), ..Default::default() }).unwrap();
+        let ln = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = ln.local_addr().unwrap();
+        tokio::spawn(server.clone().serve(ln));
+        let mut req = format!("ws://{addr}/v1/connect").into_client_request().unwrap();
+        req.headers_mut().insert("Sec-WebSocket-Protocol", HeaderValue::from_static(aide_relay::SUBPROTOCOL));
+        let (mut ws, _) = tokio_tungstenite::connect_async_with_config(req, None, false).await.unwrap();
+        let challenge = ws.next().await.unwrap().unwrap();
+        assert!(matches!(challenge, Ws::Binary(_)), "{challenge:?}");
+        let _ = ws.send(Ws::Binary(vec![0u8; 5 << 20].into())).await;
+        let closed = tokio::time::timeout(Duration::from_secs(10), async {
+            while let Some(m) = ws.next().await {
+                if let Ok(Ws::Close(f)) = m {
+                    return f;
+                }
+                if m.is_err() {
+                    break;
+                }
+            }
+            None
+        })
+        .await
+        .expect("closed in time")
+        .expect("a close frame");
+        assert_eq!(closed.code, CloseCode::Size);
+        assert_eq!(closed.reason.as_str(), "read limited at 4194305 bytes");
+        server.close().await;
+    });
+}

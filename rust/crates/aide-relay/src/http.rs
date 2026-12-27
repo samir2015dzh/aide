@@ -204,16 +204,23 @@ impl Server {
                 },
                 _ = self.stopped() => return,
             };
-            let s = self.clone();
-            tokio::spawn(async move {
-                let svc = hyper::service::service_fn(move |req| handle(s.clone(), remote, req));
-                let _ = hyper::server::conn::http1::Builder::new()
-                    .timer(TokioTimer::new())
-                    .header_read_timeout(Duration::from_secs(15))
-                    .serve_connection(TokioIo::new(conn), svc)
-                    .with_upgrades()
-                    .await;
-            });
+            tokio::spawn(self.clone().serve_conn_http(conn, remote));
         }
+    }
+
+    /// Serves HTTP/1.1 on one connection (plain, or TLS that the caller
+    /// accepted). The header timeout holds for an idle keep-alive connection
+    /// too: one left idle goes after 15s (Go: IdleTimeout 2m).
+    pub async fn serve_conn_http<IO>(self: Arc<Self>, conn: IO, remote: SocketAddr)
+    where
+        IO: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
+    {
+        let svc = hyper::service::service_fn(move |req| handle(self.clone(), remote, req));
+        let _ = hyper::server::conn::http1::Builder::new()
+            .timer(TokioTimer::new())
+            .header_read_timeout(Duration::from_secs(15))
+            .serve_connection(TokioIo::new(conn), svc)
+            .with_upgrades()
+            .await;
     }
 }
