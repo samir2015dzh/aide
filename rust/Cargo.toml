@@ -16,3 +16,11 @@ connectrpc = { version = "0.10.0", default-features = false, features = ["json"]
 connectrpc-build = "0.10.0"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+
+# Argon2id at Go's cost (64 MiB) takes seconds a hash unoptimized, and the
+# account tests hash many passwords.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3

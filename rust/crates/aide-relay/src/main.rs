@@ -54,18 +54,20 @@ impl DataDir {
 #[derive(Args)]
 struct Ttl {
     /// how long a new setup code is taken; then aide-relay setup-code prints a new one, and the old one is refused (0: forever; or AIDE_RELAY_SETUP_CODE_TTL)
-    #[arg(long = "setup-code-ttl", value_parser = parse_ttl)]
-    setup_code_ttl: Option<Duration>,
+    #[arg(long = "setup-code-ttl")]
+    setup_code_ttl: Option<String>,
 }
 
 impl Ttl {
-    fn get(&self) -> Duration {
-        self.setup_code_ttl.unwrap_or_else(|| env::duration("RELAY_SETUP_CODE_TTL", Duration::from_secs(3600)))
+    /// The flag, else the environment's (ignored if it is not a duration),
+    /// else 1h. A flag that is not a duration is cobra's error.
+    fn get(&self) -> Result<Duration, String> {
+        match &self.setup_code_ttl {
+            Some(v) => gofmt::parse_duration(v)
+                .map_err(|e| format!("invalid argument {} for \"--setup-code-ttl\" flag: {e}", gofmt::go_quote(v))),
+            None => Ok(env::duration("RELAY_SETUP_CODE_TTL", Duration::from_secs(3600))),
+        }
     }
-}
-
-fn parse_ttl(s: &str) -> Result<Duration, String> {
-    gofmt::parse_duration(s)
 }
 
 #[derive(Args)]
@@ -136,7 +138,7 @@ fn main() -> ExitCode {
         match cli.cmd {
             Cmd::Serve(a) => serve(a).await,
             Cmd::SetupCode(a) => setup_code(a),
-            Cmd::Password(a) => password(a),
+            Cmd::Password(a) => password(a).await,
             Cmd::McpUrl(a) => mcp_url(a),
         }
     });
@@ -174,7 +176,7 @@ async fn serve(a: ServeArgs) -> Result<(), String> {
     let srv = Server::open(Config {
         data_dir: data_dir.clone(),
         push_spool: (!a.push_spool.is_empty()).then(|| PathBuf::from(&a.push_spool)),
-        setup_code_ttl: a.ttl.get(),
+        setup_code_ttl: a.ttl.get()?,
         ..Default::default()
     })?;
     let r = run(&a, &srv, &data_dir, &domain, &public_url).await;
@@ -477,7 +479,7 @@ fn open_quiet(data_dir: PathBuf, ttl: Duration) -> Result<Arc<Server>, String> {
 }
 
 fn setup_code(a: SetupCodeArgs) -> Result<(), String> {
-    let srv = open_quiet(a.data.get(), a.ttl.get())?;
+    let srv = open_quiet(a.data.get(), a.ttl.get()?)?;
     let (code, until) = srv.setup_code_until()?;
     if code.is_empty() {
         println!("already set up");
@@ -491,7 +493,7 @@ fn setup_code(a: SetupCodeArgs) -> Result<(), String> {
     Ok(())
 }
 
-fn password(a: PasswordArgs) -> Result<(), String> {
+async fn password(a: PasswordArgs) -> Result<(), String> {
     let Some(account) = a.account.clone() else {
         return Err("required flag(s) \"account\" not set".into());
     };
@@ -502,7 +504,7 @@ fn password(a: PasswordArgs) -> Result<(), String> {
         _ => {}
     }
     let srv = open_quiet(a.data.get(), Duration::ZERO)?;
-    let n = srv.set_password(&account, l.trim_end_matches(['\r', '\n']))?;
+    let n = srv.set_password(&account, l.trim_end_matches(['\r', '\n'])).await?;
     println!("The password is set; {n} devices and agents were signed out. Restart the server.");
     Ok(())
 }
