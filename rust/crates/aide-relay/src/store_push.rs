@@ -13,14 +13,18 @@ use crate::store::{Result, Store, now};
 impl Store {
     /// The owner's push registrations, by device key id.
     pub fn push_targets(&self) -> Result<BTreeMap<String, PushTarget>> {
-        let db = self.db.lock().unwrap();
-        let mut st = db.prepare("SELECT device_key_id, target FROM push_targets")?;
-        let rows = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Vec<u8>>(1)?)))?;
-        let mut out = BTreeMap::new();
-        for row in rows {
-            let (id, b) = row?;
-            out.insert(id, PushTarget::decode_from_slice(&b)?);
-        }
+        let out = {
+            let db = self.db.lock().unwrap();
+            let mut st = db.prepare("SELECT device_key_id, target FROM push_targets")?;
+            let rows = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Vec<u8>>(1)?)))?;
+            let mut out = BTreeMap::new();
+            for row in rows {
+                let (id, b) = row?;
+                out.insert(id, PushTarget::decode_from_slice(&b)?);
+            }
+            out
+        };
+        self.during("push_targets")?;
         Ok(out)
     }
 

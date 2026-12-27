@@ -31,6 +31,8 @@ mod store_account;
 mod store_messages;
 mod store_personas;
 mod store_push;
+#[cfg(test)]
+mod tests;
 mod ws;
 
 pub use frame::{read_frame, write_frame};

@@ -48,6 +48,9 @@ pub struct Config {
     pub push_spool: Option<PathBuf>,
     /// How long a setup code is taken, from when it is made; zero: forever.
     pub setup_code_ttl: Duration,
+    /// How long one write to a peer may wait; None: `WRITE_STALL`. For
+    /// tests, as the Go tests set `writeStall`.
+    pub write_stall: Option<Duration>,
 }
 
 /// One owner's live state.
@@ -104,6 +107,35 @@ pub(crate) struct Peer {
     expiry: Mutex<Option<AbortHandle>>,
 }
 
+#[cfg(test)]
+impl Peer {
+    /// A peer of t's as a call has it, on a session nobody is at the other
+    /// end of (the Go tests' `&peer{...}` in a context).
+    pub(crate) fn for_test(t: &Arc<Tenant>, role: Role, subject: Subject, device_cert: Option<Signed>) -> Arc<Peer> {
+        let (a, b) = tokio::io::duplex(1 << 16);
+        tokio::spawn(async move {
+            let _b = b;
+            std::future::pending::<()>().await
+        });
+        Arc::new(Peer {
+            id: 0,
+            t: t.clone(),
+            role,
+            subject,
+            signer: device_cert.as_ref().map(|d| d.signer_key_id.clone()).unwrap_or_default(),
+            device_cert,
+            sess: Session::server(a, aide_yamux::Config::default()),
+            remote: String::new(),
+            epoch: String::new(),
+            since: SystemTime::now(),
+            heard: Heard::new(),
+            taken: AtomicI32::new(0),
+            given: AtomicI32::new(0),
+            expiry: Mutex::new(None),
+        })
+    }
+}
+
 /// What admit decided a peer is, before it has a session.
 struct Admitted {
     t: Arc<Tenant>,
@@ -158,6 +190,10 @@ pub struct Server {
     pub(crate) expired_at: Mutex<Option<std::time::Instant>>,
     /// Ids for watchers' entries.
     pub(crate) next_watch: AtomicU64,
+    /// For tests (`admitHook`): run once, when a peer is admitted, before
+    /// it is registered.
+    #[cfg(test)]
+    pub(crate) admit_hook: Mutex<Option<std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>>>,
 }
 
 pub(crate) fn role_name(r: &EnumValue<Role>) -> String {
@@ -204,6 +240,8 @@ impl Server {
             serving: TaskTracker::new(),
             refusals: RateLimiter::new(1, Duration::from_secs(60)),
             next_peer: AtomicU64::new(1),
+            #[cfg(test)]
+            admit_hook: Mutex::new(None),
         });
         s.register_metrics();
         let owner = s.store.owner_id().map_err(store_err)?;
@@ -396,10 +434,20 @@ impl Server {
             },
             _ = stop.cancelled() => return,
         };
+        #[cfg(test)]
+        {
+            let hook = self.admit_hook.lock().unwrap().take();
+            if let Some(hook) = hook {
+                hook.await;
+            }
+        }
         let quiet = if admitted.role == Role::ROLE_OWNER { OWNER_QUIET } else { PEER_QUIET };
         let heard = Heard::new();
         let too_big = conn.too_big.clone();
-        let sess = Session::server(HeardIo::new(conn, heard.clone(), WRITE_STALL), aide_yamux::Config::default());
+        let sess = Session::server(
+            HeardIo::new(conn, heard.clone(), self.cfg.write_stall.unwrap_or(WRITE_STALL)),
+            aide_yamux::Config::default(),
+        );
         {
             let (sess, heard) = (sess.clone(), heard.clone());
             tokio::spawn(async move {

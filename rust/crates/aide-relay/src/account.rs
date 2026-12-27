@@ -38,7 +38,7 @@ use crate::store_account::{Login, parse_key, setup_code_expired};
 pub const LOGINS_PER_MINUTE: usize = 20;
 /// After `LOCK_AFTER` wrong passwords in a row the account is locked for
 /// `LOCK_FOR`, doubling with each further run, up to `LOCK_MAX`.
-const LOCK_AFTER: u32 = 5;
+pub(crate) const LOCK_AFTER: u32 = 5;
 const LOCK_FOR: Duration = Duration::from_secs(60);
 const LOCK_MAX: Duration = Duration::from_secs(3600);
 /// The shortest password taken (`MinPassword`).
@@ -685,7 +685,7 @@ fn free_name(taken: &HashSet<String>, name: &str) -> String {
 }
 
 /// `truncateUTF8`: s within max_bytes, cut at a rune's start.
-fn truncate_utf8(s: &str, max_bytes: isize) -> &str {
+pub(crate) fn truncate_utf8(s: &str, max_bytes: isize) -> &str {
     if s.len() as isize <= max_bytes {
         return s;
     }
@@ -708,7 +708,7 @@ fn truncate_utf8(s: &str, max_bytes: isize) -> &str {
 
 /// `DefaultGrant`: what an agent that logs in gets: every machine, project
 /// and coding agent, its own tasks, until revoked.
-fn default_grant(owner_id: &str, client_key: &[u8], label: &str, now: SystemTime) -> Grant {
+pub(crate) fn default_grant(owner_id: &str, client_key: &[u8], label: &str, now: SystemTime) -> Grant {
     Grant {
         owner_id: owner_id.into(),
         grant_id: format!("g_{}", aide_identity::random_code(26).to_ascii_lowercase()),
