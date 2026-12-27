@@ -1,5 +1,5 @@
 //! What peers may send the relay before it trusts them, made at random
-//! (工单 #319 阶段 5: admission frames, Hello, StreamHeader, yamux). Stable
+//! (工单 #320 阶段 5: admission frames, Hello, StreamHeader, yamux). Stable
 //! Rust has no cargo-fuzz: these run a fixed number of random inputs, from a
 //! seed that `AIDE_ROBUST_SEED` sets (and `AIDE_ROBUST_ROUNDS` how many). A
 //! failure prints the seed to run it again.

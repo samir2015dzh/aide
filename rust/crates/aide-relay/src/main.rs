@@ -1,5 +1,5 @@
 //! Command aide-relay runs the self-hosted Aide relay: the Rust build of
-//! `cmd/aide-relay` (工单 #319). Its commands, flags, environment and
+//! `cmd/aide-relay` (工单 #320). Its commands, flags, environment and
 //! texts are the Go command's; `serve --mcp` is not here (the MCP gateway
 //! stays in the Go relay).
 
