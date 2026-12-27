@@ -361,6 +361,36 @@ class WorkflowContractsTest(unittest.TestCase):
             r, _ = run_tags(bad)
             self.assertNotEqual(r.returncode, 0, f"expected {bad!r} to fail")
 
+    def test_relay_image_rust_tags(self):
+        """The Rust build (工单 #320) goes beside the Go one as <tag>-rust, never as the plain tag."""
+        text = RELAY_IMAGE_YML.read_text(encoding="utf-8")
+        m = re.search(r"(?ms)^  push-rust:\n.*?^      - id: tags\n.*?^        run: \|\n((?:^          [^\n]*\n)+)", text)
+        self.assertIsNotNone(m, "push-rust tags step missing in relay-image.yml")
+        self.assertRegex(text, r"(?ms)^  push-rust:\n    runs-on: ubuntu-latest\n    continue-on-error: true\n")
+        self.assertIn("file: deploy/relay/Dockerfile.rust", text)
+        self.assertTrue((ROOT / "deploy" / "relay" / "Dockerfile.rust").is_file())
+        script = "\n".join(line[10:] for line in m.group(1).splitlines()) + "\n"
+
+        def run_tags(version: str):
+            with tempfile.NamedTemporaryFile("r+", encoding="utf-8") as out:
+                env = os.environ.copy()
+                env.update({"VERSION": version, "OWNER": "Samir2015Dzh", "GITHUB_OUTPUT": out.name})
+                r = subprocess.run(["bash", "-euo", "pipefail", "-c", script], env=env, capture_output=True, text=True)
+                out.seek(0)
+                return r, out.read()
+
+        r, out = run_tags("")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("tag=edge-rust\n", out)
+        self.assertIn("cache=ghcr.io/samir2015dzh/aide-relay:buildcache-rust\n", out)
+        r, out = run_tags("v0.2.42")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("tag=v0.2.42-rust\n", out)
+        self.assertIn("checkout_ref=refs/tags/v0.2.42\n", out)
+        for bad in ("0.2.25", "v0.2.25/../main"):
+            r, _ = run_tags(bad)
+            self.assertNotEqual(r.returncode, 0, f"expected {bad!r} to fail")
+
 
 class CheckRelayImageE2ETest(unittest.TestCase):
     def _run_check(self, reg_url: str, *args: str, extra_env: dict[str, str] | None = None):
