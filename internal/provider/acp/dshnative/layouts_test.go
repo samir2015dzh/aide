@@ -103,14 +103,14 @@ func TestLayoutDefaultHomeGenerations(t *testing.T) {
 }
 
 // Layout 3: DSH 0.4.0, whose sessions name the environment they follow
-// (each one that got a message), and whose workspace registry (version 3)
+// (each one that got a message), with an event of some later 0.4; and whose workspace registry (version 3)
 // keeps the folders apart from the workspaces.
 func TestLayoutDSH040(t *testing.T) {
 	home := t.TempDir()
 	cwd := filepath.Join(home, "proj")
 	writeSession(t, home, map[string]any{"id": "session-040", "cwd": cwd}, true,
-		events(0, ev("environment/change", map[string]any{"id": "0b5f"}), ev("workspace-root/change", map[string]any{"cwd": cwd}), ev("action-cards/decision", map[string]any{})),
-		conversation(3, 1, "列出文件", "有 README"))
+		events(0, ev("environment/change", map[string]any{"id": "0b5f"}), ev("some-later/release", map[string]any{})),
+		conversation(2, 1, "列出文件", "有 README"))
 	os.MkdirAll(filepath.Join(home, "storages"), 0o700)
 	os.WriteFile(filepath.Join(home, "storages", "workspace.json"), []byte(`{"unit":{"name":"workspace","version":3},"global":{"archivedSessionIds":["session-040"]},"tables":{"workspaces":{"w":{"title":"proj","defaultEnvironmentId":"0b5f","sessionIds":["session-040"]}},"environments":{"0b5f":{"resources":[{"kind":"dir","path":"/x"}]}}}}`), 0o600)
 

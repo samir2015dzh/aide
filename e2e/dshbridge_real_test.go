@@ -18,9 +18,10 @@ import (
 // TestRealDSHBridge is the Aide plugin, as aided packs it, in the real
 // DeepSeek Harness (AIDE_REAL_DSH): DSH's plugin manager takes it (its
 // engines.dsh allows this DSH), its Host loads it, a session of Aide's runs
-// in that Host, and what DSH wrote of it reads back. The Host is DSH's web
-// profile: the desktop one runs only in DSH Desktop. To run for each DSH
-// release before engines.dsh is widened to it.
+// in that Host and goes on there, what DSH wrote of it reads back, and
+// archived in Aide it is archived in DSH. The Host is DSH's web profile: the
+// desktop one runs only in DSH Desktop. CI runs it daily on DSH's latest
+// release (ci.yml, dsh-latest).
 func TestRealDSHBridge(t *testing.T) {
 	dsh := os.Getenv("AIDE_REAL_DSH")
 	if testing.Short() || dsh == "" {
@@ -76,8 +77,24 @@ func TestRealDSHBridge(t *testing.T) {
 	if r.code != 0 || s.Status != "idle" || s.Result == "" {
 		t.Fatalf("a session in DSH's Host: %+v %+v", s, r)
 	}
-	eventually(t, 20*time.Second, "DSH's own record of it, read back", func() bool {
+	if r := w.cli(time.Minute, "session", "send", s.SessionID, "--message", "and again", "--wait"); r.code != 0 {
+		t.Fatalf("send: %+v", r)
+	}
+	eventually(t, 20*time.Second, "DSH's own record of both turns, read back", func() bool {
 		d, events, err := dshnative.Read(home, s.Ref)
-		return err == nil && d.Error == "" && d.Title == "In the real one" && len(events) > 0
+		turns := 0
+		for _, e := range events {
+			if e.GetTurnCompleted() != nil {
+				turns++
+			}
+		}
+		return err == nil && d.Error == "" && d.Title == "In the real one" && turns == 2
+	})
+	if r := w.cli(time.Minute, "session", "archive", s.SessionID); r.code != 0 {
+		t.Fatalf("archive: %+v", r)
+	}
+	eventually(t, 40*time.Second, "it archived in DSH", func() bool {
+		archived, _ := dshnative.ArchivedState(home)
+		return archived[s.Ref]
 	})
 }

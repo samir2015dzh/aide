@@ -176,10 +176,10 @@ func TestListAndRead(t *testing.T) {
 		[]byte(`{"version": 3, "record": {"identity": {"createdAt": 1}, "rows": {"title": {"ver": 1, "seq": 1, "val": "Cached title"}}}}`), 0o600)
 	os.WriteFile(filepath.Join(home, "storages", "workspace.json"),
 		[]byte(`{"unit": {"name": "workspace", "version": 2}, "global": {"initialized": true, "workspaceIds": [], "archivedSessionIds": ["archived_1"]}, "tables": {}}`), 0o600)
-	// A log a newer DSH wrote, and one with an event DSH requires readers
-	// to know: listed, but not read.
+	// A log of a newer format: listed, but not read. One with an event of a
+	// kind not known here, as each DSH adds: read, past it too.
 	writeSession(t, home, map[string]any{"id": "newer", "version": 5, "cwd": "/srv/x"}, true)
-	writeSession(t, home, map[string]any{"id": "unknown/event"}, true, events(0, userMsg("Before"), ev("team/new-thing", map[string]any{})))
+	writeSession(t, home, map[string]any{"id": "unknown/event"}, true, events(0, userMsg("Before"), ev("team/new-thing", map[string]any{}), ev("session/title", map[string]any{"title": "After"})))
 	// An uncompressed log, its last line not finished, titled by its prompt.
 	raw := writeSession(t, home, map[string]any{"id": "raw", "cwd": `C:\Users\alex\site`}, false, conversation(0, 1, "Fix the site", "Fixed."))
 	f, _ = os.OpenFile(filepath.Join(raw, "session.v4.jsonl"), os.O_APPEND|os.O_WRONLY, 0)
@@ -198,9 +198,9 @@ func TestListAndRead(t *testing.T) {
 	want := []string{
 		`0f3b-owner "List files" /home/alex/app 21000 false archived=false "coder" ""`,
 		`raw "Fix the site" C:\Users\alex\site 7000 false archived=false "" ""`,
+		`unknown/event "After"  2000 false archived=false "" ""`,
 		`archived_1 "Cached title"  1000 true archived=true "" ""`,
 		`newer "" /srv/x 0 false archived=false "" "unsupported DSH log format version 5"`,
-		`unknown/event "Before"  0 false archived=false "" "unsupported DSH log format: event \"team/new-thing\""`,
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("listed:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

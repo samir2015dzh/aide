@@ -546,11 +546,12 @@ Read against 0.3.0-rc.5's packages, and run: the published package (its
   `>=0.2.2-rc.1 <0.5.0-0`; a 0.5 DSH is checked again first.
 - **Its logs, in aided**: a session that gets a message now has an
   `environment/change` event (the saved environment it follows), not marked
-  ignorable, so aided read none of such a session ("unsupported DSH log
-  format"). aided knows it now, and two others it had missed:
-  `workspace-root/change` and `action-cards/decision`. None changes how the
-  rest of a log reads. This is aided's, not the plugin's: it takes an
-  updated Aide.
+  ignorable, and aided read nothing of a log with an event it did not know
+  ("unsupported DSH log format"). It now reads past any such event: DSH's
+  rule to refuse is for going on with a session, which aided leaves to DSH,
+  and a change that makes a log read wrong gets a new format version, which
+  is still refused. This is aided's, not the plugin's: it takes an updated
+  Aide.
 - **Workspaces** (registry version 3): a workspace has no `path` but a
   default environment, which lists its folders; `attach` takes the folder
   from `environments.mainDirectory`. A session may be in any one workspace,
@@ -561,9 +562,13 @@ Read against 0.3.0-rc.5's packages, and run: the published package (its
   approval, archived, brought back, and an empty one deleted after a
   restart, all as on 0.3.0-rc.5.
 
-`TestRealDSHBridge` (e2e, `AIDE_REAL_DSH=<a dsh command>`) installs the
-plugin as aided packs it, runs a session of Aide's in that DSH's Host and
-reads its log back: run it for a new DSH before widening `engines.dsh`.
+**The rest of 0.4.** `TestRealDSHBridge` (e2e, `AIDE_REAL_DSH=<a dsh
+command>`) installs the plugin as aided packs it, runs a session of Aide's
+in that DSH's Host, two turns, reads its log back and archives it. It passes
+on every 0.4 release so far (alpha.1 to rc.1) and on 0.3.0-rc.5. CI's
+`dsh-latest` runs it and the other `TestRealDSH*` daily on DSH's latest
+release, so one that breaks something shows there; a 0.5 fails it until
+`engines.dsh` is widened.
 
 ## 8. Not known yet (to check on the owner's computer)
 

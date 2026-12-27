@@ -289,6 +289,26 @@ jobs:
       - name: npm
         if: always()
         run: pnpm audit --audit-level high
+  # The Aide plugin and aided on DeepSeek Harness's latest release (工单 #319), daily and by
+  # hand: a DSH release that breaks them is known the day after it, not from the owner.
+  dsh-latest:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: DSH
+        run: |
+          npm install --prefix "$RUNNER_TEMP/dsh" --ignore-scripts --no-audit --no-fund @deepseek-ai/dsh@latest
+          "$RUNNER_TEMP/dsh/node_modules/.bin/dsh" --version
+      - name: e2e
+        run: AIDE_REAL_DSH="$RUNNER_TEMP/dsh/node_modules/.bin/dsh" go test ./e2e -run '^TestRealDSH' -count=1 -v
   # Windows (docs/windows.md): what is ported so far.
   windows:
     if: github.event_name != 'schedule'
