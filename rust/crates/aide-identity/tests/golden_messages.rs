@@ -296,7 +296,7 @@ fn make() -> Golden {
     );
     let owner = owner_id(&spki(&root));
     let at: MessageField<Timestamp, buffa::Inline<Timestamp>> =
-        MessageField::some(Timestamp::from(humantime::parse_rfc3339("2026-12-01T08:00:00Z").unwrap()));
+        MessageField::some(Timestamp::from(SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_796_112_000)));
     let rc = RootCert {
         owner_id: owner.clone(),
         version: 1,

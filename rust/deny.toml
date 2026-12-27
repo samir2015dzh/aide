@@ -1,0 +1,43 @@
+# cargo deny check (工单 #320): known vulnerabilities, and permissive licenses
+# only, as THIRD_PARTY_LICENSES.md says of all of Aide (no GPL/AGPL; a crate
+# offering one beside a permissive license is taken under the permissive one).
+[graph]
+all-features = false
+
+[advisories]
+version = 2
+yanked = "deny"
+ignore = [
+  # curve25519-dalek's AVX-512 backend (through hpke's x25519-dalek): in 4.x
+  # it is built only on nightly, and the relay is built on stable (CI,
+  # deploy/relay/Dockerfile.rust).
+  { id = "RUSTSEC-2026-0620", reason = "AVX-512 backend is nightly-only in curve25519-dalek 4.x; built on stable" },
+]
+
+[licenses]
+version = 2
+allow = [
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-1-Clause",
+  "BSD-3-Clause",
+  "CC0-1.0",
+  "CDLA-Permissive-2.0",
+  "ISC",
+  "MIT",
+  "MIT-0",
+  "Unicode-3.0",
+  "Unlicense",
+  "Zlib",
+]
+confidence-threshold = 0.9
+# The workspace's own crates are the repository's (LICENSE).
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "allow"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
