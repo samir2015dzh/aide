@@ -24,9 +24,12 @@ mod push;
 mod rpc;
 mod server;
 mod services;
+mod spool;
 pub mod store;
 mod store_account;
 mod store_messages;
+mod store_personas;
+mod store_push;
 mod ws;
 
 pub use frame::{read_frame, write_frame};
