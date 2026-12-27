@@ -1,6 +1,6 @@
 package identity
 
-// Golden samples shared with the Rust port (工单 #319, rust/crates/aide-identity):
+// Golden samples shared with the Rust port (工单 #320, rust/crates/aide-identity):
 // go.json is made here (go test ./pkg/identity -run TestRustGolden -update-rust-golden)
 // and checked by the Rust tests; rust.json is made by them
 // (AIDE_UPDATE_GOLDEN=1 cargo test -p aide-identity) and checked here, so each

@@ -4,7 +4,7 @@ generate:
 	go tool buf generate
 	pnpm install --frozen-lockfile
 	go tool buf generate --template buf.gen.ts.yaml
-	# What rust/crates/aide-proto generates its code from (工单 #319).
+	# What rust/crates/aide-proto generates its code from (工单 #320).
 	go tool buf build --exclude-source-info --as-file-descriptor-set -o rust/crates/aide-proto/aide.binpb
 
 # Windows is vetted too, so that nothing Unix-only creeps back (docs/windows.md, W0).
@@ -19,8 +19,9 @@ lint:
 test:
 	go test ./cmd/... ./internal/... ./pkg/... -count=1
 
-# The Rust components (rust/, 工单 #319).
+# The Rust components (rust/, 工单 #320).
 test-rust:
+	go vet ./rust/crates/aide-yamux/tests/testdata/goyamux ./rust/crates/aide-relay/tests/testdata/goclient
 	cd rust && cargo fmt --all --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked
 
 # The desktop app's pure logic and types.

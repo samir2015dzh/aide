@@ -1,6 +1,6 @@
 //! Aide keys, signed envelopes, credential chain verification and the
 //! sealing of messages and notices: the Rust port of `pkg/identity`
-//! (工单 #319). Every byte it signs, hashes or seals, and every error text
+//! (工单 #320). Every byte it signs, hashes or seals, and every error text
 //! a peer can be told, is the Go code's; `tests/golden` checks both ways.
 
 mod error;
