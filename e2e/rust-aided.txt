@@ -30,3 +30,8 @@ TestSessionPorts
 # M3.4 + M3.6 + M3.7 together
 TestMCPResumeMissingWorktree
 TestWorkspaceRoots
+#
+# M3.3
+TestSessionRollback
+TestSessionRollbackPreview
+TestSessionRollbackSnapshotErrors
