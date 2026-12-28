@@ -1948,3 +1948,6 @@ async fn room_turn_keeps_owners_message_out_239() {
         assert!(!x.text.contains("所有者"), "the owner's message put in the room: {x:?}");
     }
 }
+
+#[path = "tests_m32.rs"]
+mod m32;

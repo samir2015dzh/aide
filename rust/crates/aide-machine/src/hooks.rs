@@ -500,8 +500,7 @@ impl Machine {
 
     /// `takeHookEvent`: puts what a hook of this machine took into its
     /// room; says what became of it, or "" to try again later. The letters
-    /// (M3.2) hand it the hook events.
-    #[allow(dead_code)]
+    /// (letters.rs) hand it the hook events.
     pub(crate) async fn take_hook_event(self: &Arc<Self>, sm: &SealedMessage, ev: &HookEvent) -> &'static str {
         if ev.receipt_id != sm.message_id {
             self.warn("a hook event whose receipt doesn't match its envelope", &[("message", sm.message_id.clone())]);

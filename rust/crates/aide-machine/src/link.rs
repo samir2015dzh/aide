@@ -93,6 +93,8 @@ impl Machine {
         tokio::spawn(self.sessions.clone().count_work(run.clone()));
         tokio::spawn(self.clone().serve_session_tools(run.clone()));
         tokio::spawn(self.clone().serve_held(run.clone()));
+        // M3.2: the rooms' look (roomwatch.go).
+        tokio::spawn(self.clone().room_watch(run.clone()));
         // M3.5: the automations' scheduler (machine.go).
         tokio::spawn(self.clone().automation_loop(run.clone()));
         self.info(
@@ -181,8 +183,8 @@ impl Machine {
         tokio::spawn(self.clone().watch_updates(lctx.clone(), conn.clone()));
         tokio::spawn(self.clone().report_status(lctx.clone(), conn.clone()));
         // M3.6: the connection is the machine's while it lasts; the news
-        // that waited goes, and the inbox is registered (link.go).
-        let news = self.news_connected(&conn);
+        // that waited goes, and the inbox is registered and followed (link.go).
+        let news = self.news_connected(&conn, &lctx);
         // M3.5: the notices that waited for a connection (link.go).
         tokio::spawn(self.clone().send_waiting_notices(conn.clone()));
         loop {
