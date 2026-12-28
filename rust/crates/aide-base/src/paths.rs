@@ -164,7 +164,7 @@ fn from_slash(p: &str) -> String {
 
 /// Go's `filepath.Join`: the elements that are not empty, joined and
 /// cleaned; "" if all are.
-fn join(elems: &[&str]) -> String {
+pub fn join(elems: &[&str]) -> String {
     let parts: Vec<&str> = elems.iter().copied().filter(|e| !e.is_empty()).collect();
     if parts.is_empty() {
         return String::new();
@@ -191,14 +191,14 @@ fn short_hash(s: &str) -> String {
 
 /// Go's `filepath.Clean`.
 #[cfg(not(windows))]
-fn clean(p: &str) -> String {
+pub fn clean(p: &str) -> String {
     crate::gourl::clean_path(p)
 }
 
 /// Go's `filepath.Clean` on Windows: the volume name kept as it is, the
 /// rest cleaned as `path.Clean` cleans it, with backslashes.
 #[cfg(windows)]
-fn clean(p: &str) -> String {
+pub fn clean(p: &str) -> String {
     let (v, rest) = p.split_at(volume_len(p));
     if rest.is_empty() {
         let b = p.as_bytes();
