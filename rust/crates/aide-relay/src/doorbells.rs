@@ -22,6 +22,7 @@ pub(crate) fn connect_error(e: aide_mcpgw::CallError) -> ConnectError {
         C::NotFound => ErrorCode::NotFound,
         C::ResourceExhausted => ErrorCode::ResourceExhausted,
         C::FailedPrecondition => ErrorCode::FailedPrecondition,
+        C::AlreadyExists => ErrorCode::AlreadyExists,
         C::Plain => ErrorCode::Unknown,
     };
     errf(code, e.message)

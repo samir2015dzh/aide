@@ -84,6 +84,62 @@ pub(crate) fn inbox_waiting(s: &Server, inbox: &str) -> usize {
     s.store.waiting_size(inbox).map(|(n, _)| n).unwrap_or(0)
 }
 
+/// `DeliverHookEvent`: seals what a hook took to the machine's inbox and
+/// puts it in the post office as message id, waking the machine. The
+/// machine takes it for a hook of its own only. It fails while the machine
+/// has no inbox key (it never connected since it was set up).
+pub(crate) fn deliver_hook_event(
+    s: &Server,
+    owner_id: &str,
+    machine_id: &str,
+    id: &str,
+    ev: aide_proto::aide::inbox::v1::HookEvent,
+) -> Result<(), ConnectError> {
+    let t = s.tenant_for(owner_id).map_err(unknown)?;
+    if !is_message_id(id) {
+        return Err(unknown("a message id is msg_ and a ULID"));
+    }
+    let regs = s.store.registrations().map_err(unknown)?;
+    let Some(signed_reg) = regs.get(machine_id) else {
+        return Err(errf(
+            ErrorCode::FailedPrecondition,
+            "the machine has no inbox yet: it registers one when it connects",
+        ));
+    };
+    // Verified when it was registered (Register), by the machine's key.
+    let reg = match aide_identity::unverified::<InboxRegistration>(signed_reg) {
+        Ok(r) if r.inbox_public_key.len() == 32 => r,
+        _ => return Err(errf(ErrorCode::FailedPrecondition, "the machine's inbox registration doesn't read")),
+    };
+    let sender = format!("hook:{}", ev.hook_id);
+    let m = aide_proto::aide::inbox::v1::SignedMessage { hook_event: MessageField::some(ev), ..Default::default() };
+    let sealed = aide_identity::seal_message(&reg.inbox_public_key, machine_id, id, &m)
+        .map_err(|e| errf(ErrorCode::InvalidArgument, e.to_string()))?;
+    maybe_expire(s);
+    {
+        let _g = s.inbox_mu.lock().unwrap();
+        let (waiting, size) = s.store.waiting_size(machine_id).map_err(unknown)?;
+        if waiting >= MAX_INBOX_MESSAGES || size + sealed.len() > MAX_INBOX_BYTES {
+            return Err(errf(ErrorCode::ResourceExhausted, ERR_INBOX_FULL));
+        }
+        let now = now_ns();
+        s.store
+            .put_message(&Message {
+                id: id.into(),
+                inbox: machine_id.into(),
+                sealed,
+                received_at: now,
+                expires_at: now + MESSAGE_RETENTION_NS,
+                ring: None,
+                sender,
+                room: String::new(),
+            })
+            .map_err(unknown)?;
+    }
+    nudge_inbox(s, &t, machine_id, None);
+    Ok(())
+}
+
 /// `IsAgent`: inbox is one of the owner's live agents.
 pub(crate) fn is_agent(s: &Server, owner_id: &str, inbox: &str) -> bool {
     s.tenant_for(owner_id).is_ok_and(|t| live_clients(s, &t).contains(inbox))

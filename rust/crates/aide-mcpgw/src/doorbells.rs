@@ -55,10 +55,11 @@ pub enum CallCode {
     NotFound,
     ResourceExhausted,
     FailedPrecondition,
+    AlreadyExists,
     Plain,
 }
 
-/// An error of the relay's doorbell calls.
+/// An error of the relay's doorbell and hook calls.
 #[derive(Debug, Clone)]
 pub struct CallError {
     pub code: CallCode,
@@ -82,6 +83,7 @@ impl CallError {
             CallCode::NotFound => "not_found",
             CallCode::ResourceExhausted => "resource_exhausted",
             CallCode::FailedPrecondition => "failed_precondition",
+            CallCode::AlreadyExists => "already_exists",
             CallCode::Plain => return self.message.clone(),
         };
         format!("{code}: {}", self.message)
@@ -158,7 +160,7 @@ fn base32_lower(b: &[u8]) -> String {
     out
 }
 
-fn stamp(ms: i64) -> Timestamp {
+pub(crate) fn stamp(ms: i64) -> Timestamp {
     Timestamp { seconds: ms.div_euclid(1000), nanos: (ms.rem_euclid(1000) * 1_000_000) as i32, ..Default::default() }
 }
 
