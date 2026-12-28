@@ -95,11 +95,28 @@ name = "aide-mcpgw"
 version = "0.1.0"
 dependencies = [
  "aes-gcm",
+ "aide-identity",
+ "aide-proto",
+ "base64 0.22.1",
+ "buffa",
+ "bytes",
+ "hmac 0.12.1",
+ "http",
+ "http-body",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
  "rand_core 0.6.4",
  "rusqlite",
+ "rustls",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
+ "subtle",
  "tempfile",
+ "tokio",
+ "tokio-rustls",
+ "webpki-roots",
 ]
 
 [[package]]
@@ -148,6 +165,7 @@ version = "0.1.0"
 dependencies = [
  "aes-gcm",
  "aide-identity",
+ "aide-mcpgw",
  "aide-peer",
  "aide-proto",
  "aide-yamux",

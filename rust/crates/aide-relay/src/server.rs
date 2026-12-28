@@ -180,6 +180,9 @@ pub struct Server {
     pub(crate) logins: Mutex<crate::account::LoginGuard>,
     /// One setup, account change or conversion at a time.
     pub(crate) setup_mu: tokio::sync::Mutex<()>,
+    /// One change to an agent's grant signed again by the server at a time
+    /// (`grantMu`).
+    pub(crate) grant_mu: Mutex<()>,
     /// One change to the contacts at a time (工单 #239 L-L05).
     pub(crate) persona_mu: Mutex<()>,
     /// One information boundary published at a time.
@@ -190,6 +193,9 @@ pub struct Server {
     pub(crate) expired_at: Mutex<Option<std::time::Instant>>,
     /// Ids for watchers' entries.
     pub(crate) next_watch: AtomicU64,
+    /// The MCP gateway (`serve --mcp`), once it is started; none: this
+    /// relay runs without it.
+    pub(crate) gateway: std::sync::OnceLock<Arc<aide_mcpgw::Gateway>>,
     /// For tests (`admitHook`): run once, when a peer is admitted, before
     /// it is registered.
     #[cfg(test)]
@@ -228,11 +234,13 @@ impl Server {
             login_limit: RateLimiter::new(crate::account::LOGINS_PER_MINUTE, Duration::from_secs(60)),
             logins: Mutex::new(Default::default()),
             setup_mu: tokio::sync::Mutex::new(()),
+            grant_mu: Mutex::new(()),
             persona_mu: Mutex::new(()),
             boundary_mu: Mutex::new(()),
             inbox_mu: Mutex::new(()),
             expired_at: Mutex::new(None),
             next_watch: AtomicU64::new(1),
+            gateway: std::sync::OnceLock::new(),
             store,
             relay_id,
             mu: Mutex::new(State { tenants: HashMap::new(), single: String::new() }),

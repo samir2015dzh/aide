@@ -9,6 +9,7 @@ mod control;
 mod doorbells;
 pub mod env;
 mod fanout;
+mod gateway;
 pub use aide_peer::frame;
 pub mod gofmt;
 mod heard;
