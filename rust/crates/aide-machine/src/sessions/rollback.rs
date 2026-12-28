@@ -1,15 +1,16 @@
 //! `sessions.go` 2237–2560: the entry points of a rollback (Rollback,
 //! PreviewRollback) and what they read of a session's turns. The plan of
 //! what a rollback does to the worktree, and the reset itself, are M3.3's
-//! and M3.4's (pending_m33, workspace.rs).
+//! and M3.4's (rollbackplan.rs, workspace.rs).
 
 use aide_proto::aide::session::v1::{
     PreviewRollbackRequest, RollbackPreview, RollbackSessionRequest, RolledBack, TurnCompleted,
 };
 
 use super::*;
+use crate::checkpoints::{snapshot_of, snapshot_read_err};
 use crate::expand::phase_of;
-use crate::pending_m33::{RollbackPlan, plan_rollback, snapshot_of, snapshot_read_err};
+use crate::rollbackplan::{RollbackPlan, plan_rollback};
 use crate::store::Project;
 use crate::writer::TurnRec;
 
@@ -108,7 +109,7 @@ impl Sessions {
         {
             return Err(t.read_err(&commit, plain(format!("roll back the worktree: {}", go_text(&e)))).await);
         }
-        if let Err(e) = crate::pending_m33::drop_checkpoints_after(&t.proj.path, id, turn).await {
+        if let Err(e) = self.ws().drop_checkpoints_after(&crate::workspace::Ctx::none(), &t.proj.path, id, turn).await {
             self.warn(
                 "drop checkpoints after rollback failed",
                 &[("session", id.clone()), ("turn", turn.to_string()), ("err", go_text(&e))],
@@ -212,7 +213,7 @@ impl Sessions {
                 ),
             ));
         }
-        let (ok, refused) = crate::pending_m33::can_rollback_conversation(self, &r);
+        let (ok, refused) = crate::checkpoints::can_rollback_conversation(self, &r);
         if !ok {
             return Err(reason(ErrorCode::FailedPrecondition, "conversation_rollback_unsupported", refused, &[]));
         }
@@ -290,7 +291,8 @@ impl Sessions {
         let commit = self.turn_snapshot(&t.id, &t.base, t.turn)?;
         let mut snapshots = vec![t.base.clone()];
         snapshots.extend(self.st.turn_commits(&t.id)?);
-        match plan_rollback(self, &t.proj.path, &t.id, &commit, &snapshots).await {
+        let (ws, ctx) = (self.ws(), crate::workspace::Ctx::none());
+        match plan_rollback(&ws, &ctx, &t.proj.path, &t.id, &commit, &snapshots).await {
             Err(e) if aide_peer::reason::of(&e).is_empty() => {
                 Err(t.read_err(&commit, plain(format!("read the worktree: {}", go_text(&e)))).await)
             }

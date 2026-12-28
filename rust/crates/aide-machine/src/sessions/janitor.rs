@@ -55,7 +55,7 @@ impl Sessions {
                 _ = tick.tick() => {}
             }
             self.janitor_pass(SystemTime::now());
-            crate::pending_m33::sweep_continues(&self, SystemTime::now()).await;
+            self.sweep_continues(SystemTime::now()).await;
         }
     }
 

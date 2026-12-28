@@ -92,8 +92,6 @@ mod pending_m51;
 mod pending_m53;
 // M1.5
 mod services_m15;
-// M1.5: the stand-ins later batches replace.
-mod pending_m33;
 // M1.6
 mod drafts;
 mod outputs;
@@ -125,6 +123,14 @@ mod sessionlist;
 mod sessiontools;
 mod setup;
 mod todos;
+// M3.3
+mod checkpoints;
+mod continues;
+mod diffbinary;
+mod fork;
+mod inplacediff;
+mod rollbackplan;
+mod services_m33;
 
 pub use checks::{AGENTS_FRESH, AGENTS_ONCE, Checked, wait_checked};
 pub use config::{
