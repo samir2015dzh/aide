@@ -97,6 +97,8 @@ impl Peer {
                 credentials: Arc::new(move || creds.lock().unwrap().clone().unwrap_or_default()),
                 connector: a.opts.connector.clone(),
                 pipeline: true,
+                local: None,
+                link: None,
             };
             // Pipelined: the dial is the WebSocket and the Hello, nothing
             // that waits on the relay's answer (a refusal comes with the

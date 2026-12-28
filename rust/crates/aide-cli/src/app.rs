@@ -327,6 +327,8 @@ impl App {
             credentials: Arc::new(move || credentials_of(&trust, &grant.lock().unwrap())),
             connector: self.opts.connector.clone(),
             pipeline,
+            local: None,
+            link: None,
         }
     }
 
