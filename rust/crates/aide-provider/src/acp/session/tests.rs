@@ -19,6 +19,10 @@ fn quiet(work_dir: &str, gate: Option<Gate>) -> (Conn, Events) {
         work_dir: work_dir.into(),
         start_mode: String::new(),
         fixed_mode: false,
+        native: false,
+        dsh: false,
+        env: Vec::new(),
+        timing: Timing::default(),
     })
 }
 
