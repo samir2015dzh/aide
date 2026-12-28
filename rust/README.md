@@ -4,7 +4,7 @@ Aide's components in Rust (工单 #320). They speak the same protocol as the Go 
 
 | Crate | What it is |
 |---|---|
-| `crates/aide-base` | what every component shares and Go keeps in `internal/`: the names from before the rename (`legacy`), the environment under both names (`brandenv`), the interfaces a network move is noticed on (`netif`), connection addresses (`connaddr`), and the parts of Go's standard library their answers depend on: `net/url`, `netip.ParseAddr`, `strconv.Quote` and Go's Unicode tables |
+| `crates/aide-base` | what every component shares and Go keeps in `internal/`: the names from before the rename (`legacy`), the environment under both names (`brandenv`), the interfaces a network move is noticed on (`netif`), connection addresses (`connaddr`), where Aide keeps its things on a computer (`paths`: data directory, CLI home, the endpoints' sockets and pipes, folder keys) and the locks on them (`flock`: flock(2), LockFileEx), and the parts of Go's standard library their answers depend on: `net/url`, `netip.ParseAddr`, `strconv.Quote` and Go's Unicode tables |
 | `crates/aide-proto` | The messages and Connect services of `proto/` (buffa + connectrpc), generated at build time from `aide.binpb` |
 | `crates/aide-identity` | `pkg/identity`'s keys, signed envelopes, trust chain and sealing |
 | `crates/aide-yamux` | yamux as hashicorp/yamux speaks it (the relay's peers multiplex with it) |

@@ -7,7 +7,7 @@ use std::net::IpAddr;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
-use aide_base::{brandenv, connaddr, goquote, gourl, legacy, netif, netip};
+use aide_base::{brandenv, connaddr, goquote, gourl, legacy, netif, netip, paths};
 use serde_json::{Value, json};
 
 fn go_answers(cases: &[Value]) -> Vec<Value> {
@@ -89,6 +89,9 @@ fn rust_answer(c: &Value) -> Value {
         "server" => json!(connaddr::server(s)),
         "center" => json!(connaddr::center(s)),
         "brandenv" => json!({"get": brandenv::get(s), "both": brandenv::both(s, arg)}),
+        "paths" => json!({"dataDir": paths::data_dir(), "cliHome": paths::cli_home(), "local": paths::local(s),
+            "localAPI": paths::local_api(s), "control": paths::control(s), "tools": paths::tools(s, arg),
+            "link": paths::link(s), "linkLock": paths::link_lock(s), "folderKey": paths::folder_key(s)}),
         "legacy" => json!({"signedType": legacy::signed_type(s), "consts": [
             legacy::SIGN_PREFIX, legacy::ADMIT, legacy::NOTICE, legacy::MESSAGE, legacy::AUDIT,
             legacy::AGENT_SECRET_ENTROPY, legacy::PASSWORD_KEY, legacy::MCP_KEY, legacy::MCP_DOORBELL,
@@ -334,6 +337,110 @@ fn cases() -> Vec<Value> {
     for s in ["aide.v1.Message", "aide.", "other.v1.X", "aidex.Y"] {
         out.push(json!({"fn": "legacy", "in": s}));
     }
+    out.extend(path_cases());
+    out
+}
+
+/// Where Aide keeps its things, in homes made for the cases: new, and
+/// from before the rename with and without an identity.
+fn path_cases() -> Vec<Value> {
+    let root = std::env::temp_dir().join(format!("aide-base-gobase-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let root = root.to_string_lossy().into_owned();
+    let write = |f: &str| {
+        let f = format!("{root}/{f}");
+        std::fs::create_dir_all(std::path::Path::new(&f).parent().unwrap()).unwrap();
+        std::fs::write(f, "x").unwrap();
+    };
+    let (old, old_title) = (legacy::DATA_DIR, legacy::DATA_DIR_TITLE);
+    write(&format!("old/.local/share/{old}/owner/current"));
+    write(&format!("old/.config/{old}/client.key"));
+    write(&format!("xdg/data/{old}/machine/keys/machine.key"));
+    write("xdg/data/aide/logs/setup.log");
+    write(&format!("both/.local/share/{old}/owner/owner.db"));
+    write("both/.local/share/aide/owner/current");
+    write(&format!("bare/.local/share/{old}/logs/aided.log"));
+    write(&format!("mac/Library/Application Support/{old_title}/owner/current"));
+    std::fs::create_dir_all(format!("{root}/new")).unwrap();
+    let home = |h: &str| json!({"HOME": format!("{root}/{h}"), "XDG_DATA_HOME": "", "XDG_CONFIG_HOME": "", "AIDE_DATA_DIR": "", "HERMESH_DATA_DIR": "", "AIDE_HOME": "", "HERMESH_HOME": ""});
+    let mut envs = vec![
+        home("new"),
+        home("old"),
+        home("both"),
+        home("bare"),
+        home("mac"),
+        home("none"),
+        json!({"HOME": format!("{root}/new"), "XDG_DATA_HOME": format!("{root}/xdg/data/"), "XDG_CONFIG_HOME": format!("{root}//xdg/./config")}),
+        json!({"HOME": "", "XDG_DATA_HOME": "", "XDG_CONFIG_HOME": ""}),
+        json!({"AIDE_DATA_DIR": "/srv/aide", "HERMESH_DATA_DIR": "/srv/old", "HERMESH_HOME": "/srv/old-home"}),
+        json!({"AIDE_DATA_DIR": "", "HERMESH_DATA_DIR": "/srv/old/", "AIDE_HOME": "/srv/home"}),
+    ];
+    let long = "x".repeat(120);
+    let dirs = [
+        "/home/dev/.local/share/aide/machine".to_string(),
+        "/home/dev/.config/aide".into(),
+        format!("/tmp/{long}/a"),
+        format!("/tmp/{long}/b"),
+        format!("rel/{long}"),
+        "rel/a/../b".into(),
+        format!("{}/", "y".repeat(85)),
+        "".into(),
+    ];
+    let mut out = Vec::new();
+    for e in envs.drain(..) {
+        out.push(json!({"fn": "paths", "in": dirs[0], "arg": "m_1", "env": e}));
+    }
+    for (i, d) in dirs.iter().enumerate() {
+        for e in [
+            json!({}),
+            json!({"TMPDIR": format!("/{}/", "t".repeat(95))}),
+            json!({"TMPDIR": "/var/tmp//x/"}),
+            json!({"TMPDIR": ""}),
+        ] {
+            out.push(json!({"fn": "paths", "in": d, "arg": if i % 2 == 0 { "m_abc" } else { "" }, "env": e}));
+        }
+    }
+    for (m, e) in [
+        ("m_abcdefghijklmnopqrstuvwx", json!({"AIDE_LOCAL": "", "AIDE_LOCAL_DIR": ""})),
+        ("m_abcdefghijklmnopqrstuvwx", json!({"AIDE_LOCAL": "off"})),
+        ("m_abcdefghijklmnopqrstuvwx", json!({"HERMESH_LOCAL": "off"})),
+        ("m_abcdefghijklmnopqrstuvwx", json!({"AIDE_LOCAL": "on", "AIDE_LOCAL_DIR": "/tmp/elsewhere/"})),
+        ("m_abcdefghijklmnopqrstuvwx", json!({"HERMESH_LOCAL_DIR": "rel//dir"})),
+        ("", json!({})),
+    ] {
+        out.push(json!({"fn": "paths", "in": m, "env": e}));
+    }
+    for p in [
+        r"D:\Acme",
+        "d:/Acme/",
+        r"D:\acme",
+        r"D:\\Acme\\",
+        "D:/Acme/./",
+        r"D:\",
+        "d:/",
+        "D:",
+        r"d:\\",
+        r"\\server\share\app",
+        r"\\server/share/app/",
+        r"\\SERVER\share\App",
+        r"\server\share",
+        "/home/me/App",
+        "/home//me/./app/",
+        "a",
+        ".",
+        "/",
+        "x/../..",
+        r"\\",
+        "D:..",
+        r"D:\..\..\x",
+        r"D:\İx\Ω",
+        "/İ",
+        "c:x",
+        "1:",
+        r"a\b",
+    ] {
+        out.push(json!({"fn": "paths", "in": p, "env": {"HOME": format!("{root}/new")}}));
+    }
     out
 }
 
@@ -345,17 +452,23 @@ fn answers_as_go() {
     let mut bad = Vec::new();
     for (c, w) in cases.iter().zip(&want) {
         let env = c["env"].as_object().cloned().unwrap_or_default();
+        let was: Vec<(String, Option<String>)> = env.keys().map(|k| (k.clone(), std::env::var(k).ok())).collect();
         for (k, v) in &env {
             // SAFETY: this test is its binary's only one, and nothing else runs meanwhile.
             unsafe { std::env::set_var(k, v.as_str().unwrap()) };
         }
         let got = rust_answer(c);
-        for k in env.keys() {
-            unsafe { std::env::remove_var(k) };
+        for (k, old) in was {
+            match old {
+                Some(v) => unsafe { std::env::set_var(k, v) },
+                None => unsafe { std::env::remove_var(k) },
+            }
         }
         if &got != w {
             bad.push(format!("{c}\n  go:   {w}\n  rust: {got}"));
         }
     }
+    // The homes path_cases made are not left behind.
+    let _ = std::fs::remove_dir_all(std::env::temp_dir().join(format!("aide-base-gobase-{}", std::process::id())));
     assert!(bad.is_empty(), "{} of {} differ:\n{}", bad.len(), cases.len(), bad.join("\n"));
 }

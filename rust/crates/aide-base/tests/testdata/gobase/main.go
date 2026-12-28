@@ -1,7 +1,7 @@
 // Command gobase answers, for aide-base's tests (tests/gobase.rs), what Go
 // gives for each case it reads: one JSON case a line on stdin, one JSON
 // answer a line on stdout. A case is {"fn": ..., "in": ..., "arg": ...,
-// "env": {...}}; env is set (and unset afterwards) around the call.
+// "env": {...}}; env is set around the call, and put back afterwards.
 package main
 
 import (
@@ -18,6 +18,7 @@ import (
 	"github.com/samir2015dzh/aide/internal/connaddr"
 	"github.com/samir2015dzh/aide/internal/legacy"
 	"github.com/samir2015dzh/aide/internal/netif"
+	"github.com/samir2015dzh/aide/internal/paths"
 )
 
 type kase struct {
@@ -84,6 +85,10 @@ func answer(c kase) any {
 		return connaddr.Center(c.In)
 	case "brandenv":
 		return map[string]any{"get": brandenv.Get(c.In), "both": brandenv.Both(c.In, c.Arg)}
+	case "paths":
+		return map[string]any{"dataDir": paths.DataDir(), "cliHome": paths.CLIHome(), "local": paths.Local(c.In),
+			"localAPI": paths.LocalAPI(c.In), "control": paths.Control(c.In), "tools": paths.Tools(c.In, c.Arg),
+			"link": paths.Link(c.In), "linkLock": paths.LinkLock(c.In), "folderKey": paths.FolderKey(c.In)}
 	case "legacy":
 		return map[string]any{"signedType": legacy.SignedType(c.In), "consts": []string{
 			legacy.SignPrefix, legacy.Admit, legacy.Notice, legacy.Message, legacy.Audit, legacy.AgentSecretEntropy,
@@ -104,12 +109,22 @@ func main() {
 		if err := json.Unmarshal(in.Bytes(), &c); err != nil {
 			panic(err)
 		}
+		was := map[string]*string{}
 		for k, v := range c.Env {
+			if old, ok := os.LookupEnv(k); ok {
+				was[k] = &old
+			} else {
+				was[k] = nil
+			}
 			os.Setenv(k, v)
 		}
 		a := answer(c)
-		for k := range c.Env {
-			os.Unsetenv(k)
+		for k, old := range was {
+			if old != nil {
+				os.Setenv(k, *old)
+			} else {
+				os.Unsetenv(k)
+			}
 		}
 		if err := out.Encode(a); err != nil {
 			panic(err)
