@@ -2,18 +2,18 @@ name: rust-mac
 # The Rust crates that differ by platform (工单 #320 A3: posix_spawn and its
 # helper, LOCAL_PEERCRED, launchd, the login shell) on a Mac, when they change;
 # rust-windows in ci.yml runs them on Windows. macOS runners stay out of every
-# other change's CI; run it by hand for anything else.
+# other change's CI; run it by hand for anything else: a change to this file,
+# or a dependency bump that only touches rust/Cargo.lock (nearly every Rust
+# change touches the lock file).
 on:
   pull_request:
     paths:
-      - rust/Cargo.lock
       - rust/crates/aide-base/**
       - rust/crates/aide-sqlite/**
       - rust/crates/aide-identity/**
       - rust/crates/aide-local/**
       - rust/crates/aide-proc/**
       - rust/crates/aide-sys/**
-      - .github/workflows/rust-mac.yml
   workflow_dispatch:
 concurrency:
   group: rust-mac-${{ github.ref }}
