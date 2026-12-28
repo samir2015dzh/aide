@@ -58,7 +58,7 @@ async fn request(base: &str, method: &str, path: &str, headers: &[(&str, &str)],
     for (k, v) in headers {
         req += &format!("{k}: {v}\r\n");
     }
-    if method == "POST" {
+    if method == "POST" || method == "PUT" {
         req += &format!("Content-Length: {}\r\n", body.len());
     }
     req += "\r\n";
@@ -98,6 +98,8 @@ async fn request(base: &str, method: &str, path: &str, headers: &[(&str, &str)],
 /// One relay under test, and the random values it gave, named.
 struct Side {
     base: String,
+    /// The headers compared.
+    headers: &'static [&'static str],
     names: Vec<(String, String)>,
     answers: Vec<(String, String)>,
 }
@@ -114,6 +116,17 @@ const HEADERS: &[&str] = &[
     "set-cookie",
     "x-content-type-options",
     "x-frame-options",
+];
+
+/// The headers compared of the MCP endpoint's answers.
+const MCP_HEADERS: &[&str] = &[
+    "allow",
+    "cache-control",
+    "connection",
+    "content-length",
+    "content-type",
+    "www-authenticate",
+    "x-content-type-options",
 ];
 
 fn query_of<'a>(url: &'a str, key: &str) -> &'a str {
@@ -156,7 +169,7 @@ impl Side {
             body = serde_json::to_string(&v).unwrap();
         }
         let mut text = format!("{}\n", a.status);
-        for h in HEADERS {
+        for h in self.headers {
             for (k, v) in &a.headers {
                 if k == h {
                     text += &format!("{k}: {v}\n");
@@ -583,7 +596,7 @@ async fn the_authorization_server_answers_as_go() {
     let mut line = String::new();
     BufReader::new(child.stdout.take().unwrap()).read_line(&mut line).await.unwrap();
     let info: serde_json::Value = serde_json::from_str(&line).unwrap();
-    let mut go = Side { base: info["url"].as_str().unwrap().into(), names: vec![], answers: vec![] };
+    let mut go = Side { base: info["url"].as_str().unwrap().into(), headers: HEADERS, names: vec![], answers: vec![] };
     let go_dir = PathBuf::from(info["dir"].as_str().unwrap());
 
     // This relay and its gateway.
@@ -597,7 +610,7 @@ async fn the_authorization_server_answers_as_go() {
     let code = server.setup_code().unwrap();
     let st = Command::new(&bin).args(["setup", &base, &code]).status().await.unwrap();
     assert!(st.success(), "set the Rust relay up");
-    let mut rust = Side { base, names: vec![], answers: vec![] };
+    let mut rust = Side { base, headers: HEADERS, names: vec![], answers: vec![] };
 
     script(&mut go).await;
     script(&mut rust).await;
@@ -668,7 +681,7 @@ async fn the_authorization_server_keeps_its_limits() {
     server.set_gateway(g.clone());
     let code = server.setup_code().unwrap();
     assert!(Command::new(&bin).args(["setup", &base, &code]).status().await.unwrap().success());
-    let mut s = Side { base, names: vec![], answers: vec![] };
+    let mut s = Side { base, headers: HEADERS, names: vec![], answers: vec![] };
     let later = |ms: i64| skew.fetch_add(ms, Ordering::SeqCst);
     let redirect = enc(REDIRECT);
     let v = "v".repeat(43);
@@ -744,4 +757,496 @@ async fn the_authorization_server_keeps_its_limits() {
     let st = aide_mcpgw::Store::open(&dir.path().join("mcp.db")).unwrap();
     let all = st.list_connections(&aide_mcpgw::ConnectionFilter::default()).unwrap();
     assert_eq!(all.iter().filter(|c| c.end_reason == "its tokens expired").count(), 9);
+}
+
+// ---------------------------------------------------------------------------
+// The MCP endpoint (R1c-3): the protocol as the MCP go-sdk speaks it, and
+// the tools, run against a Go machine logged in to each relay.
+
+/// A JSON-RPC body POSTed to the MCP endpoint with the token.
+async fn rpc(s: &mut Side, label: &str, token: &str, version: &str, extra: &[(&str, &str)], body: &str) -> Answer {
+    let auth = format!("Bearer {token}");
+    let mut h = vec![
+        ("Authorization", auth.as_str()),
+        ("Content-Type", "application/json"),
+        ("Accept", "application/json, text/event-stream"),
+    ];
+    if !version.is_empty() {
+        h.push(("Mcp-Protocol-Version", version));
+    }
+    h.extend_from_slice(extra);
+    s.ask(label, "POST", &format!("/mcp/{KEY}"), &h, body).await
+}
+
+/// The document a tool answered (its text content), from the SSE event.
+fn tool_doc(a: &Answer) -> serde_json::Value {
+    let data = a.body.lines().find_map(|l| l.strip_prefix("data: ")).unwrap_or("{}");
+    let v: serde_json::Value = serde_json::from_str(data).unwrap_or_default();
+    let text = v["result"]["content"][0]["text"].as_str().unwrap_or("{}");
+    serde_json::from_str(text).unwrap_or_default()
+}
+
+/// Calls a tool (old protocol, no version header).
+async fn call(s: &mut Side, label: &str, token: &str, tool: &str, args: &str) -> serde_json::Value {
+    let body =
+        format!(r#"{{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{{"name":"{tool}","arguments":{args}}}}}"#);
+    let a = rpc(s, label, token, "", &[], &body).await;
+    tool_doc(&a)
+}
+
+/// The new protocol's _meta.
+const META: &str = r#""_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}"#;
+
+/// What is asked of each MCP endpoint.
+async fn mcp_script(s: &mut Side, at: &str) {
+    let path = format!("/mcp/{KEY}");
+    let ping = r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#;
+    let json = ("Content-Type", "application/json");
+    let accept = ("Accept", "application/json, text/event-stream");
+    let bearer = format!("Bearer {at}");
+    let auth = ("Authorization", bearer.as_str());
+
+    // The HTTP layer, in the SDK's order.
+    s.ask("no token", "POST", &path, &[json, accept], ping).await;
+    s.ask("bearer without a token", "POST", &path, &[json, accept, ("Authorization", "Bearer")], ping).await;
+    s.ask("basic", "POST", &path, &[json, accept, ("Authorization", "Basic eDp5")], ping).await;
+    s.ask("unknown token", "POST", &path, &[json, accept, ("Authorization", "Bearer nope")], ping).await;
+    s.ask("GET", "GET", &path, &[auth], "").await;
+    s.ask("DELETE", "DELETE", &path, &[auth], "").await;
+    s.ask("GET, bad version", "GET", &path, &[auth, ("Mcp-Protocol-Version", "1999-01-01")], "").await;
+    rpc(s, "bad version", at, "1999-01-01", &[], ping).await;
+    s.ask("text/plain", "POST", &path, &[auth, accept, ("Content-Type", "text/plain")], ping).await;
+    s.ask("no content type", "POST", &path, &[auth, accept], ping).await;
+    s.ask(
+        "json with charset",
+        "POST",
+        &path,
+        &[auth, accept, ("Content-Type", "application/json; charset=utf-8")],
+        ping,
+    )
+    .await;
+    s.ask("accept json alone", "POST", &path, &[auth, json, ("Accept", "application/json")], ping).await;
+    s.ask("accept */*", "POST", &path, &[auth, json, ("Accept", "*/*")], ping).await;
+    s.ask("accept split", "POST", &path, &[auth, json, ("Accept", "application/*;q=0.9"), ("Accept", "text/*")], ping)
+        .await;
+    rpc(s, "cross-site", at, "", &[("Sec-Fetch-Site", "cross-site")], ping).await;
+    rpc(s, "same-origin", at, "", &[("Sec-Fetch-Site", "same-origin")], ping).await;
+    rpc(s, "foreign origin", at, "", &[("Origin", "https://evil.example")], ping).await;
+    let origin = s.base.clone();
+    rpc(s, "own origin", at, "", &[("Origin", &origin)], ping).await;
+    rpc(s, "last event id", at, "", &[("Last-Event-ID", "1")], ping).await;
+    rpc(s, "empty body", at, "", &[], "").await;
+    rpc(s, "empty batch", at, "", &[], "[]").await;
+    rpc(s, "malformed", at, "", &[], "{").await;
+    rpc(s, "not an object", at, "", &[], "5").await;
+    rpc(s, "trailing data", at, "", &[], &format!("{ping} x")).await;
+    rpc(s, "batch with junk", at, "", &[], &format!("[{ping},5]")).await;
+    rpc(s, "method a number", at, "", &[], r#"{"jsonrpc":"2.0","id":1,"method":5}"#).await;
+    for (i, body) in [
+        "null",
+        "  ",
+        "x",
+        r#"{"jsonrpc":2,"id":1,"method":"ping"}"#,
+        r#"{"Jsonrpc":"2.0","id":1,"method":"ping"}"#,
+        r#"{"jsonrpc":"2.0","id":1,"method":"ping",}"#,
+        r#"{"jsonrpc":"2.0","id":1 "method":"ping"}"#,
+        r#"{"jsonrpc":"2.0","id":1,"method":"ping","error":5}"#,
+        r#"{"jsonrpc":"2.0","id":1,"method":"ping","params":nul}"#,
+        r#"{"jsonrpc":"2.0","id":1,"method":"p\x"}"#,
+        r#"{"jsonrpc":"2.0","id":1e400,"method":"ping"}"#,
+        r#"{"jsonrpc":"2.0","id":-0.5,"method":"ping"}"#,
+        r#"{"jsonrpc":"2.0","id":1,"method":null}"#,
+        r#"[{"jsonrpc":"2.0","id":1,"method":"ping"}] x"#,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        rpc(s, &format!("odd body {i}"), at, "", &[], body).await;
+    }
+    rpc(
+        s,
+        "too big",
+        at,
+        "",
+        &[],
+        &format!(r#"{{"jsonrpc":"2.0","id":1,"method":"ping","params":{{"x":"{}"}}}}"#, "a".repeat(1 << 20)),
+    )
+    .await;
+    s.ask("HEAD", "HEAD", &path, &[auth], "").await;
+    rpc(s, "version 1.0", at, "", &[], r#"{"jsonrpc":"1.0","id":1,"method":"ping"}"#).await;
+    rpc(s, "bool id", at, "", &[], r#"{"jsonrpc":"2.0","id":true,"method":"ping"}"#).await;
+    rpc(s, "object id", at, "", &[], r#"{"jsonrpc":"2.0","id":{},"method":"ping"}"#).await;
+    rpc(s, "no method, no id", at, "", &[], r#"{"jsonrpc":"2.0"}"#).await;
+    rpc(s, "a response", at, "", &[], r#"{"jsonrpc":"2.0","id":1,"result":{}}"#).await;
+    rpc(s, "float id", at, "", &[], r#"{"jsonrpc":"2.0","id":1.7,"method":"ping"}"#).await;
+    rpc(s, "string id", at, "", &[], r#"{"jsonrpc":"2.0","id":"a<b","method":"ping"}"#).await;
+    rpc(
+        s,
+        "batch",
+        at,
+        "",
+        &[],
+        r#"[{"jsonrpc":"2.0","id":1,"method":"ping"},{"jsonrpc":"2.0","id":2,"method":"resources/list"}]"#,
+    )
+    .await;
+    rpc(s, "batch, 2025-06-18", at, "2025-06-18", &[], &format!("[{ping}]")).await;
+    rpc(s, "unknown method", at, "", &[], r#"{"jsonrpc":"2.0","id":1,"method":"foo/bar"}"#).await;
+    rpc(s, "unknown method, new", at, "2026-07-28", &[], r#"{"jsonrpc":"2.0","id":1,"method":"foo/bar"}"#).await;
+    rpc(s, "notification", at, "", &[], r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#).await;
+    rpc(s, "notification with id", at, "", &[], r#"{"jsonrpc":"2.0","id":1,"method":"notifications/initialized"}"#)
+        .await;
+    rpc(s, "call without id", at, "", &[], r#"{"jsonrpc":"2.0","method":"tools/list"}"#).await;
+    rpc(s, "call without params", at, "", &[], r#"{"jsonrpc":"2.0","id":1,"method":"tools/call"}"#).await;
+    rpc(s, "call, null params", at, "", &[], r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":null}"#).await;
+
+    // The methods.
+    let init = |v: &str| {
+        format!(
+            r#"{{"jsonrpc":"2.0","id":1,"method":"initialize","params":{{"protocolVersion":"{v}","capabilities":{{}},"clientInfo":{{"name":"t","version":"1"}}}}}}"#
+        )
+    };
+    rpc(s, "initialize 2025-06-18", at, "", &[], &init("2025-06-18")).await;
+    rpc(s, "initialize 2026-07-28", at, "", &[], &init("2026-07-28")).await;
+    rpc(s, "initialize x", at, "2025-11-25", &[], &init("x")).await;
+    rpc(s, "initialize, null params", at, "", &[], r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":null}"#)
+        .await;
+    rpc(
+        s,
+        "initialize, bad version",
+        at,
+        "",
+        &[],
+        r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":5}}"#,
+    )
+    .await;
+    rpc(
+        s,
+        "list before initialize",
+        at,
+        "",
+        &[],
+        &format!(r#"[{{"jsonrpc":"2.0","id":2,"method":"tools/list"}},{}]"#, init("2025-03-26")),
+    )
+    .await;
+    rpc(
+        s,
+        "initialize twice",
+        at,
+        "",
+        &[],
+        &format!("[{},{}]", init("2025-03-26"), init("2025-03-26").replace("\"id\":1", "\"id\":2")),
+    )
+    .await;
+    rpc(s, "tools/list", at, "", &[], r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#).await;
+    rpc(s, "tools/list, bad params", at, "", &[], r#"{"jsonrpc":"2.0","id":1,"method":"tools/list","params":[1]}"#)
+        .await;
+    rpc(
+        s,
+        "tools/list, cursor",
+        at,
+        "",
+        &[],
+        r#"{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"cursor":"abc"}}"#,
+    )
+    .await;
+    rpc(s, "ping", at, "", &[], ping).await;
+    rpc(s, "ping, bad params", at, "", &[], r#"{"jsonrpc":"2.0","id":1,"method":"ping","params":"x"}"#).await;
+    rpc(s, "resources/list", at, "", &[], r#"{"jsonrpc":"2.0","id":1,"method":"resources/list"}"#).await;
+    rpc(s, "templates", at, "", &[], r#"{"jsonrpc":"2.0","id":1,"method":"resources/templates/list"}"#).await;
+    rpc(s, "prompts/list", at, "", &[], r#"{"jsonrpc":"2.0","id":1,"method":"prompts/list"}"#).await;
+    rpc(s, "prompts/get", at, "", &[], r#"{"jsonrpc":"2.0","id":1,"method":"prompts/get","params":{"name":"x"}}"#)
+        .await;
+    rpc(s, "complete, no ref", at, "", &[], r#"{"jsonrpc":"2.0","id":1,"method":"completion/complete","params":{}}"#)
+        .await;
+    rpc(
+        s,
+        "complete",
+        at,
+        "",
+        &[],
+        r#"{"jsonrpc":"2.0","id":1,"method":"completion/complete","params":{"ref":{"type":"ref/prompt","name":"x"},"argument":{"name":"a","value":"b"}}}"#,
+    )
+    .await;
+    rpc(
+        s,
+        "setLevel",
+        at,
+        "",
+        &[],
+        r#"{"jsonrpc":"2.0","id":1,"method":"logging/setLevel","params":{"level":"debug"}}"#,
+    )
+    .await;
+    rpc(s, "discover, old", at, "", &[], r#"{"jsonrpc":"2.0","id":1,"method":"server/discover"}"#).await;
+    rpc(
+        s,
+        "listen, no notifications",
+        at,
+        "",
+        &[],
+        r#"{"jsonrpc":"2.0","id":1,"method":"subscriptions/listen","params":{}}"#,
+    )
+    .await;
+
+    // The tools.
+    rpc(s, "unknown tool", at, "", &[], r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"nope"}}"#)
+        .await;
+    rpc(s, "tool, no name", at, "", &[], r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}"#).await;
+    let status = call(s, "aide_status", at, "aide_status", "{}").await;
+    let inbox = status["messages"]["push"]["uri"].as_str().unwrap_or("").to_string();
+    let client = inbox.trim_start_matches("aide://inbox/").to_string();
+    s.name(&client, "client");
+    call(s, "aide_status as Bob", at, "aide_status", r#"{"as":"Bob"}"#).await;
+    call(s, "aide_status as !!", at, "aide_status", r#"{"as":"!!"}"#).await;
+    call(s, "aide_status, args a list", at, "aide_status", "[1]").await;
+
+    let read =
+        |uri: &str| format!(r#"{{"jsonrpc":"2.0","id":1,"method":"resources/read","params":{{"uri":"{uri}"}}}}"#);
+    rpc(s, "read own inbox", at, "", &[], &read(&inbox)).await;
+    rpc(s, "read own inbox as bob", at, "", &[], &read(&format!("{inbox}?as=bob"))).await;
+    rpc(s, "read another inbox", at, "", &[], &read("aide://inbox/c_other")).await;
+    rpc(s, "read no inbox", at, "", &[], &read("aide://elsewhere")).await;
+    let sub = format!(r#"{{"jsonrpc":"2.0","id":1,"method":"resources/subscribe","params":{{"uri":"{inbox}"}}}}"#);
+    rpc(s, "subscribe, old", at, "", &[], &sub).await;
+    rpc(s, "unsubscribe", at, "", &[], &sub.replace("resources/subscribe", "resources/unsubscribe")).await;
+
+    let machines = call(s, "machine_list", at, "machine_list", "{}").await;
+    let machine = machines["machines"][0]["id"].as_str().unwrap_or("").to_string();
+    call(s, "project_list", at, "project_list", &format!(r#"{{"machine":"{machine}"}}"#)).await;
+    let started = call(
+        s,
+        "session_start",
+        at,
+        "session_start",
+        &format!(r#"{{"machine":"{machine}","project":"demo","prompt":"say hello"}}"#),
+    )
+    .await;
+    let session = started["session"]["session_id"].as_str().unwrap_or("").to_string();
+    assert!(!session.is_empty(), "session_start: {started}");
+    call(s, "session_get", at, "session_get", &format!(r#"{{"machine":"{machine}","session":"{session}"}}"#)).await;
+    settled(s, at, &machine).await;
+    call(s, "session_list", at, "session_list", &format!(r#"{{"machine":"{machine}"}}"#)).await;
+    call(s, "session_start, no project", at, "session_start", &format!(r#"{{"machine":"{machine}","prompt":"x"}}"#))
+        .await;
+    call(s, "session_start, bad flag", at, "session_start", r#"{"machine":5}"#).await;
+    call(s, "message_list", at, "message_list", "{}").await;
+
+    // Uploads.
+    call(s, "upload, no name", at, "file_upload", "{}").await;
+    let up = call(s, "upload", at, "file_upload", r#"{"name":"dir/notes.txt"}"#).await;
+    let file = up["upload"]["file"].as_str().unwrap_or("").to_string();
+    s.name(&file, "upload");
+    let attach =
+        |f: &str| format!(r#"{{"machine":"{machine}","project":"demo","prompt":"say got it","attach":["{f}"]}}"#);
+    call(s, "attach before the PUT", at, "session_start", &attach(&file)).await;
+    let up_path = format!("/mcp/upload/{file}");
+    s.ask("upload by POST", "POST", &up_path, &[], "x").await;
+    s.ask("upload", "PUT", &up_path, &[], "hello, file\n").await;
+    s.ask("upload again", "PUT", &up_path, &[], "again").await;
+    s.ask("upload nowhere", "PUT", "/mcp/upload/up_nope", &[], "x").await;
+    call(s, "attach unknown", at, "session_start", &attach("up_nope")).await;
+    call(s, "attach", at, "session_start", &attach(&file)).await;
+    call(s, "attach, sent already", at, "session_start", &attach(&file)).await;
+
+    // The new protocol (SEP-2575), with its headers.
+    let new_list = format!(r#"{{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{{{META}}}}}"#);
+    rpc(s, "new: no Mcp-Method", at, "2026-07-28", &[], &new_list).await;
+    rpc(s, "new: wrong Mcp-Method", at, "2026-07-28", &[("Mcp-Method", "ping")], &new_list).await;
+    rpc(s, "new: tools/list", at, "2026-07-28", &[("Mcp-Method", "tools/list")], &new_list).await;
+    rpc(
+        s,
+        "new: no meta",
+        at,
+        "2026-07-28",
+        &[("Mcp-Method", "tools/list")],
+        r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#,
+    )
+    .await;
+    rpc(s, "new: meta, no header", at, "", &[], &new_list).await;
+    rpc(s, "new: meta differs", at, "2025-11-25", &[], &new_list).await;
+    rpc(
+        s,
+        "new: no capabilities",
+        at,
+        "2026-07-28",
+        &[("Mcp-Method", "tools/list")],
+        r#"{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}"#,
+    )
+    .await;
+    let discover = format!(r#"{{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{{{META}}}}}"#);
+    rpc(s, "new: discover", at, "2026-07-28", &[("Mcp-Method", "server/discover")], &discover).await;
+    let new_init = format!(
+        r#"{{"jsonrpc":"2.0","id":1,"method":"initialize","params":{{{META},"protocolVersion":"2026-07-28"}}}}"#
+    );
+    rpc(s, "new: initialize", at, "2026-07-28", &[("Mcp-Method", "initialize")], &new_init).await;
+    let new_call = format!(
+        r#"{{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{{META},"name":"aide_status","arguments":{{}}}}}}"#
+    );
+    rpc(s, "new: call, no Mcp-Name", at, "2026-07-28", &[("Mcp-Method", "tools/call")], &new_call).await;
+    rpc(
+        s,
+        "new: call, wrong Mcp-Name",
+        at,
+        "2026-07-28",
+        &[("Mcp-Method", "tools/call"), ("Mcp-Name", "x")],
+        &new_call,
+    )
+    .await;
+    rpc(s, "new: call", at, "2026-07-28", &[("Mcp-Method", "tools/call"), ("Mcp-Name", "aide_status")], &new_call)
+        .await;
+    let new_read =
+        format!(r#"{{"jsonrpc":"2.0","id":1,"method":"resources/read","params":{{{META},"uri":"{inbox}"}}}}"#);
+    rpc(s, "new: read", at, "2026-07-28", &[("Mcp-Method", "resources/read"), ("Mcp-Name", &inbox)], &new_read).await;
+    let new_unknown = format!(r#"{{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{{META},"name":"nope"}}}}"#);
+    rpc(s, "new: unknown tool", at, "2026-07-28", &[("Mcp-Method", "tools/call"), ("Mcp-Name", "nope")], &new_unknown)
+        .await;
+    let future = new_list.replace("\"2026-07-28\"", "\"2099-01-01\"");
+    rpc(s, "new: future version", at, "2099-01-01", &[("Mcp-Method", "tools/list")], &future).await;
+}
+
+/// Whether any receipt in v still waits for its recipient.
+fn waits(v: &serde_json::Value) -> bool {
+    match v {
+        serde_json::Value::Object(o) => {
+            o.get("recipients").and_then(|r| r.as_array()).is_some_and(|r| r.iter().any(|x| x["state"] == "waiting"))
+                || o.values().any(waits)
+        }
+        serde_json::Value::Array(a) => a.iter().any(waits),
+        _ => false,
+    }
+}
+
+/// Waits (unrecorded) until the sessions' receipts settled: the machine
+/// hands its notices to the post office as it can, after the turn.
+async fn settled(s: &Side, at: &str, machine: &str) {
+    let body = format!(
+        r#"{{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{{"name":"session_list","arguments":{{"machine":"{machine}"}}}}}}"#
+    );
+    let auth = format!("Bearer {at}");
+    let h = [
+        ("Authorization", auth.as_str()),
+        ("Content-Type", "application/json"),
+        ("Accept", "application/json, text/event-stream"),
+    ];
+    for _ in 0..100 {
+        let a = request(&s.base, "POST", &format!("/mcp/{KEY}"), &h, &body).await;
+        let doc = tool_doc(&a);
+        let sessions = doc["sessions"].as_array().cloned().unwrap_or_default();
+        if !sessions.is_empty() && sessions.iter().all(|x| x["receipt"].is_object()) && !waits(&doc) {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    panic!("the sessions' receipts did not settle");
+}
+
+/// Starts a Go machine logged in to the relay at base: the process, and
+/// what it printed.
+async fn machine(bin: &Path, base: &str) -> (tokio::process::Child, serde_json::Value) {
+    let mut child = Command::new(bin)
+        .args(["machine", base])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let mut line = String::new();
+    BufReader::new(child.stdout.take().unwrap()).read_line(&mut line).await.unwrap();
+    (child, serde_json::from_str(&line).unwrap_or_else(|_| panic!("the machine: {line:?}")))
+}
+
+/// Connects an app and gets its access token.
+async fn access_token(s: &mut Side) -> String {
+    let client = register(s, "app").await;
+    s.name(&client, "app");
+    let verifier = "v".repeat(43);
+    let code = connect(s, "app", &client, &verifier).await;
+    let form = format!(
+        "grant_type=authorization_code&code={code}&redirect_uri={}&client_id={client}&code_verifier={verifier}&resource={}/mcp/{KEY}",
+        enc(REDIRECT),
+        enc(&s.base)
+    );
+    tokens(s, "app tokens", &form).await.0
+}
+
+/// Values that differ by nature: times, and the machine's own.
+fn settle(text: &str, machine: &serde_json::Value) -> String {
+    let mut t = text.to_string();
+    if let Some(dir) = machine["dir"].as_str() {
+        t = t.replace(dir, "<machine dir>");
+    }
+    if let Some(id) = machine["machineId"].as_str() {
+        t = t.replace(id, "<machine>");
+    }
+    for (re, to) in [
+        (r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)", "<time>"),
+        // A session's id: its machine's, then a ULID.
+        (r"s_[a-z0-9]{8}_[0-9a-z]{26}", "<session>"),
+        (r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", "<uuid>"),
+        (r"o_[a-z0-9]{24}", "<owner>"),
+        (r"msg_[0-9a-z]{26}", "<message>"),
+        // How long the relay took to answer.
+        (r"· \d+ ms", "· <ms>"),
+    ] {
+        t = regex::Regex::new(re).unwrap().replace_all(&t, to).into_owned();
+    }
+    t
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_mcp_server_answers_as_go() {
+    let bin = tokio::task::spawn_blocking(go_mcpgw).await.unwrap();
+    let mut child = Command::new(&bin)
+        .args(["serve", KEY])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let mut line = String::new();
+    BufReader::new(child.stdout.take().unwrap()).read_line(&mut line).await.unwrap();
+    let info: serde_json::Value = serde_json::from_str(&line).unwrap();
+    let mut go =
+        Side { base: info["url"].as_str().unwrap().into(), headers: MCP_HEADERS, names: vec![], answers: vec![] };
+
+    let dir = tempfile::tempdir().unwrap();
+    let server: Arc<Server> =
+        Server::open(Config { data_dir: dir.path().to_path_buf(), ..Default::default() }).unwrap();
+    let ln = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", ln.local_addr().unwrap());
+    tokio::spawn(server.clone().serve(ln));
+    server.start_gateway(&format!("{base}/mcp/{KEY}"), vec![]).unwrap();
+    let code = server.setup_code().unwrap();
+    let st = Command::new(&bin).args(["setup", &base, &code]).status().await.unwrap();
+    assert!(st.success(), "set the Rust relay up");
+    let mut rust = Side { base, headers: MCP_HEADERS, names: vec![], answers: vec![] };
+
+    let (mut gm, gmi) = machine(&bin, &go.base).await;
+    let (mut rm, rmi) = machine(&bin, &rust.base).await;
+    let go_at = access_token(&mut go).await;
+    let rust_at = access_token(&mut rust).await;
+    go.answers.clear();
+    rust.answers.clear();
+
+    mcp_script(&mut go, &go_at).await;
+    mcp_script(&mut rust, &rust_at).await;
+
+    let g: Vec<(String, String)> = go.renamed().into_iter().map(|(l, t)| (l, settle(&t, &gmi))).collect();
+    let r: Vec<(String, String)> = rust.renamed().into_iter().map(|(l, t)| (l, settle(&t, &rmi))).collect();
+    if std::env::var_os("MCP_DUMP").is_some() {
+        for (l, t) in &g {
+            eprintln!("── {l}\n{t}\n");
+        }
+    }
+    assert_eq!(g.len(), r.len());
+    let mut wrong = Vec::new();
+    for ((label, gt), (_, rt)) in g.iter().zip(&r) {
+        if gt != rt {
+            wrong.push(format!("── {label}\n-- Go:\n{gt}\n-- Rust:\n{rt}\n"));
+        }
+    }
+    assert!(wrong.is_empty(), "{} of {} answers differ:\n{}", wrong.len(), g.len(), wrong.join("\n"));
+    for m in [&mut gm, &mut rm, &mut child] {
+        drop(m.stdin.take());
+        let _ = m.wait().await;
+    }
 }

@@ -95,7 +95,9 @@ name = "aide-mcpgw"
 version = "0.1.0"
 dependencies = [
  "aes-gcm",
+ "aide-cli",
  "aide-identity",
+ "aide-peer",
  "aide-proto",
  "base64 0.22.1",
  "buffa",
@@ -184,6 +186,7 @@ dependencies = [
  "hyper-util",
  "libc",
  "rand_core 0.6.4",
+ "regex",
  "rusqlite",
  "rustls-acme",
  "serde_json",

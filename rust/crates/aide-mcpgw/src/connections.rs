@@ -233,7 +233,7 @@ impl Gateway {
             self.warn("mcp: revoke the grant", &[("connection", c.id.clone()), ("err", e)]);
         }
         self.mu.lock().unwrap().keys.remove(&c.id);
-        self.drop_peer(&c);
+        self.forget_calls(&c);
         if let Err(e) = self.db.delete_inbox(&c.id) {
             self.warn("mcp: delete the inbox", &[("connection", c.id.clone()), ("err", e.to_string())]);
         }
@@ -250,7 +250,10 @@ impl Gateway {
 
     /// `dropPeer` (and, for an ended connection, `limits.Delete`): what the
     /// MCP server keeps for a connection's calls, which hold its old grant.
-    fn drop_peer(&self, _c: &Connection) {}
+    fn forget_calls(&self, c: &Connection) {
+        self.limits.delete(&c.id);
+        self.drop_peer(&c.id);
+    }
 
     /// `forgetDoorbells`: the doorbells of an agent that ended.
     pub(crate) fn forget_doorbells(&self, owner_id: &str, inbox: &str) {
@@ -373,7 +376,6 @@ impl Gateway {
     }
 
     /// `key`: a connection's client private key.
-    #[allow(dead_code)] // the MCP tools' (R1c-3)
     pub(crate) fn key(&self, c: &Connection) -> Result<SoftwareKey, String> {
         let now = self.now();
         if let Some(k) = self.mu.lock().unwrap().keys.get(&c.id)
@@ -389,7 +391,6 @@ impl Gateway {
     }
 
     /// `adopted`: stores the grant (or root chain) a command picked up.
-    #[allow(dead_code)] // the MCP tools' (R1c-3)
     pub(crate) async fn adopted(self: &Arc<Self>, id: &str, rc: RootChain, grant: Signed) {
         let _l = self.conn_lock(id).await;
         let Ok(Some(mut c)) = self.db.get_connection(id) else { return };
@@ -473,7 +474,7 @@ impl Gateway {
                     Ok(()) => self.info("mcp: connection renamed", &[("connection", c.id.clone()), ("name", name)]),
                 }
             }
-            self.drop_peer(&c);
+            self.forget_calls(&c);
         }
     }
 
@@ -516,7 +517,7 @@ impl Gateway {
                     self.warn("mcp: linking a connection", &[("connection", c.id.clone()), ("err", e)]);
                 }
             }
-            self.drop_peer(&c);
+            self.forget_calls(&c);
         }
     }
 }

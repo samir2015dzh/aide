@@ -2,7 +2,10 @@
 //! what it asks of the relay (`*relay.Server`'s methods pkg/mcpgw calls),
 //! and what the relay tells it.
 
+use std::collections::HashMap;
 use std::sync::{Arc, Weak};
+
+use aide_peer::relayconn::{BoxIo, Connector};
 use std::time::{Duration, SystemTime};
 
 use aide_identity::pb::{RevocationList, RootChain, Signed};
@@ -76,6 +79,45 @@ impl aide_mcpgw::Relay for ForGateway {
             client_active(&s, owner_id, client_id, at);
         }
     }
+
+    fn inbox_waiting(&self, owner_id: &str, inbox: &str) -> usize {
+        match self.0.upgrade() {
+            Some(s) if ours(&s, owner_id) => crate::messages::inbox_waiting(&s, inbox),
+            _ => 0,
+        }
+    }
+
+    fn rings_waiting(&self, owner_id: &str, inbox: &str) -> HashMap<String, usize> {
+        let mut out = HashMap::new();
+        let Some(s) = self.0.upgrade() else { return out };
+        if !ours(&s, owner_id) {
+            return out;
+        }
+        for m in s.store.waiting_messages(inbox).unwrap_or_default() {
+            *out.entry(m.ring.unwrap_or_default()).or_insert(0) += 1;
+        }
+        out
+    }
+
+    fn connector(&self) -> Connector {
+        let w = self.0.clone();
+        Connector::InProcess(Arc::new(move || {
+            let w = w.clone();
+            Box::pin(async move {
+                let s = w.upgrade().ok_or_else(|| std::io::Error::other("the relay is closed"))?;
+                let (a, b) = tokio::io::duplex(64 << 10);
+                let remote = std::net::SocketAddr::from(([127, 0, 0, 1], 0));
+                tokio::spawn(s.serve_conn_http(b, remote));
+                Ok(Box::new(a) as BoxIo)
+            })
+        }))
+    }
+}
+
+/// The store is this relay's one owner's: another owner has nothing
+/// waiting.
+fn ours(s: &Server, owner_id: &str) -> bool {
+    !owner_id.is_empty() && s.single_owner() == owner_id
 }
 
 /// `ClientActive`: the agent client_id of owner_id did something at at (a

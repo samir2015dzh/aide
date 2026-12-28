@@ -16,10 +16,19 @@ mod clients;
 mod connections;
 mod consent;
 mod consent_text;
+mod descriptions_text;
+mod doorbells;
 mod gojson;
 mod gourl;
+mod goval;
+mod inbox;
+mod mcp;
 mod oauth;
+mod push;
 mod schema;
+mod segjson;
+mod tools;
+mod uploads;
 
 pub use gateway::{BoxFuture, Config, ErrorCode, Gateway, Log, Relay, RelayError};
 
