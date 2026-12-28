@@ -150,3 +150,7 @@ pub use proc::{group_pids, startable};
 pub use winapps::{
     WindowsApp, running_executables, store_package_named, windows_app_dirs, windows_program, windows_store_packages,
 };
+
+// 工单 #320 M6.2: macOS's process table.
+#[cfg(target_os = "macos")]
+mod proctable_darwin;
