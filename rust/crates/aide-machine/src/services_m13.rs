@@ -1,7 +1,5 @@
-//! M1.3's services: MachineOpsService (ops.go's `opsService`), and the
-//! router a tunnel serves. M1.5 writes the dispatch of the other services
-//! (SessionService, MachineService, MachineAdminService) and registers
-//! them in `tunnel_router` beside this one.
+//! M1.3's services: MachineOpsService (ops.go's `opsService`), which
+//! M1.5's `tunnel_router` (services_m15.rs) registers beside the others.
 
 // The handlers name their response type; the trait leaves it open.
 #![allow(refining_impl_trait)]
@@ -24,9 +22,7 @@ impl MachineOpsService for OpsSvc {
     }
 }
 
-impl Machine {
-    /// The services a tunnel serves (link.go's `handler`).
-    pub(crate) fn tunnel_router(self: &Arc<Self>) -> connectrpc::Router {
-        MachineOpsServiceExt::register(Arc::new(OpsSvc(self.clone())), connectrpc::Router::new())
-    }
+/// r with MachineOpsService.
+pub(crate) fn ops_router(n: &Arc<Machine>, r: connectrpc::Router) -> connectrpc::Router {
+    MachineOpsServiceExt::register(Arc::new(OpsSvc(n.clone())), r)
 }

@@ -142,3 +142,115 @@ pub(crate) async fn remote_branch(r: &crate::repo::GithubRepo, branch: &str) -> 
     }
     Ok(branch.to_string())
 }
+
+// M1.5: the workspace as archive, unarchive, delete, rollback and the diff
+// use it. Before M3.4 no worktree is made (prepare makes it), so these say
+// so where one would be read or changed, and leave it as it is.
+
+#[allow(unused_imports)]
+use aide_proto::aide::{machine::v1 as mv1, session::v1 as sv1};
+
+impl crate::sessions::Sessions {
+    /// `ws.Path`: the worktree of session id.
+    pub(crate) fn ws_path(&self, id: &str) -> String {
+        aide_base::paths::join(&[&self.data_dir, "worktrees", id])
+    }
+
+    /// `ws.Exists`.
+    pub(crate) fn ws_exists(&self, id: &str) -> bool {
+        std::fs::metadata(self.ws_path(id)).is_ok()
+    }
+
+    /// `ws.none`: git worktrees are off (WorkspaceMode "none").
+    pub(crate) fn ws_none(&self) -> bool {
+        self.machine().is_some_and(|n| n.cfg.workspace_mode == "none")
+    }
+}
+
+/// What the stand-ins answer for what M3.4 does to a worktree.
+fn unported(what: &str) -> crate::Error {
+    crate::cerr(connectrpc::ErrorCode::Unimplemented, format!("{what} is not on this machine yet (M3.4)"))
+}
+
+/// `ws.Unsaved` (M3.4): the paths in the worktree its last turn's snapshot
+/// lacks. Before M3.4 they are not read: archive keeps the worktree.
+pub(crate) async fn ws_unsaved(_repo: &str, _id: &str) -> crate::Result<Vec<String>> {
+    Err(unported("reading a worktree's changes"))
+}
+
+/// `ws.Remove` (M3.4): the worktree goes, its branch stays.
+pub(crate) async fn ws_remove(_repo: &str, _id: &str) -> crate::Result<()> {
+    Err(unported("removing a worktree"))
+}
+
+/// `ws.Restore` (M3.4): the session's branch checked out again in its
+/// worktree. Before M3.4 no session was given a worktree (prepare makes
+/// it), so there is none to restore: the session goes on as it was.
+pub(crate) async fn ws_restore(_repo: &str, _id: &str) -> crate::Result<()> {
+    Ok(())
+}
+
+/// `ws.CopyIncluded` and `ws.CopyAntigravityIgnore` (M3.4, M5.1): the
+/// files a new worktree is given.
+pub(crate) async fn ws_copy_included(_repo: &str, _id: &str) -> crate::Result<()> {
+    Ok(())
+}
+
+/// `ws.Reset` (M3.4): the worktree and branch put at the plan's commit.
+pub(crate) async fn ws_reset(
+    _repo: &str,
+    _id: &str,
+    _plan: &crate::pending_m33::RollbackPlan,
+    _delete_fresh: bool,
+) -> crate::Result<()> {
+    Err(unported("resetting a worktree"))
+}
+
+/// `diffStat` (M3.4): the diff's numbers from revs[0] to revs[1].
+pub(crate) async fn diff_stat(_dir: &str, _from: &str, _to: &str) -> crate::Result<sv1::DiffStat> {
+    Err(unported("a diff's numbers"))
+}
+
+/// `gitPages` (M3.4): the output of cmds from skip, at most max bytes
+/// (diff_page's cut), and whether there is more.
+pub(crate) async fn git_pages(
+    _dir: &str,
+    _skip: u64,
+    _max: usize,
+    _cmds: &[Vec<String>],
+) -> crate::Result<(String, bool)> {
+    Err(unported("a diff"))
+}
+
+/// `projectBase`: what a new session's worktree in p starts from, as
+/// ListProjects shows it: its default base ref, or the branch (else the
+/// commit) its HEAD is ("" in place).
+pub(crate) async fn project_base(p: &crate::store::Project) -> String {
+    if p.workspace == aide_identity::pb::Workspace::WORKSPACE_IN_PLACE {
+        return String::new();
+    }
+    if p.default_base_ref != "HEAD" {
+        return p.default_base_ref.clone();
+    }
+    let path = p.path.clone();
+    let task = tokio::task::spawn_blocking(move || {
+        let t = std::time::Duration::from_secs(5);
+        if let Ok(b) = git_plain(&path, &["symbolic-ref", "--short", "-q", "HEAD"], t)
+            && !b.trim().is_empty()
+        {
+            return b.trim().to_string();
+        }
+        match git_plain(&path, &["rev-parse", "--short", "HEAD"], t) {
+            Ok(c) => c.trim().to_string(),
+            Err(_) => "HEAD".into(),
+        }
+    });
+    task.await.unwrap_or_else(|_| "HEAD".into())
+}
+
+// The calls of M3.4's, until it ports them (M1.5's dispatch calls them).
+crate::services_m15::unported_rpcs! { "M3.4";
+    unary rpc_rescue_session(sv1::RescueSessionRequest) -> sv1::Session;
+    unary rpc_restart_session(sv1::RestartSessionRequest) -> sv1::RestartSessionResponse;
+    unary rpc_handoff_session(sv1::HandoffSessionRequest) -> sv1::HandoffSessionResponse;
+}

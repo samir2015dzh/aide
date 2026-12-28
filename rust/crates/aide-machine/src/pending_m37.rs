@@ -40,3 +40,29 @@ pub(crate) fn resolve_saved_agent_recipe(
     }
     Ok((system_prompt.to_string(), Vec::new()))
 }
+
+/// `forgetSession` (sessiontools.go): what the machine keeps of a session
+/// gone (archived or deleted) is let go (M3.7).
+pub(crate) fn forget_session(_n: &crate::Machine, _id: &str) {}
+
+#[allow(unused_imports)]
+use aide_proto::aide::{machine::v1 as mv1, session::v1 as sv1};
+
+// The calls of M3.7's, until it ports them (M1.5's dispatch calls them).
+crate::services_m15::unported_rpcs! { "M3.7";
+    stream rpc_watch_sessions(sv1::WatchSessionsRequest) -> sv1::WatchSessionsResponse;
+    unary rpc_list_agent_todos(sv1::ListAgentTodosRequest) -> sv1::ListAgentTodosResponse;
+    unary rpc_upsert_agent_todo(sv1::UpsertAgentTodoRequest) -> sv1::UpsertAgentTodoResponse;
+    unary rpc_delete_agent_todo(sv1::DeleteAgentTodoRequest) -> sv1::DeleteAgentTodoResponse;
+    unary rpc_list_repos(mv1::ListReposRequest) -> mv1::ListReposResponse;
+    unary rpc_list_folders(mv1::ListFoldersRequest) -> mv1::ListFoldersResponse;
+    unary rpc_test_agent(mv1::TestAgentRequest) -> mv1::TestAgentResponse;
+    unary rpc_get_project_ignore(mv1::GetProjectIgnoreRequest) -> mv1::GetProjectIgnoreResponse;
+    unary rpc_set_project_ignore(mv1::SetProjectIgnoreRequest) -> mv1::SetProjectIgnoreResponse;
+    unary rpc_list_held_messages(mv1::ListHeldMessagesRequest) -> mv1::ListHeldMessagesResponse;
+    unary rpc_release_held_message(mv1::ReleaseHeldMessageRequest) -> mv1::ReleaseHeldMessageResponse;
+    unary rpc_list_cli_sessions(mv1::ListCLISessionsRequest) -> mv1::ListCLISessionsResponse;
+    unary rpc_import_cli_session(mv1::ImportCLISessionRequest) -> mv1::ImportCLISessionResponse;
+    unary rpc_list_machine_resources(mv1::ListMachineResourcesRequest) -> mv1::ListMachineResourcesResponse;
+    unary rpc_run_mini_assistant(mv1::RunMiniAssistantRequest) -> mv1::RunMiniAssistantResponse;
+}

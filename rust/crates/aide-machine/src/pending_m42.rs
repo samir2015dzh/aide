@@ -7,3 +7,24 @@
 pub(crate) fn active_account(_agent: &str) -> String {
     String::new()
 }
+
+/// `acknowledgeBurnForSession` (burnmonitor.go): the owner saw what
+/// session id's turn spent (M4.2).
+pub(crate) fn burn_ack(_id: &str) {}
+
+/// `accountEnv` (agentaccounts.go): what agent's account gives its
+/// processes (工单 #191); None: the system default, the only one before
+/// M4.2.
+pub(crate) fn account_env(_agent: &str, _account: &str) -> crate::Result<Option<Vec<String>>> {
+    Ok(None)
+}
+
+#[allow(unused_imports)]
+use aide_proto::aide::{machine::v1 as mv1, session::v1 as sv1};
+
+// The calls of M4.2's, until it ports them (M1.5's dispatch calls them).
+crate::services_m15::unported_rpcs! { "M4.2";
+    unary rpc_start_agent_login(mv1::StartAgentLoginRequest) -> mv1::StartAgentLoginResponse;
+    unary rpc_change_agent_account(mv1::ChangeAgentAccountRequest) -> mv1::ChangeAgentAccountResponse;
+    unary rpc_update_agent(mv1::UpdateAgentRequest) -> mv1::UpdateAgentResponse;
+}

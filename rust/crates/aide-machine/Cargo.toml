@@ -21,6 +21,7 @@ aide-proc = { path = "../aide-proc" }
 aide-provider = { path = "../aide-provider" }
 aide-session = { path = "../aide-session" }
 aide-sqlite = { path = "../aide-sqlite" }
+aide-sys = { path = "../aide-sys" }
 buffa.workspace = true
 buffa-types.workspace = true
 bytes = "1"

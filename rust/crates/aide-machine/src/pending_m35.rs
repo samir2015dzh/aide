@@ -42,3 +42,22 @@ pub(crate) async fn answer_with_text(
 /// agent started. M3.5 takes what it tells of the session before dispatch,
 /// as Go does.
 pub(crate) fn notice_started(_s: &crate::sessions::Sessions, _l: &std::sync::Arc<crate::sessions::Live>) {}
+
+#[allow(unused_imports)]
+use aide_proto::aide::{machine::v1 as mv1, session::v1 as sv1};
+
+// The calls of M3.5's, until it ports them (M1.5's dispatch calls them).
+crate::services_m15::unported_rpcs! { "M3.5";
+    unary rpc_answer_question(sv1::AnswerQuestionRequest) -> sv1::Session;
+    unary rpc_set_session_auto_allow(sv1::SetSessionAutoAllowRequest) -> sv1::Session;
+    unary rpc_list_hooks(mv1::ListHooksRequest) -> mv1::ListHooksResponse;
+    unary rpc_create_hook(mv1::CreateHookRequest) -> mv1::HookSecret;
+    unary rpc_renew_hook_secret(mv1::HookRef) -> mv1::HookSecret;
+    unary rpc_delete_hook(mv1::HookRef) -> mv1::DeleteHookResponse;
+    unary rpc_test_hook(mv1::HookRef) -> mv1::TestHookResult;
+    unary rpc_list_automations(mv1::ListAutomationsRequest) -> mv1::ListAutomationsResponse;
+    unary rpc_save_automation(mv1::SaveAutomationRequest) -> mv1::SaveAutomationResponse;
+    unary rpc_delete_automation(mv1::DeleteAutomationRequest) -> mv1::DeleteAutomationResponse;
+    unary rpc_run_automation(mv1::RunAutomationRequest) -> mv1::RunAutomationResponse;
+    unary rpc_list_automation_runs(mv1::ListAutomationRunsRequest) -> mv1::ListAutomationRunsResponse;
+}

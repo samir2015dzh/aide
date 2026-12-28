@@ -135,6 +135,10 @@ impl Machine {
                 json_line(&self.apply_config(&c, dry).await)
             }
             (&Method::GET, "/roots") => json_line(&self.roots()),
+            (&Method::GET, "/projects") => match self.projects(&crate::sessions::Principal::owner(), false).await {
+                Ok(res) => ok(serde_json::to_vec(&res).unwrap_or_default()),
+                Err(e) => http_error(StatusCode::INTERNAL_SERVER_ERROR, &go_text(&e)),
+            },
             _ => http_error(StatusCode::NOT_FOUND, "404 page not found"),
         }
     }

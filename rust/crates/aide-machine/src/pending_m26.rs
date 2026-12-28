@@ -76,3 +76,20 @@ pub(crate) fn default_steer(agent: &str) -> bool {
 pub(crate) fn agent_paused(_agent: &str) -> (bool, Option<std::time::SystemTime>) {
     (false, None)
 }
+
+/// `rescanHidden` (hiddenagents.go): the agents the owner hid are looked
+/// for again (M2.6).
+pub(crate) fn rescan_hidden(_n: &crate::Machine) {}
+
+#[allow(unused_imports)]
+use aide_proto::aide::{machine::v1 as mv1, session::v1 as sv1};
+
+// The calls of M2.6's, until it ports them (M1.5's dispatch calls them).
+crate::services_m15::unported_rpcs! { "M2.6";
+    unary rpc_list_custom_agents(mv1::ListCustomAgentsRequest) -> mv1::ListCustomAgentsResponse;
+    unary rpc_save_custom_agent(mv1::SaveCustomAgentRequest) -> mv1::SaveCustomAgentResponse;
+    unary rpc_remove_custom_agent(mv1::RemoveCustomAgentRequest) -> mv1::RemoveCustomAgentResponse;
+    unary rpc_test_custom_agent(mv1::TestCustomAgentRequest) -> mv1::TestCustomAgentResponse;
+    unary rpc_list_acp_registry(mv1::ListACPRegistryRequest) -> mv1::ListACPRegistryResponse;
+    unary rpc_install_acp_registry_agent(mv1::InstallACPRegistryAgentRequest) -> mv1::InstallACPRegistryAgentResponse;
+}

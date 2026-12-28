@@ -37,8 +37,9 @@
 //!   stops waiting where Go returns `ctx.Err()`.
 //! - The counts per status are atomics, as Go's.
 //!
-//! Stand-ins for what later batches port are in `pending_m15.rs` (dispatch,
-//! interrupt), `pending_m16.rs` (emit, statuses, storing rows, the event
+//! M1.5's part (turns stopped, archive, rollback's entry points, what the
+//! owner has seen, the event stream, dispatch) is in the files of
+//! `sessions/`. Stand-ins for what later batches port are in `pending_m16.rs` (emit, statuses, storing rows, the event
 //! loop's parts) and the files of the other batches named after them.
 
 use std::collections::HashMap;
@@ -332,6 +333,31 @@ pub(crate) struct LiveState {
     /// The reply the agent is still writing (M1.6's drafts).
     pub(crate) draft: String,
     pub(crate) last_user_at: SystemTime,
+    /// `subs` and `followers`: the streams following the session's events
+    /// (Stream), by a number of their own.
+    pub(crate) subs: HashMap<u64, Sub>,
+    /// `stop`: why an interrupt stopped the start being prepared (M1.6's
+    /// prepare reads it).
+    pub(crate) stop: Option<Failure>,
+    /// `prepCancel`: cuts the start being prepared short.
+    pub(crate) prep_cancel: Option<tokio_util::sync::CancellationToken>,
+    /// `heldMemory`: kept queued while the system is short of memory.
+    pub(crate) held_memory: bool,
+    /// `lastCommit`, `repo`: the snapshot the worktree was last left at,
+    /// and the repository it is of (a rollback sets them).
+    pub(crate) last_commit: String,
+    pub(crate) repo: String,
+}
+
+/// A stream following a session's events (Stream): it is sent each event
+/// once stored; one that falls behind is let go (its sender dropped), and
+/// the client resumes by seq.
+pub(crate) struct Sub {
+    pub(crate) tx: tokio::sync::mpsc::Sender<SessionEvent>,
+    /// It takes drafts too.
+    pub(crate) partial: bool,
+    /// Who follows (a Principal's id).
+    pub(crate) who: String,
 }
 
 impl LiveState {
@@ -385,6 +411,12 @@ impl LiveState {
             bg_stop: String::new(),
             draft: String::new(),
             last_user_at: now,
+            subs: HashMap::new(),
+            stop: None,
+            prep_cancel: None,
+            held_memory: false,
+            last_commit: String::new(),
+            repo: String::new(),
         }
     }
 
@@ -487,7 +519,23 @@ pub(crate) struct Sessions {
     pub(crate) queued_hook: Mutex<Option<Hook>>,
     pub(crate) joining_hook: Mutex<Option<Hook>>,
     pub(crate) storing_hook: Mutex<Option<Hook>>,
+    /// `dispatchMu`: one dispatch at a time, so a session is never claimed
+    /// twice; `memRetry`, under it: the look at memory again while
+    /// sessions wait for it.
+    pub(crate) dispatch_mu: Mutex<Option<tokio::task::AbortHandle>>,
+    /// `memoryLow`: whether the system is short of memory (resident's).
+    pub(crate) memory_low: Mutex<Option<MemoryLow>>,
+    /// `preparing`: tests' hook, as dispatch claims a session to start.
+    pub(crate) preparing_hook: Mutex<Option<PreparingHook>>,
+    /// The next stream's number (Sub).
+    pub(crate) next_sub: std::sync::atomic::AtomicU64,
 }
+
+/// `memoryLow`'s func.
+pub(crate) type MemoryLow = Arc<dyn Fn() -> (bool, String) + Send + Sync>;
+
+/// `preparing`'s func, given the session claimed.
+pub(crate) type PreparingHook = Arc<dyn Fn(&str) + Send + Sync>;
 
 /// `startNotes`: what a session's next agent start is given besides its
 /// prompt (a fork's provider conversation or the notice it is told, the
@@ -702,6 +750,10 @@ impl Sessions {
                 queued_hook: Mutex::new(None),
                 joining_hook: Mutex::new(None),
                 storing_hook: Mutex::new(None),
+                dispatch_mu: Mutex::new(None),
+                memory_low: Mutex::new(Some(Arc::new(aide_sys::resident::memory_low))),
+                preparing_hook: Mutex::new(None),
+                next_sub: Default::default(),
             }
         })
     }
@@ -876,7 +928,7 @@ impl Sessions {
                     // Sent during the turn, which failed: as finishTurn drops
                     // them, a resend is taken again.
                     let _ = self.st.set(&unsent_key(&id), b"[]");
-                    crate::pending_m15::drop_queued_messages(self, &id, &unsent);
+                    self.drop_queued_messages(&id, &unsent);
                     let msg = format!(
                         "{} message(s) sent during the turn were not delivered because aided restarted; send them again",
                         unsent.len()
@@ -893,7 +945,7 @@ impl Sessions {
             }
         }
         if requeued {
-            crate::pending_m15::dispatch(self);
+            self.dispatch();
         }
         Ok(())
     }
@@ -1407,7 +1459,7 @@ impl Sessions {
         if let Some(f) = opts.before_dispatch {
             f(&id);
         }
-        crate::pending_m15::dispatch(self);
+        self.dispatch();
         if !owner {
             // The owner hears of a session an agent started.
             crate::pending_m35::notice_started(self, &l);
@@ -2247,7 +2299,7 @@ impl Sessions {
             if changed {
                 self.queued_changed(l, "");
             }
-            crate::pending_m15::dispatch(self);
+            self.dispatch();
             return None;
         };
         st.turn += 1;
@@ -2307,7 +2359,7 @@ impl Sessions {
             live.values().filter(|l| l.mu.lock().unwrap().row.created_by == client_id).cloned().collect()
         };
         for l in ls {
-            crate::pending_m15::interrupt(self, &l, why);
+            self.interrupt(&l, why);
         }
     }
 }
@@ -2392,6 +2444,16 @@ pub(crate) fn messages_of_json(b: &[u8]) -> Vec<Message> {
         .collect()
 }
 
+// M1.5's part.
+mod control;
+mod dispatch;
+mod rollback;
+mod stream;
+
 #[cfg(test)]
 #[path = "sessions/tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "sessions/tests_m15.rs"]
+mod tests_m15;
