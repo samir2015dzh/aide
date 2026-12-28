@@ -1,6 +1,7 @@
-//! The client side of the end-to-end handshake (transport.ClientHandshake):
-//! TLS 1.3 inside a tunnel, both ends presenting their credentials, the
-//! machine's checked against the owner's trust and the machine id asked for.
+//! The end-to-end handshake (transport.ClientHandshake, ServerHandshake):
+//! TLS 1.3 inside a tunnel, both ends presenting their credentials. The
+//! client checks the machine's against the owner's trust and the machine id
+//! it asked for; the machine checks the client's, and who may connect.
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
@@ -10,10 +11,11 @@ use aide_identity::{SoftwareKey, Subject, SubjectKind, Trust};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::crypto::CryptoProvider;
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
-use rustls::{DigitallySignedStruct, SignatureScheme};
+use rustls::server::danger::{ClientCertVerified, ClientCertVerifier};
+use rustls::{DigitallySignedStruct, DistinguishedName, SignatureScheme};
 use tokio::io::{AsyncRead, AsyncWrite};
-use tokio_rustls::TlsConnector;
 use tokio_rustls::client::TlsStream;
+use tokio_rustls::{TlsAcceptor, TlsConnector};
 
 use crate::Error;
 use crate::tlscert::{peer_credentials, subject_key_matches, tls_certificate};
@@ -162,4 +164,151 @@ where
         trust.accept_root_chain(&chain).map_err(|e| Error::other(e.to_string()))?;
     }
     Ok((tc, sub))
+}
+
+/// Who may open a session on the machine, once their credentials check out
+/// (`ServerHandshake`'s accept): an error refuses the handshake with it.
+pub type Accept = Arc<dyn Fn(&Subject) -> Result<(), Error> + Send + Sync>;
+
+struct ClientVerifier {
+    trust: Arc<Trust>,
+    accept: Accept,
+    provider: Arc<CryptoProvider>,
+    verified: Mutex<Option<(Subject, Option<RootChain>)>>,
+    refused: Mutex<Option<Error>>,
+}
+
+impl std::fmt::Debug for ClientVerifier {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ClientVerifier").finish()
+    }
+}
+
+impl ClientVerifier {
+    /// A client the machine turns away: Go's server sends bad_certificate
+    /// for any error of VerifyPeerCertificate, which rustls sends for
+    /// BadEncoding; the error itself is the handshake's.
+    fn refuse(&self, e: Error) -> rustls::Error {
+        *self.refused.lock().unwrap() = Some(e);
+        rustls::Error::InvalidCertificate(rustls::CertificateError::BadEncoding)
+    }
+}
+
+impl ClientCertVerifier for ClientVerifier {
+    // tls.RequireAnyClientCert: a certificate, whoever signed it.
+    fn root_hint_subjects(&self) -> &[DistinguishedName] {
+        &[]
+    }
+
+    fn verify_client_cert(
+        &self,
+        end_entity: &CertificateDer<'_>,
+        intermediates: &[CertificateDer<'_>],
+        _: UnixTime,
+    ) -> Result<ClientCertVerified, rustls::Error> {
+        let mut certs = vec![end_entity.clone()];
+        certs.extend(intermediates.iter().cloned());
+        let (sub, chain) = verify_peer(&self.trust, &certs).map_err(|e| self.refuse(e))?;
+        if sub.kind == SubjectKind::Machine {
+            return Err(self.refuse(Error::other("machines may not open sessions on machines")));
+        }
+        (self.accept)(&sub).map_err(|e| self.refuse(e))?;
+        *self.verified.lock().unwrap() = Some((sub, chain));
+        Ok(ClientCertVerified::assertion())
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        _: &[u8],
+        _: &CertificateDer<'_>,
+        _: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        Err(rustls::Error::PeerIncompatible(rustls::PeerIncompatible::Tls13RequiredForQuic))
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        rustls::crypto::verify_tls13_signature(message, cert, dss, &self.provider.signature_verification_algorithms)
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        self.provider.signature_verification_algorithms.supported_schemes()
+    }
+}
+
+/// Runs the machine side on raw, a tunnel the relay opened: the TLS stream
+/// and the client as it presented itself. A machine may not connect; accept
+/// decides about the rest. The client's root chain, once verified, is
+/// adopted into trust (a longer one than it held).
+pub async fn server_handshake<IO>(
+    raw: IO,
+    key: &SoftwareKey,
+    creds: &Credentials,
+    trust: &Arc<Trust>,
+    accept: Accept,
+    within: Duration,
+) -> Result<(tokio_rustls::server::TlsStream<IO>, Subject), Error>
+where
+    IO: AsyncRead + AsyncWrite + Unpin,
+{
+    let (cert, pkey) = tls_certificate(key, creds)?;
+    let provider = provider();
+    let verifier = Arc::new(ClientVerifier {
+        trust: trust.clone(),
+        accept,
+        provider: provider.clone(),
+        verified: Mutex::new(None),
+        refused: Mutex::new(None),
+    });
+    let mut cfg = rustls::ServerConfig::builder_with_provider(provider)
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .map_err(|e| Error::other(format!("tls: {e}")))?
+        .with_client_cert_verifier(verifier.clone())
+        .with_single_cert(vec![cert], pkey)
+        .map_err(|e| Error::other(format!("tls: {e}")))?;
+    cfg.alpn_protocols = vec![b"h2".to_vec()];
+    let within = within.min(HANDSHAKE_TIMEOUT);
+    let tc = match tokio::time::timeout(within, TlsAcceptor::from(Arc::new(cfg)).accept(raw)).await {
+        Err(_) => return Err(Error::Timeout.context("e2e handshake")),
+        Ok(Err(e)) => {
+            let e = verifier.refused.lock().unwrap().take().unwrap_or_else(|| handshake_err(e));
+            return Err(e.context("e2e handshake"));
+        }
+        Ok(Ok(tc)) => tc,
+    };
+    let Some((sub, chain)) = verifier.verified.lock().unwrap().take() else {
+        return Err(Error::other("e2e handshake: the client presented no certificate"));
+    };
+    if let Some(chain) = chain {
+        trust.accept_root_chain(&chain).map_err(|e| Error::other(e.to_string()))?;
+    }
+    Ok((tc, sub))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // TestHandshakeTimeLimit: a handshake with a peer that never answers
+    // ends within its time limit, at either end.
+    #[tokio::test]
+    async fn handshakes_end_in_time() {
+        let key = SoftwareKey::generate();
+        let trust = Arc::new(Trust::new("o_owner"));
+        let creds = Credentials::default();
+        let within = Duration::from_millis(200);
+        let (_peer, raw) = tokio::io::duplex(1 << 16);
+        let started = std::time::Instant::now();
+        let e = client_handshake(raw, &key, &creds, &trust, "m_machine", within).await.err().unwrap();
+        assert_eq!(e.to_string(), "e2e handshake: context deadline exceeded");
+        let (_peer, raw) = tokio::io::duplex(1 << 16);
+        let accept: Accept = Arc::new(|_| Ok(()));
+        let e = server_handshake(raw, &key, &creds, &trust, accept, within).await.err().unwrap();
+        assert_eq!(e.to_string(), "e2e handshake: context deadline exceeded");
+        assert!(started.elapsed() < Duration::from_secs(3));
+    }
 }

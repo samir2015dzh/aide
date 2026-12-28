@@ -85,6 +85,9 @@ pub struct Dialer {
     pub pipeline: bool,
 }
 
+/// How long the relay has to send an accepted stream's header.
+const ACCEPT_HEADER_WITHIN: Duration = Duration::from_secs(10);
+
 /// How long a dial may take, admission included.
 const DIAL_TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -134,28 +137,31 @@ pub async fn connect_io(connector: &Connector, url: &str) -> io::Result<BoxIo> {
     Ok(Box::new(tc))
 }
 
+/// One WebSocket dial (`websocket.Dial`), and whether the relay answered
+/// (it refused the upgrade): such a failure is not tried again.
+async fn dial_websocket_once(connector: &Connector, url: &str) -> Result<WsIo<BoxIo>, (Error, bool)> {
+    let io = connect_io(connector, url).await.map_err(|e| (Error::from(e), false))?;
+    let mut req = url.into_client_request().map_err(|e| (Error::other(e.to_string()), true))?;
+    req.headers_mut().insert("Sec-WebSocket-Protocol", http::HeaderValue::from_static(SUBPROTOCOL));
+    match tokio_tungstenite::client_async_with_config(req, io, Some(ws_config())).await {
+        Ok((ws, _)) => Ok(WsIo::new(ws)),
+        Err(tokio_tungstenite::tungstenite::Error::Http(res)) => Err((
+            Error::other(format!(
+                "failed to WebSocket dial: expected handshake response status code 101 but got {}",
+                res.status().as_u16()
+            )),
+            true,
+        )),
+        Err(e) => Err((Error::other(format!("failed to WebSocket dial: {e}")), false)),
+    }
+}
+
 /// dialWebSocket: three tries, 6 s each, unless the relay answered (it
 /// refused the upgrade) or nothing listens.
 async fn dial_websocket(d: &Dialer, url: &str) -> Result<WsIo<BoxIo>, Error> {
     let mut last = Error::Timeout;
     for attempt in 0..3 {
-        let one = async {
-            let io = connect_io(&d.connector, url).await.map_err(|e| (Error::from(e), false))?;
-            let mut req = url.into_client_request().map_err(|e| (Error::other(e.to_string()), true))?;
-            req.headers_mut().insert("Sec-WebSocket-Protocol", http::HeaderValue::from_static(SUBPROTOCOL));
-            match tokio_tungstenite::client_async_with_config(req, io, Some(ws_config())).await {
-                Ok((ws, _)) => Ok(WsIo::new(ws)),
-                Err(tokio_tungstenite::tungstenite::Error::Http(res)) => Err((
-                    Error::other(format!(
-                        "failed to WebSocket dial: expected handshake response status code 101 but got {}",
-                        res.status().as_u16()
-                    )),
-                    true,
-                )),
-                Err(e) => Err((Error::other(format!("failed to WebSocket dial: {e}")), false)),
-            }
-        };
-        match tokio::time::timeout(Duration::from_secs(6), one).await {
+        match tokio::time::timeout(Duration::from_secs(6), dial_websocket_once(&d.connector, url)).await {
             Ok(Ok(ws)) => return Ok(ws),
             Ok(Err((e, answered))) => {
                 let refused = matches!(&e, Error::Other(s) if s.contains("onnection refused"));
@@ -169,6 +175,24 @@ async fn dial_websocket(d: &Dialer, url: &str) -> Result<WsIo<BoxIo>, Error> {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     Err(last)
+}
+
+/// `Probe`: opens a WebSocket to the relay and reads its challenge, then
+/// closes: what a dial needs from the network, without being admitted (some
+/// networks pass plain HTTPS but not WebSockets). One try, within `within`.
+pub async fn probe(relay_url: &str, connector: &Connector, within: Duration) -> Result<(), Error> {
+    let url = websocket_url(relay_url, "/v1/connect")?;
+    let deadline = tokio::time::Instant::now() + within;
+    let mut io = match tokio::time::timeout_at(deadline, dial_websocket_once(connector, &url)).await {
+        Err(_) => return Err(Error::Timeout),
+        Ok(Err((e, _))) => return Err(e),
+        Ok(Ok(io)) => io,
+    };
+    match tokio::time::timeout_at(deadline, read_frame::<Challenge, _>(&mut io)).await {
+        Err(_) => Err(Error::Timeout),
+        Ok(Err(e)) => Err(Error::other(frame_err(e))),
+        Ok(Ok(_)) => Ok(()),
+    }
 }
 
 impl Dialer {
@@ -469,10 +493,7 @@ impl RelayConn {
             return e;
         }
         if self.0.sess.is_closed() && self.0.shared.too_big.iter().any(|b| b.load(Ordering::Relaxed)) {
-            return Error::Refused {
-                reason: "relay_too_big".into(),
-                message: format!("a message on the connection to the server was larger than {} MiB", MAX_MESSAGE >> 20),
-            };
+            return crate::limits::too_big();
         }
         err
     }
@@ -496,6 +517,24 @@ impl RelayConn {
             return Err(self.explain(Error::other(frame_err(e))));
         }
         Ok(s)
+    }
+
+    /// `AcceptStream`: the next stream the relay opened to this peer (a
+    /// machine's tunnels), with its header, read within 10 s.
+    pub async fn accept_stream(&self) -> Result<(aide_yamux::Stream, StreamHeader), Error> {
+        let mut s = self.0.sess.accept().await.map_err(|e| self.explain(Error::from(e)))?;
+        match tokio::time::timeout(ACCEPT_HEADER_WITHIN, read_frame::<StreamHeader, _>(&mut s)).await {
+            Ok(Ok(h)) => Ok((s, h)),
+            Ok(Err(e)) => {
+                s.close();
+                Err(Error::other(frame_err(e)))
+            }
+            Err(_) => {
+                s.close();
+                // yamux's ErrTimeout, the stream's read deadline.
+                Err(Error::other("i/o deadline reached"))
+            }
+        }
     }
 
     /// The HTTP/2 client of this connection's control stream (opened once,
