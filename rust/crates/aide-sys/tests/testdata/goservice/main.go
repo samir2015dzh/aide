@@ -44,6 +44,9 @@ const driver = `
 func main() {
 	home := os.Args[1]
 	os.Setenv("HOME", home)
+	// os.UserHomeDir reads USERPROFILE on Windows, where these Unix
+	// texts are still compared.
+	os.Setenv("USERPROFILE", home)
 	in := bufio.NewScanner(os.Stdin)
 	in.Buffer(nil, 1<<20)
 	out := json.NewEncoder(os.Stdout)
@@ -108,7 +111,7 @@ func main() {
 	repo, dir := os.Args[1], os.Args[2]
 	var src bytes.Buffer
 	src.WriteString("// Made by rust/crates/aide-sys/tests/testdata/goservice from the Go sources it names.\n\npackage main\n\n")
-	src.WriteString("import (\n\t\"bufio\"\n\t\"encoding/hex\"\n\t\"encoding/json\"\n\t\"fmt\"\n\t\"os\"\n\t\"path/filepath\"\n\t\"strings\"\n\t\"unicode/utf16\"\n\n\t\"goservicegen/legacy\"\n)\n")
+	src.WriteString("import (\n\t\"bufio\"\n\t\"encoding/hex\"\n\t\"encoding/json\"\n\t\"fmt\"\n\t\"os\"\n\t\"path\"\n\t\"path/filepath\"\n\t\"strings\"\n\t\"unicode/utf16\"\n\n\t\"goservicegen/legacy\"\n)\n")
 	for _, w := range wanted {
 		path := strings.Replace(w.file, "$GOROOT", build.Default.GOROOT, 1)
 		if !strings.HasPrefix(w.file, "$GOROOT") {
@@ -117,6 +120,11 @@ func main() {
 		decls, err := take(path, w.names)
 		if err != nil {
 			fail(err)
+		}
+		if strings.HasSuffix(w.file, "_unix.go") {
+			// The Unix texts join paths as a Unix build does, also when
+			// this runs on Windows.
+			decls = strings.ReplaceAll(decls, "filepath.Join(", "path.Join(")
 		}
 		fmt.Fprintf(&src, "\n// From %s.\n%s", w.file, decls)
 	}
