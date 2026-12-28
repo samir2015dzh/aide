@@ -208,7 +208,7 @@ async fn watch_round(
         }
         send(first)?;
         let mut sent = Instant::now();
-        let every = if crate::pending_o17::from_window() { SCREEN_TICK } else { BACKGROUND_TICK };
+        let every = if crate::localapi::from_window() { SCREEN_TICK } else { BACKGROUND_TICK };
         let mut tick = tokio::time::interval_at(tokio::time::Instant::now() + every, every);
         loop {
             enum Woke {
@@ -386,7 +386,7 @@ mod tests {
         let d = Profiles::open(Config::new(dir.path())).unwrap();
         let l = TestScreen(d.clone());
         let (tx, mut got) = mpsc::unbounded_channel();
-        let round = crate::pending_o17::VIEWER.scope(true, async move {
+        let round = crate::localapi::VIEWER.scope(true, async move {
             let mut send = move |m: WatchResponse| -> Result<()> {
                 let _ = tx.send(m);
                 Ok(())

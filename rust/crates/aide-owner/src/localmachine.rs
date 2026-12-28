@@ -79,6 +79,30 @@ pub trait LocalMachine: Send + Sync {
         Box::pin(async { Err(not_local("LeaveOwner")) })
     }
 
+    // ---- O1.7: the local API's own (CheckAgents, GetDiagnostics) ----
+
+    /// `CheckAgents`: checks its coding agents again in the background
+    /// (on_purpose: the owner asked).
+    fn check_agents(&self, on_purpose: bool) {
+        let _ = on_purpose;
+    }
+
+    /// `RescanAgents`: checks them again, the hidden ones too, in the
+    /// background.
+    fn rescan_agents(&self) {}
+
+    /// `CheckAgentsSync`: checks one agent again and waits for it.
+    fn check_agents_sync<'a>(&'a self, rescan_hidden: bool, agent: &'a str) -> BoxFuture<'a, crate::Result<()>> {
+        let _ = (rescan_hidden, agent);
+        Box::pin(async { Err(not_local("CheckAgentsSync")) })
+    }
+
+    /// `Diagnostics`: what GetDiagnostics says of it, lines ending in a
+    /// newline.
+    fn diagnostics(&self) -> String {
+        String::new()
+    }
+
     // ---- O1.3: machines, clients, grants, devices (methods go below this line) ----
 
     /// `Info`: its id, name and state, as GetInfo answers end to end.

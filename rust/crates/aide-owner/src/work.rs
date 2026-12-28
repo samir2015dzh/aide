@@ -498,7 +498,7 @@ pub(crate) struct WorkPart<'a> {
     pub sessions: Vec<Row>,
     pub turns: Vec<Row>,
     #[allow(clippy::type_complexity)]
-    pub name: Box<dyn Fn(&Row) -> (WorkKey, String, bool) + 'a>,
+    pub name: Box<dyn Fn(&Row) -> (WorkKey, String, bool) + Send + 'a>,
 }
 
 /// `groupWork` adds rows up by the dimensions asked (exact: a session has

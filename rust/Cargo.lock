@@ -171,10 +171,12 @@ dependencies = [
  "aide-base",
  "aide-cli",
  "aide-identity",
+ "aide-local",
  "aide-peer",
  "aide-proto",
  "aide-relay",
  "aide-sqlite",
+ "aide-sys",
  "base64 0.22.1",
  "buffa",
  "buffa-types",
@@ -182,6 +184,7 @@ dependencies = [
  "connectrpc",
  "futures-util",
  "http",
+ "http-body",
  "http-body-util",
  "hyper",
  "hyper-util",
@@ -196,6 +199,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-util",
+ "tower-service",
  "windows-sys 0.61.2",
 ]
 
