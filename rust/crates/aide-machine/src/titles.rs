@@ -9,7 +9,7 @@
 
 use aide_provider::{Event, clean_title};
 
-use crate::pending_m14::SessionMeta;
+use crate::sessionmeta::SessionMeta;
 
 /// `titleSet`: whoever started it named it, or the owner renamed it.
 pub(crate) const TITLE_SET: &str = "set";

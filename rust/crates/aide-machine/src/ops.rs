@@ -13,9 +13,9 @@ use buffa::{EnumValue, Enumeration as _, MessageField};
 use connectrpc::ErrorCode;
 
 use crate::checks::timestamp;
-use crate::pending_m14::{Principal, PrincipalKind};
 use crate::pending_m17::{AuditRecord, audit_log};
 use crate::roots::check_roots;
+use crate::sessions::{Principal, PrincipalKind};
 use crate::{Machine, Result, cerr, text};
 
 /// `execDefaultTimeout`, `execMaxTimeout`.
@@ -277,6 +277,7 @@ mod tests {
             grant: Some(Grant { client_label: "bot".into(), machine_exec: exec, ..Default::default() }),
             device_key: String::new(),
             signer_key: String::new(),
+            literal: false,
         }
     }
 

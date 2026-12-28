@@ -68,6 +68,9 @@ pub struct Config {
     pub updater: Option<Arc<dyn crate::selfupdate::Updater>>,
     /// `HTTPClient`: how the relay is reached (None: over the network).
     pub connector: Option<aide_peer::Connector>,
+    // M1.4
+    /// `Limits`: the sessions' (zero: `Limits::default_limits`).
+    pub limits: crate::sessions::Limits,
 }
 
 /// What `Machine.mu` guards in Go: the machine's state that changes as it
@@ -164,13 +167,33 @@ pub struct Machine {
     pub(crate) lock: Mutex<Option<aide_base::flock::Lock>>,
     /// The link's own: the status kick, the stop and the tunnel ids.
     pub(crate) link: crate::link::Link,
+
+    // M1.4: the sessions, and what machine.go keeps for them.
+    /// `sessions`: the session kernel.
+    pub(crate) sessions: Arc<crate::sessions::Sessions>,
+    /// `chains`, `lastChain`, `handedTurns` (chains.go).
+    pub(crate) chains: crate::chains::Chains,
+    /// `acks`: the receipts asked after (receiptack.go).
+    pub(crate) acks: crate::receiptack::ReceiptAcks,
+    /// `kickoffPacks` (kickoff.go).
+    pub(crate) kickoff_packs: crate::kickoff::KickoffPacks,
 }
 
 impl Machine {
     /// A machine of st and key, as `Open` puts it together before it reads
     /// its state.
-    pub(crate) fn build(cfg: Config, st: Arc<Store>, key: SoftwareKey, machine_id: String) -> Machine {
+    pub(crate) fn build(mut cfg: Config, st: Arc<Store>, key: SoftwareKey, machine_id: String) -> Machine {
         let log = cfg.log.clone().unwrap_or_else(stderr_log);
+        if cfg.limits == crate::sessions::Limits::default() {
+            cfg.limits = crate::sessions::Limits::default_limits();
+        }
+        let sessions = crate::sessions::Sessions::new(
+            st.clone(),
+            log.clone(),
+            machine_id.clone(),
+            cfg.data_dir.to_string_lossy().into_owned(),
+            cfg.limits,
+        );
         Machine {
             cfg,
             log,
@@ -191,7 +214,19 @@ impl Machine {
             key,
             lock: Mutex::new(None),
             link: Default::default(),
+            sessions,
+            chains: Default::default(),
+            acks: Default::default(),
+            kickoff_packs: Default::default(),
         }
+    }
+
+    /// Shares the machine: what holds it by a weak reference (the
+    /// sessions) is given it.
+    pub(crate) fn shared(self) -> Arc<Machine> {
+        let n = Arc::new(self);
+        n.sessions.wire(&n);
+        n
     }
 
     /// A machine of st with an id of its own and a key that is not its
@@ -201,6 +236,7 @@ impl Machine {
         let n = Machine::build(cfg, st, SoftwareKey::generate(), machine_id);
         n.load_defaults();
         n.load_grants();
+        n.load_agent_kickoff_packs();
         n
     }
 
@@ -212,10 +248,11 @@ impl Machine {
         Ok(Machine::assemble(cfg, st, "m_test".into()))
     }
 
-    /// `Close`: what runs stops, the store closes and the data folder is
-    /// free again (the sessions' part comes with M1.4).
+    /// `Close`: what runs stops, what the sessions queued is written, the
+    /// store closes and the data folder is free again.
     pub fn close(&self) {
         self.link.stop.cancel();
+        self.sessions.close();
         self.st.close();
         self.lock.lock().unwrap().take();
     }
@@ -318,5 +355,5 @@ pub(crate) fn test_machine_with(providers: Providers) -> (tempfile::TempDir, Arc
         ..Default::default()
     })
     .unwrap();
-    (dir, Arc::new(n))
+    (dir, n.shared())
 }

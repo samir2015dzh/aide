@@ -62,3 +62,17 @@ pub(crate) struct CatalogEntry {
 pub(crate) fn catalog_lookup(_id: &str, _resolved: &str) -> Option<CatalogEntry> {
     None
 }
+
+/// `defaultCapabilitiesFor(agent, nil).Steer` (acpregistry.go): whether the
+/// agent takes a message mid-turn, as far as its provider session does not
+/// say.
+pub(crate) fn default_steer(agent: &str) -> bool {
+    matches!(agent, "claude" | "codex" | "fake")
+}
+
+/// `agentPausedUntil` (pausedagents.go): the owner paused agent here, until
+/// a time when it resumes by itself (None: until they resume it). No agent
+/// is paused before M2.6.
+pub(crate) fn agent_paused(_agent: &str) -> (bool, Option<std::time::SystemTime>) {
+    (false, None)
+}

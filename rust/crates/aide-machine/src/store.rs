@@ -1229,7 +1229,7 @@ pub struct SessionRow {
     pub account: String,
     /// Auxiliary per-session state kept in kv ("session_meta/<id>").
     pub meta_loaded: bool,
-    pub meta: crate::pending_m14::SessionMeta,
+    pub meta: crate::sessionmeta::SessionMeta,
     /// This write records only what the owner saw, which is not activity:
     /// updated_at stays, so lists keep their order (MarkSeen).
     pub seen_only: bool,

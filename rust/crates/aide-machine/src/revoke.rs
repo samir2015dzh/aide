@@ -9,8 +9,8 @@ use aide_identity::pb::{Grant, RevocationList};
 use crate::Machine;
 use crate::grants::grant_problem;
 use crate::open::K_REVOCATIONS;
-use crate::pending_m14::{PrincipalKind, interrupt_by_client};
 use crate::pending_m17::{AuditRecord, audit_log};
+use crate::sessions::PrincipalKind;
 use crate::{Result, plain};
 
 /// `grantSeenKept`: how many grants' versions the cache holds.
@@ -73,7 +73,9 @@ impl Machine {
             t.cancel();
         }
         for id in &r.revoked_grant_ids {
-            interrupt_by_client(&self.clients_for_grant(id));
+            for c in self.clients_for_grant(id) {
+                self.sessions.interrupt_by_client(&c, "agent access revoked");
+            }
         }
         let min: BTreeMap<_, _> = cur.min_grant_versions.iter().collect();
         let min = min.iter().map(|(k, v)| format!("{k}:{v}")).collect::<Vec<_>>().join(" ");

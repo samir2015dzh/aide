@@ -11,7 +11,7 @@ use tokio_util::sync::CancellationToken;
 use super::*;
 use crate::checks::timestamp;
 use crate::link::Tunnel;
-use crate::pending_m14::Principal;
+use crate::sessions::Principal;
 use crate::text;
 
 /// An owner of test machines: its root key and chain.
@@ -117,6 +117,7 @@ fn agent(client_id: &str, g: Grant) -> Principal {
         grant: Some(g),
         device_key: String::new(),
         signer_key: String::new(),
+        literal: false,
     }
 }
 

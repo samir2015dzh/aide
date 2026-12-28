@@ -13,8 +13,8 @@ use buffa::MessageField;
 
 use crate::grants::K_GRANTS;
 use crate::machine::{Config, Machine, STORE_NAME};
-use crate::pending_m14::PrincipalKind;
 use crate::pending_m17::{AuditRecord, audit_log};
+use crate::sessions::PrincipalKind;
 use crate::store::Store;
 use crate::{Result, plain};
 
@@ -109,7 +109,7 @@ impl Machine {
         let n = Machine::build(cfg, st, key, machine_id);
         *n.lock.lock().unwrap() = Some(lock);
         n.load_state()?;
-        Ok(Arc::new(n))
+        Ok(n.shared())
     }
 
     /// `loadState`: what the store keeps of the machine's settings and its
@@ -117,6 +117,7 @@ impl Machine {
     /// categories, accounts, Her) come with them.
     pub(crate) fn load_state(&self) -> Result<()> {
         self.load_defaults();
+        self.load_agent_kickoff_packs();
         let owner = self.st.get(K_OWNER_ID).ok().flatten().unwrap_or_default();
         let relay = self.st.get(K_RELAY_URL).ok().flatten().unwrap_or_default();
         let owner = String::from_utf8_lossy(&owner).into_owned();

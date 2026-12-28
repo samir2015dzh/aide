@@ -17,9 +17,9 @@ use buffa::EnumValue;
 use connectrpc::ErrorCode;
 
 use crate::machine::{Machine, agent_names};
-use crate::pending_m14::project_changed;
 use crate::pending_m17::{AuditRecord, audit_log};
 use crate::pending_m34::{validate_dir, validate_repo};
+use crate::pending_m36::project_changed;
 use crate::projectname::{FOLDER_IS_PROJECT, folder_name, folder_project, union_agents};
 use crate::roots::check_roots;
 use crate::store::Project;

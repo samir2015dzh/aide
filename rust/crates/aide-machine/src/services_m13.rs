@@ -12,7 +12,7 @@ use aide_proto::aide::machine::v1::{ExecRequest, ExecResponse, MachineOpsService
 use connectrpc::{RequestContext, Response, ServiceRequest, ServiceResult};
 
 use crate::Machine;
-use crate::pending_m14::Principal;
+use crate::sessions::Principal;
 
 /// `opsService`.
 struct OpsSvc(Arc<Machine>);
