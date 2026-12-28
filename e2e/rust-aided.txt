@@ -26,3 +26,7 @@ TestWorkOnIPhone
 #
 # M3.7
 TestSessionPorts
+#
+# M3.4 + M3.6 + M3.7 together
+TestMCPResumeMissingWorktree
+TestWorkspaceRoots
