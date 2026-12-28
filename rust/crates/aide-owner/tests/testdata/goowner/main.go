@@ -15,6 +15,9 @@
 //     forgets. break leaves one part out or bad: root_chain, chain_empty,
 //     root_key, device_key.
 //   - images: pictures Go's encoders make, for grant icons.
+//   - boundary {data}: boundary.json (data, hex) read as internal/owner
+//     reads it: {rules} or {err}, and whether identity.CheckBoundaryRules
+//     takes the rules: {check}.
 package main
 
 import (
@@ -52,6 +55,42 @@ type kase struct {
 	SignedOut   bool   `json:"signedOut"`
 	MachineOnly bool   `json:"machineOnly"`
 	Break       string `json:"break"`
+	Data        string `json:"data"`
+}
+
+// boundaryFile is internal/owner's (boundary.go), which it reads
+// boundary.json into; its errors name it as owner's.
+type boundaryFile struct {
+	Rules []struct {
+		Category       string   `json:"category"`
+		Patterns       []string `json:"patterns"`
+		RecipientKinds []string `json:"recipient_kinds"`
+	} `json:"rules"`
+}
+
+func boundary(data string) map[string]any {
+	b, err := hex.DecodeString(data)
+	if err != nil {
+		panic(err)
+	}
+	var f boundaryFile
+	if err := json.Unmarshal(b, &f); err != nil {
+		return map[string]any{"err": strings.ReplaceAll(err.Error(), "main.boundaryFile", "owner.boundaryFile")}
+	}
+	rules := []*identityv1.BoundaryRule{}
+	out := []map[string]any{}
+	for _, r := range f.Rules {
+		rules = append(rules, &identityv1.BoundaryRule{Category: r.Category, Patterns: r.Patterns, RecipientKinds: r.RecipientKinds})
+		out = append(out, map[string]any{"category": r.Category, "patterns": nonNil(r.Patterns), "recipient_kinds": nonNil(r.RecipientKinds)})
+	}
+	return map[string]any{"rules": out, "check": errText(identity.CheckBoundaryRules(rules))}
+}
+
+func nonNil(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
 }
 
 type profile struct {
@@ -227,6 +266,8 @@ func answer(c kase) any {
 		a, err = setup(c)
 	case "images":
 		return images()
+	case "boundary":
+		return boundary(c.Data)
 	default:
 		return map[string]any{"err": "unknown op " + c.Op}
 	}

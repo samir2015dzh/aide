@@ -31,6 +31,9 @@ pub type Log = Arc<dyn Fn(&str, &str, &[(&str, String)]) + Send + Sync>;
 /// `slog.Default()`: lines on stderr, as Go's default logger writes them.
 pub fn stderr_log() -> Log {
     Arc::new(|level, msg, args| {
+        if level == "DEBUG" {
+            return; // below slog's default level
+        }
         let mut line = format!("{level} {msg}");
         for (k, v) in args {
             line.push_str(&format!(" {k}={v}"));
@@ -48,12 +51,26 @@ pub struct Config {
     /// `NoLocalMachine`: this device can never be an execution machine (a
     /// phone), so requests to make it one are refused.
     pub no_local_machine: bool,
+    /// `HTTPClient`: how the relay is reached (its public service, and the
+    /// relay connection's WebSocket).
+    pub connector: aide_peer::Connector,
+    /// `MachineConfig`, and the machine itself: where this device's
+    /// execution machine comes from. None: this device has none to run
+    /// (a phone, and every device until the Rust machine), as with
+    /// `no_local_machine`.
+    pub machine: Option<Arc<dyn crate::localmachine::MachineHost>>,
 }
 
 impl Config {
     /// A configuration for data_dir, logging on stderr.
     pub fn new(data_dir: impl Into<PathBuf>) -> Config {
-        Config { data_dir: data_dir.into(), log: stderr_log(), no_local_machine: false }
+        Config {
+            data_dir: data_dir.into(),
+            log: stderr_log(),
+            no_local_machine: false,
+            connector: aide_peer::Connector::Network,
+            machine: None,
+        }
     }
 }
 
@@ -74,7 +91,7 @@ pub(crate) fn err_no_local_machine() -> crate::Error {
 pub(crate) type OnErase = Box<dyn Fn(&Arc<Owner>, &str, &str) + Send + Sync>;
 
 /// `signHook`: how tests have something signed (`signRoot`).
-pub(crate) type SignHook = Arc<dyn Fn(&[Vec<u8>]) -> Result<Vec<Signed>> + Send + Sync>;
+pub(crate) type SignHook = Arc<dyn Fn(&[crate::login::Unsigned]) -> Result<Vec<Signed>> + Send + Sync>;
 
 /// The owner role for one profile (`Owner`).
 pub struct Owner {
@@ -156,8 +173,10 @@ pub(crate) struct State {
     /// end (closed once it stopped and closed).
     pub local_cancel: Option<CancellationToken>,
     pub local_done: Option<tokio::sync::watch::Receiver<bool>>,
-    /// run: the run's context (`runCtx`), while it runs.
+    /// run: the run's context (`runCtx`), while it runs, and an id telling
+    /// runs apart (Go compares the contexts).
     pub run: Option<CancellationToken>,
+    pub run_id: u64,
     /// erasing: the erase this device started, until FinishErase
     /// (erase.go).
     pub erasing: Option<crate::erase::EraseRun>,
@@ -352,6 +371,11 @@ impl Owner {
     /// `o.log.Info`.
     pub(crate) fn info(&self, msg: &str, args: &[(&str, String)]) {
         (self.cfg.log)("INFO", msg, args)
+    }
+
+    /// `o.log.Debug`.
+    pub(crate) fn debug(&self, msg: &str, args: &[(&str, String)]) {
+        (self.cfg.log)("DEBUG", msg, args)
     }
 
     /// `o.log.Warn`.

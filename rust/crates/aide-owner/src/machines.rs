@@ -1,5 +1,6 @@
 //! `owner.go`'s machines: listing, pairing, renaming and removing them.
-//! Not ported yet (O1.3), but for what a rename makes of a name.
+//! Not ported yet (O1.3), but for what a rename makes of a name and the
+//! machines last seen online (which the relay connection warms).
 
 use crate::machinebits::clean_name;
 
@@ -17,6 +18,20 @@ pub(crate) fn rename_to(s: &str) -> crate::Result<String> {
         ));
     }
     Ok(name)
+}
+
+impl crate::owner::Owner {
+    /// `seenOnline` is the other machines the relay last listed online
+    /// (kept from the last start too): a new relay connection begins the
+    /// end-to-end handshakes with them at once, ahead of the list that
+    /// names them.
+    pub(crate) fn seen_online(&self) -> Vec<String> {
+        let s = self.state.lock().unwrap();
+        if s.seen.is_empty() {
+            return Vec::new();
+        }
+        s.seen.split(',').map(str::to_string).collect()
+    }
 }
 
 #[cfg(test)]

@@ -33,6 +33,7 @@ pub mod machinebits;
 mod machineonly;
 mod machines;
 mod owner;
+mod ownmachine;
 mod personas;
 mod proc;
 mod profiles;
@@ -53,8 +54,9 @@ mod ulid;
 mod wakes;
 mod work;
 
+pub use boundary::parse_boundary;
 pub use grant_icon::{grant_image, is_grant_icon};
-pub use localmachine::LocalMachine;
+pub use localmachine::{LocalMachine, MachineConfig, MachineEnd, MachineFiles, MachineHost};
 pub use owner::{Config, Owner};
 pub use personas::{CONTACTS_UNAVAILABLE, contacts_err};
 pub use profiles::Device;
@@ -77,4 +79,27 @@ pub(crate) fn plain(msg: impl std::fmt::Display) -> Error {
 /// (the code's name for one that has none).
 pub fn text(e: &Error) -> String {
     e.message.clone().unwrap_or_else(|| e.code.as_str().to_string())
+}
+
+/// Go's `err.Error()` of what Rust holds as e: a connect error's code and
+/// message ("unavailable: …"), and only the message of what `plain` made
+/// (an error Go never gave a code).
+pub(crate) fn go_text(e: &Error) -> String {
+    match (e.code, e.message.as_deref()) {
+        (connectrpc::ErrorCode::Unknown, Some(m)) => m.to_string(),
+        (c, None | Some("")) => c.as_str().to_string(),
+        (c, Some(m)) => format!("{}: {m}", c.as_str()),
+    }
+}
+
+/// What a call to the relay through aide-peer failed with, as Go's owner
+/// passes it on: the relay's refusals keep their reason; anything else is
+/// an error with Go's words and no code.
+pub(crate) fn peer_err(e: aide_peer::Error) -> Error {
+    match e {
+        aide_peer::Error::Refused { reason, message } => {
+            aide_peer::reason::new(connectrpc::ErrorCode::Unavailable, &reason, message, &[])
+        }
+        e => plain(e.to_string()),
+    }
 }

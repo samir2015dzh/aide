@@ -5,6 +5,7 @@ package main
 
 import (
 	"bufio"
+	"crypto"
 	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/ed25519"
@@ -89,6 +90,22 @@ func answer(c kase) any {
 			return map[string]any{"other": true}
 		}
 		return map[string]any{"scalar": ek.D.FillBytes(make([]byte, 32))}
+	case "pkix":
+		k, err := identity.ParsePublicKey(c.Data)
+		if err != nil {
+			return map[string]any{"err": err.Error()}
+		}
+		return map[string]any{"pub": identity.MarshalPublicKey(k)}
+	case "pubOf":
+		k, err := x509.ParsePKCS8PrivateKey(c.Data)
+		if err != nil {
+			panic(err)
+		}
+		b, err := x509.MarshalPKIXPublicKey(k.(interface{ Public() crypto.PublicKey }).Public())
+		if err != nil {
+			panic(err)
+		}
+		return b
 	case "pem":
 		b, rest := pem.Decode(c.Data)
 		if b == nil {

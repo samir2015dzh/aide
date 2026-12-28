@@ -288,6 +288,84 @@ fn pkcs8_as_go() {
     assert_eq!(SoftwareKey::from_pkcs8_der(&p256).unwrap().to_pkcs8_der(), p256);
 }
 
+fn rust_pkix(d: &[u8]) -> Value {
+    match aide_identity::parse_public_key(d) {
+        Err(e) => json!({"err": e.to_string()}),
+        Ok(k) => json!({"pub": b64(&marshal_public_key(&k))}),
+    }
+}
+
+/// A PKIX SubjectPublicKeyInfo: the algorithm and the key's bit string.
+fn spki(algo: &[u8], bits: &[u8]) -> Vec<u8> {
+    der(0x30, &cat(&[&der(0x30, algo), &der(0x03, bits)]))
+}
+
+#[test]
+fn pkix_as_go() {
+    let mut go = Go::start();
+    let pubs: Vec<Vec<u8>> = ["p256", "p384", "p224", "rsa", "ed25519", "x25519"]
+        .iter()
+        .map(|alg| {
+            let k = go.make(alg);
+            B64.decode(go.ask(json!({"fn": "pubOf", "data": b64(&k)})).as_str().unwrap()).unwrap()
+        })
+        .collect();
+    let p256 = &pubs[0];
+    // The P-256 key's point, and the curve's prime as a coordinate.
+    let point = &p256[p256.len() - 65..];
+    let prime = hex("ffffffff00000001000000000000000000000000ffffffffffffffffffffffff");
+    let ec = cat(&[OID_EC, OID_P256]);
+    let mut cases: Vec<Vec<u8>> = pubs.clone();
+    cases.extend([
+        Vec::new(),
+        b"junk".to_vec(),
+        cat(&[p256, &[0]]),
+        p256[..p256.len() - 1].to_vec(),
+        spki(&ec, &cat(&[&[0], point])),
+        spki(&ec, &cat(&[&[1], point])),
+        spki(&ec, &cat(&[&[0], &point[..64]])),
+        spki(&ec, &cat(&[&[0, 2], &point[1..33]])),
+        spki(&ec, &cat(&[&[0, 4], &prime, &point[33..]])),
+        spki(&ec, &cat(&[&[0, 4], &point[1..33], &[0; 32]])),
+        spki(&ec, &[0]),
+        spki(&ec, &[]),
+        spki(OID_EC, &cat(&[&[0], point])),
+        spki(&cat(&[OID_EC, &[0x05, 0x00]]), &cat(&[&[0], point])),
+        spki(&cat(&[OID_EC, OID_P384]), &cat(&[&[0], point])),
+        spki(&cat(&[OID_EC, &[0x06, 0x03, 0x2b, 0x06, 0x01]]), &cat(&[&[0], point])),
+        spki(&[0x06, 0x03, 0x2b, 0x06, 0x01], &cat(&[&[0], point])),
+        spki(&[0x06, 0x03, 0x2b, 0x65, 0x70], &[0, 1, 2]),
+        spki(&cat(&[&[0x06, 0x03, 0x2b, 0x65, 0x70], &[0x05, 0x00]]), &[0; 33]),
+        spki(&[0x06, 0x03, 0x2b, 0x65, 0x6e], &[0; 5]),
+        spki(&[0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01], &[0; 5]),
+        spki(&[0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01, 0x05, 0x00], &[0, 0x30, 0]),
+        spki(&[0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01, 0x05, 0x00], &[0, 0x30, 3, 2, 1, 0]),
+        spki(
+            &[0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01, 0x05, 0x00],
+            &[0, 0x30, 6, 2, 1, 5, 2, 1, 0],
+        ),
+        spki(&[0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x11], &[0; 9]),
+        spki(&[0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x38, 0x04, 0x01], &[0, 2, 1, 1]),
+        spki(
+            &[0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x38, 0x04, 0x01, 0x30, 9, 2, 1, 1, 2, 1, 1, 2, 1, 0],
+            &[0, 2, 1, 1],
+        ),
+        der(0x30, &cat(&[&der(0x02, &[5]), &der(0x02, &[3])])),
+        der(0x30, &cat(&[&der(0x30, &ec), &der(0x03, &[9, 1])])),
+        der(0x30, &cat(&[&der(0x30, &ec), &der(0x04, point)])),
+        der(0x31, &[]),
+    ]);
+    let mut bad = Vec::new();
+    for c in &cases {
+        let want = go.ask(json!({"fn": "pkix", "data": b64(c)}));
+        let got = rust_pkix(c);
+        if got != want {
+            bad.push(format!("{}\n  go:   {want}\n  rust: {got}", hex_of(c)));
+        }
+    }
+    assert!(bad.is_empty(), "{} of {} differ:\n{}", bad.len(), cases.len(), bad.join("\n"));
+}
+
 fn hex(s: &str) -> Vec<u8> {
     (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
 }

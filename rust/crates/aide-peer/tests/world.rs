@@ -21,7 +21,7 @@ use buffa::{Message, MessageField};
 
 struct World {
     child: Child,
-    stdin: ChildStdin,
+    stdin: Option<ChildStdin>,
     stdout: BufReader<ChildStdout>,
     url: String,
     owner_id: String,
@@ -39,7 +39,7 @@ impl World {
     /// One command to the Go side, and its answer.
     fn ask(&mut self, c: serde_json::Value) -> serde_json::Value {
         tokio::task::block_in_place(|| {
-            writeln!(self.stdin, "{c}").unwrap();
+            writeln!(self.stdin.as_mut().unwrap(), "{c}").unwrap();
             let mut line = String::new();
             self.stdout.read_line(&mut line).unwrap();
             serde_json::from_str(&line).unwrap_or_else(|e| panic!("world said {line:?}: {e}"))
@@ -48,7 +48,16 @@ impl World {
 }
 
 impl Drop for World {
+    /// Its stdin closed, the Go side ends and removes its directory; killed
+    /// only if it has not within 10 s.
     fn drop(&mut self) {
+        drop(self.stdin.take());
+        for _ in 0..200 {
+            if let Ok(Some(_)) = self.child.try_wait() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
@@ -84,7 +93,7 @@ fn world() -> World {
         rust_machine_key: SoftwareKey::from_pkcs8_der(&b("rustMachineKey")).unwrap(),
         rust_machine_creds: Credentials::decode_from_slice(&b("rustMachineCreds")).unwrap(),
         child,
-        stdin,
+        stdin: Some(stdin),
         stdout,
     }
 }
