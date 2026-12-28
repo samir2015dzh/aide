@@ -52,6 +52,9 @@ fn command_type(c: &Option<Command>) -> &'static str {
         Some(Command::MergeProjects(_)) => "*identityv1.AdminCommand_MergeProjects",
         Some(Command::SetName(_)) => "*identityv1.AdminCommand_SetName",
         Some(Command::SetAgentKickoffPack(_)) => "*identityv1.AdminCommand_SetAgentKickoffPack",
+        Some(Command::SetPaused(_)) => "*identityv1.AdminCommand_SetPaused",
+        Some(Command::SetProjectName(_)) => "*identityv1.AdminCommand_SetProjectName",
+        Some(Command::SetHer(_)) => "*identityv1.AdminCommand_SetHer",
         Some(_) => "*identityv1.AdminCommand",
         None => "<nil>",
     }
@@ -195,6 +198,41 @@ impl Machine {
             // M3.7
             Some(Command::MergeProjects(c)) => self.merge_projects(c).await,
             Some(Command::SetHer(c)) => self.set_her(c.enabled, c.erase),
+            // The owner seam: the machine's name, pausing it, a project's name.
+            Some(Command::SetName(c)) => {
+                self.set_name(&c.name)?;
+                self.kick_status();
+                Ok(format!("renamed to {}", self.name()))
+            }
+            Some(Command::SetPaused(c)) => {
+                self.mu.lock().unwrap().paused = c.paused;
+                let v = if c.paused { "1" } else { "0" };
+                let _ = self.st.set(crate::open::K_PAUSED, v.as_bytes());
+                if !c.paused {
+                    self.wake_inbox();
+                }
+                Ok(format!("paused={v}"))
+            }
+            Some(Command::SetProjectName(c)) => {
+                let name = c.name.trim();
+                if name.chars().count() > MAX_PROJECT_NAME {
+                    return Err(cerr(
+                        ErrorCode::InvalidArgument,
+                        format!("the name is longer than {MAX_PROJECT_NAME} characters"),
+                    ));
+                }
+                if !self.st.set_project_name(&c.project_id, name)? {
+                    return Err(cerr(
+                        ErrorCode::NotFound,
+                        format!("no project {} here", aide_base::goquote::quote(&c.project_id)),
+                    ));
+                }
+                self.changes().project(&c.project_id);
+                if name.is_empty() {
+                    return Ok(format!("project {} shown by its id", c.project_id));
+                }
+                Ok(format!("project {} named {name}", c.project_id))
+            }
             _ => Err(err_unknown_admin()),
         }
     }

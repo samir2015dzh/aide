@@ -319,6 +319,150 @@ impl LocalMachine for Local {
     }
 
     // ---- M3.7, M4.x / O1.6: bots, quota, erase ----
+
+    // ---- The owner seam: the rest of local.go that the owner's own
+    // device asks of its machine (each the machine service's call of the
+    // same name, as the owner; Go's `Local` method in brackets) ----
+
+    // `CheckAgentsSync`: one agent checked again (or all, on purpose),
+    // waited for.
+    fn check_agents_sync<'a>(&'a self, rescan_hidden: bool, agent: &'a str) -> BoxFuture<'a, aide_session::Result<()>> {
+        Box::pin(async move {
+            if !agent.trim().is_empty() {
+                self.n.check_single_agent_on_purpose(agent).await?;
+            } else {
+                crate::wait_checked(self.n.check_agents_on_purpose()).await;
+            }
+            if rescan_hidden {
+                crate::pending_m26::rescan_hidden(&self.n);
+            }
+            Ok(())
+        })
+    }
+
+    // `Clients`: the agents that reached this machine.
+    fn clients(&self) -> Vec<aide_session::KnownClient> {
+        self.n
+            .known_clients()
+            .into_iter()
+            .map(|(id, c)| aide_session::KnownClient {
+                id,
+                grant_id: c.grant_id,
+                label: c.label,
+                seen: (c.seen > 0).then(|| std::time::UNIX_EPOCH + std::time::Duration::from_secs(c.seen as u64)),
+            })
+            .collect()
+    }
+
+    // `RevokedGrants`.
+    fn revoked_grants(&self) -> Vec<String> {
+        self.n.mu.lock().unwrap().revocations.revoked_grant_ids.clone()
+    }
+
+    // `PushRevocations`.
+    fn push_revocations(
+        &self,
+        r: &aide_identity::pb::RevocationList,
+        chain: Option<&RootChain>,
+    ) -> aide_session::Result<()> {
+        if let Some(rc) = chain {
+            self.n.accept_root_chain(rc);
+        }
+        self.n.apply_revocations(r);
+        Ok(())
+    }
+
+    // `HeldMessages` and `ReleaseHeldMessage` (held.go).
+    fn held_messages(&self) -> aide_session::Result<mach::ListHeldMessagesResponse> {
+        Ok(self.n.held_messages())
+    }
+
+    fn release_held_message<'a>(&'a self, id: &'a str, release: bool) -> BoxFuture<'a, aide_session::Result<()>> {
+        Box::pin(self.n.release_held_message(id, release))
+    }
+
+    // `GetProjectIgnore` and `SetProjectIgnore`.
+    fn get_project_ignore(&self, project_id: &str) -> aide_session::Result<mach::GetProjectIgnoreResponse> {
+        self.n.get_project_ignore(project_id)
+    }
+
+    fn set_project_ignore(
+        &self,
+        project_id: &str,
+        content: &str,
+    ) -> aide_session::Result<mach::SetProjectIgnoreResponse> {
+        self.n.set_project_ignore(project_id, content)
+    }
+
+    owner_calls! {
+        list_repos => rpc_list_repos: mach::ListReposRequest => mach::ListReposResponse;
+        list_folders => rpc_list_folders: mach::ListFoldersRequest => mach::ListFoldersResponse;
+        test_agent => rpc_test_agent: mach::TestAgentRequest => mach::TestAgentResponse;
+        update_machine => rpc_update_machine: mach::UpdateMachineRequest => mach::UpdateMachineResponse;
+        list_exec_log => rpc_list_exec_log: mach::ListExecLogRequest => mach::ListExecLogResponse;
+        list_antigravity_sessions => rpc_list_antigravity_sessions: mach::ListAntigravitySessionsRequest => mach::ListAntigravitySessionsResponse;
+        search_antigravity_sessions => rpc_search_antigravity_sessions: mach::SearchAntigravitySessionsRequest => mach::SearchAntigravitySessionsResponse;
+        read_antigravity_session => rpc_read_antigravity_session: mach::ReadAntigravitySessionRequest => mach::ReadAntigravitySessionResponse;
+        run_mini_assistant => rpc_run_mini_assistant: mach::RunMiniAssistantRequest => mach::RunMiniAssistantResponse;
+        prepare_continue => rpc_prepare_continue: mach::PrepareContinueRequest => mach::PrepareContinueResponse;
+        check_continue => rpc_check_continue: mach::CheckContinueRequest => mach::CheckContinueResponse;
+        finish_continue => rpc_finish_continue: mach::FinishContinueRequest => mach::FinishContinueResponse;
+        abort_continue => rpc_abort_continue: mach::AbortContinueRequest => mach::AbortContinueResponse;
+        restart_session => rpc_restart_session: sess::RestartSessionRequest => sess::RestartSessionResponse;
+        list_agent_todos => rpc_list_agent_todos: sess::ListAgentTodosRequest => sess::ListAgentTodosResponse;
+        upsert_agent_todo => rpc_upsert_agent_todo: sess::UpsertAgentTodoRequest => sess::UpsertAgentTodoResponse;
+        delete_agent_todo => rpc_delete_agent_todo: sess::DeleteAgentTodoRequest => sess::DeleteAgentTodoResponse;
+        get_session => rpc_get_session: sess::GetSessionRequest => sess::Session;
+        handoff_session => rpc_handoff_session: sess::HandoffSessionRequest => sess::HandoffSessionResponse;
+        list_cli_sessions => rpc_list_cli_sessions: mach::ListCLISessionsRequest => mach::ListCLISessionsResponse;
+        import_cli_session => rpc_import_cli_session: mach::ImportCLISessionRequest => mach::ImportCLISessionResponse;
+        list_machine_resources => rpc_list_machine_resources: mach::ListMachineResourcesRequest => mach::ListMachineResourcesResponse;
+    }
+
+    // `ReadContinue`: each piece handed on as it is read.
+    fn read_continue_bundle(
+        &self,
+        req: mach::ReadContinueBundleRequest,
+        out: tokio::sync::mpsc::Sender<mach::ContinueChunk>,
+    ) -> BoxFuture<'_, aide_session::Result<()>> {
+        let n = self.n.clone();
+        Box::pin(async move {
+            let (tx, mut rx) = Sender::channel();
+            let task = tokio::spawn(async move { n.rpc_read_continue_bundle(Principal::owner(), req, tx).await });
+            let abort = task.abort_handle();
+            let r = loop {
+                match rx.recv().await {
+                    Some(Ok(m)) => {
+                        if out.send(m).await.is_err() {
+                            break Ok(());
+                        }
+                    }
+                    Some(Err(e)) => break Err(e),
+                    None => break Ok(()),
+                }
+            };
+            abort.abort();
+            match (r, task.await) {
+                (Err(e), _) => Err(e),
+                (Ok(()), Ok(Err(e))) => Err(e),
+                _ => Ok(()),
+            }
+        })
+    }
+
+    // `ReceiveContinue`: a session made of the pieces as they come.
+    fn receive_continue(
+        &self,
+        pieces: tokio::sync::mpsc::Receiver<aide_session::Result<mach::ContinueChunk>>,
+    ) -> BoxFuture<'_, aide_session::Result<mach::ReceiveContinueResponse>> {
+        use futures_util::StreamExt as _;
+        let p = Principal::owner();
+        Box::pin(async move {
+            let pieces = futures_util::stream::unfold(pieces, |mut rx| async move { rx.recv().await.map(|m| (m, rx)) });
+            let s = self.n.sessions.receive_continue(&p, pieces.boxed()).await?;
+            Ok(mach::ReceiveContinueResponse { session: buffa::MessageField::some(s), ..Default::default() })
+        })
+    }
 }
 
 // ---- M1.3: MachineHost and MachineFiles ----
