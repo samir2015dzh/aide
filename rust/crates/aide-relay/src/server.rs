@@ -438,7 +438,12 @@ impl Server {
         let admitted = tokio::select! {
             r = tokio::time::timeout_at(deadline, self.admission(&mut conn, &remote)) => match r {
                 Ok(Some(a)) => a,
-                _ => return,
+                _ => {
+                    // As Go's deferred conn.Close: a peer that was refused
+                    // reads why before the connection ends.
+                    conn.close_handshake().await;
+                    return;
+                }
             },
             _ = stop.cancelled() => return,
         };

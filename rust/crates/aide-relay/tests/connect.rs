@@ -247,3 +247,51 @@ fn message_too_big_closes_1009() {
         server.close().await;
     });
 }
+
+/// A peer the relay refuses reads why, even one that wrote on past its
+/// Hello (pkg/transport writes yamux frames before the answer): the relay
+/// closes as Go's `conn.Close` does, with the WebSocket close handshake,
+/// not by dropping the connection, which resets it with what came unread
+/// and can take the answer with it.
+#[test]
+fn a_refused_peer_reads_why() {
+    use aide_proto::aide::relay::v1::{Hello, HelloResult};
+    use futures_util::{SinkExt, StreamExt};
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+    use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
+    use tokio_tungstenite::tungstenite::{Message as Ws, http::HeaderValue};
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    rt.block_on(async {
+        let dir = tempfile::tempdir().unwrap();
+        let server = Server::open(Config { data_dir: dir.path().to_path_buf(), ..Default::default() }).unwrap();
+        let ln = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = ln.local_addr().unwrap();
+        tokio::spawn(server.clone().serve(ln));
+        for round in 0..20 {
+            let mut req = format!("ws://{addr}/v1/connect").into_client_request().unwrap();
+            req.headers_mut().insert("Sec-WebSocket-Protocol", HeaderValue::from_static(aide_relay::SUBPROTOCOL));
+            let (mut ws, _) = tokio_tungstenite::connect_async_with_config(req, None, false).await.unwrap();
+            let _challenge = ws.next().await.unwrap().unwrap();
+            // No credentials: refused, "missing root chain".
+            let body = Hello { protocol_version: 1, ..Default::default() }.encode_to_vec();
+            let mut hello = (body.len() as u32).to_be_bytes().to_vec();
+            hello.extend_from_slice(&body);
+            ws.send(Ws::Binary(hello.into())).await.unwrap();
+            // What a session writes before the answer, which the relay never
+            // reads.
+            for _ in 0..4 {
+                let _ = ws.send(Ws::Binary(vec![0u8; 256 << 10].into())).await;
+            }
+            let got = tokio::time::timeout(Duration::from_secs(10), ws.next()).await.expect("an answer");
+            let Some(Ok(Ws::Binary(m))) = got else { panic!("round {round}: no answer, but {got:?}") };
+            let mut r = &m[..];
+            let res: HelloResult = aide_relay::read_frame(&mut r).await.unwrap();
+            assert!(!res.ok && res.error == "missing root chain", "round {round}: {res:?}");
+            match tokio::time::timeout(Duration::from_secs(10), ws.next()).await.expect("a close") {
+                Some(Ok(Ws::Close(Some(f)))) => assert_eq!(f.code, CloseCode::Normal, "round {round}"),
+                other => panic!("round {round}: not closed as Go closes: {other:?}"),
+            }
+        }
+        server.close().await;
+    });
+}

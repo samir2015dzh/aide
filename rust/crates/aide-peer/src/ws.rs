@@ -40,6 +40,26 @@ impl<S> WsIo<S> {
     }
 }
 
+impl<S: AsyncRead + AsyncWrite + Unpin> WsIo<S> {
+    /// `websocket.Conn.Close(StatusNormalClosure, "")`, as Go's
+    /// `NetConn.Close` does it: says so, then reads (dropping what comes)
+    /// until the peer closes too, at most 5 seconds. Dropping the
+    /// connection instead can reset it with what the peer already sent
+    /// unread, and the peer loses the last thing written to it (a refused
+    /// peer, why).
+    pub async fn close_handshake(&mut self) {
+        use futures_util::{SinkExt, StreamExt};
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            let frame = CloseFrame { code: CloseCode::Normal, reason: "".into() };
+            if self.ws.send(Message::Close(Some(frame))).await.is_err() {
+                return;
+            }
+            while let Some(Ok(_)) = self.ws.next().await {}
+        })
+        .await;
+    }
+}
+
 fn ws_err(e: WsError) -> io::Error {
     match e {
         WsError::Io(e) => e,
