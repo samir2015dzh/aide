@@ -35,9 +35,9 @@ pub mod machinebits;
 mod machineonly;
 mod machines;
 pub mod machineviews;
+pub mod mobile;
 mod owner;
 mod ownmachine;
-mod pending_o17;
 mod personas;
 mod proc;
 mod profiles;
@@ -62,8 +62,9 @@ pub mod workstats;
 
 pub use boundary::parse_boundary;
 pub use grant_icon::{grant_image, is_grant_icon};
+pub use localapi::{APP_HEADER, Check, LocalBody, LocalHandler, VIEWER_HEADER};
 pub use localmachine::{LocalMachine, MachineConfig, MachineEnd, MachineFiles, MachineHost};
-pub use owner::{Config, Owner};
+pub use owner::{Config, Log, Owner, stderr_log};
 pub use personas::{CONTACTS_UNAVAILABLE, contacts_err};
 pub use profiles::Device;
 pub use retired::{RETIRED_RPCS, retired_rpc};
@@ -90,7 +91,7 @@ pub fn text(e: &Error) -> String {
 /// Go's `err.Error()` of what Rust holds as e: a connect error's code and
 /// message ("unavailable: …"), and only the message of what `plain` made
 /// (an error Go never gave a code).
-pub(crate) fn go_text(e: &Error) -> String {
+pub fn go_text(e: &Error) -> String {
     match (e.code, e.message.as_deref()) {
         (connectrpc::ErrorCode::Unknown, Some(m)) => m.to_string(),
         (c, None | Some("")) => c.as_str().to_string(),

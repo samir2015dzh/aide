@@ -76,6 +76,11 @@ type mobileCore struct {
 func startMobileCore(t *testing.T, dir string) *mobileCore {
 	t.Helper()
 	cmd := exec.Command(os.Args[0], "-test.run", "^TestMobileCoreProcess$")
+	if bin := os.Getenv("AIDE_E2E_MOBILE_CORE"); bin != "" {
+		// Another build of the core (the Rust aide-mobile-core), which
+		// takes the directory and speaks as TestMobileCoreProcess does.
+		cmd = exec.Command(bin, dir)
+	}
 	cmd.Env = append(os.Environ(), "AIDE_TEST_MOBILE_CORE="+dir)
 	stdin, _ := cmd.StdinPipe()
 	stdout, _ := cmd.StdoutPipe()

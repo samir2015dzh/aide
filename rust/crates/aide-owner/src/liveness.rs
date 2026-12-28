@@ -215,7 +215,7 @@ impl Owner {
                 let mut st = self.rep.mu.lock().unwrap();
                 self.liveness_locked(&mut st, &s, up, SystemTime::now());
             }
-            let (looking, arrived) = crate::pending_o17::window_looking();
+            let (looking, arrived) = crate::localapi::window_looking();
             let wait = if looking { LIVENESS_EVERY } else { LIVENESS_BACKGROUND };
             let arrived = async {
                 match arrived {

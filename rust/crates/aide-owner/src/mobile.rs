@@ -1,0 +1,350 @@
+//! `internal/mobile`: the owner role as the phone app runs it. The app
+//! starts a [`Core`] with its data directory; the core opens the owner
+//! there (one that can never be an execution machine) and serves
+//! LocalService on a loopback port, each call bearing the token the core
+//! made. The app pauses the core when it leaves the front (the relay
+//! connection and the port go) and resumes it when it comes back (on the
+//! same port when it is free), and tells it when the network changed.
+
+use std::sync::{Arc, Mutex};
+
+use rand_core::{OsRng, RngCore};
+use tokio_util::sync::CancellationToken;
+
+use crate::localapi::{LocalBody, LocalHandler, serve_conn};
+use crate::owner::{Config, Log};
+use crate::profiles::Device;
+use crate::{Error, plain};
+
+/// `Core`: the owner role and its local API on the loopback, as the app
+/// keeps it.
+pub struct Core {
+    o: Arc<Device>,
+    token: String,
+    log: Log,
+    h: LocalHandler,
+    /// `lifeMu`: Resume, Pause and Close, one at a time end to end.
+    life: tokio::sync::Mutex<()>,
+    /// `mu` and what it guards.
+    st: Mutex<State>,
+    /// `srv.Close`: ends every connection served.
+    srv: CancellationToken,
+    conns: tokio_util::task::TaskTracker,
+}
+
+#[derive(Default)]
+struct State {
+    port: u16,
+    closed: bool,
+    /// The listener's accept loop, while in front (listen); its end closes
+    /// the listener.
+    ln: Option<CancellationToken>,
+    /// The owner's run, while it runs: its end and the task.
+    run: Option<(CancellationToken, tokio::task::JoinHandle<()>)>,
+}
+
+/// What a call without the core's token is answered.
+const UNAUTHENTICATED: &str = r#"{"code":"unauthenticated","message":"missing or wrong token"}"#;
+
+/// Go's net.Listen error text: `listen tcp ADDR: bind: ...`.
+fn listen_error(addr: &str, e: &std::io::Error) -> String {
+    format!("listen tcp {addr}: bind: {}", aide_base::gofile::errno_text(e))
+}
+
+impl Core {
+    /// `Start` opens the owner under dir/owner and serves its local API on
+    /// a loopback port, then resumes it (runs it, in front).
+    pub async fn start(dir: impl AsRef<std::path::Path>, log: Log) -> Result<Arc<Core>, Error> {
+        let mut cfg = Config::new(dir.as_ref().join("owner"));
+        cfg.log = log.clone();
+        cfg.no_local_machine = true;
+        let o = Device::open(cfg)?;
+        let mut b = [0u8; 32];
+        OsRng.fill_bytes(&mut b);
+        let token: String = b.iter().map(|x| format!("{x:02x}")).collect();
+        let ln = match tokio::net::TcpListener::bind("127.0.0.1:0").await {
+            Ok(ln) => ln,
+            Err(e) => {
+                o.close();
+                return Err(plain(listen_error("127.0.0.1:0", &e)));
+            }
+        };
+        let port = ln.local_addr().map(|a| a.port()).unwrap_or_default();
+        let h = o.local_handler();
+        let c = Arc::new(Core {
+            o,
+            token,
+            log,
+            h,
+            life: Default::default(),
+            st: Mutex::new(State { port, ..Default::default() }),
+            srv: CancellationToken::new(),
+            conns: tokio_util::task::TaskTracker::new(),
+        });
+        {
+            let mut st = c.st.lock().unwrap();
+            c.serve_locked(&mut st, ln);
+        }
+        c.resume().await;
+        Ok(c)
+    }
+
+    /// `Port`: where the local API is served now.
+    pub fn port(&self) -> u16 {
+        self.st.lock().unwrap().port
+    }
+
+    /// `Token`: what each call sends, as `Authorization: Bearer <token>`.
+    pub fn token(&self) -> &str {
+        &self.token
+    }
+
+    /// The owner the core runs.
+    pub fn device(&self) -> &Arc<Device> {
+        &self.o
+    }
+
+    /// `listenLocked` listens again, on the port it had when it is free,
+    /// else on a fresh one.
+    fn listen_locked(self: &Arc<Self>, st: &mut State) {
+        if st.ln.is_some() {
+            return;
+        }
+        let addr = format!("127.0.0.1:{}", st.port);
+        let ln = match std::net::TcpListener::bind(&addr) {
+            Ok(ln) => ln,
+            Err(e) => {
+                (self.log)(
+                    "WARN",
+                    "previous local API port unavailable; binding a fresh port",
+                    &[("port", st.port.to_string()), ("err", listen_error(&addr, &e))],
+                );
+                match std::net::TcpListener::bind("127.0.0.1:0") {
+                    Ok(ln) => ln,
+                    Err(e) => {
+                        (self.log)("ERROR", "local API not served", &[("err", listen_error("127.0.0.1:0", &e))]);
+                        return;
+                    }
+                }
+            }
+        };
+        let ln = match ln.set_nonblocking(true).and_then(|_| tokio::net::TcpListener::from_std(ln)) {
+            Ok(ln) => ln,
+            Err(e) => {
+                (self.log)("ERROR", "local API not served", &[("err", e.to_string())]);
+                return;
+            }
+        };
+        st.port = ln.local_addr().map(|a| a.port()).unwrap_or(st.port);
+        self.serve_locked(st, ln);
+    }
+
+    /// `serveLocked` serves the local API on ln until it is closed.
+    fn serve_locked(self: &Arc<Self>, st: &mut State, ln: tokio::net::TcpListener) {
+        let stop = CancellationToken::new();
+        st.ln = Some(stop.clone());
+        let c = self.clone();
+        tokio::spawn(async move {
+            loop {
+                let conn = tokio::select! {
+                    _ = stop.cancelled() => return,
+                    _ = c.srv.cancelled() => return,
+                    a = ln.accept() => a,
+                };
+                match conn {
+                    Ok((conn, _)) => {
+                        let _ = conn.set_nodelay(true);
+                        let (c2, srv) = (c.clone(), c.srv.clone());
+                        c.conns.spawn(async move {
+                            tokio::select! {
+                                _ = srv.cancelled() => {}
+                                _ = serve_conn(conn, c2.authorized()) => {}
+                            }
+                        });
+                    }
+                    Err(e) => {
+                        // Go's Serve ends on an error accepting; a passing
+                        // one (too many files) is retried there too.
+                        if matches!(e.kind(), std::io::ErrorKind::ConnectionAborted | std::io::ErrorKind::Interrupted) {
+                            continue;
+                        }
+                        (c.log)("ERROR", "local API stopped", &[("err", e.to_string())]);
+                        return;
+                    }
+                }
+            }
+        });
+    }
+
+    /// The local API behind the token check (`authorize`).
+    fn authorized(self: &Arc<Self>) -> LocalHandler {
+        let want = format!("Bearer {}", self.token).into_bytes();
+        self.h.clone().with_check(Arc::new(move |req: &http::request::Parts| {
+            let got = req.headers.get(http::header::AUTHORIZATION).map(|v| v.as_bytes()).unwrap_or_default();
+            if constant_time_eq(got, &want) {
+                return None;
+            }
+            let mut res = http::Response::new(LocalBody::full(UNAUTHENTICATED));
+            *res.status_mut() = http::StatusCode::UNAUTHORIZED;
+            res.headers_mut().insert(http::header::CONTENT_TYPE, http::HeaderValue::from_static("application/json"));
+            Some(res)
+        }))
+    }
+
+    /// `Resume`: the app came to the front: the local API is served again
+    /// and the owner runs.
+    pub async fn resume(self: &Arc<Self>) {
+        let _life = self.life.lock().await;
+        let mut st = self.st.lock().unwrap();
+        if st.closed {
+            return;
+        }
+        self.listen_locked(&mut st);
+        if st.run.is_some() {
+            return;
+        }
+        let ctx = CancellationToken::new();
+        let o = self.o.clone();
+        let run = ctx.clone();
+        let task = tokio::spawn(async move { o.run(run).await });
+        st.run = Some((ctx, task));
+    }
+
+    /// `Pause`: the app left the front: the port is let go and the owner
+    /// stops, once it has.
+    pub async fn pause(&self) {
+        let _life = self.life.lock().await;
+        self.pause_locked().await;
+    }
+
+    async fn pause_locked(&self) {
+        let run = {
+            let mut st = self.st.lock().unwrap();
+            if let Some(ln) = st.ln.take() {
+                ln.cancel();
+            }
+            st.run.take()
+        };
+        self.o.pause();
+        if let Some((ctx, task)) = run {
+            ctx.cancel();
+            let _ = task.await;
+        }
+    }
+
+    /// `Close` stops the core for good. Twice is once.
+    pub async fn close(&self) {
+        let _life = self.life.lock().await;
+        {
+            let mut st = self.st.lock().unwrap();
+            if st.closed {
+                return;
+            }
+            st.closed = true;
+        }
+        self.pause_locked().await;
+        self.srv.cancel();
+        self.conns.close();
+        self.conns.wait().await;
+        self.o.close();
+    }
+
+    /// `Reconnect`: the network changed: the relay connection is made
+    /// again now.
+    pub fn reconnect(&self) {
+        self.o.reconnect();
+    }
+
+    /// `PathChanged`: the network path changed (the app's monitor).
+    pub fn path_changed(&self) {
+        self.o.path_changed();
+    }
+}
+
+/// `subtle.ConstantTimeCompare`: equal, in a time that depends on the
+/// lengths alone.
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn quiet() -> Log {
+        Arc::new(|_, _, _| {})
+    }
+
+    async fn get(port: u16, token: Option<&str>) -> std::io::Result<(u16, String)> {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut c = tokio::net::TcpStream::connect(("127.0.0.1", port)).await?;
+        let auth = token.map(|t| format!("Authorization: Bearer {t}\r\n")).unwrap_or_default();
+        c.write_all(format!("GET / HTTP/1.1\r\nHost: x\r\n{auth}Connection: close\r\n\r\n").as_bytes()).await?;
+        let mut b = String::new();
+        c.read_to_string(&mut b).await?;
+        let status = b.split(' ').nth(1).and_then(|s| s.parse().ok()).unwrap_or(0);
+        Ok((status, b))
+    }
+
+    /// TestResumeFallsBackWhenPreviousPortOccupied.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn resume_falls_back_when_previous_port_occupied() {
+        let dir = tempfile::tempdir().unwrap();
+        let c = Core::start(dir.path(), quiet()).await.unwrap();
+        let orig = c.port();
+        c.pause().await;
+        // Occupy the previous port while paused.
+        let Ok(_blocker) = std::net::TcpListener::bind(("127.0.0.1", orig)) else {
+            c.close().await;
+            return; // could not occupy it
+        };
+        c.resume().await;
+        let new = c.port();
+        assert!(new != 0 && new != orig, "Resume did not switch to a fresh port: orig={orig} new={new}");
+        let (status, _) = get(new, Some(c.token())).await.expect("new loopback port unreachable");
+        assert_ne!(status, 0);
+        c.close().await;
+    }
+
+    /// TestConcurrentPauseResumeAndClose.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn concurrent_pause_resume_and_close() {
+        let dir = tempfile::tempdir().unwrap();
+        let c = Core::start(dir.path(), quiet()).await.unwrap();
+        let c2 = c.clone();
+        let other = tokio::spawn(async move {
+            for _ in 0..5 {
+                c2.pause().await;
+                c2.resume().await;
+            }
+        });
+        for _ in 0..5 {
+            c.pause().await;
+            c.resume().await;
+        }
+        other.await.unwrap();
+        assert_ne!(c.port(), 0, "expected active loopback port after Pause/Resume cycles");
+        c.close().await;
+        c.close().await; // idempotent
+    }
+
+    /// The token check (`authorize`): none or a wrong one is refused as Go
+    /// refuses it; the right one reaches the service.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn token_is_checked() {
+        let dir = tempfile::tempdir().unwrap();
+        let c = Core::start(dir.path(), quiet()).await.unwrap();
+        for bad in [None, Some("nope")] {
+            let (status, body) = get(c.port(), bad).await.unwrap();
+            assert_eq!(status, 401, "{body}");
+            assert!(body.contains("Content-Type: application/json") || body.contains("content-type: application/json"));
+            assert!(body.ends_with(UNAUTHENTICATED), "{body}");
+        }
+        let (status, _) = get(c.port(), Some(c.token())).await.unwrap();
+        assert_ne!(status, 401);
+        c.close().await;
+    }
+}

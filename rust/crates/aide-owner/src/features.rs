@@ -1122,7 +1122,7 @@ impl Owner {
 }
 
 /// `dshEntries`: a machine's DSH sessions as this device lists them.
-fn dsh_entries(
+pub(crate) fn dsh_entries(
     res: &mv1::ListDSHSessionsResponse,
     machine_id: &str,
     machine_name: &str,
@@ -1140,7 +1140,7 @@ fn dsh_entries(
         .collect()
 }
 
-fn dsh_send(req: &lv1::SendDSHMessageRequest) -> mv1::SendDSHMessageRequest {
+pub(crate) fn dsh_send(req: &lv1::SendDSHMessageRequest) -> mv1::SendDSHMessageRequest {
     mv1::SendDSHMessageRequest {
         session_id: req.session_id.clone(),
         text: req.text.clone(),
@@ -1152,7 +1152,7 @@ fn dsh_send(req: &lv1::SendDSHMessageRequest) -> mv1::SendDSHMessageRequest {
     }
 }
 
-fn dsh_read(req: &lv1::ReadDSHSessionRequest) -> mv1::ReadDSHSessionRequest {
+pub(crate) fn dsh_read(req: &lv1::ReadDSHSessionRequest) -> mv1::ReadDSHSessionRequest {
     mv1::ReadDSHSessionRequest {
         session_id: req.session_id.clone(),
         after_seq: req.after_seq,
