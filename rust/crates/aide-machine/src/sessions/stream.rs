@@ -12,8 +12,8 @@ use aide_session::machineviews::basic_event;
 
 use super::*;
 use crate::pending_m33::{diff_commands, in_place_diff, repo_of, review_err, snapshot_of, snapshot_read_err};
-use crate::pending_m34::{diff_stat, git_pages, git_plain};
 use crate::services_m15::Sender;
+use crate::workspace::{Ctx, diff_stat, git, git_pages, git_remote};
 
 /// `maxDiff`: the largest page of a diff.
 pub(crate) const MAX_DIFF: usize = 10 << 20;
@@ -266,18 +266,20 @@ impl Sessions {
                 format!("project {} no longer exists on this machine", q(&r.project_id)),
             ));
         };
-        let (path, branch) = (proj.path.clone(), r.branch.clone());
-        let res = tokio::task::spawn_blocking(move || {
-            // As configured: get-url would expand insteadOf.
-            let t = Duration::from_secs(120);
-            let origin = git_plain(&path, &["config", "--get", "remote.origin.url"], t).map_err(|_| None)?;
-            let rf = format!("refs/heads/{branch}");
-            git_plain(&path, &["push", "--quiet", "origin", &format!("{rf}:{rf}")], t)
-                .map_err(|e| Some(e.rsplit('\n').next().unwrap_or_default().to_string()))?;
-            Ok::<_, Option<String>>(origin)
-        })
-        .await
-        .map_err(plain)?;
+        // As configured: get-url would expand insteadOf.
+        let ctx = Ctx::none();
+        let res = match git(&ctx, &proj.path, &["config", "--get", "remote.origin.url"]).await {
+            Err(_) => Err(None),
+            Ok(origin) => {
+                let rf = format!("refs/heads/{}", r.branch);
+                // In the login shell's environment: its ssh agent and
+                // credential helper are this machine's git login.
+                match git_remote(&ctx, &proj.path, &["push", "--quiet", "origin", &format!("{rf}:{rf}")]).await {
+                    Ok(_) => Ok(origin),
+                    Err(e) => Err(Some(e.text)),
+                }
+            }
+        };
         let origin = match res {
             Ok(o) => o,
             Err(None) => {

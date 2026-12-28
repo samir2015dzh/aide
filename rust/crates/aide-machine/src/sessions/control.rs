@@ -9,7 +9,7 @@ use aide_proto::aide::session::v1::{MarkSessionSeenRequest, SessionSeen};
 
 use super::*;
 use crate::expand::phase_of;
-use crate::pending_m34::{ws_copy_included, ws_remove, ws_restore, ws_unsaved};
+use crate::workspace::Ctx;
 use crate::writer::snapshot_row;
 
 /// `deleteWait`: how long Delete waits for an interrupted turn to stop.
@@ -275,7 +275,7 @@ impl Sessions {
             Ok(Some(p)) => p.path,
             _ => self.ws_path(id),
         };
-        match ws_unsaved(&repo, id).await {
+        match self.ws().unsaved(&Ctx::none(), &repo, id).await {
             Err(e) => format!("its changes could not be checked: {}", go_text(&e)),
             Ok(paths) => match paths.len() {
                 0 => String::new(),
@@ -289,7 +289,7 @@ impl Sessions {
     pub(crate) async fn free_worktree(&self, project_id: &str, id: &str) {
         match self.st.project(project_id) {
             Ok(Some(proj)) => {
-                if let Err(e) = ws_remove(&proj.path, id).await {
+                if let Err(e) = self.ws().remove(&Ctx::none(), &proj.path, id).await {
                     self.warn("worktree not removed", &[("session", id.into()), ("err", go_text(&e))]);
                 }
             }
@@ -314,8 +314,11 @@ impl Sessions {
             let Some(proj) = self.st.project(&r.project_id).ok().flatten() else {
                 return Err(project_gone(&r.project_id));
             };
-            ws_restore(&proj.path, id).await.map_err(|e| plain(format!("restore the worktree: {}", go_text(&e))))?;
-            if let Err(e) = ws_copy_included(&proj.path, id).await {
+            self.ws()
+                .restore(&Ctx::none(), &proj.path, id)
+                .await
+                .map_err(|e| plain(format!("restore the worktree: {e}")))?;
+            if let Err(e) = self.ws().copy_included(&Ctx::none(), &proj.path, id).await {
                 self.warn("copying .worktreeinclude files", &[("session", id.into()), ("err", go_text(&e))]);
             }
         }

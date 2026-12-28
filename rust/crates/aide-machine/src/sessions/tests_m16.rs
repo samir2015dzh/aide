@@ -2,16 +2,16 @@
 //! (sessions_test.go's resume, crash, stall, liveness, refused resume,
 //! start failures, overflow, idle processes and follow-ups; retry_test,
 //! retrystop_test, preparestop_test, draft_test, drafts_test, shown_test,
-//! batch273_test's expected outputs). Those that need git worktrees and
-//! snapshots (M3.4) are left for it: here a worktree is a plain folder.
+//! batch273_test's expected outputs), and M3.4's that need git worktrees
+//! and snapshots (TestResumeMissingWorktree, diffpage_test's offset).
 
 use std::sync::Mutex as StdMutex;
 use std::sync::atomic::Ordering as AtomicOrdering;
 use std::time::{Duration, Instant};
 
 use aide_proto::aide::session::v1::{
-    AgentDraft, Attachment, MarkSessionSeenRequest, ReadAttachmentRequest, SetSessionDraftRequest, StartSessionRequest,
-    StreamEventsRequest, TurnCompleted,
+    AgentDraft, Attachment, GetDiffRequest, MarkSessionSeenRequest, ReadAttachmentRequest, SetSessionDraftRequest,
+    StartSessionRequest, StreamEventsRequest, TurnCompleted,
 };
 
 use super::*;
@@ -156,7 +156,7 @@ fn harness_with(lim: Limits, extra: Vec<(&str, Arc<dyn aide_provider::Provider>)
     let rec = Arc::new(Recorder::default());
     let (n, stop) = open_at(dir.path(), lim, rec.clone(), extra);
     let demo = dir.path().join("demo");
-    std::fs::create_dir_all(&demo).unwrap();
+    crate::workspace::tests::test_repo_at(&demo, &[]);
     n.st.put_project(&Project {
         id: "demo".into(),
         path: demo.to_string_lossy().into_owned(),
@@ -1359,7 +1359,7 @@ impl Harness {
 
 /// TestAttachmentsAreSavedAndShown: attached files are saved outside the
 /// worktree and listed in the prompt; images (only real ones) are also
-/// given to the agent as images. (Its diff check comes with M3.4.)
+/// given to the agent as images, and are not in the worktree's diff.
 #[tokio::test]
 async fn attachments_are_saved_and_shown() {
     let h = harness(Limits::default_limits());
@@ -1401,6 +1401,8 @@ async fn attachments_are_saved_and_shown() {
     assert_eq!(std::fs::read(&um.attachments[1].path).unwrap(), b"the secret is 42\n");
     assert_eq!(um.attachments[1].media_type, "text/plain");
     assert_eq!(um.text.matches("shown as an image").count(), 1, "prompt: {}", um.text);
+    let d = h.s().diff(&h.p, &GetDiffRequest { session_id: id.clone(), ..Default::default() }).await;
+    assert!(d.as_ref().is_ok_and(|d| d.diff.is_empty()), "attachments must not be in the worktree diff: {d:?}");
 
     // The other files go to the agent too, each by name.
     h.s().send(&h.p, &id, "files", &[att("song.mp3", b"ID3fake"), att("pic.png", &png())]).await.unwrap();
@@ -1501,7 +1503,7 @@ async fn restart_keeps_sessions_later() {
     }
     let dir = tempfile::tempdir().unwrap();
     let demo = dir.path().join("demo");
-    std::fs::create_dir_all(&demo).unwrap();
+    crate::workspace::tests::test_repo_at(&demo, &[]);
     let owner = Principal::owner();
     let (n, stop) = open_at(dir.path(), Limits::default_limits(), Arc::new(Recorder::default()), Vec::new());
     n.st.put_project(&Project { id: "demo".into(), path: demo.to_string_lossy().into_owned(), ..Default::default() })
@@ -1552,4 +1554,60 @@ async fn restart_keeps_sessions_later() {
     assert_eq!(opened.seen.as_option().unwrap().turns, 1, "done, seen");
     stop.cancel();
     n.shutdown().await;
+}
+
+/// TestResumeMissingWorktree: a session whose worktree is gone (removed,
+/// or its folder deleted under git) gets it back from its branch at the
+/// next message, its conversation resumed and its metadata kept.
+#[tokio::test]
+async fn resume_missing_worktree() {
+    for fallback in [false, true] {
+        for stale in [false, true] {
+            let name = format!("fallback={fallback}/stale={stale}");
+            let h = harness(Limits::default_limits());
+            let proj = h.n.st.project("demo").unwrap().unwrap();
+            if fallback {
+                crate::workspace::tests::git_out(&proj.path, &["config", "extensions.worktreeConfig", "true"]);
+            }
+            let id = h.start("write previous.txt keep this work\nsay first").await;
+            let r = h.wait(&id, IDLE).await.provider_session_ref;
+            h.stop_process(&id).await;
+            let row = h.n.st.session(&id).unwrap().unwrap();
+            let rev = |b: &str| crate::workspace::tests::git_out(&proj.path, &["rev-parse", b]).trim().to_string();
+            let branch_head = rev(&row.branch);
+            if stale {
+                std::fs::remove_dir_all(h.s().ws_path(&id)).unwrap();
+            } else {
+                h.s().ws().remove(&crate::workspace::Ctx::none(), &proj.path, &id).await.unwrap();
+            }
+            h.send(&id, "resumed").await;
+            h.wait(&id, IDLE).await;
+            assert_eq!(h.last_turn(&id).result, format!("resumed: {r}"), "{name}: conversation not resumed");
+            let b = std::fs::read_to_string(std::path::Path::new(&h.s().ws_path(&id)).join("previous.txt"));
+            assert!(b.as_ref().is_ok_and(|b| b.contains("keep this work")), "{name}: previous turn lost: {b:?}");
+            let after = h.n.st.session(&id).unwrap().unwrap();
+            assert!(
+                after.base_commit == row.base_commit && after.branch == row.branch && after.progress.turn_count == 2,
+                "{name}: session metadata changed: {} {} {}",
+                after.base_commit,
+                after.branch,
+                after.progress.turn_count
+            );
+            assert_eq!(rev(&row.branch), branch_head, "{name}: session branch moved");
+        }
+    }
+}
+
+/// TestDiffFromAnOffset: asked from an offset, the diff goes on from
+/// there: the pages a viewer loads one after another are the whole diff.
+#[tokio::test]
+async fn diff_from_an_offset() {
+    let h = harness(Limits::default_limits());
+    let id = h.start("write notes.txt 第一行\\n第二行\nsay done").await;
+    h.wait(&id, IDLE).await;
+    let whole = h.s().diff(&h.p, &GetDiffRequest { session_id: id.clone(), ..Default::default() }).await.unwrap();
+    assert!(whole.diff.contains("+第二行") && !whole.truncated, "whole diff: {whole:?}");
+    let rest =
+        h.s().diff(&h.p, &GetDiffRequest { session_id: id.clone(), offset: 10, ..Default::default() }).await.unwrap();
+    assert_eq!(rest.diff, whole.diff[10..], "from offset 10");
 }

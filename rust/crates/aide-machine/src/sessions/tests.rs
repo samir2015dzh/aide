@@ -22,7 +22,7 @@ fn harness() -> (tempfile::TempDir, Arc<Machine>) {
     // Its sessions stay queued: they start no agent (M1.6's tests do).
     n.sessions.prepares.store(false, std::sync::atomic::Ordering::SeqCst);
     let dir = d.path().join("demo");
-    std::fs::create_dir_all(&dir).unwrap();
+    crate::workspace::tests::test_repo_at(&dir, &[]);
     n.st.put_project(&Project { id: "demo".into(), path: dir.to_string_lossy().into_owned(), ..Default::default() })
         .unwrap();
     (d, n)

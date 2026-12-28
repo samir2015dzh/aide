@@ -111,7 +111,7 @@ pub(crate) fn build_workspace_snapshot(work_dir: &str, rules: Option<&Rules>) ->
     let mut lines = Vec::new();
     let two = Duration::from_secs(2);
     // 1. git status (--porcelain=v1 --branch)
-    if let Ok(out) = crate::pending_m34::git_plain(work_dir, &["status", "--porcelain=v1", "--branch"], two) {
+    if let Ok(out) = crate::workspace::git_plain(work_dir, &["status", "--porcelain=v1", "--branch"], two) {
         let mut items: Vec<String> = Vec::new();
         for raw in out.trim().split('\n') {
             let raw = raw.trim_end_matches('\r');
@@ -143,7 +143,7 @@ pub(crate) fn build_workspace_snapshot(work_dir: &str, rules: Option<&Rules>) ->
         }
     }
     // 2. Recent commits
-    if let Ok(out) = crate::pending_m34::git_plain(work_dir, &["log", "-n", "3", "--format=%h %s"], two) {
+    if let Ok(out) = crate::workspace::git_plain(work_dir, &["log", "-n", "3", "--format=%h %s"], two) {
         let commits: Vec<&str> = out.trim().split('\n').map(str::trim).filter(|s| !s.is_empty()).collect();
         if !commits.is_empty() {
             lines.push(format!("- recent commits: {}", redact(&commits.join(" | "))));
