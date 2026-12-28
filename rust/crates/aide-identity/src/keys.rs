@@ -1,7 +1,7 @@
 use data_encoding::{BASE32_NOPAD, Encoding};
 use p256::ecdsa::signature::{Signer as _, Verifier as _};
 use p256::ecdsa::{DerSignature, Signature, SigningKey, VerifyingKey};
-use p256::pkcs8::{DecodePublicKey, EncodePrivateKey, EncodePublicKey};
+use p256::pkcs8::{EncodePrivateKey, EncodePublicKey};
 use rand_core::{OsRng, RngCore};
 use sha2::{Digest, Sha256};
 use std::path::Path;
@@ -113,8 +113,15 @@ pub fn marshal_public_key(pub_key: &PublicKey) -> Vec<u8> {
     pub_key.to_public_key_der().expect("P-256 keys always marshal").as_bytes().to_vec()
 }
 
+/// `ParsePublicKey`: a P-256 key in PKIX form, refused with Go's words
+/// (x509.ParsePKIXPublicKey's, gox509).
 pub fn parse_public_key(spki: &[u8]) -> Result<PublicKey, Error> {
-    VerifyingKey::from_public_key_der(spki).map_err(|_| Error::new("not a P-256 public key"))
+    match crate::gox509::parse_pkix_public_key(spki).map_err(Error::new)? {
+        crate::gox509::PkixKey::P256(point) => {
+            VerifyingKey::from_sec1_bytes(&point).map_err(|_| Error::new("P256 point not on curve"))
+        }
+        crate::gox509::PkixKey::Other => Err(Error::new("not a P-256 public key")),
+    }
 }
 
 /// Checks an ASN.1 DER signature over SHA-256(message).

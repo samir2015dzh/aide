@@ -4,9 +4,10 @@
 //! current at a time: it alone runs (its relay connection and its
 //! machine), and the local API acts on it.
 //!
-//! Here: opening the profiles (and moving the one owner a device had before
-//! profiles into one), the current one, listing them, closing. Running the
-//! current profile and switching are in O1.2, with the relay connection.
+//! Opening the profiles (and moving the one owner a device had before
+//! profiles into one), the current one, listing them, closing (O1.1);
+//! running the current profile, pausing and switching it, signing it out
+//! and in and leaving (O1.2).
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -14,6 +15,7 @@ use std::sync::{Arc, Mutex};
 
 use aide_base::{flock, gofile};
 use aide_proto::aide::local::v1::Profile;
+use tokio_util::sync::CancellationToken;
 
 use crate::owner::{Config, K_MACHINE_DIR, Owner};
 use crate::store::Store;
@@ -43,8 +45,10 @@ pub struct Device {
 pub(crate) struct DeviceState {
     pub profiles: HashMap<String, Arc<Owner>>,
     pub current: String,
-    /// run: the device's run, while it runs (`runCtx`).
+    /// run: the device's run, while it runs (`runCtx`), and an id telling
+    /// runs apart (Go compares the contexts).
     pub run: Option<tokio_util::sync::CancellationToken>,
+    pub run_id: u64,
     /// stop_run and run_done: stopping the current profile's run, and its
     /// end.
     pub stop_run: Option<tokio_util::sync::CancellationToken>,
@@ -263,6 +267,176 @@ impl Device {
             }
         }
         Ok(())
+    }
+}
+
+impl Device {
+    /// `Run` runs the current profile until ctx is cancelled, and the one
+    /// current after a switch.
+    pub async fn run(self: &Arc<Self>, ctx: CancellationToken) {
+        let id = crate::relay::next_id();
+        {
+            let _life = self.life.lock().await;
+            self.stop().await;
+            let mut g = self.inner.lock().unwrap();
+            g.run = Some(ctx.clone());
+            g.run_id = id;
+            Self::start_locked(&mut g);
+        }
+        self.path_changed();
+        ctx.cancelled().await;
+        let _life = self.life.lock().await;
+        let same = {
+            let mut g = self.inner.lock().unwrap();
+            let same = g.run_id == id;
+            if same {
+                g.run = None;
+                g.run_id = 0;
+            }
+            same
+        };
+        if same {
+            self.stop().await;
+        }
+    }
+
+    /// `startLocked` starts the current profile when the device runs.
+    /// Callers hold `inner`, and stopped the profile that ran before.
+    fn start_locked(g: &mut DeviceState) {
+        let Some(run) = g.run.as_ref().filter(|r| !r.is_cancelled()) else {
+            return;
+        };
+        let ctx = run.child_token();
+        let o = g.profiles[&g.current].clone();
+        // It connects again, from now (工单 #239 O-03).
+        o.state.lock().unwrap().stopped = false;
+        let c = ctx.clone();
+        g.run_done = Some(tokio::spawn(async move { o.run(c).await }));
+        g.stop_run = Some(ctx);
+    }
+
+    /// `stop` stops the profile that runs, and waits until it did. Callers
+    /// hold `life`.
+    async fn stop(&self) {
+        let (cancel, done) = {
+            let mut g = self.inner.lock().unwrap();
+            (g.stop_run.take(), g.run_done.take())
+        };
+        if let Some(c) = cancel {
+            c.cancel();
+            if let Some(d) = done {
+                let _ = d.await;
+            }
+        }
+    }
+
+    /// `Pause` stops what keeps the current profile's world current, its
+    /// replica's sources, keeping what they hold, and keeps its relay
+    /// connection to be tried again (connectOrKeep): the iPhone app left
+    /// the front and is about to be suspended. Run, the next watch or list
+    /// start them again; Run, stopped after Pause, leaves the connection
+    /// open.
+    pub fn pause(&self) {
+        let o = self.owner();
+        o.rep.pause();
+        o.keep_relay();
+    }
+
+    /// `Reconnect` drops the current profile's relay connection and follows
+    /// its machines again from what it holds: the network changed, and the
+    /// connections made on the old one may be dead without anything
+    /// noticing.
+    pub fn reconnect(&self) {
+        *self.addrs.lock().unwrap() = local_addresses();
+        self.owner().reconnect();
+    }
+
+    /// `PathChanged` is Reconnect when this device's addresses are not the
+    /// ones last seen: the system says something about the network
+    /// changed, which need not be the interfaces (an interface that kept
+    /// its name on another network, an address that came later).
+    pub fn path_changed(&self) {
+        let now = local_addresses();
+        let same = {
+            let mut a = self.addrs.lock().unwrap();
+            let same = *a == now;
+            *a = now;
+            same
+        };
+        if !same {
+            self.owner().reconnect();
+        }
+    }
+
+    /// `restart` runs the current profile again, as it now is (signed in
+    /// or out).
+    async fn restart(&self) {
+        let _life = self.life.lock().await;
+        self.stop().await;
+        Self::start_locked(&mut self.inner.lock().unwrap());
+    }
+
+    /// `switchTo` makes the profile id current.
+    async fn switch_to(&self, id: &str) -> Result<()> {
+        let _life = self.life.lock().await;
+        if self.inner.lock().unwrap().current == id {
+            return Ok(());
+        }
+        self.stop().await;
+        let mut g = self.inner.lock().unwrap();
+        let r = self.set_current(&mut g, id);
+        Self::start_locked(&mut g);
+        r
+    }
+
+    /// `SwitchProfile` makes a profile that is set up current.
+    pub async fn switch_profile(&self, id: &str) -> Result<()> {
+        let o = self.inner.lock().unwrap().profiles.get(id).cloned();
+        match o {
+            Some(o) if o.initialized() || o.machine_only() => self.switch_to(id).await,
+            _ => Err(crate::Error::new(connectrpc::ErrorCode::NotFound, "no such account on this device")),
+        }
+    }
+
+    /// `AddProfile` makes an empty profile current, to set up or join an
+    /// owner.
+    pub async fn add_profile(self: &Arc<Self>) -> Result<String> {
+        let id = {
+            let mut g = self.inner.lock().unwrap();
+            self.empty_profile(&mut g)?
+        };
+        self.switch_to(&id).await?;
+        Ok(id)
+    }
+
+    /// `SignOut` signs the current profile out.
+    pub async fn sign_out(&self) -> Result<()> {
+        self.owner().sign_out().await?;
+        self.restart().await;
+        Ok(())
+    }
+
+    /// `SignIn` signs the current profile in again.
+    pub async fn sign_in(&self, req: &aide_proto::aide::local::v1::SignInRequest) -> Result<()> {
+        self.owner().sign_in(req).await?;
+        self.restart().await;
+        Ok(())
+    }
+
+    /// `Leave` forgets the current profile's owner, with the profile
+    /// stopped so that its machine is not starting while it is retired. A
+    /// machine only leaves while it runs: its machine asks the relay to
+    /// remove it.
+    pub async fn leave(&self) -> Result<()> {
+        let o = self.owner();
+        if !o.initialized() {
+            return o.leave().await;
+        }
+        let _life = self.life.lock().await;
+        self.stop().await;
+        let r = o.leave().await;
+        Self::start_locked(&mut self.inner.lock().unwrap());
+        r
     }
 }
 

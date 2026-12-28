@@ -130,6 +130,12 @@ impl Client {
         &self.trust
     }
 
+    /// Whether o is this client (a clone of it), as Go compares two
+    /// `*peer.Client`.
+    pub fn same(&self, o: &Client) -> bool {
+        Arc::ptr_eq(&self.st, &o.st)
+    }
+
     /// Keeps the client open through one more close.
     pub fn hold(&self) {
         self.st.lock().unwrap().holds += 1;

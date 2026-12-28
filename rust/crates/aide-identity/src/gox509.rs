@@ -155,8 +155,8 @@ fn parse_oid(b: &[u8]) -> Result<Vec<i64>, String> {
     Ok(s)
 }
 
-/// `parseBitString`: only whether Go takes it.
-fn check_bit_string(b: &[u8]) -> Result<(), String> {
+/// `parseBitString`, and `BitString.RightAlign` of what it read.
+fn check_bit_string(b: &[u8]) -> Result<Vec<u8>, String> {
     if b.is_empty() {
         return Err(syntax("zero length BIT STRING"));
     }
@@ -164,7 +164,16 @@ fn check_bit_string(b: &[u8]) -> Result<(), String> {
     if pad > 7 || b.len() == 1 && pad > 0 || b[b.len() - 1] & ((1u16 << pad) - 1) as u8 != 0 {
         return Err(syntax("invalid padding bits in BIT STRING"));
     }
-    Ok(())
+    let data = &b[1..];
+    if pad == 0 || data.is_empty() {
+        return Ok(data.to_vec());
+    }
+    let mut out = vec![0u8; data.len()];
+    out[0] = data[0] >> pad;
+    for i in 1..data.len() {
+        out[i] = data[i - 1] << (8 - pad) | data[i] >> pad;
+    }
+    Ok(out)
 }
 
 /// The Go types of the structures read.
@@ -243,7 +252,8 @@ enum Val {
     BigSign(i8),
     Bytes(Vec<u8>),
     Oid(Vec<i64>),
-    Bits,
+    /// A bit string, right-aligned.
+    Bits(Vec<u8>),
     /// A RawValue's FullBytes.
     Raw(Vec<u8>),
     Seq(Vec<Val>),
@@ -298,10 +308,7 @@ fn parse_field(ty: &Ty, b: &[u8], init: usize, p: Params) -> Result<(usize, Val)
     let v = match ty {
         Ty::RawValue => Val::Raw(b[init..off].to_vec()),
         Ty::Oid => Val::Oid(parse_oid(inner)?),
-        Ty::BitString => {
-            check_bit_string(inner)?;
-            Val::Bits
-        }
+        Ty::BitString => Val::Bits(check_bit_string(inner)?),
         Ty::BigInt => {
             check_integer(inner)?;
             Val::BigSign(if inner[0] & 0x80 != 0 {
@@ -622,4 +629,216 @@ fn parse_pkcs1(der: &[u8]) -> Result<Pkcs8Key, String> {
         }
     }
     Ok(Pkcs8Key::Other)
+}
+
+// ---- x509.ParsePKIXPublicKey ----
+
+/// What a PKIX public key held, as Go read it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PkixKey {
+    /// A P-256 key: its uncompressed point, on the curve.
+    P256(Vec<u8>),
+    /// A key Go reads but Aide does not take.
+    Other,
+}
+
+const PUBLIC_KEY_INFO: Ty =
+    Ty::Struct("publicKeyInfo", &[Field(ALGORITHM_IDENTIFIER, NONE), Field(Ty::BitString, NONE)]);
+const PKCS1_PUBLIC: Ty = Ty::Struct("pkcs1PublicKey", &[Field(Ty::BigInt, NONE), Field(Ty::Int, NONE)]);
+const OID_DSA: &[i64] = &[1, 2, 840, 10040, 4, 1];
+
+/// P-256's field prime.
+const P256_P: [u8; 32] = [
+    0xff, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+];
+
+/// cryptobyte's `String.ReadASN1`: the contents of the element of tag
+/// `tag` at the start of s, and the rest; None where cryptobyte fails.
+fn cb_read(s: &[u8], tag: u8) -> Option<(&[u8], &[u8])> {
+    if s.len() < 2 || s[0] & 0x1f == 0x1f || s[0] != tag {
+        return None;
+    }
+    let lb = s[1];
+    let (len, hdr) = if lb & 0x80 == 0 {
+        (lb as usize, 2)
+    } else {
+        let n = (lb & 0x7f) as usize;
+        if n == 0 || n > 4 || s.len() < 2 + n {
+            return None;
+        }
+        let mut l: u32 = 0;
+        for &c in &s[2..2 + n] {
+            l = l << 8 | c as u32;
+        }
+        if l < 128 || l >> ((n - 1) * 8) == 0 {
+            return None;
+        }
+        (l as usize, 2 + n)
+    };
+    let end = hdr.checked_add(len)?;
+    if end > s.len() {
+        return None;
+    }
+    Some((&s[hdr..end], &s[end..]))
+}
+
+/// cryptobyte's `checkASN1Integer`.
+fn cb_integer(b: &[u8]) -> bool {
+    !b.is_empty() && !(b.len() > 1 && (b[0] == 0 && b[1] & 0x80 == 0 || b[0] == 0xff && b[1] & 0x80 == 0x80))
+}
+
+/// `ReadASN1Integer` into a big.Int: its sign, and the rest.
+fn cb_big(s: &[u8]) -> Option<(i8, &[u8])> {
+    let (b, rest) = cb_read(s, 0x02)?;
+    if !cb_integer(b) {
+        return None;
+    }
+    let sign = if b[0] & 0x80 != 0 {
+        -1
+    } else if b.iter().all(|&c| c == 0) {
+        0
+    } else {
+        1
+    };
+    Some((sign, rest))
+}
+
+/// `x509.ParsePKIXPublicKey`, with its error texts. Not ported: the
+/// point checks of P-224, P-384 and P-521 keys past their length, and of
+/// ML-DSA keys past theirs; such keys are "another key" here where Go may
+/// refuse them.
+pub fn parse_pkix_public_key(der: &[u8]) -> Result<PkixKey, String> {
+    let pki = match unmarshal(der, &PUBLIC_KEY_INFO) {
+        Ok((_, rest)) if !rest.is_empty() => return Err("x509: trailing data after ASN.1 of public-key".into()),
+        Ok((v, _)) => seq(v),
+        Err(e) => {
+            if unmarshal(der, &PKCS1_PUBLIC).is_ok() {
+                return Err(
+                    "x509: failed to parse public key (use ParsePKCS1PublicKey instead for this key format)".into()
+                );
+            }
+            return Err(e);
+        }
+    };
+    let algo = seq(pki[0].clone());
+    let oid = match &algo[0] {
+        Val::Oid(o) => o.clone(),
+        _ => unreachable!("an AlgorithmIdentifier starts with its OID"),
+    };
+    let params = raw_full(&algo[1]);
+    let data = match &pki[1] {
+        Val::Bits(b) => b.as_slice(),
+        _ => unreachable!("a publicKeyInfo ends with a bit string"),
+    };
+    if oid == OID_RSA {
+        if params != [0x05, 0x00] {
+            return Err("x509: RSA key missing NULL parameters".into());
+        }
+        let Some((der, _)) = cb_read(data, 0x30) else {
+            return Err("x509: invalid RSA public key".into());
+        };
+        let Some((n, der)) = cb_big(der) else {
+            return Err("x509: invalid RSA modulus".into());
+        };
+        let e = match cb_read(der, 0x02) {
+            Some((b, _)) if cb_integer(b) && b.len() <= 8 => {
+                let mut r: i64 = 0;
+                for &c in b {
+                    r = r << 8 | c as i64;
+                }
+                let sh = 64 - 8 * b.len() as u32;
+                if sh == 64 { r } else { (r << sh) >> sh }
+            }
+            _ => return Err("x509: invalid RSA public exponent".into()),
+        };
+        if n <= 0 {
+            return Err("x509: RSA modulus is not a positive number".into());
+        }
+        if e <= 0 {
+            return Err("x509: RSA public exponent is not a positive number".into());
+        }
+        return Ok(PkixKey::Other);
+    }
+    if oid == OID_ECDSA {
+        let curve = match cb_read(params, 0x06) {
+            Some((b, _)) if !b.is_empty() => parse_oid(b).ok(),
+            _ => None,
+        };
+        let Some(curve) = curve else {
+            return Err("x509: invalid ECDSA parameters".into());
+        };
+        let size = match curve.as_slice() {
+            c if c == OID_P224 => 28,
+            c if c == OID_P256 => 32,
+            c if c == OID_P384 => 48,
+            c if c == OID_P521 => 66,
+            _ => return Err("x509: unsupported elliptic curve".into()),
+        };
+        // ecdsa.ParseUncompressedPublicKey.
+        if data.first() != Some(&4) {
+            return Err("ecdsa: invalid uncompressed public key".into());
+        }
+        if data.len() != 1 + 2 * size {
+            let bits = if size == 66 { 521 } else { size * 8 };
+            return Err(format!("invalid P{bits} point encoding"));
+        }
+        if size != 32 {
+            return Ok(PkixKey::Other);
+        }
+        if data[1..33] >= P256_P[..] || data[33..65] >= P256_P[..] {
+            return Err("invalid P256 element encoding".into());
+        }
+        if p256::PublicKey::from_sec1_bytes(data).is_err() {
+            return Err("P256 point not on curve".into());
+        }
+        return Ok(PkixKey::P256(data.to_vec()));
+    }
+    if oid == OID_ED25519 {
+        if !params.is_empty() {
+            return Err("x509: Ed25519 key encoded with illegal parameters".into());
+        }
+        if data.len() != 32 {
+            return Err("x509: wrong Ed25519 public key size".into());
+        }
+        return Ok(PkixKey::Other);
+    }
+    if let Some(i) = OID_MLDSA.iter().position(|o| *o == oid.as_slice()) {
+        if !params.is_empty() {
+            return Err("x509: ML-DSA key encoded with illegal parameters".into());
+        }
+        if data.len() != [1312, 1952, 2592][i] {
+            return Err("mldsa: invalid public key length".into());
+        }
+        return Ok(PkixKey::Other);
+    }
+    if oid == OID_X25519 {
+        if !params.is_empty() {
+            return Err("x509: X25519 key encoded with illegal parameters".into());
+        }
+        if data.len() != 32 {
+            return Err("crypto/ecdh: invalid public key".into());
+        }
+        return Ok(PkixKey::Other);
+    }
+    if oid == OID_DSA {
+        let Some((y, _)) = cb_big(data) else {
+            return Err("x509: invalid DSA public key".into());
+        };
+        let pqg = (|| {
+            let (p, _) = cb_read(params, 0x30)?;
+            let (a, p) = cb_big(p)?;
+            let (b, p) = cb_big(p)?;
+            let (c, _) = cb_big(p)?;
+            Some([a, b, c])
+        })();
+        let Some(pqg) = pqg else {
+            return Err("x509: invalid DSA parameters".into());
+        };
+        if y <= 0 || pqg.iter().any(|&s| s <= 0) {
+            return Err("x509: zero or negative DSA parameter".into());
+        }
+        return Ok(PkixKey::Other);
+    }
+    Err("x509: unknown public key algorithm".into())
 }

@@ -15,10 +15,20 @@ aide-proto = { path = "../aide-proto" }
 aide-peer = { path = "../aide-peer" }
 aide-cli = { path = "../aide-cli" }
 buffa.workspace = true
+buffa-types.workspace = true
+bytes = "1"
 connectrpc.workspace = true
+futures-util = "0.3"
+http = "1"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 rand_core = { version = "0.6", features = ["getrandom"] }
 regex = "1"
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.10"
 tokio = { version = "1", features = ["full"] }
 tokio-util = { version = "0.7.20", features = ["rt"] }
 
@@ -29,6 +39,7 @@ libc = "0.2"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock"] }
 
 [dev-dependencies]
-serde_json.workspace = true
-sha2 = "0.10"
+aide-relay = { path = "../aide-relay" }
+base64 = "0.22"
+hyper = { version = "1", features = ["server", "http1"] }
 tempfile = "3.27.0"

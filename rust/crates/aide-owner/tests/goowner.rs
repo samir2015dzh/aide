@@ -327,15 +327,13 @@ fn broken_profiles_fail_alike() {
             setup(maker, &mut go, &p);
             let g = go.open(&dir);
             assert_ne!(g["err"], "", "{brk} made by {maker:?}: {g}");
+            assert_eq!(rust_open(&dir), g, "{brk} made by {maker:?}");
             if brk == "root_key" {
-                // The one text that differs: what aide-identity's
-                // parse_public_key says of bytes that are no key at all
-                // (Go gives encoding/asn1's words).
+                // Bytes that are no key at all: encoding/asn1's words,
+                // which aide-identity's gox509 gives too.
                 assert!(g["err"].as_str().unwrap().starts_with("asn1: structure error: "), "{g}");
-                assert_eq!(rust_open(&dir), json!({"err": "not a P-256 public key"}));
                 continue;
             }
-            assert_eq!(rust_open(&dir), g, "{brk} made by {maker:?}");
             let want = match brk {
                 "root_chain" => "owner root chain missing: <nil>".to_string(),
                 // Go reads an empty value as none.
@@ -428,5 +426,72 @@ fn grant_icons_of_go_pictures() {
     for name in ["png300", "png8"] {
         let e = aide_owner::grant_image(&unhex(pics[name].as_str().unwrap())).unwrap_err();
         assert_eq!(aide_owner::text(&e), "the picture must be square, 16 to 256 px", "{name}");
+    }
+}
+
+/// boundary.json read as Go's internal/owner reads it (encoding/json into
+/// its boundaryFile): the same rules, or the same type error; JSON that is
+/// not JSON fails on both (the words of the two parsers' syntax errors
+/// differ but at the end, and only reach the log). And identity's check of
+/// the rules.
+#[test]
+fn boundary_files_read_alike() {
+    let mut go = Go::new();
+    let hex = |b: &[u8]| b.iter().map(|x| format!("{x:02x}")).collect::<String>();
+    for case in [
+        r#"{"rules":[{"category":"health","patterns":["(?i)diagnos"],"recipient_kinds":["external"]}]}"#,
+        r#"{"rules":[]}"#,
+        r#"{}"#,
+        r#"null"#,
+        r#"{"rules":null}"#,
+        r#"{"rules":[null]}"#,
+        r#"{"RULES":[{"Category":"x","PATTERNS":["a"],"Recipient_Kinds":["agent"]}],"other":1}"#,
+        r#"{"rules":[{"category":"x","patterns":["a",null]}]}"#,
+        r#"{"rules":[{"category":"x","patterns":["("]}]}"#,
+        r#"{"rules":[{"category":"","patterns":["a"]}]}"#,
+        r#"{"rules":[{"category":"x","patterns":[]}]}"#,
+        r#"{"rules":[{"category":"x","patterns":["a"],"recipient_kinds":["nobody"]}]}"#,
+        r#"[]"#,
+        r#""rules""#,
+        r#"{"rules":{}}"#,
+        r#"{"rules":"x"}"#,
+        r#"{"rules":[1]}"#,
+        r#"{"rules":[{"category":1}]}"#,
+        r#"{"rules":[{"category":"x","patterns":"a"}]}"#,
+        r#"{"rules":[{"category":"x","patterns":[true]}]}"#,
+        r#"{"rules":[{"category":"x","recipient_kinds":{}}]}"#,
+        r#"{"rules":[{"category":"x","patterns":["a"]}],"rules":[]}"#,
+        r#"{"rules":[{"category":1,"patterns":3}]}"#,
+        r#"{"rules":[{"patterns":3,"category":1}]}"#,
+        r#"{"rules":[{"category":"x"},{"category":2}]}"#,
+        r#"{"RULES":[{"Category":2}]}"#,
+        r#"{"rules":[{"category":"x","Category":"y"}]}"#,
+        r#"{"rules":[{"Category":"y","category":"x"}]}"#,
+        r#"{"rules":[{"category":"x","category":null,"patterns":["a"],"patterns":null}]}"#,
+        r#"{"rules":[{"category":"x","patterns":["a",2]}]}"#,
+        r#"{"rules":[{"category":"x","patterns":["a"]}],"Rules":[1]}"#,
+        "",
+        "{",
+        "{\"rules\":[}",
+        "{\"rules\":[]} x",
+    ] {
+        let g = go.ask(json!({"op": "boundary", "data": hex(case.as_bytes())}));
+        let r = aide_owner::parse_boundary(case.as_bytes());
+        if let Some(rules) = g.get("rules") {
+            let r = r.unwrap_or_else(|e| panic!("{case}: Go read it, Rust: {e}"));
+            let mine: Vec<Value> = r
+                .iter()
+                .map(|x| json!({"category": x.category, "patterns": x.patterns, "recipient_kinds": x.recipient_kinds}))
+                .collect();
+            assert_eq!(&Value::from(mine), rules, "{case}");
+            let check = aide_identity::check_boundary_rules(&r).err().map(|e| e.to_string()).unwrap_or_default();
+            assert_eq!(check, g["check"].as_str().unwrap(), "{case}");
+            continue;
+        }
+        let gerr = g["err"].as_str().unwrap();
+        let rerr = r.err().unwrap_or_else(|| panic!("{case}: Go refused it ({gerr}), Rust read it"));
+        if gerr.starts_with("json: cannot unmarshal") || gerr == "unexpected end of JSON input" {
+            assert_eq!(rerr, gerr, "{case}");
+        }
     }
 }
