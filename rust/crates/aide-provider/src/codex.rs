@@ -11,9 +11,8 @@
 //! Its sessions run with approvalPolicy "never": Aide's gate only sees
 //! their calls ([`crate::Gate`] decides, the call runs whatever it says).
 //!
-//! Not here: Windows' `WindowsProgram` lookup (winapps.go) is M6.1's; off
-//! Windows it finds nothing, as here. The machine's use of Codex threads
-//! (aide-machine) is the machine's.
+//! Not here: the machine's use of Codex threads (aide-machine) is the
+//! machine's.
 //!
 //! # From Go's goroutines
 //!
@@ -87,9 +86,11 @@ impl Provider {
             join("Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex"),
             join("Applications/Codex.app/Contents/Resources/codex"),
         ];
-        // Go then asks Windows where it is (WindowsProgram, M6.1): off
-        // Windows it knows of none.
-        look_path("codex", &search_path(&self.path_env), &extra)
+        let bin = look_path("codex", &search_path(&self.path_env), &extra);
+        if !bin.is_empty() {
+            return bin;
+        }
+        crate::windows_program("codex", &[]) // where Windows says it is
     }
 }
 

@@ -488,6 +488,7 @@ fn scratch_dir() -> std::io::Result<ScratchDir> {
             std::process::id(),
             SEQ.fetch_add(1, Ordering::Relaxed)
         ));
+        #[cfg_attr(not(unix), allow(unused_mut))]
         let mut b = std::fs::DirBuilder::new();
         #[cfg(unix)]
         std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);

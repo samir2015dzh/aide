@@ -1,5 +1,5 @@
-//! appversion_test.go and acp_test.go's desktop apps (their parts that
-//! are not Windows' own record of an app, M6's).
+//! appversion_test.go and acp_test.go's desktop apps, Windows' own record
+//! of where they are installed stood in for.
 
 use std::collections::BTreeMap;
 
@@ -10,7 +10,7 @@ use std::time::{Duration, SystemTime};
 use super::*;
 use crate::acp::tests::{fake_bin, fixture, of, real, tmp};
 use crate::acp::{AGENTS, Agent};
-use crate::{Check, EventKind, Provider as _};
+use crate::{Check, EventKind, Problem, Provider as _};
 
 /// `writeAsar`: an asar archive holding files at its root, and a lib
 /// folder, as an app's does; unpacked names files kept beside it.
@@ -167,6 +167,7 @@ async fn desktop_app_cli() {
         bundle: "Fake Desktop.app".into(),
         exec: "Contents/MacOS/Fake Desktop".into(),
         script: "Contents/Resources/lib/cli.js".into(),
+        ..Default::default()
     };
     let (apps, path) = (tmp(), tmp());
     let dir = format!("{}/Applications", real(&apps));
@@ -205,6 +206,7 @@ fn desktop_app_cli_asar() {
         bundle: "Fake Harness".into(),
         exec: "Fake Harness.exe".into(),
         script: "resources/app.asar/dsh/lib/bin.js".into(),
+        ..Default::default()
     };
     let app = format!("{programs}/{}", a.bundle);
     write_file(&format!("{app}/resources/app.asar"), "");
@@ -227,6 +229,84 @@ fn desktop_app_cli_asar() {
         bin == exe && pre == [format!("{app}/resources/app.asar/dsh/lib/bin.js")] && env == ["ELECTRON_RUN_AS_NODE=1"],
         "command: {bin:?} {pre:?} {env:?}"
     );
+}
+
+/// `TestDesktopAppWhereWindowsSays`: DSH Desktop installed in a folder of
+/// the user's choosing, which Windows records (2026-11-20: installed and
+/// in use, and not found in the two folders looked in): found where
+/// Windows says, with either of its program names.
+#[test]
+fn desktop_app_where_windows_says() {
+    let (l, path, d) = (tmp(), tmp(), tmp());
+    let app = format!("{}/D/Tools/DSH", real(&d));
+    let a = App {
+        bundle: "Fake Harness".into(),
+        exec: "Fake Harness.exe".into(),
+        script: "resources/app.asar/dsh/lib/bin.js".into(),
+        windows: crate::WindowsApp {
+            names: vec!["Fake Harness".into()],
+            exes: vec!["Fake Harness.exe".into(), "Fake Desktop.exe".into()],
+            ..Default::default()
+        },
+    };
+    write_file(&format!("{app}/resources/app.asar"), "");
+    let exe = format!("{app}/Fake Desktop.exe");
+    exec_file(&exe, "");
+    let elsewhere = tmp();
+    let mut p = Provider {
+        agent: Agent {
+            name: "fake".into(),
+            command: "aide-no-such-agent".into(),
+            args: vec!["acp".into()],
+            apps: vec![a],
+            ..Default::default()
+        },
+        path_env: real(&path),
+        app_dirs: vec![format!("{}/Programs", real(&l))],
+        windows_dirs: Some(vec![format!("{}/elsewhere", real(&elsewhere)), app.clone()]),
+        ..Default::default()
+    };
+    let (bin, pre, env) = p.command();
+    assert!(
+        bin == exe && pre == [format!("{app}/resources/app.asar/dsh/lib/bin.js")] && env.len() == 1,
+        "command: {bin:?} {pre:?} {env:?}"
+    );
+    // Not there, or its script missing: not found.
+    p.windows_dirs = Some(vec![real(&elsewhere)]);
+    assert_eq!(p.command().0, "", "found in a folder without the app");
+}
+
+/// The DSH app where Windows says: found there, and without its CLI (a
+/// build that keeps it elsewhere) the agent says the app is there without
+/// it, with the app's folder, not that nothing was found
+/// (TestDesktopAppScriptHoweverPacked's Windows cases).
+#[tokio::test]
+async fn dsh_where_windows_says() {
+    let (l, path, d) = (tmp(), tmp(), tmp());
+    let app = format!("{}/DSH", real(&d));
+    exec_file(&format!("{app}/DeepSeek Harness.exe"), "");
+    let mut dsh = AGENTS.iter().find(|a| a.name == "deepseek").expect("deepseek").clone();
+    dsh.command = "aide-no-such-agent".into();
+    let p = Provider {
+        agent: dsh,
+        path_env: real(&path),
+        app_dirs: vec![format!("{}/Programs", real(&l))],
+        windows_dirs: Some(vec![app.clone()]),
+        ..Default::default()
+    };
+    let info = p.discover(Check::default()).await;
+    assert!(
+        info.problem == Problem::AppWithoutCli && info.detail == format!("DeepSeek Harness ({app})"),
+        "info: {info:?}"
+    );
+    let p = Provider { windows_dirs: Some(Vec::new()), ..p };
+    assert_eq!(p.discover(Check::default()).await.problem, Problem::NotFound, "no app");
+
+    let bin = format!("{app}/resources/app/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js");
+    exec_file(&bin, "");
+    let p = Provider { windows_dirs: Some(vec![app.clone()]), ..p };
+    let (got, pre, _) = p.command();
+    assert!(got == format!("{app}/DeepSeek Harness.exe") && pre == [bin.clone()], "command: {got:?} {pre:?}");
 }
 
 /// `TestDesktopAppScriptHoweverPacked`: the app's code unpacked, in
@@ -268,6 +348,7 @@ async fn version_not_in_handshake() {
         bundle: "Fake Harness.app".into(),
         exec: "Contents/MacOS/Fake Harness".into(),
         script: "Contents/Resources/app.asar.unpacked/lib/cli.js".into(),
+        ..Default::default()
     };
     let (apps, path, state) = (tmp(), tmp(), tmp());
     let dir = format!("{}/Applications", real(&apps));

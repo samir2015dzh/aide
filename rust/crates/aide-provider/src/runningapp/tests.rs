@@ -67,8 +67,8 @@ fn running_app_as_go() {
     let _node = start(&["lib/bin.js"]);
     std::thread::sleep(Duration::from_millis(200)); // past its exec
     none("run as Node on a script");
-    if !cfg!(target_os = "linux") {
-        return; // the process table is read on Linux alone until M6
+    if !cfg!(any(target_os = "linux", target_os = "macos", windows)) {
+        return; // no process table read here
     }
     let began = SystemTime::now();
     let c = start(&[]);

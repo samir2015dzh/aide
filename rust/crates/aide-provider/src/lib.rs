@@ -134,3 +134,19 @@ pub mod pi;
 mod pirpc;
 #[cfg(feature = "zcode")]
 pub mod zcode;
+
+// 工单 #320 M6.1: Windows (job objects, npm's and Volta's shims, Windows'
+// own record of installed apps, reparse points, running apps).
+#[cfg(windows)]
+mod proc_windows;
+#[cfg(windows)]
+mod resolve_windows;
+#[cfg(windows)]
+mod runningapp_windows;
+#[cfg(any(windows, test))]
+mod shim;
+mod winapps;
+pub use proc::{group_pids, startable};
+pub use winapps::{
+    WindowsApp, running_executables, store_package_named, windows_app_dirs, windows_program, windows_store_packages,
+};

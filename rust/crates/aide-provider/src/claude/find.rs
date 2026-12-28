@@ -91,26 +91,21 @@ pub(super) fn running_cli(running: &[String]) -> String {
     String::new()
 }
 
-/// `provider.RunningExecutables`: the programs of that name running now.
-/// Windows only, and M6's: none here.
-pub(super) fn running_executables(_name: &str) -> Vec<String> {
-    Vec::new()
+/// `provider.RunningExecutables`: the programs of that name running now
+/// (Windows only: none elsewhere).
+pub(super) fn running_executables(name: &str) -> Vec<String> {
+    crate::winapps::running_executables(name)
 }
 
 /// `provider.WindowsStorePackages`: the Store packages registered for this
-/// user. Windows only, and M6's: none here.
+/// user (Windows only: none elsewhere).
 pub(super) fn windows_store_packages() -> Vec<String> {
-    Vec::new()
+    crate::winapps::windows_store_packages()
 }
 
-/// `provider.StorePackageNamed`: one of packages (full names,
-/// Name_Version_Arch_ResourceId_PublisherId) is an app's main package
-/// (no resource id) named one of names, without case.
+/// `provider.StorePackageNamed`.
 pub(super) fn store_package_named(packages: &[String], names: &[&str]) -> bool {
-    packages.iter().any(|p| {
-        let f: Vec<&str> = p.split('_').collect();
-        f.len() == 5 && f[3].is_empty() && names.iter().any(|n| f[0].eq_ignore_ascii_case(n))
-    })
+    crate::winapps::store_package_named(packages, names)
 }
 
 /// The entries of dir, sorted by name (Go's Glob of `dir/*`).

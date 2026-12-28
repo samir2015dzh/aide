@@ -264,9 +264,25 @@ pub(crate) fn disk_space(dir: &std::path::Path) -> Option<(u64, u64)> {
     Some((fs.f_bavail as u64 * bsize, fs.f_blocks as u64 * bsize))
 }
 
-/// `diskSpace` on Windows (GetDiskFreeSpaceEx) comes with the platform
-/// batch M6.
-#[cfg(not(unix))]
+/// `diskSpace` on Windows (health_windows.go): the free (to this user)
+/// and the total space, in bytes, of the disk that holds dir.
+#[cfg(windows)]
+pub(crate) fn disk_space(dir: &std::path::Path) -> Option<(u64, u64)> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+    let p: Vec<u16> = dir.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    if p[..p.len() - 1].contains(&0) {
+        return None; // UTF16PtrFromString refuses a NUL
+    }
+    let (mut free, mut total, mut total_free) = (0u64, 0u64, 0u64);
+    // SAFETY: p is NUL-terminated; the counts are written by the call.
+    if unsafe { GetDiskFreeSpaceExW(p.as_ptr(), &mut free, &mut total, &mut total_free) } == 0 {
+        return None;
+    }
+    Some((free, total))
+}
+
+#[cfg(not(any(unix, windows)))]
 pub(crate) fn disk_space(_dir: &std::path::Path) -> Option<(u64, u64)> {
     None
 }

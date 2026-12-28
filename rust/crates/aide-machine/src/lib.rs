@@ -268,3 +268,8 @@ mod dshsessions;
 mod dshtakeover;
 mod dshtidy;
 mod services_m53;
+
+// M6.1: a custom agent's secrets in Windows' credential store (DPAPI);
+// used by customagents (M2.6).
+#[allow(dead_code)]
+mod agentsecrets;
