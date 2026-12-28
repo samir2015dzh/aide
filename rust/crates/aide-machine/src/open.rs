@@ -110,6 +110,11 @@ impl Machine {
         *n.lock.lock().unwrap() = Some(lock);
         n.audit.open(&n.cfg.data_dir.join("audit"), Some(n.key.clone()))?;
         n.load_state()?;
+        if n.cfg.claude_usage {
+            // M4.2: the plan usage, read in the background (claudeusage.rs).
+            *n.m4_2.sources.lock().unwrap() = crate::claudeusage::Sources::real();
+            n.load_usage_sources();
+        }
         Ok(n.shared())
     }
 
@@ -119,6 +124,7 @@ impl Machine {
     pub(crate) fn load_state(&self) -> Result<()> {
         self.load_defaults();
         self.load_agent_kickoff_packs();
+        self.load_agent_accounts(); // M4.2
         self.forget_her(); // M3.7
         let owner = self.st.get(K_OWNER_ID).ok().flatten().unwrap_or_default();
         let relay = self.st.get(K_RELAY_URL).ok().flatten().unwrap_or_default();

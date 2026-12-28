@@ -1157,7 +1157,7 @@ impl Sessions {
             updated_at: now,
             meta_loaded: true,
             meta: meta.clone(),
-            account: crate::pending_m42::active_account(&target_agent),
+            account: self.active_account(&target_agent),
             ..Default::default()
         };
         let notice = match h.handoff.as_option() {

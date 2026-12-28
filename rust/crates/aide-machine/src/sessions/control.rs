@@ -47,7 +47,7 @@ impl Sessions {
         crate::pending_m41::quota_resume_off(id, false);
         self.controlled_for(&l, p, &r, "interrupt");
         let detail = if self.release_idle(&l) { "idle agent process let go" } else { "" };
-        crate::pending_m42::burn_ack(id);
+        self.burn_ack(id);
         self.audit_log(AuditRecord {
             kind: "session.interrupt".into(),
             subject: p.id(),
@@ -240,7 +240,7 @@ impl Sessions {
         if let Some(n) = self.machine() {
             n.forget_session(id);
         }
-        crate::pending_m42::burn_ack(id);
+        self.burn_ack(id);
         self.sync(WriteOp::default()).await?;
         self.audit_log(AuditRecord {
             kind: "session.archive".into(),
@@ -401,10 +401,12 @@ impl Sessions {
         }
         // In the account the session started with (工单 #191), as it
         // resumes.
-        let env = match crate::pending_m42::account_env(&r.agent, &r.account) {
-            Ok(env) => env,
-            Err(e) => return warn(go_text(&e)),
+        let acct = match self.account_env(&r.agent, &r.account) {
+            Ok(a) => a,
+            Err(e) => return warn(e.to_string()),
         };
+        // Its folder in use until the agent answered.
+        let env = (!acct.env.is_empty()).then(|| acct.env.clone());
         match tokio::time::timeout(Duration::from_secs(15), a.archive(&r.provider_ref, archived, env)).await {
             Ok(Ok(())) => {}
             Ok(Err(e)) => warn(e.to_string()),
@@ -712,7 +714,7 @@ impl Sessions {
         let id = &req.session_id;
         let (l, mut r) = self.find(p, id, false)?;
         if req.opened {
-            crate::pending_m42::burn_ack(id);
+            self.burn_ack(id);
         }
         if let Some(l) = l {
             let (row, live, res) = self

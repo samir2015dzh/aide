@@ -320,6 +320,13 @@ impl LocalMachine for Local {
 
     // ---- M3.7, M4.x / O1.6: bots, quota, erase ----
 
+    // M4.2: an agent's sign-in from Aide, its accounts, its CLI's update.
+    owner_calls! {
+        start_agent_login => rpc_start_agent_login: mach::StartAgentLoginRequest => mach::StartAgentLoginResponse;
+        change_agent_account => rpc_change_agent_account: mach::ChangeAgentAccountRequest => mach::ChangeAgentAccountResponse;
+        update_agent => rpc_update_agent: mach::UpdateAgentRequest => mach::UpdateAgentResponse;
+    }
+
     // ---- The owner seam: the rest of local.go that the owner's own
     // device asks of its machine (each the machine service's call of the
     // same name, as the owner; Go's `Local` method in brackets) ----

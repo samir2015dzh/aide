@@ -99,14 +99,14 @@ impl Machine {
     /// `agyFolders`: the archive folders there, from the active Antigravity
     /// account's environment and the login shell's (工单 #207).
     pub(crate) fn agy_folders(&self) -> Vec<String> {
-        self.agy_folders_for_account(&crate::pending_m42::active_account("antigravity"))
+        self.agy_folders_for_account(&self.active_account("antigravity"))
     }
 
     /// `agyFoldersForAccount`.
     pub(crate) fn agy_folders_for_account(&self, account: &str) -> Vec<String> {
         let shell = shell_environ(&self.sessions.data_dir);
         let mut candidates = Vec::new();
-        if let Ok(Some(env)) = crate::pending_m42::account_env("antigravity", account)
+        if let Ok(env) = self.account_vars("antigravity", account)
             && !env.is_empty()
         {
             let mut merged = shell.clone();
