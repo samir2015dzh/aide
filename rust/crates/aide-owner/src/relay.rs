@@ -137,9 +137,6 @@ impl Owner {
     /// enabled) and the owner relay connection, until ctx is cancelled. A
     /// profile that is signed out does neither.
     ///
-    /// Go's Run also starts `namePending` (owner.go's machines, O1.3) and
-    /// `settleContinues` (continue.go, O1.5): those batches start them
-    /// here.
     pub async fn run(self: &Arc<Self>, ctx: CancellationToken) {
         let signed_out = {
             let mut s = self.state.lock().unwrap();
@@ -156,6 +153,9 @@ impl Owner {
         {
             self.warn("local machine did not start", &[("err", go_text(&e))]);
         }
+        tokio::spawn(self.clone().name_pending(ctx.clone()));
+        let (o, c) = (self.clone(), ctx.clone());
+        tokio::spawn(async move { o.settle_continues(c).await });
         self.stay_connected(&ctx).await;
         {
             let mut s = self.state.lock().unwrap();
@@ -865,6 +865,28 @@ mod tests {
         assert_eq!(mcp_answer(Ok("https://r/mcp?k=1".into())), Some(("https://r/mcp?k=1".into(), false)));
         assert_eq!(mcp_answer(Err(Error::new(ErrorCode::Unimplemented, "x"))), Some((String::new(), true)));
         assert_eq!(mcp_answer(Err(Error::new(ErrorCode::Unavailable, "x"))), None);
+    }
+
+    /// Go's TestMCPAnswer: a relay that gives its MCP address, one whose
+    /// MCP is off, one older than the call, and one that did not answer.
+    #[test]
+    fn mcp_answer_as_go() {
+        for (name, r, want) in [
+            (
+                "address",
+                Ok("https://relay.example.com/mcp/k".to_string()),
+                Some(("https://relay.example.com/mcp/k".to_string(), false)),
+            ),
+            ("mcp off", Ok(String::new()), Some((String::new(), false))),
+            (
+                "older relay",
+                Err(Error::new(ErrorCode::Unimplemented, "unknown procedure")),
+                Some((String::new(), true)),
+            ),
+            ("no answer", Err(Error::new(ErrorCode::Unavailable, "gone")), None),
+        ] {
+            assert_eq!(mcp_answer(r), want, "{name}");
+        }
     }
 
     #[test]

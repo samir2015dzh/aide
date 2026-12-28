@@ -83,4 +83,5 @@ its license. The main ones in the relay's binary:
 
 The owner role (`aide-owner`) adds, to check and re-encode the icon an agent's
 grant shows: **image**, **png**, **zune-jpeg** (MIT OR Apache-2.0, zune-jpeg
-also Zlib) and **moxcms** (BSD-3-Clause OR Apache-2.0).
+also Zlib) and **moxcms** (BSD-3-Clause OR Apache-2.0); and, for the days and
+hours of the work counts in a time zone, **jiff** (Unlicense OR MIT).

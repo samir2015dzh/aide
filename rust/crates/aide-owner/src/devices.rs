@@ -3,23 +3,29 @@
 //! accounts, whose root key the root cert lists. Any of them signs another
 //! out.
 //!
-//! Here (O1.2): keeping the root chain current, finding out whether the
-//! relay's refusal means this device was signed out, and this device's own
-//! sign out, sign in and leaving. Listing and removing devices are O1.3's.
+//! Here: keeping the root chain current, listing the devices and signing
+//! another out, finding out whether the relay's refusal means this device
+//! was signed out, and this device's own sign out, sign in and leaving.
+//! The devices are listed from the replica's last poll.
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use aide_identity::pb::{RootCert, RootChain};
 use aide_identity::{PublicKey, Signer, Trust};
-use aide_proto::aide::local::v1::{RegisterPushRequest, SignInRequest};
-use aide_proto::aide::relay::v1::{GetInfoRequest, ListMachinesRequest};
-use buffa::Message as _;
+use aide_proto::aide::local::v1::{Device as LocalDevice, RegisterPushRequest, RemoveDeviceResponse, SignInRequest};
+use aide_proto::aide::machine::v1::ApplyAdminCommandRequest;
+use aide_proto::aide::relay::v1::{
+    DeviceEntry, GetInfoRequest, ListDevicesRequest, ListMachinesRequest, RemoveDeviceRequest,
+};
+use buffa::{Message as _, MessageField};
 use connectrpc::ErrorCode;
 
+use crate::login::Unsigned;
+use crate::machines::{MACHINE_WITHIN, erase_her_command, her_erased};
 use crate::owner::{K_ACCOUNT, K_DIRECT_ADDRS, K_OWNER_ID, K_ROOT_CHAIN, K_SIGNED_OUT, Owner};
 use crate::relay::{Control, err_not_set_up};
-use crate::{Error, Result, go_text};
+use crate::{Error, Result, go_text, peer_err};
 
 /// `hasKey`: whether the root cert lists the key spki.
 pub(crate) fn has_key(rc: &RootCert, spki: &[u8]) -> bool {
@@ -50,6 +56,112 @@ impl Owner {
         let res = ctl.list_machines(ListMachinesRequest::default()).await?.into_owned();
         self.adopt_chain(res.root_chain.as_option());
         Ok(ctl)
+    }
+
+    /// `ListDevices` lists the owner's devices, with their own machines:
+    /// this device first, then the others by name.
+    pub async fn list_devices(self: &Arc<Self>) -> Result<Vec<LocalDevice>> {
+        self.require_init()?;
+        let machines = self.machines().await?; // the replica's poll brings the chain up to date too
+        let s = self.rep_use().await?;
+        let (entries, mut err) = {
+            let st = self.rep.mu.lock().unwrap();
+            match st.data(&s) {
+                Some(d) => crate::replica::listed(&d.devices),
+                None => (Vec::new(), None),
+            }
+        };
+        if err.is_some() && crate::replica::held() && !entries.is_empty() {
+            err = None; // a screen shows them as last listed while the relay is away (工单 #239 O-04)
+        }
+        if let Some(e) = err {
+            return Err(e);
+        }
+        let own = self.status().device_key_id;
+        let mut out: Vec<LocalDevice> = entries
+            .into_iter()
+            .map(|e| {
+                let mut d = LocalDevice {
+                    this_device: e.key_id == own,
+                    key_id: e.key_id,
+                    label: e.label,
+                    platform: e.platform,
+                    legacy: e.legacy,
+                    ..Default::default()
+                };
+                for m in &machines {
+                    if m.device_key_id == d.key_id {
+                        d.machine_id = m.machine_id.clone();
+                        d.machine_online = m.online;
+                    }
+                }
+                d
+            })
+            .collect();
+        out.sort_by(|a, b| b.this_device.cmp(&a.this_device).then_with(|| a.label.cmp(&b.label)));
+        Ok(out)
+    }
+
+    /// `relayDevices` asks the server for the owner's devices.
+    pub(crate) async fn relay_devices(self: &Arc<Self>) -> Result<Vec<DeviceEntry>> {
+        let (ctl, _) = self.control().await?;
+        Ok(ctl.list_devices(ListDevicesRequest::default()).await?.into_owned().devices)
+    }
+
+    /// `RemoveDevice` signs another device out: the server no longer admits
+    /// it, and removes its own machine. With erase_her, Her's data on that
+    /// machine is erased first (docs/her-server.md §5.6): the machine must
+    /// answer, or nothing is removed.
+    pub async fn remove_device(self: &Arc<Self>, key_id: &str, erase_her: bool) -> Result<RemoveDeviceResponse> {
+        self.require_init()?;
+        if key_id == self.status().device_key_id {
+            return Err(Error::new(ErrorCode::InvalidArgument, "sign this device out from another of your devices"));
+        }
+        let ctl = self.latest_chain().await?;
+        if erase_her {
+            let machines = self.machines().await?;
+            let own = machines.iter().filter(|m| m.device_key_id == key_id).map(|m| m.machine_id.clone()).next_back();
+            let Some(own) = own else {
+                return Err(Error::new(
+                    ErrorCode::InvalidArgument,
+                    "that device has no machine of its own, where Her's data would be",
+                ));
+            };
+            let c = self.relay().await?;
+            let n = c.machine(&own, MACHINE_WITHIN).await.map_err(|e| {
+                Error::new(
+                    ErrorCode::Unavailable,
+                    format!(
+                        "its machine doesn't answer, so Her's data there can't be erased now: {}",
+                        go_text(&peer_err(e))
+                    ),
+                )
+            })?;
+            let owner_id = self.state.lock().unwrap().owner_id.clone();
+            let signed = self.sign_root(&[Unsigned::of(&erase_her_command(&owner_id, &own))]).await?;
+            let req = ApplyAdminCommandRequest { command: MessageField::some(signed[0].clone()), ..Default::default() };
+            let r = match n.admin().apply_admin_command(req).await {
+                Ok(res) => her_erased(&res.into_owned().message),
+                Err(e) => Err(e),
+            };
+            if let Err(e) = r {
+                return Err(Error::new(
+                    ErrorCode::FailedPrecondition,
+                    format!("Her's data stays on its machine, so the device stays: {}", go_text(&e)),
+                ));
+            }
+        }
+        let res = ctl
+            .remove_device(RemoveDeviceRequest { key_id: key_id.to_string(), ..Default::default() })
+            .await?
+            .into_owned();
+        let _ = self.latest_chain().await;
+        self.wrote(true, true, &[]).await;
+        Ok(RemoveDeviceResponse {
+            reissued_machines: res.reissued_machines,
+            reissued_grants: res.reissued_grants,
+            ..Default::default()
+        })
     }
 
     /// `checkRemoved` finds out, after the server refused this device

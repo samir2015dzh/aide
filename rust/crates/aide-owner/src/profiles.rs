@@ -302,7 +302,7 @@ impl Device {
 
     /// `startLocked` starts the current profile when the device runs.
     /// Callers hold `inner`, and stopped the profile that ran before.
-    fn start_locked(g: &mut DeviceState) {
+    pub(crate) fn start_locked(g: &mut DeviceState) {
         let Some(run) = g.run.as_ref().filter(|r| !r.is_cancelled()) else {
             return;
         };
@@ -317,7 +317,7 @@ impl Device {
 
     /// `stop` stops the profile that runs, and waits until it did. Callers
     /// hold `life`.
-    async fn stop(&self) {
+    pub(crate) async fn stop(&self) {
         let (cancel, done) = {
             let mut g = self.inner.lock().unwrap();
             (g.stop_run.take(), g.run_done.take())

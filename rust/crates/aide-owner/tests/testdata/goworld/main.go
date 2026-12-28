@@ -17,6 +17,16 @@
 //     registrations, information boundary and contact cards, each checked
 //     as Go checks it: {"push":[{"token","kinds","service","env","notice"}],
 //     "boundary":{"rules":[…]},"cards":{"<client id>":{"name","kind"}},"err"}.
+//
+// Go machines of the owner (aide-owner's machines, clients and grants):
+//
+//   - {"op":"machine","account","password","name"}: a Go machine logs in
+//     with them as a machine, named name, and runs until it is online:
+//     {"machineId","err"}.
+//   - {"op":"machineState","machineId"}: what that machine says of itself:
+//     {"name","paused","revoked":[grant ids]}.
+//   - {"op":"stopMachine","machineId"}: stops it, until the relay lists it
+//     offline: {"err"}.
 package main
 
 import (
@@ -38,6 +48,8 @@ import (
 	"github.com/samir2015dzh/aide/gen/go/aide/relay/v1/relayv1connect"
 	"github.com/samir2015dzh/aide/internal/machine"
 	"github.com/samir2015dzh/aide/internal/peer"
+	"github.com/samir2015dzh/aide/internal/provider"
+	"github.com/samir2015dzh/aide/internal/provider/fake"
 	"github.com/samir2015dzh/aide/pkg/identity"
 	"github.com/samir2015dzh/aide/pkg/relay"
 	"github.com/samir2015dzh/aide/pkg/transport"
@@ -60,8 +72,92 @@ func errText(err error) string {
 type world struct {
 	rs  *relay.Server
 	url string
+	tmp string
 	ctl relayv1connect.OwnerControlServiceClient
 	pc  *peer.Client
+	// machines: the Go machines running, and how each is stopped.
+	machines map[string]*goMachine
+}
+
+type goMachine struct {
+	m    *machine.Machine
+	stop context.CancelFunc
+	done chan struct{}
+}
+
+// online is whether the relay lists the machine id online.
+func (w *world) online(id string) bool {
+	es, _ := w.rs.MachineEntries(w.rs.SingleOwner())
+	for _, e := range es {
+		if e.GetOnline() {
+			var nc identityv1.MachineCert
+			if identity.Unverified(e.MachineCert, &nc) == nil && nc.MachineId == id {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (w *world) machine(account, password, name string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
+	m, err := machine.Open(machine.Config{DataDir: filepath.Join(w.tmp, "machine-"+name), Logger: quiet,
+		Providers: map[string]provider.Provider{"claude": fake.Provider{}, "codex": fake.Provider{}}})
+	if err != nil {
+		return "", err
+	}
+	if err := m.LogIn(ctx, w.url, account, password, name, io.Discard); err != nil {
+		m.Close()
+		return "", err
+	}
+	rctx, stop := context.WithCancel(context.Background())
+	gm := &goMachine{m: m, stop: stop, done: make(chan struct{})}
+	go func() {
+		defer close(gm.done)
+		m.Run(rctx)
+	}()
+	id := m.Local().MachineID()
+	w.machines[id] = gm
+	for !w.online(id) {
+		if ctx.Err() != nil {
+			return id, fmt.Errorf("the machine did not connect")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	return id, nil
+}
+
+func (w *world) machineState(id string) map[string]any {
+	gm := w.machines[id]
+	if gm == nil {
+		return map[string]any{"err": "no machine " + id}
+	}
+	l := gm.m.Local()
+	info := l.Info()
+	revoked := l.RevokedGrants()
+	if revoked == nil {
+		revoked = []string{}
+	}
+	return map[string]any{"name": info.MachineName, "paused": info.GetStatus().GetPaused(), "revoked": revoked}
+}
+
+func (w *world) stopMachine(id string) error {
+	gm := w.machines[id]
+	if gm == nil {
+		return fmt.Errorf("no machine %s", id)
+	}
+	delete(w.machines, id)
+	gm.stop()
+	<-gm.done
+	gm.m.Close()
+	for deadline := time.Now().Add(20 * time.Second); w.online(id); time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			return fmt.Errorf("the relay still lists it online")
+		}
+	}
+	return nil
 }
 
 func (w *world) login(account, password string) error {
@@ -171,7 +267,7 @@ func main() {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	must(err)
 	go http.Serve(ln, rs.Handler())
-	w := &world{rs: rs, url: "http://" + ln.Addr().String()}
+	w := &world{rs: rs, url: "http://" + ln.Addr().String(), tmp: tmp, machines: map[string]*goMachine{}}
 	code, err := rs.SetupCode()
 	must(err)
 	enc := json.NewEncoder(os.Stdout)
@@ -180,7 +276,7 @@ func main() {
 	in := bufio.NewScanner(os.Stdin)
 	in.Buffer(make([]byte, 1<<20), 1<<20)
 	for in.Scan() {
-		var c struct{ Op, Account, Password, KeyID string }
+		var c struct{ Op, Account, Password, KeyID, Name, MachineID string }
 		must(json.Unmarshal(in.Bytes(), &c))
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		switch c.Op {
@@ -202,6 +298,13 @@ func main() {
 			must(enc.Encode(map[string]any{"err": errText(err)}))
 		case "stored":
 			must(enc.Encode(w.stored()))
+		case "machine":
+			id, err := w.machine(c.Account, c.Password, c.Name)
+			must(enc.Encode(map[string]any{"machineId": id, "err": errText(err)}))
+		case "machineState":
+			must(enc.Encode(w.machineState(c.MachineID)))
+		case "stopMachine":
+			must(enc.Encode(map[string]any{"err": errText(w.stopMachine(c.MachineID))}))
 		default:
 			must(fmt.Errorf("unknown op %q", c.Op))
 		}
@@ -209,5 +312,8 @@ func main() {
 	}
 	if w.pc != nil {
 		w.pc.Close()
+	}
+	for id := range w.machines {
+		w.stopMachine(id)
 	}
 }

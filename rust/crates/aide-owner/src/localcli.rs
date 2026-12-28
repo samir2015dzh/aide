@@ -195,10 +195,9 @@ impl Device {
         serde_json::from_slice(&out.stdout).map_err(|e| e.to_string())
     }
 
-    /// `LocalCLI` is this computer's CLI as `aide auth status` reports it.
-    ///
-    /// The CLI's name and grant as this device lists the owner's agents
-    /// (Go's ListClients) come with O1.3, which lists them.
+    /// `LocalCLI` is this computer's CLI as `aide auth status` reports it:
+    /// logged in as the owner's, its name and grant as this device lists the
+    /// owner's agents.
     pub async fn local_cli(&self) -> LocalCLI {
         let mut out = LocalCLI { found: cli_program().is_some(), ..Default::default() };
         if !out.found {
@@ -217,8 +216,20 @@ impl Device {
                 out.logged_in = true;
                 out.label = id.client;
                 out.client_id = id.client_id;
-                let owner_id = self.owner().state.lock().unwrap().owner_id.clone();
+                let o = self.owner();
+                let owner_id = o.state.lock().unwrap().owner_id.clone();
                 out.same_owner = !owner_id.is_empty() && id.owner_id == owner_id;
+                if out.same_owner
+                    && let Ok(list) = o.list_clients().await
+                {
+                    // Its name and grant as this device lists the owner's agents.
+                    for c in list.iter().filter(|c| c.client_id == out.client_id && !c.revoked) {
+                        out.grant_id = c.grant_id.clone();
+                        if !c.label.is_empty() {
+                            out.label = c.label.clone();
+                        }
+                    }
+                }
             }
         }
         out
