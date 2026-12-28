@@ -167,9 +167,10 @@ pub(crate) fn repo_of(path: &str) -> String {
 }
 
 /// `diffCommands` (diffbinary.go, M3.3): the git commands whose output is
-/// the diff from revs[0] to revs[1].
-pub(crate) async fn diff_commands(_dir: &str, _from: &str, _to: &str) -> Result<Vec<Vec<String>>> {
-    Err(crate::cerr(ErrorCode::Unimplemented, "a session's diff is not on this machine yet (M3.3)"))
+/// the diff from revs[0] to revs[1]. Until M3.3 splits out the big binary
+/// files, the whole diff with their contents (M3.4's worktrees need one).
+pub(crate) async fn diff_commands(_dir: &str, from: &str, to: &str) -> Result<Vec<Vec<String>>> {
+    Ok(vec![vec!["diff".into(), "--binary".into(), from.into(), to.into()]])
 }
 
 // The calls of M3.3's, until it ports them (M1.5's dispatch calls them).

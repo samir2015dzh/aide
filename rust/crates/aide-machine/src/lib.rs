@@ -51,7 +51,6 @@ mod pending_m22;
 mod pending_m24;
 mod pending_m26;
 mod pending_m31;
-mod pending_m34;
 // M1.1: the state slots of the wave-3 batches (`Machine`'s fields).
 mod m3_1_state;
 mod m3_2_state;
@@ -107,6 +106,10 @@ mod agentsteady;
 // M5.2
 mod agysessions;
 mod services_m52;
+// M3.4
+mod services_m34;
+mod workspace;
+mod workspacereq;
 
 pub use checks::{AGENTS_FRESH, AGENTS_ONCE, Checked, wait_checked};
 pub use config::{

@@ -17,7 +17,6 @@ use buffa::Enumeration as _;
 
 use super::*;
 use crate::Project;
-use crate::pending_m34::{ws_cleanup_stale, ws_create, ws_restore};
 
 /// `retryFactors` scale Limits.retry_delay, one per automatic retry of a
 /// turn.
@@ -145,33 +144,13 @@ impl Sessions {
                 (st.row.base_commit.clone(), st.row.branch.clone())
             };
             let base_ref = if base_ref.is_empty() { proj.default_base_ref.clone() } else { base_ref };
-            let made = tokio::select! {
-                _ = cancel.cancelled() => Err(crate::plain("context canceled")),
-                r = async {
-                    if !branch.is_empty() {
-                        // The directory can disappear while the branch still
-                        // holds earlier turns: that work comes back, the base
-                        // stays.
-                        ws_restore(&proj.path, &id).await.map(|_| (base_ref.clone(), branch.clone()))
-                    } else {
-                        crate::pending_m34::fetch_repo(&self, &l, &proj.path).await?;
-                        // An earlier start interrupted before its branch was
-                        // stored may have left one behind.
-                        ws_cleanup_stale(&proj.path, &id).await;
-                        ws_create(&self, &proj.path, &base_ref, &id).await
-                    }
-                } => r,
-            };
-            let (base, branch) = match made {
+            let (base, branch) = match self.ws_prepare(&cancel, &l, &proj, &base_ref, &branch, &id).await {
                 Ok(v) => v,
                 Err(e) => {
-                    self.start_fail(&l, &cancel, aide_provider::Error::new(crate::text(&e)));
+                    self.start_fail(&l, &cancel, e);
                     return;
                 }
             };
-            if let Err(e) = crate::pending_m34::ws_copy_included(&proj.path, &id).await {
-                self.warn("copying .worktreeinclude files", &[("session", id.clone()), ("err", go_text(&e))]);
-            }
             let copy_from = {
                 let mut st = l.mu.lock().unwrap();
                 let from = std::mem::take(&mut st.copy_dirty_from);
@@ -242,7 +221,7 @@ impl Sessions {
             }
             spec.mcp_servers.extend(st.row.meta.mcp_servers.iter().map(|m| m.server()));
             spec.instructions =
-                combine_instructions(&[&crate::pending_m34::workspace_prompt(&proj.path), &st.row.meta.system_prompt]);
+                combine_instructions(&[&crate::workspacereq::workspace_prompt(&proj.path), &st.row.meta.system_prompt]);
             spec.project = proj.id.clone();
             // Held to its project's preset as it is now (工单 #200), resumed
             // too.
@@ -1261,7 +1240,7 @@ impl Sessions {
             let in_place = st.row.workspace == Workspace::WORKSPACE_IN_PLACE;
             // In place: no snapshots, the directory and its git are the
             // owner's.
-            let edits = st.may_have_edits && !self.ws_none() && !in_place && crate::pending_m34::SNAPSHOTS;
+            let edits = st.may_have_edits && !self.ws_none() && !in_place;
             st.may_have_edits = false;
             st.tools.clear();
             (
@@ -1344,7 +1323,7 @@ impl Sessions {
         }
         self.saw_sign_in(&agent, &account, tc.failure.as_option());
         let (commit, turn_stat, err) = if edits {
-            match crate::pending_m34::ws_snapshot(&repo, &id, turn).await {
+            match self.ws().snapshot(&crate::workspace::Ctx::none(), &repo, &id, turn).await {
                 Ok((c, st)) => (c, st, None),
                 Err(e) => (String::new(), DiffStat::default(), Some(e)),
             }
@@ -1532,7 +1511,7 @@ impl Sessions {
                     st.stat_pending = false;
                     (st.repo.clone(), st.row.base_commit.clone(), st.last_commit.clone())
                 };
-                let res = crate::pending_m34::diff_stat(&repo, &base, &head).await;
+                let res = crate::workspace::diff_stat(&repo, &base, &head).await;
                 let again = {
                     let mut st = l.mu.lock().unwrap();
                     if let Ok(d) = res

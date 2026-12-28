@@ -25,7 +25,7 @@ fn harness() -> (tempfile::TempDir, Arc<Machine>) {
     // Its sessions stay queued: they start no agent (M1.6's tests do).
     n.sessions.prepares.store(false, std::sync::atomic::Ordering::SeqCst);
     let dir = d.path().join("demo");
-    std::fs::create_dir_all(&dir).unwrap();
+    crate::workspace::tests::test_repo_at(&dir, &[]);
     n.st.put_project(&Project { id: "demo".into(), path: dir.to_string_lossy().into_owned(), ..Default::default() })
         .unwrap();
     (d, n)
@@ -61,8 +61,14 @@ async fn start(n: &Machine, p: &Principal, prompt: &str) -> String {
     n.sessions.start(p, &req).await.unwrap().session_id
 }
 
-/// The session as a turn that ended leaves it: idle, after turns turns.
+/// The session as a turn that ended leaves it: idle, after turns turns,
+/// with the worktree its start made (M3.4's real worktrees).
 fn settle_idle(n: &Machine, id: &str, turns: u32) {
+    if !n.sessions.ws_exists(id) {
+        let repo = n.st.project("demo").unwrap().unwrap().path;
+        let wt = n.sessions.ws_path(id);
+        crate::workspace::tests::git_out(&repo, &["worktree", "add", "-q", "-b", &format!("aide/{id}"), &wt, "HEAD"]);
+    }
     let l = n.sessions.live(id).unwrap();
     let mut st = l.mu.lock().unwrap();
     st.pending = Message::default();
