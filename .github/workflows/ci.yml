@@ -302,6 +302,32 @@ jobs:
       # Licenses (permissive only, THIRD_PARTY_LICENSES.md) and sources (crates.io
       # only); known vulnerabilities are the daily vulnerabilities job's.
       - run: cargo deny --locked check bans licenses sources
+  # The Rust crates that differ by platform (工单 #320 A3: named pipes,
+  # LockFileEx, the Task Scheduler, the registry), on Windows: linted and
+  # tested there, their Go ends included. macOS runs them in rust-mac.yml.
+  rust-windows:
+    needs: select
+    if: needs.select.outputs.rust == 'true' && github.event_name != 'schedule'
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: rustup toolchain install stable --profile minimal --component clippy && rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: rust-${{ runner.os }}-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: rust-${{ runner.os }}-
+      - run: cargo clippy --locked --all-targets -p aide-base -p aide-sqlite -p aide-identity -p aide-local -p aide-proc -p aide-sys -- -D warnings
+      - run: cargo test --locked --no-fail-fast -p aide-base -p aide-sqlite -p aide-identity -p aide-local -p aide-proc -p aide-sys
   # The Rust relay's image (deploy/relay/Dockerfile.rust), built and started
   # when rust/ or what builds it changed; pushed only by relay-image.yml.
   rust-image:

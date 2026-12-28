@@ -6,6 +6,7 @@
 //! `filepath.Join` joins and cleans them, so that what is written here
 //! names the same file Go's code names.
 
+#[cfg(not(windows))]
 use std::path::Path;
 
 use crate::{brandenv, legacy};
@@ -164,7 +165,8 @@ fn from_slash(p: &str) -> String {
 
 /// Go's `filepath.Join`: the elements that are not empty, joined and
 /// cleaned; "" if all are.
-fn join(elems: &[&str]) -> String {
+#[cfg(not(windows))]
+pub fn join(elems: &[&str]) -> String {
     let parts: Vec<&str> = elems.iter().copied().filter(|e| !e.is_empty()).collect();
     if parts.is_empty() {
         return String::new();
@@ -172,14 +174,49 @@ fn join(elems: &[&str]) -> String {
     clean(&parts.join(&SEP.to_string()))
 }
 
+/// Go's `filepath.Join` on Windows (`crate::winpath`): a drive's relative
+/// path stays relative (`C:` and `run` make `C:run`).
+#[cfg(windows)]
+pub fn join(elems: &[&str]) -> String {
+    crate::winpath::join(elems)
+}
+
 /// Go's `filepath.Abs`: p made absolute with the working directory, and
 /// cleaned.
+#[cfg(not(windows))]
 fn abs(p: &str) -> String {
     if Path::new(p).is_absolute() {
         return clean(p);
     }
     let wd = std::env::current_dir().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
     join(&[&wd, p])
+}
+
+/// Go's `filepath.Abs` on Windows: GetFullPathNameW's answer (what
+/// `syscall.FullPath` asks), for every path, rooted ones and a drive's
+/// relative ones too, cleaned; "" where Windows gives none (Go's error,
+/// which its callers here ignore).
+#[cfg(windows)]
+fn abs(p: &str) -> String {
+    use windows_sys::Win32::Storage::FileSystem::GetFullPathNameW;
+    let p = if p.is_empty() { "." } else { p };
+    if p.contains('\0') {
+        return String::new();
+    }
+    let wide: Vec<u16> = p.encode_utf16().chain(std::iter::once(0)).collect();
+    let mut buf = vec![0u16; 260];
+    loop {
+        // SAFETY: wide is NUL-terminated; buf holds buf.len() units.
+        let n = unsafe { GetFullPathNameW(wide.as_ptr(), buf.len() as u32, buf.as_mut_ptr(), std::ptr::null_mut()) }
+            as usize;
+        if n == 0 {
+            return String::new();
+        }
+        if n <= buf.len() {
+            return clean(&String::from_utf16_lossy(&buf[..n]));
+        }
+        buf.resize(n, 0);
+    }
 }
 
 /// The first 8 bytes of SHA-256 of s, in hex (`fmt.Sprintf("%x", h[:8])`).
@@ -191,47 +228,14 @@ fn short_hash(s: &str) -> String {
 
 /// Go's `filepath.Clean`.
 #[cfg(not(windows))]
-fn clean(p: &str) -> String {
+pub fn clean(p: &str) -> String {
     crate::gourl::clean_path(p)
 }
 
-/// Go's `filepath.Clean` on Windows: the volume name kept as it is, the
-/// rest cleaned as `path.Clean` cleans it, with backslashes.
+/// Go's `filepath.Clean` on Windows (`crate::winpath`).
 #[cfg(windows)]
-fn clean(p: &str) -> String {
-    let (v, rest) = p.split_at(volume_len(p));
-    if rest.is_empty() {
-        let b = p.as_bytes();
-        if v.len() > 1 && matches!(b[0], b'\\' | b'/') && matches!(b[1], b'\\' | b'/') {
-            return from_slash(p);
-        }
-        return format!("{p}.");
-    }
-    format!("{v}{}", crate::gourl::clean_path(&rest.replace('\\', "/")).replace('/', "\\"))
-}
-
-/// Go's `volumeNameLen` on Windows: "C:", or "\\host\share".
-#[cfg(windows)]
-fn volume_len(p: &str) -> usize {
-    let b = p.as_bytes();
-    if b.len() >= 2 && b[1] == b':' && b[0].is_ascii_alphabetic() {
-        return 2;
-    }
-    let sep = |c: u8| c == b'\\' || c == b'/';
-    if b.len() < 3 || !sep(b[0]) || !sep(b[1]) {
-        return 0;
-    }
-    let mut n = 2;
-    while n < b.len() && !sep(b[n]) {
-        n += 1;
-    }
-    if n < b.len() {
-        n += 1;
-        while n < b.len() && !sep(b[n]) {
-            n += 1;
-        }
-    }
-    n
+pub fn clean(p: &str) -> String {
+    crate::winpath::clean(p)
 }
 
 #[cfg(unix)]
@@ -440,7 +444,7 @@ mod tests {
     }
 
     fn write(f: &str) {
-        std::fs::create_dir_all(Path::new(f).parent().unwrap()).unwrap();
+        std::fs::create_dir_all(std::path::Path::new(f).parent().unwrap()).unwrap();
         std::fs::write(f, "x").unwrap();
     }
 

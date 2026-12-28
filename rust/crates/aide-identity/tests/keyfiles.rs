@@ -7,6 +7,7 @@
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::sync::OnceLock;
 
 use aide_identity::gox509::{Pkcs8Key, parse_pkcs8_private_key};
 use aide_identity::{Signer, SoftwareKey, gopem, marshal_public_key, random_code};
@@ -22,17 +23,24 @@ struct Go {
 
 impl Go {
     fn start() -> Go {
-        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
-        let bin = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("aide-identity-gokeys");
-        let st = Command::new("go")
-            .current_dir(&repo)
-            .args(["build", "-o"])
-            .arg(&bin)
-            .arg("./rust/crates/aide-identity/tests/testdata/gokeys")
-            .status()
-            .expect("go build");
-        assert!(st.success(), "go build of gokeys failed");
-        let mut child = Command::new(&bin).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().expect("gokeys");
+        // Built once for all the tests, which run at once: on Windows a
+        // program running cannot be written over.
+        static BIN: OnceLock<PathBuf> = OnceLock::new();
+        let bin = BIN.get_or_init(|| {
+            let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+            let bin = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+                .join(format!("aide-identity-gokeys{}", std::env::consts::EXE_SUFFIX));
+            let st = Command::new("go")
+                .current_dir(&repo)
+                .args(["build", "-o"])
+                .arg(&bin)
+                .arg("./rust/crates/aide-identity/tests/testdata/gokeys")
+                .status()
+                .expect("go build");
+            assert!(st.success(), "go build of gokeys failed");
+            bin
+        });
+        let mut child = Command::new(bin).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().expect("gokeys");
         let stdin = child.stdin.take().unwrap();
         let stdout = BufReader::new(child.stdout.take().unwrap());
         Go { _child: child, stdin, stdout }
@@ -425,7 +433,14 @@ fn key_files_cross() {
     let mut bad = Vec::new();
     for p in &paths {
         for create in [false, true] {
-            let want = go.ask(json!({"fn": if create { "loadOrCreate" } else { "load" }, "path": s(p)}));
+            let mut want = go.ask(json!({"fn": if create { "loadOrCreate" } else { "load" }, "path": s(p)}));
+            // LoadOrCreateKey gives the key it made with the error saving it
+            // (on Windows, a file where a folder should be is "not found",
+            // so one is made), and every caller drops it: only the error is
+            // seen, as Rust's Result gives it.
+            if want["err"] != "" {
+                want["pub"] = Value::Null;
+            }
             let got = rust_load(p, create);
             if got != want {
                 bad.push(format!("{} create={create}\n  go:   {want}\n  rust: {got}", s(p)));

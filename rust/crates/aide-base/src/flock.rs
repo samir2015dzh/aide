@@ -176,8 +176,10 @@ mod tests {
         let l = acquire(&dir).unwrap();
         let e = acquire(&dir).expect_err("locked twice");
         assert_eq!(e.to_string(), format!("another aided is already using {}", dir.display()));
-        assert_eq!(std::fs::read_to_string(dir.join("lock")).unwrap(), format!("{}\n", std::process::id()));
         l.release();
+        // Read once released: on Windows a locked byte cannot be read, by
+        // anyone (the lock is LockFileEx's, mandatory, as Go's).
+        assert_eq!(std::fs::read_to_string(dir.join("lock")).unwrap(), format!("{}\n", std::process::id()));
         acquire(&dir).unwrap().release();
         let _ = std::fs::remove_dir_all(&dir);
     }

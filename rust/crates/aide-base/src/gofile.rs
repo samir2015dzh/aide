@@ -32,7 +32,16 @@ pub fn path_error(op: &str, path: &Path, e: io::Error) -> io::Error {
 
 /// `os.ReadFile`.
 pub fn read_file(path: &Path) -> io::Result<Vec<u8>> {
-    let mut f = std::fs::File::open(path).map_err(|e| path_error("open", path, e))?;
+    let mut o = std::fs::OpenOptions::new();
+    o.read(true);
+    // Go opens with FILE_FLAG_BACKUP_SEMANTICS on Windows, so a directory
+    // opens and its read fails ("Incorrect function."), not its open.
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        o.custom_flags(windows_sys::Win32::Storage::FileSystem::FILE_FLAG_BACKUP_SEMANTICS);
+    }
+    let mut f = o.open(path).map_err(|e| path_error("open", path, e))?;
     let mut data = Vec::new();
     f.read_to_end(&mut data).map_err(|e| path_error("read", path, e))?;
     Ok(data)
@@ -116,9 +125,15 @@ fn not_a_directory() -> io::Error {
     {
         io::Error::from_raw_os_error(libc_enotdir())
     }
-    #[cfg(not(unix))]
+    // Go's syscall.ENOTDIR on Windows is ERROR_PATH_NOT_FOUND ("The system
+    // cannot find the path specified.").
+    #[cfg(windows)]
     {
-        io::Error::new(io::ErrorKind::NotADirectory, "The directory name is invalid.")
+        io::Error::from_raw_os_error(windows_sys::Win32::Foundation::ERROR_PATH_NOT_FOUND as i32)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        io::Error::new(io::ErrorKind::NotADirectory, "not a directory")
     }
 }
 
