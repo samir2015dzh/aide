@@ -44,7 +44,6 @@ mod views;
 mod workcount;
 mod writer;
 // M1.1: the stand-ins later batches replace.
-mod pending_m14;
 mod pending_m17;
 mod pending_m22;
 mod pending_m24;
@@ -75,6 +74,25 @@ mod selfupdate;
 mod services_m13;
 // M1.3: the stand-ins later batches replace.
 mod pending_m35;
+// M1.4
+mod background;
+mod chains;
+mod interruptions;
+mod kickoff;
+mod message;
+mod receiptack;
+mod sessionmeta;
+mod sessions;
+// M1.4: the stand-ins later batches replace.
+mod pending_m15;
+mod pending_m16;
+mod pending_m32;
+mod pending_m36;
+mod pending_m37;
+mod pending_m41;
+mod pending_m42;
+mod pending_m51;
+mod pending_m53;
 
 pub use checks::{AGENTS_FRESH, AGENTS_ONCE, Checked, wait_checked};
 pub use config::{
@@ -90,6 +108,7 @@ pub use ownerseam::{Host, Local};
 pub use projectname::folder_is_project;
 pub use roots::{OUTSIDE_ROOTS_REASON, is_outside_roots};
 pub use selfupdate::Updater;
+pub use sessions::Limits;
 pub use store::{Project, SessionRow, Store};
 
 /// The error the machine's calls answer: a Connect error, as the Go code's

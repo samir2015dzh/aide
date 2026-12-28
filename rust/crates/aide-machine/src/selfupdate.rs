@@ -47,7 +47,8 @@ impl Machine {
             }
         }
         let u = self.cfg.updater.as_ref().expect("an updater that is supported");
-        let r = u.update(now, Box::new(crate::pending_m14::busy)).await;
+        let s = self.sessions.clone();
+        let r = u.update(now, Box::new(move || s.busy())).await;
         let (detail, r) = match r {
             Ok(res) => (format!("{} → {}: {} (busy {})", res.version, res.latest, res.outcome, res.busy), Ok(res)),
             Err(e) => (go_text(&e), Err(cerr(ErrorCode::FailedPrecondition, go_text(&e)))),

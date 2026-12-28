@@ -21,3 +21,10 @@ pub(crate) fn audit_log(_r: AuditRecord) {}
 pub(crate) async fn check_erase(_n: &std::sync::Arc<crate::Machine>) -> bool {
     false
 }
+
+/// `sha` (audit.go): the start of s's SHA-256, as the audit log records
+/// what was sent without its text.
+pub(crate) fn sha(s: &str) -> String {
+    use sha2::Digest as _;
+    sha2::Sha256::digest(s.as_bytes())[..8].iter().map(|b| format!("{b:02x}")).collect()
+}

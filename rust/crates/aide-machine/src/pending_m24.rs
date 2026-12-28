@@ -16,3 +16,9 @@ pub(crate) fn normalize_models(models: Vec<Model>, _own_model: &str) -> Vec<Mode
 pub(crate) fn dsh_presets(_p: &dyn Provider) -> bool {
     false
 }
+
+/// `p.(*acp.Provider)`: an ACP agent (M2.4 asks
+/// `p.as_any().downcast_ref::<acp::Provider>()`).
+pub(crate) fn is_acp(_p: &dyn Provider) -> bool {
+    false
+}

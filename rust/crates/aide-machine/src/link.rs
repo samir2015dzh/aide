@@ -22,8 +22,8 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio_util::sync::CancellationToken;
 
 use crate::open::{K_MACHINE_CERT, K_ROOT_CHAIN, gone};
-use crate::pending_m14::{Principal, PrincipalKind};
 use crate::pending_m17::{AuditRecord, audit_log, check_erase};
+use crate::sessions::{Principal, PrincipalKind};
 use crate::{Machine, Result, cerr, plain, text};
 
 /// `ErrErased`: what `run` ends with once the owner's erase order came.
@@ -69,6 +69,8 @@ impl Machine {
         if !self.paired() {
             return Err(plain("this machine is not logged in yet; run `aided login <server>`"));
         }
+        self.sessions.recover()?;
+        self.await_unseen_receipts();
         let run = self.link.stop.child_token();
         {
             let run = run.clone();
@@ -81,6 +83,7 @@ impl Machine {
         }
         tokio::spawn(self.clone().serve_control(run.clone()));
         tokio::spawn(self.clone().serve_local(run.clone()));
+        tokio::spawn(self.clone().receipt_ack_watch(run.clone()));
         self.info(
             "aided machine running",
             &[("machine", self.machine_id.clone()), ("name", self.name()), ("relay", self.relay_url())],
