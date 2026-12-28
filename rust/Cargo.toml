@@ -1,7 +1,7 @@
 # Aide's Rust components (工单 #320): aide-relay first, protocol unchanged.
 [workspace]
 resolver = "3"
-members = ["crates/aide-base", "crates/aide-sqlite", "crates/aide-local", "crates/aide-sys", "crates/aide-proc", "crates/aide-proto", "crates/aide-identity", "crates/aide-yamux", "crates/aide-peer", "crates/aide-cli", "crates/aide-mcpgw", "crates/aide-owner", "crates/aide-relay"]
+members = ["crates/aide-base", "crates/aide-sqlite", "crates/aide-local", "crates/aide-sys", "crates/aide-proc", "crates/aide-proto", "crates/aide-identity", "crates/aide-yamux", "crates/aide-peer", "crates/aide-cli", "crates/aide-mcpgw", "crates/aide-owner", "crates/aide-mobile", "crates/aide-relay"]
 
 [workspace.package]
 edition = "2024"
@@ -16,6 +16,16 @@ connectrpc = { version = "0.10.0", default-features = false, features = ["json"]
 connectrpc-build = "0.10.0"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+
+# The phone core (aide-mobile, 工单 #320 O2) as the apps ship it: built by
+# apps/android/scripts/build-core.sh and apps/ios/scripts/build-core.sh with
+# AIDE_CORE=rust, small.
+[profile.mobile]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
 
 # Argon2id at Go's cost (64 MiB) takes seconds a hash unoptimized, and the
 # account tests hash many passwords.

@@ -165,6 +165,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "aide-mobile"
+version = "0.1.0"
+dependencies = [
+ "aide-owner",
+ "jni-sys",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "aide-owner"
 version = "0.1.0"
 dependencies = [
@@ -1790,6 +1800,25 @@ checksum = "c7b1af7547d47354bc438d797e3854601bde8f8d185780c5ba4ab27afa54f1ba"
 dependencies = [
  "jiff-core",
  "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "jni-sys"
+version = "0.4.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c6377a88cb3910bee9b0fa88d4f42e1d2da8e79915598f65fb0c7ee14c878af2"
+dependencies = [
+ "jni-sys-macros",
+]
+
+[[package]]
+name = "jni-sys-macros"
+version = "0.4.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "38c0b942f458fe50cdac086d2f946512305e5631e720728f2a61aabcd47a6264"
+dependencies = [
  "quote",
  "syn 2.0.119",
 ]

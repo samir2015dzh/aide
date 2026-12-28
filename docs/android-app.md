@@ -230,6 +230,9 @@ adb install -r apps/android/build/Aide-0.0.0-dev.apk
 whose `preBuild` runs `build-core.sh` (gomobile bind for `android/arm64`
 and `android/amd64`, skipped when nothing in Go changed; `FORCE=1` builds
 again), then `assembleRelease` and the unit tests (`SKIP_TESTS=1` skips them).
+`AIDE_CORE=rust` builds the same `aidecore.aar` from the Rust core instead
+(`rust/crates/aide-mobile`, 工单 #320 O2: cargo with the NDK's clang, the
+same Java names, so the app is unchanged); Go's stays the default.
 `VERSION=0.1.2` stamps the version, and the `versionCode` Android compares
 before installing over the app: `major×1 000 000 + minor×1 000 + patch`
 (1 002 003 for 1.2.3; a pre-release such as `1.2.3-rc1` takes its base
