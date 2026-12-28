@@ -14,7 +14,7 @@
 //! Not here: the machine's choice between the plan usage sources
 //! (claudeusage.go) and its service of the desktop app's sessions
 //! (claudesessions.go) are aide-machine's. Windows' running programs and
-//! Store packages are M6's: here they are none.
+//! Store packages are winapps.rs' (none off Windows).
 //!
 //! # From Go's goroutines
 //!

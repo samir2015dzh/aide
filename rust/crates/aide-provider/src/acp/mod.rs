@@ -82,7 +82,8 @@ pub struct Agent {
     /// Other forms of its program, looked for before paths: one found runs
     /// with its own args in place of the agent's.
     pub layouts: Vec<Layout>,
-    /// The names its Windows installers list it by (M6's lookup).
+    /// The names its Windows installers list it by, for finding command
+    /// where Windows says it is installed (windows_program).
     pub names: Vec<String>,
     /// Desktop apps whose own copy of the CLI is used when there is no
     /// other.
@@ -117,13 +118,18 @@ pub struct Layout {
     pub args: Vec<String>,
 }
 
-/// `App`: a desktop app (Electron) that keeps the agent's CLI as a script
-/// its executable runs as Node; paths inside the app's folder.
+/// `App`: a desktop app (Electron, macOS or Windows) that keeps the
+/// agent's CLI as a script its executable runs as Node; paths are inside
+/// the app's folder, looked for in the user's Applications (a Mac's) or
+/// Programs (Windows), then the system's, then (Windows) wherever Windows
+/// says it is installed (its uninstall entry, App Paths, the program
+/// running now), with any of windows.exes as its executable.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct App {
     pub bundle: String,
     pub exec: String,
     pub script: String,
+    pub windows: crate::WindowsApp,
 }
 
 /// `Provider`: an ACP agent on this machine.
@@ -152,6 +158,9 @@ pub struct Provider {
     /// The folders desktop apps are looked for in (empty: the system's;
     /// tests set their own).
     pub(crate) app_dirs: Vec<String>,
+    /// Where Windows says an app is installed (None: as Windows says,
+    /// windows_app_dirs; tests set their own).
+    pub(crate) windows_dirs: Option<Vec<String>>,
     /// How long Antigravity's /usage waits for its commands (None:
     /// agyusage::OFFERS_WAIT).
     pub(crate) usage_offers_wait: Option<Duration>,
@@ -294,9 +303,12 @@ impl Provider {
         for x in &a.paths {
             extra.push(if is_abs(x) { x.clone() } else { aide_base::paths::join(&[&home, &from_slash(x)]) });
         }
-        // Windows' own record of where it is installed (WindowsProgram) is
-        // M6's.
-        look_path(&a.command, &search_path(&self.path_env), &extra)
+        let bin = look_path(&a.command, &search_path(&self.path_env), &extra);
+        if !bin.is_empty() {
+            return bin;
+        }
+        let names: Vec<&str> = a.names.iter().map(String::as_str).collect();
+        crate::windows_program(&a.command, &names)
     }
 
     /// `args`: what bin runs with after pre: its layout's arguments when
@@ -335,6 +347,12 @@ impl Provider {
             if !app.is_empty() && self.binary.is_empty() {
                 info.problem = Problem::AppWithoutCli;
                 info.detail = app;
+            } else {
+                let dir = self.windows_app_without_cli();
+                if !dir.is_empty() {
+                    info.problem = Problem::AppWithoutCli;
+                    info.detail = dir;
+                }
             }
             return info;
         }
