@@ -1,7 +1,6 @@
 //! Command aide-relay runs the self-hosted Aide relay: the Rust build of
 //! `cmd/aide-relay` (工单 #320). Its commands, flags, environment and
-//! texts are the Go command's; `serve --mcp` is not here (the MCP gateway
-//! stays in the Go relay).
+//! texts are the Go command's.
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -89,13 +88,13 @@ struct ServeArgs {
     /// serve /metrics on this loopback address
     #[arg(long = "debug-addr", default_value = "")]
     debug_addr: String,
-    /// not in this build: the Go relay serves MCP (or AIDE_RELAY_MCP=1)
+    /// also serve MCP at <public URL>/mcp/<key> for remote agent products (Claude, ChatGPT, Codex, ...); this server then holds the keys of the MCP connections made with your account (or AIDE_RELAY_MCP=1)
     #[arg(long, num_args = 0..=1, default_missing_value = "true")]
     mcp: Option<bool>,
     /// the URL people reach this relay at, behind a proxy that serves HTTPS (default: from --domain, else the listen address; or AIDE_RELAY_PUBLIC_URL)
     #[arg(long = "public-url")]
     public_url: Option<String>,
-    /// addresses or CIDR prefixes of the reverse proxies in front of this relay: only the MCP gateway uses them (or AIDE_RELAY_TRUSTED_PROXIES)
+    /// addresses or CIDR prefixes, comma-separated, of the reverse proxies in front of this relay: the MCP gateway's per-address limits then count the caller they name in X-Forwarded-For (default none: the peer's address; or AIDE_RELAY_TRUSTED_PROXIES)
     #[arg(long = "trusted-proxy")]
     trusted_proxy: Option<String>,
     /// write notifications to files in this directory instead of sending them (tests)
@@ -157,11 +156,7 @@ async fn serve(a: ServeArgs) -> Result<(), String> {
     let data_dir = a.data.get();
     let domain = a.domain.clone().unwrap_or_else(|| env::get("RELAY_DOMAIN"));
     let public_url = a.public_url.clone().unwrap_or_else(|| env::get("RELAY_PUBLIC_URL"));
-    if a.mcp.unwrap_or_else(|| env::bool("RELAY_MCP")) {
-        return Err(
-            "serve --mcp: the Rust build of aide-relay has no MCP gateway yet; run the Go relay image for it".into()
-        );
-    }
+    let with_mcp = a.mcp.unwrap_or_else(|| env::bool("RELAY_MCP"));
     let n = raise_no_file();
     if n > 0 {
         log::info("open file limit", &[("soft", n.to_string())]);
@@ -173,20 +168,37 @@ async fn serve(a: ServeArgs) -> Result<(), String> {
             log::warn("debug server stopped", &[("err", e)]);
         });
     }
+    let mut mcp = String::new();
+    if with_mcp {
+        let public = if public_url.is_empty() {
+            default_public_url(&domain, &a.tls_cert, &a.listen)
+        } else {
+            public_url.clone()
+        };
+        mcp = mcp_address(&data_dir, public.trim_end_matches('/'), false)?;
+    }
     let srv = Server::open(Config {
         data_dir: data_dir.clone(),
         push_spool: (!a.push_spool.is_empty()).then(|| PathBuf::from(&a.push_spool)),
         setup_code_ttl: a.ttl.get()?,
+        mcp_url: mcp.clone(),
         ..Default::default()
     })?;
-    let r = run(&a, &srv, &data_dir, &domain, &public_url).await;
+    let r = run(&a, &srv, &data_dir, &domain, &public_url, &mcp).await;
     if tokio::time::timeout(Duration::from_secs(5), srv.close()).await.is_err() {
         log::warn("relay: connections still open after 5s; exiting", &[]);
     }
     r
 }
 
-async fn run(a: &ServeArgs, srv: &Arc<Server>, data_dir: &Path, domain: &str, public_url: &str) -> Result<(), String> {
+async fn run(
+    a: &ServeArgs,
+    srv: &Arc<Server>,
+    data_dir: &Path,
+    domain: &str,
+    public_url: &str,
+    mcp: &str,
+) -> Result<(), String> {
     let public =
         if public_url.is_empty() { default_public_url(domain, &a.tls_cert, &a.listen) } else { public_url.to_string() };
     // Without a domain or an HTTPS proxy: say what that leaves open. (The Go
@@ -196,6 +208,9 @@ async fn run(a: &ServeArgs, srv: &Arc<Server>, data_dir: &Path, domain: &str, pu
         eprint!(
             "\n  Plain HTTP, not encrypted on the way: the setup code, the account's\n  password as it logs in, and which machines are online can be seen on the\n  network.\n  For HTTPS, give it a domain (AIDE_RELAY_DOMAIN, --domain), or put an HTTPS\n  proxy in front and set AIDE_RELAY_PUBLIC_URL (--public-url).\n"
         );
+        if !mcp.is_empty() {
+            eprintln!("  Claude, ChatGPT and other MCP apps need HTTPS: they won't connect.");
+        }
     }
     let (code, until) = srv.setup_code_until()?;
     if !code.is_empty() {
@@ -206,6 +221,12 @@ async fn run(a: &ServeArgs, srv: &Arc<Server>, data_dir: &Path, domain: &str, pu
     }
     let stop = shutdown_signal();
     tokio::pin!(stop);
+    let mut gw = None;
+    if !mcp.is_empty() {
+        let list = a.trusted_proxy.clone().unwrap_or_else(|| env::get("RELAY_TRUSTED_PROXIES"));
+        let proxies = parse_prefixes(&list).map_err(|e| format!("--trusted-proxy: {e}"))?;
+        gw = Some(srv.start_gateway(mcp, proxies)?);
+    }
     // Each case binds its address before it says it listens: tests and
     // scripts wait for that line.
     if !domain.is_empty() {
@@ -235,6 +256,9 @@ async fn run(a: &ServeArgs, srv: &Arc<Server>, data_dir: &Path, domain: &str, pu
             _ = srv.clone().serve(ln) => {}
             _ = &mut stop => {}
         }
+    }
+    if let Some(g) = gw {
+        g.close().await;
     }
     Ok(())
 }
@@ -521,15 +545,68 @@ fn mcp_url(a: McpUrlArgs) -> Result<(), String> {
             Some(i) => addr[..i].to_string(),
             None => return Err(format!("{}: not an MCP address", p.display())),
         };
-        addr = format!("{public}/mcp/{}", aide_identity::random_code(26).to_lowercase());
-        std::fs::create_dir_all(&data_dir).map_err(|e| e.to_string())?;
-        write_private(&p, format!("{addr}\n").as_bytes())?;
+        addr = mcp_address(&data_dir, &public, true)?;
         eprintln!(
             "A new key: restart the relay to use it. Apps connected with the old address must connect again with this one."
         );
     }
     println!("{addr}");
     Ok(())
+}
+
+/// `mcpAddress`: the relay's MCP address, <public URL>/mcp/<key>. The key
+/// keeps anyone without the address from connecting; it is kept in
+/// <data-dir>/mcp-url, made on first use, and made anew with renew.
+fn mcp_address(data_dir: &Path, public: &str, renew: bool) -> Result<String, String> {
+    let p = data_dir.join("mcp-url");
+    let mut key = String::new();
+    match std::fs::read_to_string(&p) {
+        Ok(b) => {
+            let old = b.trim();
+            if let Some(i) = old.rfind("/mcp/") {
+                key = old[i + "/mcp/".len()..].to_string();
+            }
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(format!("open {}: {e}", p.display())),
+    }
+    if key.is_empty() || renew {
+        key = aide_identity::random_code(26).to_lowercase();
+    }
+    let addr = format!("{public}/mcp/{key}");
+    std::fs::create_dir_all(data_dir).map_err(|e| e.to_string())?;
+    write_private(&p, format!("{addr}\n").as_bytes())?;
+    Ok(addr)
+}
+
+/// `parsePrefixes`: a comma-separated list of addresses and CIDR prefixes.
+fn parse_prefixes(list: &str) -> Result<Vec<(std::net::IpAddr, u8)>, String> {
+    use std::net::IpAddr;
+    let unmap = |a: IpAddr| match a {
+        IpAddr::V6(v6) => v6.to_ipv4_mapped().map(IpAddr::V4).unwrap_or(a),
+        a => a,
+    };
+    let mut out = Vec::new();
+    for f in list.split(',').map(str::trim).filter(|f| !f.is_empty()) {
+        let bad = || format!("{f:?} is not an address or a CIDR prefix");
+        if let Some((a, bits)) = f.split_once('/') {
+            let a: IpAddr = a.parse().map_err(|_| bad())?;
+            let max = if a.is_ipv4() { 32 } else { 128 };
+            let ok =
+                !bits.is_empty() && bits.bytes().all(|b| b.is_ascii_digit()) && (bits == "0" || !bits.starts_with('0'));
+            let bits: u8 = bits.parse().ok().filter(|b| ok && *b <= max).ok_or_else(bad)?;
+            out.push((a, bits));
+        } else {
+            // An IPv6 zone is dropped (netip.PrefixFrom).
+            let bare = match f.split_once('%') {
+                Some((a, zone)) if a.contains(':') && !zone.is_empty() => a,
+                _ => f,
+            };
+            let a = unmap(bare.parse().map_err(|_| bad())?);
+            out.push((a, if a.is_ipv4() { 32 } else { 128 }));
+        }
+    }
+    Ok(out)
 }
 
 fn write_private(p: &Path, b: &[u8]) -> Result<(), String> {
@@ -560,5 +637,22 @@ fn setup_code_valid(until: Option<SystemTime>) -> String {
     match until {
         None => String::new(),
         Some(t) => format!(" (valid until {}; then aide-relay setup-code prints a new one)", gofmt::utc_minute(t)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What Go's parsePrefixes made of each (netip, probed).
+    #[test]
+    fn parses_prefixes_as_go() {
+        let ok =
+            parse_prefixes(" 10.1.2.3/8, ::1,::ffff:10.1.2.3 , ,fe80::1%eth0,1.2.3.4/0,::ffff:10.1.2.0/120").unwrap();
+        let got: Vec<String> = ok.iter().map(|(a, b)| format!("{a}/{b}")).collect();
+        assert_eq!(got, ["10.1.2.3/8", "::1/128", "10.1.2.3/32", "fe80::1/128", "1.2.3.4/0", "::ffff:10.1.2.0/120"]);
+        for bad in ["1.2.3.4/33", "1.2.3.4/08", "1.2.3.4/", "x", "1.2.3.4/+8", "01.2.3.4", "fe80::1%eth0/64"] {
+            assert_eq!(parse_prefixes(bad), Err(format!("{bad:?} is not an address or a CIDR prefix")), "{bad}");
+        }
     }
 }

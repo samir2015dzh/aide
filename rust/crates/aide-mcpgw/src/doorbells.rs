@@ -38,7 +38,7 @@ const MINUTE: i64 = 60_000;
 
 /// `ringAgain`: a doorbell whose messages still wait rings again this long
 /// after its last ring, then this long.
-const RING_AGAIN: [i64; 2] = [15 * MINUTE, 60 * MINUTE];
+pub(crate) const RING_AGAIN: [i64; 2] = [15 * MINUTE, 60 * MINUTE];
 
 /// `loopEvery`: the gateway's loop's beat.
 pub(crate) const LOOP_EVERY: Duration = Duration::from_secs(5);
@@ -189,7 +189,7 @@ pub(crate) fn inbox_uri(client_id: &str, name: &str) -> String {
 }
 
 /// `ringText`.
-fn ring_text(name: &str) -> String {
+pub(crate) fn ring_text(name: &str) -> String {
     if name.is_empty() {
         return "Messages are waiting for you in Aide: call message_list, with as set to your own name if you use one (or run: aide message list), handle them, then acknowledge each.".into();
     }
@@ -211,7 +211,7 @@ fn try_text(name: &str) -> String {
 }
 
 /// `ringBody`, as json.Marshal writes it.
-fn ring_body(kind: &str, as_name: &str, waiting: usize, text: &str) -> Vec<u8> {
+pub(crate) fn ring_body(kind: &str, as_name: &str, waiting: usize, text: &str) -> Vec<u8> {
     let mut out = String::from("{\"type\":");
     crate::goval::write_string(&mut out, kind);
     if !as_name.is_empty() {
@@ -466,9 +466,10 @@ impl Gateway {
             Some(r) if !r.is_empty() => aide_identity::normalize_name(r).unwrap_or_default(),
             _ => String::new(),
         };
-        let (g, owner, inbox) = (self.clone(), owner_id.to_string(), inbox.to_string());
-        tokio::spawn(async move { g.ring_for(owner, inbox, want, 0) });
-        // Pushes over the agent's own MCP connection come with R1c-6.
+        let inbox_ref = inbox;
+        let (g, owner, inbox, name) = (self.clone(), owner_id.to_string(), inbox.to_string(), want.clone());
+        tokio::spawn(async move { g.ring_for(owner, inbox, name, 0) });
+        self.push_for(owner_id, inbox_ref, &want); // and over its own MCP connection (push.rs)
     }
 
     /// `ringFor`: rings the doorbell a message to name rings; a lookup that
@@ -1264,12 +1265,6 @@ impl Gateway {
             o.insert("reason".into(), Val::Str(r));
         }
         out
-    }
-
-    /// `pushStatus`: the inbox's push subscription.
-    pub(crate) fn push_status(&self, c: &Connection, name: &str) -> Val {
-        // Subscriptions come with R1c-6: none is open before.
-        val_obj! {"uri" => inbox_uri(&agent_id(c), name), "subscribed" => false}
     }
 }
 

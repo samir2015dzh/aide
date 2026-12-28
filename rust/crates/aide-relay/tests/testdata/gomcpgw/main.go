@@ -103,6 +103,13 @@ func serve(key string) {
 	mux := http.NewServeMux()
 	rs.Mount(mux)
 	gw.Mount(mux)
+	// An address without the key, or with a wrong one (as cmd/aide-relay
+	// serve --mcp answers it).
+	noKey := func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "This server's MCP address has a key in it. Copy it in Aide: Settings › Connect › Assistants. Or run aide-relay mcp-url on the server.", http.StatusNotFound)
+	}
+	mux.HandleFunc("/mcp", noKey)
+	mux.HandleFunc("/mcp/", noKey)
 	go http.Serve(ln, mux)
 	code, _ := rs.SetupCode()
 	must(setUp(url, code))

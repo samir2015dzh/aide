@@ -30,8 +30,6 @@ Going back is the same with the Go image: each reads what the other wrote
 
 ## What it does not do
 
-- **No MCP gateway.** `serve --mcp` and `AIDE_RELAY_MCP=1` are refused with an
-  error. A server with the MCP gateway on keeps the Go image.
 - **Its own certificate cache.** With `--domain` it keeps Let's Encrypt
   certificates in `/data/acme`, not in Go's cache, so the first start asks for
   a new certificate (TLS-ALPN-01 on port 443; Go also answers HTTP-01 on 80).
@@ -49,4 +47,5 @@ Going back is the same with the Go image: each reads what the other wrote
 - `rust-image`: the image is built, started, and answers `/healthz`, when
   `rust/` or the files that build it change.
 - `rust-e2e`, daily: the whole end-to-end suite with Go's `aided` and `aide`
-  and the Rust `aide-relay`, but for the tests that need `serve --mcp`.
+  and the Rust `aide-relay`, the tests of its MCP gateway (`serve --mcp`)
+  included.
