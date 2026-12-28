@@ -286,9 +286,9 @@ impl Machine {
     /// `forgetSession`: drops what the machine keeps per session, once the
     /// session is archived or deleted (work order #40): its tools token
     /// (unarchived, it gets a new one), the chain it last took and the
-    /// messages its turn took. A managed workspace's requests (M3.4), its
-    /// usage tokens (M4.x) and its rooms' links (M3.1) are those batches'
-    /// to drop with it.
+    /// messages its turn took, and its rooms' links. A managed workspace's
+    /// requests (M3.4) and its usage tokens (M4.x) are those batches' to
+    /// drop with it.
     pub(crate) fn forget_session(&self, id: &str) {
         {
             let mut t = self.tools();
@@ -297,6 +297,7 @@ impl Machine {
             }
         }
         self.chains.forget(id);
+        self.forget_room_links(id);
     }
 
     /// `mcpServers`: the tools a session's coding agent gets.
