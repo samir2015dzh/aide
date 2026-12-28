@@ -1,18 +1,20 @@
 //! Claude Code in headless stream-json mode (Go's `internal/provider/claude`,
-//! its first half, 工单 #320 M2.1): finding the CLI and checking it, the
+//! 工单 #320 M2.1 and M2.2): finding the CLI and checking it, the
 //! stream-json protocol (`claude -p --input-format stream-json
 //! --output-format stream-json`), its process (an aide-provider [`Proc`]),
 //! Aide as its permission host (PreToolUse hooks for Aide's gate,
 //! can_use_tool for AskUserQuestion and for what Claude Code asks in one of
 //! its own modes), resume, titles, the background work it leaves running,
-//! and the record the Claude desktop app lists a new session by.
+//! and the record the Claude desktop app lists a new session by; its plan
+//! usage (the usage endpoint with the token found here, Claude Code's own
+//! cache of it, `claude -p /usage`, get_usage at a check), the models it
+//! lists, archiving in the desktop app, and the sessions the desktop app
+//! lists (read only).
 //!
-//! Not here yet (M2.2): its plan usage (usage.go, cliusage.go, the token
-//! and cache readers), the models it lists (models.go: a check on purpose
-//! falls back to [`models`], the aliases it takes), its archive and native
-//! sessions (archive.go, native.go), and the machine's reading of its
-//! session files. Windows' running programs and Store packages are M6's:
-//! here they are none.
+//! Not here: the machine's choice between the plan usage sources
+//! (claudeusage.go) and its service of the desktop app's sessions
+//! (claudesessions.go) are aide-machine's. Windows' running programs and
+//! Store packages are M6's: here they are none.
 //!
 //! # From Go's goroutines
 //!
@@ -24,15 +26,27 @@
 //! and another forwards the events to the session's [`Events`], also after
 //! the process ended, until the last one was taken.
 
+mod archive;
 mod background;
+mod cacheusage;
+mod cliusage;
 mod desktop;
 mod find;
+mod models;
 mod modes;
+mod native;
+mod oscrypt;
 mod session;
 mod titles;
+mod tokencache;
+mod usage;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_native;
+#[cfg(test)]
+mod tests_usage;
 
 use std::any::Any;
 use std::sync::{Arc, LazyLock, Mutex};
@@ -44,17 +58,22 @@ use regex::Regex;
 use serde_json::{Value, json};
 
 use crate::{
-    AccountReader, AccountReading, Check, Error, Home, Homed, Info, Model, Problem, Proc, StartSpec, Started, Updater,
-    exists, fail, probe, probe_env,
+    AccountReader, AccountReading, ArchiveReader, Archiver, Check, Error, Home, Homed, Info, Model, Problem, Proc,
+    StartSpec, Started, Updater, exists, fail, probe, probe_env,
 };
 
+pub use cacheusage::{CACHE_NONE, CACHE_OTHER_ACCOUNT, CACHE_UNREADABLE, CacheUsage};
+pub use cliusage::{CLI_FAILED, CLI_NO_READING, CLI_SESSION_ONLY, CLI_UNSUPPORTED, CLI_USAGE_ARGS, CliUsage, RunFn};
 pub use desktop::DesktopRecord;
 pub use find::UserDirs;
 pub use modes::{
     MODE_ACCEPT_EDITS, MODE_AUTO, MODE_BYPASS, MODE_DONT_ASK, MODE_MANUAL, MODE_PLAN, PERM_ALLOW, PERM_DENY, is_native,
     modes, native_modes, tier, within,
 };
+pub use native::{ERR_NO_SESSION, Places, Skip, list, places_for, read, repo_of};
+pub use oscrypt::KeyFn;
 pub use session::{ClaudeSession, Line, classify, result_failure};
+pub use usage::{Usage, UsageReader, Window};
 
 /// `HomeVar`: Claude Code keeps its sign-in and settings where
 /// CLAUDE_CONFIG_DIR says (工单 #191).
@@ -124,13 +143,7 @@ impl Provider {
     }
 
     fn logger(&self) -> Log {
-        self.log.clone().unwrap_or_else(|| {
-            Arc::new(|lvl, line| {
-                if lvl != Level::Debug {
-                    eprintln!("{} {line}", if lvl == Level::Warn { "WARN" } else { "INFO" });
-                }
-            })
-        })
+        self.log.clone().unwrap_or_else(stderr_log)
     }
 
     /// `SignedIn`: whether Claude Code is signed in to the account whose
@@ -182,6 +195,16 @@ impl Provider {
         }
         Ok(())
     }
+}
+
+/// Where lines go without a [`Log`] (Go's slog default): Info and Warn to
+/// stderr, Debug nowhere.
+fn stderr_log() -> Log {
+    Arc::new(|lvl, line| {
+        if lvl != Level::Debug {
+            eprintln!("{} {line}", if lvl == Level::Warn { "WARN" } else { "INFO" });
+        }
+    })
 }
 
 /// A command the machine runs (Go's `*exec.Cmd` of LoginCommand).
@@ -404,11 +427,18 @@ impl crate::Provider for Provider {
         // It did not say: unconfirmed (工单 #108). Never the desktop app's
         // sign-in, which does not reach it.
         info.login_unconfirmed = !told;
-        // Its models as it lists them here (工单 #99) are M2.2's
-        // (models.go): until then a check on purpose lists none, and the
-        // aliases stand; one not on purpose keeps an earlier list
-        // (工单 #112).
-        if !check.on_purpose {
+        // Its models as it lists them here (工单 #99); one too old to, the
+        // aliases it takes, their specific models unknown. Listing them
+        // starts Claude Code: only on purpose (工单 #112), else an earlier
+        // list stands. Asked on purpose, a signed-in one is asked its plan
+        // usage on the same process too (工单 #143): the machine takes it
+        // into 工单 #86's reading.
+        if check.on_purpose {
+            let waits = (models::MODELS_WAIT, models::USAGE_WAIT);
+            let with_usage = check.ask_usage && info.logged_in;
+            (info.models, info.own.model, info.plan_usage) =
+                models::list_models(&env, &bin, with_usage, waits, check.deadline).await;
+        } else {
             info.models_skipped = true;
         }
         if info.models.is_empty() {
@@ -471,6 +501,14 @@ impl crate::Provider for Provider {
         Some(self)
     }
 
+    fn as_archiver(&self) -> Option<&dyn Archiver> {
+        Some(self)
+    }
+
+    fn as_archive_reader(&self) -> Option<&dyn ArchiveReader> {
+        Some(self)
+    }
+
     fn as_account_reader(&self) -> Option<&dyn AccountReader> {
         Some(self)
     }
@@ -515,6 +553,24 @@ impl AccountReader for Provider {
         }
         let (signed_in, told, r#as) = auth_status(&env, &bin, check.within(Duration::from_secs(20))).await;
         AccountReading { signed_in, told, r#as, usage: None }
+    }
+}
+
+#[async_trait]
+impl Archiver for Provider {
+    /// `Archive`: the session ref archived (or unarchived) in the desktop
+    /// app's index, where it has a record (工单 #67); none (no app, or not
+    /// listed): nothing to do.
+    async fn archive(&self, r#ref: &str, archived: bool, _env: Option<Vec<String>>) -> Result<(), Error> {
+        archive::archive(&self.dirs(), r#ref, archived)
+    }
+}
+
+impl ArchiveReader for Provider {
+    /// `Archived`: whether the desktop app has each of these sessions
+    /// archived, for those it lists; None when it lists none.
+    fn archived(&self, refs: &[String]) -> Option<std::collections::HashMap<String, bool>> {
+        archive::archived(&self.dirs(), refs)
     }
 }
 

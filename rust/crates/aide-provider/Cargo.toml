@@ -16,20 +16,26 @@ testkit = ["fake", "dep:tempfile"]
 # NPMLatest), with the HTTP client it needs.
 npm = ["dep:base64", "dep:http-body-util", "dep:hyper", "dep:hyper-util", "dep:rustls", "dep:tokio-rustls", "dep:webpki-roots"]
 # Claude Code (Go's provider/claude): the stream-json protocol, its process
-# and its permission prompts.
-claude = ["npm", "dep:tempfile"]
+# and its permission prompts; its plan usage (the token it signed in with,
+# the desktop app's OSCrypt-sealed cache), its models, archive and the
+# sessions the desktop app lists.
+claude = ["npm", "dep:tempfile", "dep:aes-gcm", "dep:buffa-types", "dep:jiff", "dep:rand_core", "dep:windows-sys", "serde_json/raw_value"]
 
 [dependencies]
 aide-base = { path = "../aide-base" }
 aide-proc = { path = "../aide-proc" }
 aide-proto = { path = "../aide-proto" }
 aide-sys = { path = "../aide-sys" }
+aes-gcm = { version = "0.10", optional = true }
 async-trait = "0.1.95"
 base64 = { version = "0.22", optional = true }
 buffa.workspace = true
+buffa-types = { workspace = true, optional = true }
 http-body-util = { version = "0.1", optional = true }
 hyper = { version = "1", features = ["client", "http1"], optional = true }
 hyper-util = { version = "0.1", features = ["tokio"], optional = true }
+jiff = { version = "0.2", default-features = false, features = ["std"], optional = true }
+rand_core = { version = "0.6", features = ["getrandom"], optional = true }
 regex = "1"
 rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12", "logging"], optional = true }
 serde.workspace = true
@@ -41,6 +47,9 @@ webpki-roots = { version = "1.0.12", optional = true }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography"], optional = true }
 
 [dev-dependencies]
 # The crate's own tests run with the test kit (the fake and the
