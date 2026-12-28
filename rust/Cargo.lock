@@ -112,6 +112,7 @@ dependencies = [
  "aide-identity",
  "aide-peer",
  "aide-proto",
+ "aide-sqlite",
  "base64 0.22.1",
  "buffa",
  "buffa-types",
@@ -186,6 +187,7 @@ dependencies = [
  "aide-mcpgw",
  "aide-peer",
  "aide-proto",
+ "aide-sqlite",
  "aide-yamux",
  "argon2",
  "base64 0.22.1",
@@ -214,6 +216,13 @@ dependencies = [
  "tokio-tungstenite",
  "tokio-util",
  "tower-service",
+]
+
+[[package]]
+name = "aide-sqlite"
+version = "0.0.0"
+dependencies = [
+ "rusqlite",
 ]
 
 [[package]]

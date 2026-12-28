@@ -15,7 +15,6 @@
 
 use std::path::Path;
 use std::sync::Mutex;
-use std::time::Duration;
 
 use rusqlite::{Connection as Db, OptionalExtension, Row, params, params_from_iter};
 use serde::{Deserialize, Serialize};
@@ -416,42 +415,12 @@ fn read_health(db: &Db, d: &mut Doorbell) -> Result<()> {
     Ok(())
 }
 
-fn create_dir(dir: &Path) -> std::io::Result<()> {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::DirBuilderExt;
-        std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)
-    }
-    #[cfg(not(unix))]
-    {
-        std::fs::create_dir_all(dir)
-    }
-}
-
 impl Store {
     /// Opens (creating) `mcp.db` at path as the Go relay does: its one
     /// migration by user_version (`sqlitedb.Open`), then the tables the
     /// gateway makes when it starts (`ensureInboxes`).
     pub fn open(path: &Path) -> Result<Store> {
-        if let Some(dir) = path.parent() {
-            create_dir(dir).map_err(|e| StoreError(e.to_string()))?;
-        }
-        let mut db = Db::open(path)?;
-        db.busy_timeout(Duration::from_millis(5000))?;
-        db.pragma_update(None, "journal_mode", "WAL")?;
-        db.pragma_update(None, "foreign_keys", 1)?;
-        db.pragma_update(None, "synchronous", "NORMAL")?;
-        let v: i64 = db.pragma_query_value(None, "user_version", |r| r.get(0))?;
-        let total = MIGRATIONS.len();
-        for (i, m) in MIGRATIONS.iter().enumerate().skip(v.max(0) as usize) {
-            let tx = db.transaction()?;
-            tx.execute_batch(m).map_err(|e| {
-                let first = m.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("");
-                StoreError(format!("migration {} (database at {v} of {total}; {first}): {e}", i + 1))
-            })?;
-            tx.pragma_update(None, "user_version", (i + 1) as i64)?;
-            tx.commit()?;
-        }
+        let db = aide_sqlite::open(path, MIGRATIONS).map_err(|e| StoreError(e.0))?;
         for s in ENSURED {
             db.execute_batch(s).map_err(|e| StoreError(format!("mcpgw: inbox tables: {e}")))?;
         }

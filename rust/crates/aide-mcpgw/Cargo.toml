@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 aide-base = { path = "../aide-base" }
+aide-sqlite = { path = "../aide-sqlite" }
 aide-cli = { path = "../aide-cli" }
 aide-peer = { path = "../aide-peer" }
 aide-identity = { path = "../aide-identity" }

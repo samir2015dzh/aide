@@ -85,30 +85,7 @@ impl Store {
     /// Opens (creating) the store at path and runs the migrations it lacks,
     /// as `sqlitedb.Open`.
     pub fn open(path: &Path) -> Result<Store> {
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| StoreError(e.to_string()))?;
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
-            }
-        }
-        let mut db = Connection::open(path)?;
-        db.busy_timeout(Duration::from_millis(5000))?;
-        db.pragma_update(None, "journal_mode", "WAL")?;
-        db.pragma_update(None, "foreign_keys", 1)?;
-        db.pragma_update(None, "synchronous", "NORMAL")?;
-        let v: i64 = db.pragma_query_value(None, "user_version", |r| r.get(0))?;
-        let total = MIGRATIONS.len();
-        for (i, m) in MIGRATIONS.iter().enumerate().skip(v.max(0) as usize) {
-            let tx = db.transaction()?;
-            tx.execute_batch(m).map_err(|e| {
-                let first = m.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("");
-                StoreError(format!("migration {} (database at {v} of {total}; {first}): {e}", i + 1))
-            })?;
-            tx.pragma_update(None, "user_version", (i + 1) as i64)?;
-            tx.commit()?;
-        }
+        let db = aide_sqlite::open(path, MIGRATIONS).map_err(|e| StoreError(e.0))?;
         Ok(Store {
             db: Mutex::new(db),
             #[cfg(test)]
