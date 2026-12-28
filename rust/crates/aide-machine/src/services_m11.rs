@@ -19,7 +19,6 @@ use connectrpc::ErrorCode;
 
 use crate::audit::AuditRecord;
 use crate::machine::{Machine, agent_names};
-use crate::pending_m36::project_changed;
 use crate::projectname::{FOLDER_IS_PROJECT, folder_name, folder_project, union_agents};
 use crate::roots::check_roots;
 use crate::store::Project;
@@ -148,7 +147,7 @@ impl Machine {
                         ex.agents = union_agents(&ex.agents, &agents);
                         self.st.put_project(&ex)?;
                         self.adopt_default_project(&ex.id, &ex.agents);
-                        project_changed(&ex.id);
+                        self.changes().project(&ex.id);
                         let all = if ex.agents.is_empty() { "all".to_string() } else { ex.agents.join(", ") };
                         return Ok(format!("{FOLDER_IS_PROJECT}{} already: its agents are {all}", ex.id));
                     }
@@ -164,7 +163,7 @@ impl Machine {
                     name,
                     ..Default::default()
                 });
-                project_changed(&p.project_id);
+                self.changes().project(&p.project_id);
                 res?;
                 // An agent with no default workspace takes the first it is given (工单 #230): set, shown and changed as
                 // any default; one with a default keeps it.
@@ -177,7 +176,7 @@ impl Machine {
             }
             Some(Command::RemoveProject(r)) => {
                 let res = self.st.delete_project(&r.project_id);
-                project_changed(&r.project_id);
+                self.changes().project(&r.project_id);
                 res?;
                 // An agent whose default workspace it was has none now (工单 #230): said so at its next session, never another.
                 self.forget_default_project(&r.project_id);

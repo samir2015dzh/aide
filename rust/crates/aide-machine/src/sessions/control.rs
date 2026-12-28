@@ -253,7 +253,7 @@ impl Sessions {
         crate::pending_m41::quota_resume_off(id, true);
         // Its review, made now and kept (docs/session-insights.md), off the
         // archive's own path.
-        crate::pending_m36::insights(self, &row);
+        self.insights_archived(&row);
         Ok(self.to_proto(&row))
     }
 

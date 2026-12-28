@@ -202,7 +202,9 @@ impl Sessions {
         } else {
             None
         };
-        crate::pending_m36::notice(self, &ns, &e, oc);
+        if let Some(n) = self.machine() {
+            n.notice(&ns, &e, oc);
+        }
     }
 
     /// `addDraft`: reply text the agent is still writing.
@@ -423,8 +425,7 @@ impl Sessions {
         crate::pending_m37::changed(self, &l.id);
     }
 
-    /// `toProto`: the Session a row is. Its unfinished turn and receipt
-    /// come with M3.6.
+    /// `toProto`: the Session a row is.
     pub(crate) fn to_proto(&self, r: &SessionRow) -> Session {
         let meta = self.meta_of_row(r);
         let model = if r.agent_model.is_empty() { r.model.clone() } else { r.agent_model.clone() };
@@ -487,6 +488,8 @@ impl Sessions {
             steer: r.steer,
             queued_messages: r.queued.clone(),
             interruption_dismissed: meta.interruption_dismissed,
+            unfinished: crate::receipts277::unfinished_proto(r.status, meta.unfinished.as_ref()).into(),
+            receipt: crate::receipts277::receipt_proto(meta.receipt.as_ref()).into(),
             ..Default::default()
         }
     }

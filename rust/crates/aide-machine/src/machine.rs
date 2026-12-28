@@ -259,6 +259,7 @@ impl Machine {
         self.link.stop.cancel();
         self.sessions.detach_processes();
         self.sessions.close();
+        self.m3_6.news_out.close_now();
         self.audit.close();
         self.st.close();
         self.lock.lock().unwrap().take();
@@ -270,6 +271,8 @@ impl Machine {
     pub async fn shutdown(&self) {
         self.link.stop.cancel();
         self.sessions.close_processes().await;
+        // News under way keeps what it must before the store closes (M3.6).
+        self.m3_6.news_out.close().await;
         self.close();
     }
 

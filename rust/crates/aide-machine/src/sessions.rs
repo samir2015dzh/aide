@@ -1357,7 +1357,7 @@ impl Sessions {
             base_ref = format!("refs/remotes/origin/{repo_branch}");
             if new_project {
                 self.st.put_project(&proj)?;
-                crate::pending_m36::project_changed(&proj.id);
+                crate::feed::project_changed(self, &proj.id);
             }
         }
         let short = self.machine_id.strip_prefix("m_").unwrap_or(&self.machine_id);
@@ -2508,6 +2508,7 @@ mod stream;
 // M1.6
 mod emit;
 pub(crate) use emit::NoticeSession;
+pub(crate) use emit::is_receipt;
 mod janitor;
 mod turns;
 

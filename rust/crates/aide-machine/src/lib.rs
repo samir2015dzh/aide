@@ -86,7 +86,6 @@ mod sessionmeta;
 mod sessions;
 // M1.4: the stand-ins later batches replace.
 mod pending_m32;
-mod pending_m36;
 mod pending_m37;
 mod pending_m41;
 mod pending_m42;
@@ -182,6 +181,18 @@ pub(crate) fn go_time_json(t: std::time::SystemTime) -> String {
 pub(crate) fn parse_go_time(s: &str) -> Option<std::time::SystemTime> {
     s.parse::<jiff::Timestamp>().ok().map(std::time::SystemTime::from)
 }
+
+// M3.6: news, insights, pull requests, the messages MCP, work.
+mod feed;
+mod insights;
+pub mod messagemcp;
+mod news;
+mod newsoutbox;
+mod pullrequest;
+mod receipts277;
+#[cfg(test)]
+mod tests_m36;
+mod work;
 
 // The store against Go's: tests/gostore.rs, inside the crate for the
 // store's internals.
