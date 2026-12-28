@@ -231,11 +231,13 @@ impl Drop for GoServer {
     }
 }
 
+/// Calls path once over HTTP/1.1 and says who answered. The server is asked
+/// for once it has answered: on macOS the dialing end's LOCAL_PEERPID is the
+/// accepted socket's last owner, which is 0 until the server accepts it.
 async fn call(path: &Path, method: &str, uri: &str, body: &str) -> (aide_local::Process, u16, String) {
     let c = aide_local::dial(path).await.unwrap();
-    let server = aide_local::peer(&c);
     let (mut tx, conn) = hyper::client::conn::http1::handshake(TokioIo::new(c)).await.unwrap();
-    tokio::spawn(conn);
+    let conn = tokio::spawn(conn.without_shutdown());
     let req = Request::builder()
         .method(method)
         .uri(uri)
@@ -245,7 +247,9 @@ async fn call(path: &Path, method: &str, uri: &str, body: &str) -> (aide_local::
     let res = tx.send_request(req).await.unwrap();
     let status = res.status().as_u16();
     let b = res.into_body().collect().await.unwrap().to_bytes();
-    (server, status, String::from_utf8(b.to_vec()).unwrap())
+    drop(tx);
+    let c = conn.await.unwrap().unwrap().io.into_inner();
+    (aide_local::peer(&c), status, String::from_utf8(b.to_vec()).unwrap())
 }
 
 /// A Rust client calls a Go server over Go's socket, as the Rust CLI will
