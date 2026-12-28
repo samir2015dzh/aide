@@ -16,12 +16,12 @@ use aide_proto::aide::session::v1::__buffa::oneof::session_event::Kind;
 use aide_proto::aide::session::v1::{
     DiffStat, SessionEvent, SessionStatus, ToolResult, TurnCompleted, TurnStarted, Usage, UserMessage,
 };
+use aide_provider::{Mode, Model, Offers, Settings};
 use buffa::EnumValue;
 use serde_json::Value;
 
 use crate::defaults::{K_AGENT_OFFERS, KeptOffers};
 use crate::machine::{Config, Machine, STORE_NAME};
-use crate::pending_m12::{Mode, Model, Offers, Provider, Settings};
 use crate::store::{Project, ProjectMerge, SessionRow, Store, from_unix};
 use crate::workcount::WorkWho;
 use crate::writer::{IdemKey, TurnRec, WriteOp, Writer};
@@ -164,11 +164,10 @@ fn go_store_rust_store_go_store() {
     assert_eq!(st.work_seq(), 1);
 
     // The machine's defaults and offers, from Go's kv (its proto and JSON).
-    let providers =
-        [("deepseek", Provider::default()), ("claude", Provider::default()), ("rs-agent", Provider::default())]
-            .into_iter()
-            .map(|(n, p)| (n.to_string(), p))
-            .collect();
+    let providers = ["deepseek", "claude", "rs-agent"]
+        .into_iter()
+        .map(|n| (n.to_string(), Arc::new(aide_provider::fake::Provider) as Arc<dyn aide_provider::Provider>))
+        .collect();
     let n = Machine::assemble(Config { providers, log: Some(quiet()), ..Default::default() }, st.clone(), "m".into());
     assert_eq!(n.agent_defaults("deepseek").effort, "high");
     assert_eq!(n.default_project("deepseek"), "go-app");

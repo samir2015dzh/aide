@@ -39,7 +39,6 @@ mod views;
 mod workcount;
 mod writer;
 // M1.1: the stand-ins later batches replace.
-mod pending_m12;
 mod pending_m14;
 mod pending_m17;
 mod pending_m22;
@@ -62,7 +61,7 @@ pub use config::{
     CONFIG_VERSION, ConfigAgentDefaults, ConfigChange, ConfigCustomAgent, ConfigEnv, ConfigError, ConfigFile,
     ConfigProject, ConfigResult,
 };
-pub use machine::{Config, Log, Machine, stderr_log};
+pub use machine::{Config, Log, Machine, Providers, stderr_log};
 pub use ownerseam::Local;
 pub use projectname::folder_is_project;
 pub use roots::{OUTSIDE_ROOTS_REASON, is_outside_roots};

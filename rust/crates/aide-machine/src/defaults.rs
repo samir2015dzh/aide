@@ -7,8 +7,8 @@
 //! modes) and runs with only in a session: the last new one on this machine
 //! says it for the next ones, and for picking defaults (agent_offers/).
 //!
-//! The provider types are pending_m12's until M1.2; Claude Code's modes
-//! pending_m22's; the catalog pending_m26's.
+//! Claude Code's modes are pending_m22's until M2.2; the catalog
+//! pending_m26's.
 
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
@@ -17,12 +17,13 @@ use std::time::SystemTime;
 use aide_cli::json::Json;
 use aide_identity::pb::{AgentDefaults, AgentSpeed};
 use aide_proto::aide::machine::v1::{AgentMode, AgentModel, AgentModelCatalog, AgentStatus};
+use aide_provider::{Info, Mode, Model, Offers, Settings};
 use buffa::EnumValue;
 use connectrpc::ErrorCode;
 
 use crate::machine::{Core, Machine};
-use crate::pending_m12::{Info, Mode, Model, Offers, Settings};
 use crate::pending_m22 as claude;
+use crate::pending_m24;
 use crate::store::Project;
 use crate::{Error, Result, cerr, go_json, go_text, go_time_json, parse_go_time, plain};
 
@@ -207,7 +208,7 @@ impl Machine {
     /// agent tells the reasoning efforts of the model a session runs only:
     /// those it told of the others before are kept.
     pub(crate) fn offered(&self, agent: &str, mut o: Offers) {
-        if self.provider(agent).is_some_and(|p| p.scoped_models) {
+        if self.provider(agent).is_some_and(|p| p.scoped_models()) {
             return; // its sessions' choices stay theirs (its model catalogs)
         }
         // What it offered, by where from (no IDs, no secrets): which providers an
@@ -270,7 +271,7 @@ impl Machine {
     /// offers before a session (DSH's probe, 工单 #166), once per probe.
     /// mu is held (c).
     pub(crate) fn checked_offers(&self, c: &mut Core, agent: &str, i: &Info) {
-        if !self.provider(agent).is_some_and(|p| p.dsh_presets) || !i.available {
+        if !self.provider(agent).is_some_and(pending_m24::dsh_presets) || !i.available {
             return;
         }
         if !i.models_probe.is_empty() && i.models_at.is_none() {
@@ -464,7 +465,7 @@ impl Machine {
             });
         }
         if let Some(p) = self.provider(&a.name) {
-            for cat in &p.model_catalogs {
+            for cat in p.model_catalogs() {
                 let mut v = AgentModelCatalog {
                     scope: cat.scope.clone(),
                     source: cat.source.clone(),
