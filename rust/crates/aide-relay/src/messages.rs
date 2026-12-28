@@ -4,10 +4,9 @@
 //! routes on the inbox and never opens a message; it keeps neither who sent
 //! one (beyond its id's sender) nor which session it is for.
 //!
-//! Not here: the message hook (`SetMessageHook`) and the doorbells' counts
-//! (`RingWaiting`, `RingsWaiting`) and wakes (`Woken`, `Forget`) serve the
-//! MCP gateway, which this relay does not run; the doorbell a message asks
-//! to ring is still kept with it, as the protocol has it.
+//! The MCP gateway, when the relay runs it, hears of each message taken
+//! in (the message hook, `SetMessageHook`), with the doorbell it asks to
+//! ring, and the contacts list the names it wakes (`Woken`).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -83,6 +82,11 @@ fn is_room_id(id: &str) -> bool {
 /// `InboxWaiting`: how many messages wait in an inbox.
 pub(crate) fn inbox_waiting(s: &Server, inbox: &str) -> usize {
     s.store.waiting_size(inbox).map(|(n, _)| n).unwrap_or(0)
+}
+
+/// `IsAgent`: inbox is one of the owner's live agents.
+pub(crate) fn is_agent(s: &Server, owner_id: &str, inbox: &str) -> bool {
+    s.tenant_for(owner_id).is_ok_and(|t| live_clients(s, &t).contains(inbox))
 }
 
 /// `liveClients`: the owner's agents whose grant is neither revoked nor
@@ -179,7 +183,16 @@ pub(crate) fn drop_inboxes(s: &Server, t: &Tenant, clients: &[String], machines:
     }
 }
 
-/// `nudgeInbox`, `wakeInbox`: wakes the inbox's watchers.
+/// `nudgeInbox`: wakes the inbox's watchers, and tells the gateway, if the
+/// relay runs one, with the doorbell the message rings.
+pub(crate) fn nudge_inbox(s: &Server, t: &Tenant, inbox: &str, ring: Option<&str>) {
+    wake_inbox(t, inbox);
+    if let Some(g) = s.gateway() {
+        g.on_message(&t.owner_id, inbox, ring);
+    }
+}
+
+/// `wakeInbox`: wakes the inbox's watchers.
 fn wake_inbox(t: &Tenant, inbox: &str) {
     let live = t.live.lock().unwrap();
     for n in live.inbox_watchers.get(inbox).into_iter().flat_map(|w| w.values()) {
@@ -330,6 +343,10 @@ pub(crate) async fn contacts(
     // The contacts' presence only.
     res.presence = s.presence(t).into_iter().filter(|p| listed.contains(&p.inbox)).collect();
     res.contacts = contacts;
+    if let Some(g) = s.gateway() {
+        let woken = g.woken(&t.owner_id).map_err(crate::doorbells::connect_error)?;
+        res.woken = woken.into_iter().map(|(inbox, names)| Woken { inbox, names, ..Default::default() }).collect();
+    }
     Ok(res)
 }
 
@@ -361,6 +378,7 @@ pub(crate) async fn send(
             Err(_) => return invalid("invalid doorbell name"),
         },
     };
+    let sent_ring = ring.clone();
     maybe_expire(s);
     if let Ok(st) = s.store.message_states(std::slice::from_ref(&sm.message_id))
         && let Some(st) = st.get(&sm.message_id)
@@ -401,7 +419,7 @@ pub(crate) async fn send(
             })
             .map_err(unknown)?;
     }
-    wake_inbox(t, &sm.inbox);
+    nudge_inbox(s, t, &sm.inbox, sent_ring.as_deref());
     Ok(SendSealedResponse::default())
 }
 

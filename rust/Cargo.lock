@@ -101,6 +101,7 @@ dependencies = [
  "aide-proto",
  "base64 0.22.1",
  "buffa",
+ "buffa-types",
  "bytes",
  "hmac 0.12.1",
  "http",

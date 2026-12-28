@@ -676,6 +676,8 @@ async fn the_authorization_server_keeps_its_limits() {
             let wall = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
             wall + clock.load(Ordering::SeqCst)
         })),
+        webhooks: aide_mcpgw::fetch::Allowed::Doorbell,
+        wake_page: String::new(),
     })
     .unwrap();
     server.set_gateway(g.clone());
@@ -999,6 +1001,32 @@ async fn mcp_script(s: &mut Side, at: &str) {
     call(s, "aide_status as !!", at, "aide_status", r#"{"as":"!!"}"#).await;
     call(s, "aide_status, args a list", at, "aide_status", "[1]").await;
 
+    // Doorbells: an agent asks for one with a link its owner opens
+    // (R1c-4); the link's page.
+    let wake = call(s, "message_wake", at, "message_wake", "{}").await;
+    let link = wake["wake"]["link"].as_str().unwrap_or("").to_string();
+    let code = link.rsplit('=').next().unwrap_or("").to_string();
+    call(s, "message_wake as Tech Demos", at, "message_wake", r#"{"as":"Tech Demos"}"#).await;
+    call(s, "message_wake as !!", at, "message_wake", r#"{"as":"!!"}"#).await;
+    let url = r#"{"url":"https://example.com/hook","authorization":"Bearer k"}"#;
+    call(s, "message_wake, a url", at, "message_wake", url).await;
+    call(s, "message_wake, an http url", at, "message_wake", r#"{"url":"http://example.com/hook"}"#).await;
+    call(s, "message_wake, a bad url", at, "message_wake", r#"{"url":"not a url"}"#).await;
+    let secret = r#"{"url":"https://example.com/h","signing_secret":"whsec_c2VjcmV0c2VjcmV0c2VjcmV0c2VjcmV0"}"#;
+    call(s, "message_wake, a secret", at, "message_wake", secret).await;
+    call(s, "message_wake, a bad secret", at, "message_wake", r#"{"signing_secret":"whsec_!!"}"#).await;
+    call(s, "message_wake, as a number", at, "message_wake", r#"{"as":5}"#).await;
+    call(s, "message_wake, args a list", at, "message_wake", "[1]").await;
+    call(s, "aide_status, a doorbell asked for", at, "aide_status", "{}").await;
+    let mcp_headers = s.headers;
+    s.headers = HEADERS;
+    s.ask("wake page", "GET", &format!("/wake/{code}"), &[], "").await;
+    s.ask("wake page, HEAD", "HEAD", &format!("/wake/{code}"), &[], "").await;
+    s.ask("wake page, POST", "POST", &format!("/wake/{code}"), &[], "").await;
+    s.ask("wake page, a bad code", "GET", "/wake/nope", &[], "").await;
+    s.ask("wake page, deeper", "GET", &format!("/wake/{code}/x"), &[], "").await;
+    s.headers = mcp_headers;
+
     let read =
         |uri: &str| format!(r#"{{"jsonrpc":"2.0","id":1,"method":"resources/read","params":{{"uri":"{uri}"}}}}"#);
     rpc(s, "read own inbox", at, "", &[], &read(&inbox)).await;
@@ -1184,6 +1212,8 @@ fn settle(text: &str, machine: &serde_json::Value) -> String {
         (r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", "<uuid>"),
         (r"o_[a-z0-9]{24}", "<owner>"),
         (r"msg_[0-9a-z]{26}", "<message>"),
+        // A wake link's code.
+        (r"\b[a-z2-7]{24}\b", "<wake code>"),
         // How long the relay took to answer.
         (r"· \d+ ms", "· <ms>"),
     ] {
