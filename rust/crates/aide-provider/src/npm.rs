@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use aide_base::gourl::Url;
 use base64::Engine;
-use http_body_util::{BodyExt, Empty, Limited};
+use http_body_util::{BodyExt, Full};
 use hyper::body::Bytes;
 use hyper_util::rt::TokioIo;
 use serde::Deserialize;
@@ -79,9 +79,32 @@ fn path_escape(s: &str) -> String {
 trait Io: AsyncRead + AsyncWrite + Send + Unpin {}
 impl<T: AsyncRead + AsyncWrite + Send + Unpin> Io for T {}
 
-/// GETs url: its status and at most MAX_BODY of its body (more is an
-/// error).
+/// GETs url: its status and at most MAX_BODY of its body; none but a
+/// 200's.
 async fn get(url: &str) -> Result<(u16, Vec<u8>), String> {
+    let r = request("GET", url, &[("Accept", "application/json")], Vec::new()).await?;
+    Ok((r.status, if r.status == 200 { r.body } else { Vec::new() }))
+}
+
+/// An answer: its status, its Content-Type, and at most MAX_BODY of its
+/// body (Go's `io.LimitReader`: the rest is not read).
+#[cfg_attr(not(feature = "claude"), allow(dead_code))]
+pub(crate) struct Response {
+    pub status: u16,
+    pub content_type: String,
+    pub body: Vec<u8>,
+}
+
+/// One request (method, url, its headers and body) over HTTP/1.1, TLS for
+/// https, through the proxy the environment names; the answer whatever its
+/// status. The error is the cause alone (Go's `url.Error` without its op
+/// and URL): the caller says which request it was.
+pub(crate) async fn request(
+    method: &str,
+    url: &str,
+    headers: &[(&str, &str)],
+    body: Vec<u8>,
+) -> Result<Response, String> {
     let u = Url::parse(url).map_err(|e| e.to_string())?;
     let https = match u.scheme.as_str() {
         "https" => true,
@@ -120,23 +143,38 @@ async fn get(url: &str) -> Result<(u16, Vec<u8>), String> {
         let _ = conn.await;
     });
     let host_header = if u.port().is_empty() { host.clone() } else { format!("{host}:{port}") };
-    let mut req = hyper::Request::get(uri)
-        .header(hyper::header::HOST, host_header)
-        .header(hyper::header::ACCEPT, "application/json")
-        .header(hyper::header::USER_AGENT, "aide");
+    let mut req = hyper::Request::builder().method(method).uri(uri).header(hyper::header::HOST, host_header);
+    if !headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("user-agent")) {
+        req = req.header(hyper::header::USER_AGENT, "aide");
+    }
+    for (k, v) in headers {
+        req = req.header(*k, *v);
+    }
     if let (Some(p), false) = (&proxy, https)
         && let Some(auth) = &p.auth
     {
         req = req.header(hyper::header::PROXY_AUTHORIZATION, auth.as_str());
     }
-    let req = req.body(Empty::<Bytes>::new()).map_err(|e| e.to_string())?;
+    let req = req.body(Full::new(Bytes::from(body))).map_err(|e| e.to_string())?;
     let res = send.send_request(req).await.map_err(|e| e.to_string())?;
     let status = res.status().as_u16();
-    if status != 200 {
-        return Ok((status, Vec::new()));
+    let content_type =
+        res.headers().get(hyper::header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut b = res.into_body();
+    let mut out = Vec::new();
+    while out.len() < MAX_BODY {
+        match b.frame().await {
+            None => break,
+            Some(Err(e)) => return Err(e.to_string()),
+            Some(Ok(f)) => {
+                if let Ok(d) = f.into_data() {
+                    let n = d.len().min(MAX_BODY - out.len());
+                    out.extend_from_slice(&d[..n]);
+                }
+            }
+        }
     }
-    let body = Limited::new(res.into_body(), MAX_BODY).collect().await.map_err(|e| e.to_string())?;
-    Ok((status, body.to_bytes().to_vec()))
+    Ok(Response { status, content_type, body: out })
 }
 
 /// A proxy to ask through.

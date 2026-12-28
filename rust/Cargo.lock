@@ -312,6 +312,7 @@ dependencies = [
 name = "aide-provider"
 version = "0.0.0"
 dependencies = [
+ "aes-gcm",
  "aide-base",
  "aide-proc",
  "aide-proto",
@@ -320,10 +321,13 @@ dependencies = [
  "async-trait",
  "base64 0.22.1",
  "buffa",
+ "buffa-types",
  "http-body-util",
  "hyper",
  "hyper-util",
+ "jiff",
  "libc",
+ "rand_core 0.6.4",
  "regex",
  "rustls",
  "serde",
@@ -332,6 +336,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "webpki-roots",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
