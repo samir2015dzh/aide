@@ -915,11 +915,9 @@ impl Sessions {
     pub(crate) async fn receive_continue(
         &self,
         p: &Principal,
-        mut reqs: connectrpc::InboundStream<mv1::ContinueChunk>,
+        mut reqs: futures_util::stream::BoxStream<'_, Result<mv1::ContinueChunk>>,
     ) -> Result<Session> {
-        let mut next = async || -> Option<Result<mv1::ContinueChunk>> {
-            reqs.next().await.map(|r| r.map(|m| m.to_owned_message()))
-        };
+        let mut next = async || -> Option<Result<mv1::ContinueChunk>> { reqs.next().await };
         let first = match next().await {
             Some(r) => r?,
             None => return Err(cerr(ErrorCode::InvalidArgument, "the header comes first")),
