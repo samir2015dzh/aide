@@ -1,0 +1,8 @@
+//! The machine's state of batch M3.4, workspace, rescue, handoff, restart (workspace, workspacereq, rescue, handoff, restart, archivesync).
+//!
+//! Held in `Machine::m3_4`; the batch fills this struct (its fields are
+//! the Go `Machine` fields its files own) and touches no other batch's.
+
+/// Batch M3.4's state.
+#[derive(Default)]
+pub(crate) struct State {}

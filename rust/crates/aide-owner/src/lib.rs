@@ -29,12 +29,15 @@ mod herlegacy;
 mod liveness;
 mod localapi;
 mod localcli;
-pub mod localmachine;
+/// The seam where this device's own machine plugs in, as aide-session has it.
+pub mod localmachine {
+    pub use aide_session::seam::*;
+}
 mod login;
 pub mod machinebits;
 mod machineonly;
 mod machines;
-pub mod machineviews;
+pub use aide_session::machineviews;
 pub mod mobile;
 mod owner;
 mod ownmachine;
@@ -50,15 +53,15 @@ mod replica;
 mod restart_and_rooms;
 mod retired;
 mod screens;
-mod sessionlist;
+use aide_session::sessionlist;
 mod sessions;
-pub mod sessionstate;
+pub use aide_session::sessionstate;
 mod store;
 mod todos_and_commands;
 mod ulid;
 mod wakes;
 mod work;
-pub mod workstats;
+pub use aide_session::workstats;
 
 pub use boundary::parse_boundary;
 pub use grant_icon::{grant_image, is_grant_icon};

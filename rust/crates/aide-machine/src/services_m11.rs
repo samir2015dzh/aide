@@ -1,0 +1,236 @@
+//! The admin commands M1.1's files answer, and what they share with the
+//! services (services.go: `applyAdmin`, `execAdmin`, `projectAgents`,
+//! `projectWorkspace`; control.go: `ApplyLocal`): adding and removing a
+//! project, setting the workspace roots and an agent's defaults, which the
+//! configuration file and the defaults apply.
+//!
+//! M1.5 ports the other commands with the rest of services.go: it moves
+//! these into its services file, `exec_admin`'s other arms included, and
+//! M1.3 the control socket's `ApplyLocal` caller.
+
+use std::sync::LazyLock;
+use std::time::{Duration, Instant};
+
+use aide_identity::pb::__buffa::oneof::admin_command::Command;
+use aide_identity::pb::{AdminCommand, Workspace};
+use buffa::EnumValue;
+use connectrpc::ErrorCode;
+
+use crate::machine::{Machine, agent_names};
+use crate::pending_m14::project_changed;
+use crate::pending_m17::{AuditRecord, audit_log};
+use crate::pending_m34::{validate_dir, validate_repo};
+use crate::projectname::{FOLDER_IS_PROJECT, folder_name, folder_project, union_agents};
+use crate::roots::check_roots;
+use crate::store::Project;
+use crate::{Result, cerr, go_text, plain};
+
+/// `projectIDRE`.
+pub(crate) static PROJECT_ID_RE: LazyLock<regex::Regex> =
+    LazyLock::new(|| regex::Regex::new("^[a-z0-9][a-z0-9._-]{0,63}$").unwrap());
+
+/// `maxDescription`: the longest project description, in characters.
+pub(crate) const MAX_DESCRIPTION: usize = 200;
+
+/// `maxProjectName`: the longest name the owner gives a project, in
+/// characters.
+pub(crate) const MAX_PROJECT_NAME: usize = 64;
+
+/// `errUnknownAdmin`: a command this version doesn't know: one from a
+/// device newer than this machine (docs/version-skew.md §6.3).
+pub(crate) fn err_unknown_admin() -> crate::Error {
+    cerr(ErrorCode::Unimplemented, "unknown admin command")
+}
+
+/// Go's `%T` of a command, as the audit names it.
+fn command_type(c: &Option<Command>) -> &'static str {
+    match c {
+        Some(Command::AddProject(_)) => "*identityv1.AdminCommand_AddProject",
+        Some(Command::RemoveProject(_)) => "*identityv1.AdminCommand_RemoveProject",
+        Some(Command::SetWorkspaceRoots(_)) => "*identityv1.AdminCommand_SetWorkspaceRoots",
+        Some(Command::SetAgentDefaults(_)) => "*identityv1.AdminCommand_SetAgentDefaults",
+        Some(Command::MergeProjects(_)) => "*identityv1.AdminCommand_MergeProjects",
+        Some(Command::SetName(_)) => "*identityv1.AdminCommand_SetName",
+        Some(_) => "*identityv1.AdminCommand",
+        None => "<nil>",
+    }
+}
+
+impl Machine {
+    /// `ApplyLocal`: applies a change from this machine's own user: adding
+    /// or removing a project, or setting the workspace roots; nothing else.
+    pub async fn apply_local(&self, mut cmd: AdminCommand) -> Result<String> {
+        match cmd.command {
+            Some(Command::AddProject(_) | Command::RemoveProject(_) | Command::SetWorkspaceRoots(_)) => {}
+            _ => return Err(plain("only projects and workspace roots can be changed on the machine itself")),
+        }
+        cmd.owner_id = self.owner_id();
+        cmd.target_machine_id = self.machine_id.clone();
+        cmd.command_id = aide_identity::random_code(16);
+        let expires = std::time::SystemTime::now() + Duration::from_secs(60);
+        let d = expires.duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+        cmd.expires_at = buffa::MessageField::some(buffa_types::google::protobuf::Timestamp {
+            seconds: d.as_secs() as i64,
+            nanos: d.subsec_nanos() as i32,
+            ..Default::default()
+        });
+        self.apply_admin(&cmd, "this machine's user").await
+    }
+
+    /// `applyAdmin`: a command applied once, audited.
+    pub(crate) async fn apply_admin(&self, cmd: &AdminCommand, subject: &str) -> Result<String> {
+        {
+            let mut c = self.mu.lock().unwrap();
+            c.admin_seen.retain(|_, t| t.elapsed() <= Duration::from_secs(600));
+            if c.admin_seen.contains_key(&cmd.command_id) {
+                return Err(cerr(ErrorCode::AlreadyExists, "command already applied"));
+            }
+            c.admin_seen.insert(cmd.command_id.clone(), Instant::now());
+        }
+        let res = self.exec_admin(cmd).await;
+        let (decision, reason, detail) = match &res {
+            Ok(msg) => ("allow", String::new(), msg.clone()),
+            Err(e) => ("error", go_text(e), String::new()),
+        };
+        audit_log(AuditRecord {
+            kind: "admin".into(),
+            subject: subject.into(),
+            action: command_type(&cmd.command).into(),
+            decision: decision.into(),
+            reason,
+            detail,
+            ..Default::default()
+        });
+        res
+    }
+
+    /// `execAdmin`, for the commands M1.1 has.
+    pub(crate) async fn exec_admin(&self, cmd: &AdminCommand) -> Result<String> {
+        match &cmd.command {
+            Some(Command::AddProject(p)) => {
+                if !PROJECT_ID_RE.is_match(&p.project_id) {
+                    return Err(cerr(
+                        ErrorCode::InvalidArgument,
+                        "project id must be lowercase letters, digits, '.', '_' or '-'",
+                    ));
+                }
+                if p.description.chars().count() > MAX_DESCRIPTION {
+                    return Err(cerr(
+                        ErrorCode::InvalidArgument,
+                        format!("the description is longer than {MAX_DESCRIPTION} characters"),
+                    ));
+                }
+                let agents = project_agents(&p.agents, |a| self.known_agent(a))
+                    .map_err(|e| cerr(ErrorCode::InvalidArgument, e))?;
+                let (mode, path) =
+                    project_workspace(p.workspace, &p.path).map_err(|e| cerr(ErrorCode::InvalidArgument, e))?;
+                check_roots(&self.workspace_roots(), &path)?;
+                let mut base = p.default_base_ref.clone();
+                if mode == Workspace::WORKSPACE_IN_PLACE {
+                    if !base.is_empty() {
+                        return Err(cerr(
+                            ErrorCode::InvalidArgument,
+                            "an in-place project has no base ref (sessions work in the directory as it is)",
+                        ));
+                    }
+                } else if base.is_empty() {
+                    base = "HEAD".into();
+                }
+                // A new one is named by its folder (工单 #88); one added again keeps its name.
+                let projects = self.st.projects()?;
+                let mut name = String::new();
+                if !projects.iter().any(|x| x.id == p.project_id) {
+                    // One folder is one project (工单 #297): a folder that is a project
+                    // already takes these agents too, kept as it is otherwise.
+                    if let Some(mut ex) = folder_project(&projects, &path) {
+                        ex.agents = union_agents(&ex.agents, &agents);
+                        self.st.put_project(&ex)?;
+                        self.adopt_default_project(&ex.id, &ex.agents);
+                        project_changed(&ex.id);
+                        let all = if ex.agents.is_empty() { "all".to_string() } else { ex.agents.join(", ") };
+                        return Ok(format!("{FOLDER_IS_PROJECT}{} already: its agents are {all}", ex.id));
+                    }
+                    name = folder_name(&p.project_id, &path, &projects);
+                }
+                let res = self.st.put_project(&Project {
+                    id: p.project_id.clone(),
+                    path,
+                    default_base_ref: base,
+                    workspace: EnumValue::from(mode),
+                    description: p.description.trim().to_string(),
+                    agents: agents.clone(),
+                    name,
+                    ..Default::default()
+                });
+                project_changed(&p.project_id);
+                res?;
+                // An agent with no default workspace takes the first it is given (工单 #230): set, shown and changed as
+                // any default; one with a default keeps it.
+                self.adopt_default_project(&p.project_id, &agents);
+                self.prune_default_project(&p.project_id, &agents);
+                if mode == Workspace::WORKSPACE_IN_PLACE {
+                    return Ok(format!("project {} added (sessions work in place)", p.project_id));
+                }
+                Ok(format!("project {} added (a worktree per session)", p.project_id))
+            }
+            Some(Command::RemoveProject(r)) => {
+                let res = self.st.delete_project(&r.project_id);
+                project_changed(&r.project_id);
+                res?;
+                // An agent whose default workspace it was has none now (工单 #230): said so at its next session, never another.
+                self.forget_default_project(&r.project_id);
+                Ok("project removed".into())
+            }
+            Some(Command::SetAgentDefaults(d)) => {
+                self.set_agent_defaults(d).map_err(|e| cerr(ErrorCode::InvalidArgument, crate::text(&e)))?;
+                Ok(format!("defaults set for {}", d.agent))
+            }
+            Some(Command::SetWorkspaceRoots(r)) => self.set_workspace_roots(&r.roots),
+            _ => Err(err_unknown_admin()),
+        }
+    }
+}
+
+/// `projectAgents`: checks the coding agents a project is for: known names
+/// (built in, or custom ones known), each once, in the order given (none:
+/// all).
+pub(crate) fn project_agents(
+    names: &[String],
+    known: impl Fn(&str) -> bool,
+) -> std::result::Result<Vec<String>, String> {
+    let all = agent_names();
+    let mut out: Vec<String> = Vec::new();
+    for a in names {
+        if !all.contains(a) && !known(a) {
+            return Err(format!("unknown agent {} (one of: {})", aide_base::goquote::quote(a), all.join(", ")));
+        }
+        if !out.contains(a) {
+            out.push(a.clone());
+        }
+    }
+    Ok(out)
+}
+
+/// `projectWorkspace`: checks a project directory for a workspace mode; an
+/// unspecified mode is a worktree for a git repository root and in place
+/// for any other directory.
+pub(crate) fn project_workspace(
+    mode: EnumValue<Workspace>,
+    path: &str,
+) -> std::result::Result<(Workspace, String), String> {
+    // "~/app", as a device types it or the repositories found are shown
+    // (on Windows also "~\app").
+    let path = crate::roots::expand_home(path);
+    if mode == Workspace::WORKSPACE_WORKTREE {
+        return validate_repo(&path)
+            .map(|p| (Workspace::WORKSPACE_WORKTREE, p))
+            .map_err(|e| format!("{e} (a project without git works in place)"));
+    }
+    if mode == Workspace::WORKSPACE_IN_PLACE {
+        return validate_dir(&path).map(|p| (Workspace::WORKSPACE_IN_PLACE, p));
+    }
+    if let Ok(p) = validate_repo(&path) {
+        return Ok((Workspace::WORKSPACE_WORKTREE, p));
+    }
+    validate_dir(&path).map(|p| (Workspace::WORKSPACE_IN_PLACE, p))
+}

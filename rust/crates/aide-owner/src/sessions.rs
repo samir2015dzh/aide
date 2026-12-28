@@ -49,26 +49,7 @@ pub(crate) fn session_no_machine() -> Error {
     aide_peer::reason::new(ErrorCode::NotFound, "session_no_machine", "no machine owns this session", &[])
 }
 
-/// How a streaming call hands each message on; an error ends it.
-pub type Send<'a, T> = Box<dyn FnMut(T) -> Result<()> + std::marker::Send + 'a>;
-
-/// Declares the `LocalMachine` methods of the machine's unary calls this
-/// batch makes in process, each taking and answering the messages of its
-/// service's call, with a default that refuses ([`not_local`]).
-///
-/// [`not_local`]: crate::localmachine::not_local
-macro_rules! local_calls {
-    ($($(#[$m:meta])* $name:ident($go:literal): $req:ty => $res:ty;)*) => {
-        $(
-            $(#[$m])*
-            fn $name(&self, req: $req) -> $crate::localmachine::BoxFuture<'_, $crate::Result<$res>> {
-                let _ = req;
-                Box::pin(async { Err($crate::localmachine::not_local($go)) })
-            }
-        )*
-    };
-}
-pub(crate) use local_calls;
+pub use aide_session::Send;
 
 /// `onePage` cuts the machines' pages (each machine's newest past before,
 /// a first page with its unsettled sessions too) to the newest limit

@@ -134,7 +134,7 @@ pub trait LocalMachine: Send + Sync {
     }
 
     /// `Clients`: the agents that reached it.
-    fn clients(&self) -> Vec<crate::machineonly::KnownClient> {
+    fn clients(&self) -> Vec<crate::KnownClient> {
         Vec::new()
     }
 
@@ -188,7 +188,7 @@ pub trait LocalMachine: Send + Sync {
     /// once the watch is in place, until send fails or the future goes.
     fn watch_sessions<'a>(
         &'a self,
-        send: crate::sessions::Send<'a, aide_proto::aide::session::v1::WatchSessionsResponse>,
+        send: crate::Send<'a, aide_proto::aide::session::v1::WatchSessionsResponse>,
     ) -> BoxFuture<'a, crate::Result<()>> {
         let _ = send;
         Box::pin(async { Err(not_local("WatchSessions")) })
@@ -198,7 +198,7 @@ pub trait LocalMachine: Send + Sync {
     fn stream_events<'a>(
         &'a self,
         req: aide_proto::aide::session::v1::StreamEventsRequest,
-        send: crate::sessions::Send<'a, aide_proto::aide::session::v1::SessionEvent>,
+        send: crate::Send<'a, aide_proto::aide::session::v1::SessionEvent>,
     ) -> BoxFuture<'a, crate::Result<()>> {
         let _ = (req, send);
         Box::pin(async { Err(not_local("StreamEvents")) })
@@ -208,7 +208,7 @@ pub trait LocalMachine: Send + Sync {
     fn read_tool_output<'a>(
         &'a self,
         req: aide_proto::aide::session::v1::ReadToolOutputRequest,
-        send: crate::sessions::Send<'a, aide_proto::aide::session::v1::ToolOutputChunk>,
+        send: crate::Send<'a, aide_proto::aide::session::v1::ToolOutputChunk>,
     ) -> BoxFuture<'a, crate::Result<()>> {
         let _ = (req, send);
         Box::pin(async { Err(not_local("ReadToolOutput")) })
@@ -238,7 +238,7 @@ pub trait LocalMachine: Send + Sync {
         Box::pin(async { Err(not_local("CountWork")) })
     }
 
-    crate::sessions::local_calls! {
+    crate::local_calls! {
         list_sessions("ListSessions"): session::ListSessionsRequest => session::ListSessionsResponse;
         list_events("ListEvents"): session::ListEventsRequest => session::ListEventsResponse;
         start_session("Start"): session::StartSessionRequest => session::StartSessionResponse;

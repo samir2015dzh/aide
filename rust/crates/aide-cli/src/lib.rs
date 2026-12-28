@@ -4,7 +4,7 @@
 //! and ends with the same exit code.
 
 mod app;
-mod boundary;
+pub mod boundary;
 mod cmd_auth;
 mod cmd_machine;
 mod cmd_message;
@@ -17,7 +17,7 @@ mod flags;
 pub mod godur;
 mod gotime;
 pub mod json;
-mod msgchain;
+pub mod msgchain;
 mod peer;
 mod public;
 mod views;

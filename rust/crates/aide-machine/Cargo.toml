@@ -1,0 +1,35 @@
+[package]
+name = "aide-machine"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+# tests/gostore.rs is a module of the library's tests (it reaches the
+# store's internals), not a test target of its own.
+autotests = false
+
+[dependencies]
+aide-base = { path = "../aide-base" }
+aide-cli = { path = "../aide-cli" }
+base64 = "0.22"
+aide-identity = { path = "../aide-identity" }
+aide-peer = { path = "../aide-peer" }
+aide-proto = { path = "../aide-proto" }
+aide-session = { path = "../aide-session" }
+aide-sqlite = { path = "../aide-sqlite" }
+buffa.workspace = true
+buffa-types.workspace = true
+connectrpc.workspace = true
+flate2 = "1"
+jiff = { version = "0.2", default-features = false, features = ["std", "tzdb-zoneinfo", "tzdb-concatenated"] }
+rand_core = { version = "0.6", features = ["getrandom"] }
+regex = "1"
+serde.workspace = true
+serde_json.workspace = true
+tokio = { version = "1", features = ["sync", "rt", "macros"] }
+
+[dev-dependencies]
+sha2 = "0.10"
+tempfile = "3.27.0"
+tokio = { version = "1", features = ["full"] }

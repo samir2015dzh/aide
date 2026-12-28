@@ -6,7 +6,7 @@ use aide_identity::pb::BoundaryPolicy;
 use aide_proto::aide::relay::v1::Boundary;
 
 /// A boundary policy, its patterns compiled.
-pub(crate) struct Checker {
+pub struct Checker {
     rules: Vec<Rule>,
 }
 
@@ -18,7 +18,7 @@ struct Rule {
 
 /// Compile: the rules with a pattern that compiles; a pattern that does not
 /// matches nothing.
-pub(crate) fn compile(p: &BoundaryPolicy) -> Checker {
+pub fn compile(p: &BoundaryPolicy) -> Checker {
     let mut rules = Vec::new();
     for r in &p.rules {
         let kinds = r.recipient_kinds.iter().map(|k| k.trim().to_lowercase()).collect();
@@ -33,7 +33,7 @@ pub(crate) fn compile(p: &BoundaryPolicy) -> Checker {
 
 /// FromContacts: the policy the contacts list carried, verified; None when
 /// it carried none.
-pub(crate) fn from_contacts(t: &Trust, b: Option<&Boundary>) -> Result<Option<Checker>, aide_identity::Error> {
+pub fn from_contacts(t: &Trust, b: Option<&Boundary>) -> Result<Option<Checker>, aide_identity::Error> {
     let Some(b) = b else { return Ok(None) };
     let Some(policy) = b.policy.as_option() else { return Ok(None) };
     let p = t.verify_boundary(policy, &b.device_cert.as_option().cloned().unwrap_or_default())?;
@@ -42,7 +42,7 @@ pub(crate) fn from_contacts(t: &Trust, b: Option<&Boundary>) -> Result<Option<Ch
 
 /// Check: the category of the first rule text falls under for a recipient
 /// of kind, or "".
-pub(crate) fn check(c: Option<&Checker>, text: &str, kind: &str) -> String {
+pub fn check(c: Option<&Checker>, text: &str, kind: &str) -> String {
     let Some(c) = c else { return String::new() };
     let kind = kind.to_lowercase();
     for r in &c.rules {
@@ -59,7 +59,7 @@ pub(crate) fn check(c: Option<&Checker>, text: &str, kind: &str) -> String {
 /// A Go (RE2) pattern in the regex crate's syntax: Go's \d, \w, \s and \b
 /// are ASCII, a [ inside a class is a [, && and ~~ there are no set
 /// operations, and \Q…\E quotes.
-pub(crate) fn rust_pattern(go: &str) -> String {
+pub fn rust_pattern(go: &str) -> String {
     let cs: Vec<char> = go.chars().collect();
     let mut out = String::new();
     let mut i = 0;

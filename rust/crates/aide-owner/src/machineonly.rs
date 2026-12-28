@@ -10,7 +10,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use std::collections::HashMap;
-use std::time::SystemTime;
 
 use aide_identity::pb::{AdminCommand, RootChain, Signed};
 use aide_proto::aide::local::v1::{
@@ -28,16 +27,7 @@ use crate::owner::{K_MACHINE_ONLY, Owner};
 use crate::projects::project_of;
 use crate::{Error, Result, go_text};
 
-/// `machine.KnownClient`: an agent that reached the machine, under which
-/// grant and name, and when it last came (None: not recorded, as before it
-/// was).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct KnownClient {
-    pub id: String,
-    pub grant_id: String,
-    pub label: String,
-    pub seen: Option<SystemTime>,
-}
+pub use aide_session::KnownClient;
 
 /// `onlyMachineProjects`: this machine's projects.
 pub(crate) async fn only_machine_projects(l: &dyn LocalMachine) -> Result<ListProjectsResponse> {

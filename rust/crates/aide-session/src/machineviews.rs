@@ -1,7 +1,7 @@
-//! What the owner needs of `internal/machine`'s views (`views.go`,
-//! AIP-157, docs/state-sync.md §3.1) and of its rooms: BASIC is what lists
-//! and conversations show, FULL what callers that predate views get. Pure
-//! helpers, here until the Rust machine (工单 #320 M) takes them.
+//! `internal/machine`'s views (`views.go`, AIP-157, docs/state-sync.md
+//! §3.1) and its rooms' ids, as both the owner and the machine use them:
+//! BASIC is what lists and conversations show, FULL what callers that
+//! predate views get.
 
 use aide_proto::aide::session::v1::{Session, SessionEvent};
 
