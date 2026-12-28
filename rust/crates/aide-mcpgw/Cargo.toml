@@ -1,0 +1,18 @@
+[package]
+name = "aide-mcpgw"
+description = "The MCP gateway in Rust (工单 #320 R1c), with the Go gateway's store, run in the relay's process"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+rusqlite = { version = "0.41", features = ["bundled"] }
+aes-gcm = "0.10"
+rand_core = { version = "0.6", features = ["getrandom"] }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile = "3.27.0"
