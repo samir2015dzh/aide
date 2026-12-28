@@ -35,3 +35,12 @@ TestWorkspaceRoots
 TestSessionRollback
 TestSessionRollbackPreview
 TestSessionRollbackSnapshotErrors
+#
+# M3.5
+TestAutomations
+TestOptionalQuestionItem
+TestPushNoticeWaitsForRelay
+TestPushNotices
+TestSessionInsights
+TestSessionInsightsRollback
+TestSessionNews
