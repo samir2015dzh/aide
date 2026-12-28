@@ -237,10 +237,14 @@ pub(crate) fn user_processes() -> std::io::Result<ProcCount> {
     Ok(pc)
 }
 
-/// `userProcesses` elsewhere: macOS reads them with sysctl (health_darwin.go,
-/// with the platform batch M6); Windows sets no limit on a user's
+/// `userProcesses` on macOS: from sysctl (health_darwin.go, in
+/// health_darwin.rs).
+#[cfg(target_os = "macos")]
+pub(crate) use crate::health_darwin::user_processes;
+
+/// `userProcesses` elsewhere: Windows sets no limit on a user's
 /// processes.
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 pub(crate) fn user_processes() -> std::io::Result<ProcCount> {
     Err(std::io::Error::other(if cfg!(windows) {
         "Windows sets no limit on a user's processes"

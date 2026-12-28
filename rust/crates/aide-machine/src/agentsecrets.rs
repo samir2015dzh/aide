@@ -1,7 +1,8 @@
 //! `agentsecrets_windows.go`, `agentsecrets_darwin.go` and
 //! `agentsecrets_other.go`: how a custom agent's secrets are kept in the
 //! machine's credential store (customagents.go, sealSecret and
-//! openSecret): on Windows sealed with DPAPI for this user; elsewhere as
+//! openSecret): on Windows sealed with DPAPI for this user; on a Mac with
+//! a key in the login keychain (agentsecrets_darwin.rs); elsewhere as
 //! they are, in the keys folder beside the machine's own private key,
 //! readable by this user only, as that key is.
 
@@ -94,6 +95,10 @@ pub(crate) fn open_secret(b: &[u8]) -> std::io::Result<Vec<u8>> {
 
 #[cfg(not(any(windows, target_os = "macos")))]
 pub(crate) const SECRET_STORE: &str = "the machine's keys folder (this user only)";
+
+#[cfg(target_os = "macos")]
+#[allow(unused_imports)] // used by customagents (M2.6)
+pub(crate) use crate::agentsecrets_darwin::{SECRET_STORE, open_secret, seal_secret};
 
 #[cfg(test)]
 mod tests {
