@@ -118,3 +118,6 @@ pub use npm::{npm_latest, npm_latest_from};
 
 #[cfg(feature = "claude")]
 pub mod claude;
+
+#[cfg(feature = "codex")]
+pub mod codex;

@@ -20,6 +20,9 @@ npm = ["dep:base64", "dep:http-body-util", "dep:hyper", "dep:hyper-util", "dep:r
 # the desktop app's OSCrypt-sealed cache), its models, archive and the
 # sessions the desktop app lists.
 claude = ["npm", "dep:tempfile", "dep:aes-gcm", "dep:buffa-types", "dep:jiff", "dep:rand_core", "dep:windows-sys", "serde_json/raw_value"]
+# Codex (Go's provider/codex): `codex app-server`'s JSON-RPC, its
+# threads, its models and plan usage, and its accounts.
+codex = ["npm"]
 
 [dependencies]
 aide-base = { path = "../aide-base" }
