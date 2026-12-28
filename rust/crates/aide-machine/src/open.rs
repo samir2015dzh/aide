@@ -119,6 +119,7 @@ impl Machine {
     pub(crate) fn load_state(&self) -> Result<()> {
         self.load_defaults();
         self.load_agent_kickoff_packs();
+        self.forget_her(); // M3.7
         let owner = self.st.get(K_OWNER_ID).ok().flatten().unwrap_or_default();
         let relay = self.st.get(K_RELAY_URL).ok().flatten().unwrap_or_default();
         let owner = String::from_utf8_lossy(&owner).into_owned();

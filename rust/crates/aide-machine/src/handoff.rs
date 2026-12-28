@@ -163,7 +163,7 @@ impl Sessions {
                 self.save_session_meta(&target_sess.session_id, &st.row.meta);
                 target_sess = self.to_proto(&st.row);
             }
-            crate::pending_m37::changed(self, &target_sess.session_id);
+            self.changed(&target_sess.session_id);
         }
         if let Some(l) = &l {
             let mut st = l.mu.lock().unwrap();

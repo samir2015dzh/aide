@@ -1063,7 +1063,7 @@ fn at_of(s: &Session) -> (i64, i32) {
 /// TestSessionDraft (工单 #296): the owner's draft of a session's next
 /// message is kept with the session, later for each write, for the
 /// owner's devices alone; not activity; refused of an agent's session,
-/// past 64 KiB, and of an archived one. (Watch's part comes with M3.7.)
+/// past 64 KiB, and of an archived one. (Watch's part: tests_m37.rs.)
 #[tokio::test]
 async fn session_draft() {
     let mut h = harness(Limits::default_limits());
@@ -2106,3 +2106,6 @@ async fn rollback_refused() {
     assert!(e.code == ErrorCode::FailedPrecondition && crate::text(&e).contains("works in place"), "in place: {e:?}");
     file_is(&path, "x.txt", "x\n");
 }
+// M3.7
+#[path = "tests_m37.rs"]
+mod m37;

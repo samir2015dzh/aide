@@ -256,7 +256,7 @@ fn hers_alone(home: &str, user_home: &str) -> bool {
 
 /// `eraseHerHome`: deletes her home, and on a Mac her Keychain items
 /// unless HER_CREDENTIAL_STORE kept her off the Keychain.
-fn erase_her_home(n: &Machine) -> Result<()> {
+pub(crate) fn erase_her_home(n: &Machine) -> Result<()> {
     let home = her_home();
     if !hers_alone(&home, &user_home()) {
         return Err(plain(format!(

@@ -238,7 +238,7 @@ impl Sessions {
             }
         }
         if let Some(n) = self.machine() {
-            crate::pending_m37::forget_session(&n, id);
+            n.forget_session(id);
         }
         crate::pending_m42::burn_ack(id);
         self.sync(WriteOp::default()).await?;
@@ -457,7 +457,7 @@ impl Sessions {
         self.st.delete_session(&r)?;
         let _ = std::fs::remove_dir_all(aide_base::paths::join(&[&self.data_dir, "sessions", id]));
         if let Some(n) = self.machine() {
-            crate::pending_m37::forget_session(&n, id);
+            n.forget_session(id);
         }
         self.audit_log(AuditRecord {
             kind: "session.delete".into(),
@@ -466,7 +466,7 @@ impl Sessions {
             decision: "allow".into(),
             ..Default::default()
         });
-        crate::pending_m37::changed(self, id);
+        self.changed(id);
         Ok(())
     }
 

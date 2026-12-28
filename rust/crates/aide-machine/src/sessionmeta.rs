@@ -409,7 +409,7 @@ impl Sessions {
             changed
         };
         if changed {
-            crate::pending_m37::changed(self, id);
+            self.changed(id);
         }
     }
 }

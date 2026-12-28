@@ -192,6 +192,9 @@ impl Machine {
                 let state = if c.enabled { "enabled" } else { "disabled" };
                 Ok(format!("{} kickoff pack {state}", c.agent))
             }
+            // M3.7
+            Some(Command::MergeProjects(c)) => self.merge_projects(c).await,
+            Some(Command::SetHer(c)) => self.set_her(c.enabled, c.erase),
             _ => Err(err_unknown_admin()),
         }
     }
