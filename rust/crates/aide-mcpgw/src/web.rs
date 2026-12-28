@@ -38,9 +38,38 @@ impl http_body::Body for Chunked {
     }
 }
 
+/// Marks an answer whose body is written as it comes, from a channel (a
+/// listen's event stream), until the channel closes or the client goes.
+#[derive(Clone)]
+pub(crate) struct Streamed(std::sync::Arc<std::sync::Mutex<Option<tokio::sync::mpsc::UnboundedReceiver<Bytes>>>>);
+
+impl Streamed {
+    pub(crate) fn new(rx: tokio::sync::mpsc::UnboundedReceiver<Bytes>) -> Streamed {
+        Streamed(std::sync::Arc::new(std::sync::Mutex::new(Some(rx))))
+    }
+}
+
+/// The body a channel writes.
+struct Channel(tokio::sync::mpsc::UnboundedReceiver<Bytes>);
+
+impl http_body::Body for Channel {
+    type Data = Bytes;
+    type Error = Infallible;
+
+    fn poll_frame(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<Result<http_body::Frame<Bytes>, Infallible>>> {
+        self.0.poll_recv(cx).map(|b| b.map(|b| Ok(http_body::Frame::data(b))))
+    }
+}
+
 /// An answer, as the gateway gives it.
 pub(crate) fn boxed(r: Resp) -> Response<Body> {
     use http_body_util::BodyExt;
+    if let Some(rx) = r.extensions().get::<Streamed>().and_then(|s| s.0.lock().unwrap().take()) {
+        return r.map(|_| Channel(rx).boxed_unsync());
+    }
     let flushed = r.extensions().get::<Flushed>().is_some();
     r.map(|b| if flushed { Chunked(b).boxed_unsync() } else { b.boxed_unsync() })
 }

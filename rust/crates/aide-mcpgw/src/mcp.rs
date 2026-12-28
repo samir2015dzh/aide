@@ -326,6 +326,18 @@ fn server_info() -> Val {
     val_obj! {"name" => "aide", "title" => "Aide", "version" => VERSION}
 }
 
+/// Whose a call is, and what it writes on its stream besides its answer:
+/// the request's id, the notifications that go before the answer, and, for
+/// a listen that stays open, where what it is told later comes from (then
+/// it has no answer).
+struct Related {
+    /// The connection of the call's token.
+    conn: String,
+    id: Id,
+    notes: Vec<String>,
+    held: Option<tokio::sync::mpsc::UnboundedReceiver<Bytes>>,
+}
+
 /// What a result is written as: built for the old protocol or the new.
 struct Ctx<'a> {
     /// The protocol the session speaks (the header's, or the default).
@@ -430,6 +442,18 @@ fn template_matches(uri: &str) -> bool {
         Some((client, q)) => ok(client, false) && ok(q, true),
         None => ok(rest, false),
     }
+}
+
+/// A listen's answer: an event stream that stays open.
+fn listen_answer(r: &Req, rx: tokio::sync::mpsc::UnboundedReceiver<Bytes>) -> Resp {
+    let mut resp = Resp::new(Full::new(Bytes::new()));
+    resp.extensions_mut().insert(crate::web::Streamed::new(rx));
+    let h = resp.headers_mut();
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache, no-transform"));
+    h.insert(header::CONTENT_TYPE, HeaderValue::from_static("text/event-stream"));
+    let close = r.header("connection").to_ascii_lowercase().contains("close");
+    h.insert(header::CONNECTION, HeaderValue::from_static(if close { "close" } else { "keep-alive" }));
+    resp
 }
 
 impl Gateway {
@@ -576,9 +600,16 @@ impl Gateway {
                 continue; // notifications change nothing here
             }
             let id = m.id.clone().unwrap();
+            let mut rel = Related { conn: conn.clone(), id: id.clone(), notes: Vec::new(), held: None };
             let res = self
-                .handle(method, m.params.as_deref(), &mut initialized, &mut session_version, conn.as_str(), &version)
+                .handle(method, m.params.as_deref(), &mut initialized, &mut session_version, &version, &mut rel)
                 .await;
+            if let Some(rx) = rel.held {
+                // A listen that stays open: its stream is the answer, as
+                // it is told things (one listen is all the POST holds).
+                return listen_answer(r, rx);
+            }
+            events.append(&mut rel.notes);
             if new_header && let Err(e) = &res {
                 status = match e.code {
                     METHOD_NOT_FOUND => StatusCode::NOT_FOUND,
@@ -709,9 +740,11 @@ impl Gateway {
         params: Option<&[u8]>,
         initialized: &mut bool,
         session_version: &mut String,
-        conn: &str,
         header_version: &str,
+        out: &mut Related,
     ) -> Result<String, RpcError> {
+        let conn = out.conn.clone();
+        let conn = conn.as_str();
         // SEP-2575: a call that carries the new protocol's _meta.
         let meta = meta_of(params);
         let meta_version = meta.as_ref().and_then(|m| m.get(META_PROTOCOL_VERSION)).and_then(|v| match v {
@@ -933,11 +966,124 @@ impl Gateway {
             }
             "subscriptions/listen" => {
                 let raw = params.unwrap_or(b"{}");
-                let p = params_obj(method, "SubscriptionsListenParams", Some(raw))?.unwrap_or(Val::Null);
-                if !matches!(p.get("notifications"), Some(Val::Obj(_))) {
-                    return Err(rpc_err(INVALID_PARAMS, "invalid params: missing required 'notifications' field"));
+                params_obj(method, "SubscriptionsListenParams", Some(raw))?;
+                // A value of the wrong type, as segmentio says it: from the
+                // value on, and the path to it.
+                let bad = |v: &[u8], into: &str| {
+                    let at = v.as_ptr() as usize - raw.as_ptr() as usize;
+                    rpc_err(
+                        INVALID_PARAMS,
+                        format!(
+                            "handling '{method}': invalid params: unmarshaling {} into a *mcp.SubscriptionsListenParams: json: cannot unmarshal {} into {into}",
+                            quote_bytes(raw),
+                            quote_bytes(&raw[at..])
+                        ),
+                    )
+                };
+                const IN: &str = "mcp.SubscriptionsListenParamsmcp.NotificationSubscriptions";
+                let n = match member(raw, "notifications") {
+                    Some(n) if n.first() == Some(&b'{') => n,
+                    Some(n) if n != b"null" => {
+                        return Err(bad(
+                            n,
+                            "Go struct field mcp.SubscriptionsListenParams.notifications of type mcp.NotificationSubscriptions",
+                        ));
+                    }
+                    _ => return Err(rpc_err(INVALID_PARAMS, "invalid params: missing required 'notifications' field")),
+                };
+                let flag = |key: &str| match member(n, key) {
+                    None => Ok(false),
+                    Some(v) => match Val::parse(v) {
+                        Some(Val::Null) => Ok(false),
+                        Some(Val::Bool(b)) => Ok(b),
+                        _ => Err(bad(v, &format!("Go struct field {IN}.notifications.{key} of type bool"))),
+                    },
+                };
+                let tools = flag("toolsListChanged")?;
+                flag("promptsListChanged")?; // no prompts here: never agreed
+                let resources = flag("resourcesListChanged")?;
+                let mut uris: Vec<String> = Vec::new();
+                if let Some(v) = member(n, "resourceSubscriptions") {
+                    match Val::parse(v) {
+                        Some(Val::Null) => {}
+                        Some(Val::Arr(_)) => {
+                            for (i, item) in crate::goval::array_items(v).into_iter().enumerate() {
+                                match Val::parse(item) {
+                                    Some(Val::Str(s)) => uris.push(s),
+                                    Some(Val::Null) => uris.push(String::new()),
+                                    _ => {
+                                        return Err(bad(
+                                            item,
+                                            &format!(
+                                                "{IN}[]string.notifications.resourceSubscriptions.{i} of type string"
+                                            ),
+                                        ));
+                                    }
+                                }
+                            }
+                        }
+                        _ => {
+                            return Err(bad(
+                                v,
+                                &format!("Go struct field {IN}.notifications.resourceSubscriptions of type []string"),
+                            ));
+                        }
+                    }
                 }
-                Err(rpc_err(0, "subscriptions/listen is not served yet"))
+                // Each resource subscribed, as resources/subscribe would be;
+                // one refused ends those before it.
+                for (i, u) in uris.iter().enumerate() {
+                    if let Err(e) = self.subscribe_inbox(cx.conn, u, &cx.version).await {
+                        for u in uris[..i].iter().rev() {
+                            self.unsubscribe_inbox(cx.conn, u);
+                        }
+                        return Err(rpc_err(0, e));
+                    }
+                }
+                let sub_id = out.id.json();
+                let mut agreed = String::from("{");
+                let mut add = |k: &str, v: &str| {
+                    if agreed.len() > 1 {
+                        agreed.push(',');
+                    }
+                    agreed += &format!("\"{k}\":{v}");
+                };
+                if tools {
+                    add("toolsListChanged", "true");
+                }
+                if resources {
+                    add("resourcesListChanged", "true");
+                }
+                if !uris.is_empty() {
+                    add(
+                        "resourceSubscriptions",
+                        &Val::Arr(uris.iter().cloned().map(Val::Str).collect()).compact_plain(),
+                    );
+                }
+                agreed.push('}');
+                let mut ack = String::from("{\"_meta\":{");
+                write_str(&mut ack, crate::push::META_SUBSCRIPTION_ID, false);
+                ack += &format!(":{sub_id}}},\"notifications\":{agreed}}}");
+                let ack = format!(
+                    "{{\"jsonrpc\":\"2.0\",\"method\":\"notifications/subscriptions/acknowledged\",\"params\":{ack}}}"
+                );
+                if tools || resources || !uris.is_empty() {
+                    // It stays open until the client lets go of it.
+                    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+                    let _ = tx.send(Bytes::from(format!("event: message\ndata: {ack}\n\n")));
+                    self.hold_listen(cx.conn, sub_id, uris, tx);
+                    out.held = Some(rx);
+                    return Ok(String::new());
+                }
+                out.notes.push(ack);
+                let mut res = String::from("{\"resultType\":\"complete\",\"_meta\":{");
+                write_str(&mut res, META_SERVER_INFO, false);
+                res += ":";
+                res += &server_info().compact_plain();
+                res += ",";
+                write_str(&mut res, crate::push::META_SUBSCRIPTION_ID, false);
+                res += &format!(":{sub_id}}}}}");
+                Ok(res)
             }
             "server/discover" => {
                 let mut o = String::from("{\"resultType\":\"complete\",\"_meta\":{");

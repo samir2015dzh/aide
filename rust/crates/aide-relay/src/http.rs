@@ -147,6 +147,15 @@ async fn handle(
             Ok(r) => return Ok(r),
             Err(r) => req = r,
         }
+        // An address without the key, or with a wrong one.
+        let p = req.uri().path();
+        if p == "/mcp" || p.starts_with("/mcp/") {
+            let r = text(
+                StatusCode::NOT_FOUND,
+                "This server's MCP address has a key in it. Copy it in Aide: Settings › Connect › Assistants. Or run aide-relay mcp-url on the server.",
+            );
+            return Ok(r.map(http_body_util::BodyExt::boxed_unsync));
+        }
     }
     let r = handle_relay(s, remote, req).await?;
     Ok(r.map(http_body_util::BodyExt::boxed_unsync))

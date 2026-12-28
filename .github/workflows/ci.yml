@@ -377,8 +377,7 @@ jobs:
         working-directory: rust
         run: cargo deny --locked check advisories
   # The end-to-end suite on the Rust relay (工单 #320), daily and by hand: Go's
-  # aided and aide, rust/'s aide-relay. Not the tests that need serve --mcp,
-  # which the Rust relay does not have yet (PLAN-RUST-RELAY 阶段 7).
+  # aided and aide, rust/'s aide-relay, its MCP gateway (serve --mcp) included.
   rust-e2e:
     name: rust-e2e (${{ matrix.shard }}/3)
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -413,11 +412,10 @@ jobs:
         shell: bash
         env:
           AIDE_E2E_BIN_DIR: ${{ runner.temp }}/e2e-bin
-          NEEDS_MCP: '^(TestAgentControl284|TestHooks281|TestHooks297|TestMCPGateway|TestMCPInbox|TestMCPPush281|TestMCPResumeMissingWorktree|TestMCPRingOwedAcrossRestart|TestMCPRoundTrips|TestMCPStrangers|TestMCPTrustedProxy|TestSessionStartDefaults|TestUnseenClearedByAgentAck285|TestWake|TestWakeRequest)$'
         run: |
           d="$RUNNER_TEMP/e2e-bin"
           run=$(python3 scripts/e2e_shards.py run-pattern --of ${{ strategy.job-total }} --shard ${{ matrix.shard }} "$d/e2e-tests.txt")
-          "$d/e2e.test" -test.count=1 -test.timeout=60m -test.v -test.run "$run" -test.skip "$NEEDS_MCP" 2>&1 | tee "$RUNNER_TEMP/e2e.log"
+          "$d/e2e.test" -test.count=1 -test.timeout=60m -test.v -test.run "$run" 2>&1 | tee "$RUNNER_TEMP/e2e.log"
   # The Aide plugin and aided on DeepSeek Harness's latest release (工单 #319), daily and by
   # hand: a DSH release that breaks them is known the day after it, not from the owner.
   dsh-latest:

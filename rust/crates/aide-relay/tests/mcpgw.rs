@@ -8,6 +8,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Arc;
+use std::time::Duration;
 
 use aide_identity::pb::{Grant, Signed};
 use aide_relay::{Config, Server};
@@ -50,8 +51,8 @@ impl Answer {
     }
 }
 
-/// One HTTP/1.1 request on a connection of its own.
-async fn request(base: &str, method: &str, path: &str, headers: &[(&str, &str)], body: &str) -> Answer {
+/// Sends one HTTP/1.1 request on a connection of its own.
+async fn send(base: &str, method: &str, path: &str, headers: &[(&str, &str)], body: &str) -> TcpStream {
     let host = base.trim_start_matches("http://");
     let mut s = TcpStream::connect(host).await.unwrap();
     let mut req = format!("{method} {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n");
@@ -68,10 +69,40 @@ async fn request(base: &str, method: &str, path: &str, headers: &[(&str, &str)],
     if let Err(e) = s.write_all(req.as_bytes()).await {
         assert!(matches!(e.kind(), std::io::ErrorKind::ConnectionReset | std::io::ErrorKind::BrokenPipe), "{e}");
     }
+    s
+}
+
+/// One HTTP/1.1 request on a connection of its own.
+async fn request(base: &str, method: &str, path: &str, headers: &[(&str, &str)], body: &str) -> Answer {
+    let mut s = send(base, method, path, headers, body).await;
     let mut raw = Vec::new();
     if let Err(e) = s.read_to_end(&mut raw).await {
         assert!(e.kind() == std::io::ErrorKind::ConnectionReset && !raw.is_empty(), "{e}");
     }
+    parse_answer(&raw)
+}
+
+/// A request whose answer stays open (a listen): what it says up to its
+/// first event, and the connection, still open.
+async fn request_held(base: &str, path: &str, headers: &[(&str, &str)], body: &str) -> (Answer, TcpStream) {
+    let mut s = send(base, "POST", path, headers, body).await;
+    let mut raw = Vec::new();
+    let mut buf = [0u8; 4096];
+    loop {
+        let n =
+            tokio::time::timeout(Duration::from_secs(10), s.read(&mut buf)).await.expect("the first event").unwrap();
+        assert!(n > 0, "the answer ended: {}", String::from_utf8_lossy(&raw));
+        raw.extend_from_slice(&buf[..n]);
+        if let Some(i) = raw.windows(4).position(|w| w == b"\r\n\r\n")
+            && raw[i + 4..].windows(3).any(|w| w == b"\n\n\r")
+        {
+            break;
+        }
+    }
+    (parse_answer(&raw), s)
+}
+
+fn parse_answer(raw: &[u8]) -> Answer {
     let split = raw.windows(4).position(|w| w == b"\r\n\r\n").expect("a response head");
     let head = String::from_utf8(raw[..split].to_vec()).unwrap();
     let mut rest = raw[split + 4..].to_vec();
@@ -86,7 +117,7 @@ async fn request(base: &str, method: &str, path: &str, headers: &[(&str, &str)],
     if hs.iter().any(|(k, v)| k == "transfer-encoding" && v == "chunked") {
         let mut out = Vec::new();
         let mut i = 0;
-        loop {
+        while i < rest.len() {
             let nl = rest[i..].windows(2).position(|w| w == b"\r\n").unwrap() + i;
             let n = usize::from_str_radix(std::str::from_utf8(&rest[i..nl]).unwrap().trim(), 16).unwrap();
             if n == 0 {
@@ -190,6 +221,27 @@ impl Side {
         text += &body;
         self.answers.push((label.to_string(), text));
         a
+    }
+
+    /// A listen, held open: its answer up to its first event is recorded.
+    async fn ask_held(&mut self, label: &str, path: &str, headers: &[(&str, &str)], body: &str) -> TcpStream {
+        let (a, conn) = request_held(&self.base, path, headers, body).await;
+        self.record(label, &a);
+        conn
+    }
+
+    fn record(&mut self, label: &str, a: &Answer) {
+        let mut text = format!("{}\n", a.status);
+        for h in self.headers {
+            for (k, v) in &a.headers {
+                if k == h {
+                    text += &format!("{k}: {v}\n");
+                }
+            }
+        }
+        text += "\n";
+        text += &a.body;
+        self.answers.push((label.to_string(), text));
     }
 
     fn renamed(&self) -> Vec<(String, String)> {
@@ -1139,6 +1191,70 @@ async fn mcp_script(s: &mut Side, at: &str) {
         .await;
     let future = new_list.replace("\"2026-07-28\"", "\"2099-01-01\"");
     rpc(s, "new: future version", at, "2099-01-01", &[("Mcp-Method", "tools/list")], &future).await;
+
+    // Listens (R1c-6): those that end at once, then one held open.
+    let listen = |n: &str| {
+        format!(r#"{{"jsonrpc":"2.0","id":7,"method":"subscriptions/listen","params":{{{META},"notifications":{n}}}}}"#)
+    };
+    let lh: &[(&str, &str)] = &[("Mcp-Method", "subscriptions/listen")];
+    rpc(s, "listen: nothing", at, "2026-07-28", lh, &listen("{}")).await;
+    rpc(s, "listen: prompts", at, "2026-07-28", lh, &listen(r#"{"promptsListChanged":true}"#)).await;
+    rpc(s, "listen: false", at, "2026-07-28", lh, &listen(r#"{"toolsListChanged":false,"resourceSubscriptions":[]}"#))
+        .await;
+    rpc(s, "listen: no notifications", at, "2026-07-28", lh, &listen("null")).await;
+    rpc(s, "listen: a list", at, "2026-07-28", lh, &listen("[]")).await;
+    rpc(s, "listen: a bad flag", at, "2026-07-28", lh, &listen(r#"{"toolsListChanged":1}"#)).await;
+    rpc(s, "listen: a bad list", at, "2026-07-28", lh, &listen(r#"{"resourceSubscriptions":"x"}"#)).await;
+    rpc(s, "listen: a bad uri", at, "2026-07-28", lh, &listen(r#"{"resourceSubscriptions":[1]}"#)).await;
+    rpc(
+        s,
+        "listen: another inbox",
+        at,
+        "2026-07-28",
+        lh,
+        &listen(r#"{"resourceSubscriptions":["aide://inbox/c_other"]}"#),
+    )
+    .await;
+    rpc(s, "listen: no inbox", at, "2026-07-28", lh, &listen(r#"{"resourceSubscriptions":["aide://x"]}"#)).await;
+    let mine_then_bad = format!(r#"{{"resourceSubscriptions":["{inbox}","aide://inbox/c_other"]}}"#);
+    rpc(s, "listen: mine, then another", at, "2026-07-28", lh, &listen(&mine_then_bad)).await;
+    call(s, "aide_status, after a refused listen", at, "aide_status", "{}").await;
+    let old = format!(
+        r#"{{"jsonrpc":"2.0","id":7,"method":"subscriptions/listen","params":{{"notifications":{{"resourceSubscriptions":["{inbox}"]}}}}}}"#
+    );
+    rpc(s, "listen: old protocol", at, "", &[], &old).await;
+    let auth = format!("Bearer {at}");
+    let held_headers = [
+        ("Authorization", auth.as_str()),
+        ("Content-Type", "application/json"),
+        ("Accept", "application/json, text/event-stream"),
+        ("Mcp-Protocol-Version", "2026-07-28"),
+        ("Mcp-Method", "subscriptions/listen"),
+    ];
+    let mine = format!(r#"{{"toolsListChanged":true,"resourceSubscriptions":["{inbox}","{inbox}?as=bob"]}}"#);
+    let held = s.ask_held("listen: held", &format!("/mcp/{KEY}"), &held_headers, &listen(&mine)).await;
+    call(s, "aide_status, listening", at, "aide_status", "{}").await;
+    call(s, "aide_status as bob, listening", at, "aide_status", r#"{"as":"bob"}"#).await;
+    drop(held);
+    // The listen ends with its connection.
+    let mut st = serde_json::Value::Null;
+    for _ in 0..50 {
+        st = tool_doc(
+            &request(&s.base, "POST", &format!("/mcp/{KEY}"), &held_headers[..3], &call_body("aide_status", "{}"))
+                .await,
+        );
+        if st["messages"]["push"]["subscribed"] == false {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(st["messages"]["push"]["subscribed"], false, "{st}");
+    call(s, "aide_status, the listen gone", at, "aide_status", "{}").await;
+}
+
+/// A tools/call's body.
+fn call_body(tool: &str, args: &str) -> String {
+    format!(r#"{{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"{tool}","arguments":{args}}}}}"#)
 }
 
 /// HMAC-SHA256, as GitHub signs its deliveries.

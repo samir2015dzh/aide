@@ -168,6 +168,8 @@ pub struct Gateway {
     pub(crate) limits: crate::tools::Limits,
     pub(crate) files: Mutex<crate::uploads::Uploads>,
     pub(crate) bells: crate::doorbells::Bells,
+    /// The inboxes subscribed on this node (push.rs).
+    pub(crate) pushes: crate::push::Pushes,
     pub(crate) hook_locks: crate::hooks::HookLocks,
     pub(crate) webhooks: crate::fetch::Allowed,
     pub(crate) wake_page: String,
@@ -266,6 +268,7 @@ impl Gateway {
             limits: crate::tools::Limits::default(),
             files: Mutex::new(crate::uploads::Uploads::default()),
             bells: crate::doorbells::Bells::default(),
+            pushes: crate::push::Pushes::default(),
             hook_locks: crate::hooks::HookLocks::default(),
             webhooks: cfg.webhooks,
             wake_page: cfg.wake_page.clone(),
@@ -300,6 +303,7 @@ impl Gateway {
                     _ = stop.changed() => return,
                     _ = beat.tick() => {
                         g.ring_again_due();
+                        g.push_again_due();
                         g.close_idle_peers(false);
                     }
                     _ = sweep.tick() => {
@@ -461,6 +465,12 @@ impl Gateway {
             _ => None,
         };
         let Some((want, limit)) = route else { return Err(req) };
+        // An upload is PUT only; another method finds the relay's answer
+        // for its /mcp/ paths (Go's mux: the most specific pattern that
+        // takes the method).
+        if upload_id(&path).is_some() && method != Method::PUT {
+            return Err(req);
+        }
         if path == "/oauth/consent" && method != Method::GET && method != Method::POST && method != Method::HEAD {
             return Ok(web::boxed(method_not_allowed("GET, HEAD, POST")));
         }
