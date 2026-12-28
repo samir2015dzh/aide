@@ -21,7 +21,7 @@ mod doorbells;
 mod gojson;
 #[cfg(test)]
 mod gotests;
-mod gourl;
+use aide_base::gourl;
 mod goval;
 mod hooks;
 mod inbox;

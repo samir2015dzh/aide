@@ -3,44 +3,17 @@
 //! apart by a name in their addresses (inbox.v1.Address.session).
 //!
 //! What a rune is (a letter or digit, its lower case, printable or not) is
-//! Go's own Unicode, from `unicode_tables.rs`, which the Go tests make; NFKC
+//! Go's own Unicode, from aide-base's tables, which the Go tests make; NFKC
 //! is the `unicode-normalization` crate's, with the runes Go's Unicode has
 //! not assigned kept inert, as Go's x/text keeps them.
 
 use unicode_normalization::UnicodeNormalization;
 
 use crate::Error;
-use crate::unicode_tables::{ALNUM, ASSIGNED, CLASSES, LOWER, PRINT};
+use aide_base::unicode::{is_alnum, is_assigned, to_lower};
 
 /// How many letters and digits a name has at most (`MaxNameLen`).
 pub const MAX_NAME_LEN: usize = 40;
-
-fn class(c: char) -> u8 {
-    let i = CLASSES.partition_point(|&(start, _)| start <= c as u32);
-    CLASSES[i - 1].1
-}
-
-/// `unicode.IsLetter(r) || unicode.IsDigit(r)`.
-pub(crate) fn is_alnum(c: char) -> bool {
-    class(c) & ALNUM != 0
-}
-
-/// `strconv.IsPrint`.
-pub(crate) fn is_print(c: char) -> bool {
-    class(c) & PRINT != 0
-}
-
-fn is_assigned(c: char) -> bool {
-    class(c) & ASSIGNED != 0
-}
-
-/// `unicode.ToLower`: the simple lower case.
-fn to_lower(c: char) -> char {
-    match LOWER.binary_search_by_key(&(c as u32), |&(r, _)| r) {
-        Ok(i) => char::from_u32(LOWER[i].1).unwrap_or(c),
-        Err(_) => c,
-    }
-}
 
 /// `norm.NFKC.String`: a rune Go's Unicode does not assign has no
 /// decomposition and composes with nothing, so the text either side of it
@@ -85,31 +58,8 @@ pub fn normalize_name(s: &str) -> Result<String, Error> {
     Ok(b)
 }
 
-/// Go's `%q` of a string (`strconv.Quote`): quoted, what Go prints as is
-/// kept, the rest escaped as Go escapes it.
-pub(crate) fn go_quote(s: &str) -> String {
-    let mut out = String::with_capacity(s.len() + 2);
-    out.push('"');
-    for c in s.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            c if is_print(c) => out.push(c),
-            '\x07' => out.push_str("\\a"),
-            '\x08' => out.push_str("\\b"),
-            '\x0c' => out.push_str("\\f"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            '\x0b' => out.push_str("\\v"),
-            c if (c as u32) < 0x20 || c as u32 == 0x7f => out.push_str(&format!("\\x{:02x}", c as u32)),
-            c if (c as u32) < 0x10000 => out.push_str(&format!("\\u{:04x}", c as u32)),
-            c => out.push_str(&format!("\\U{:08x}", c as u32)),
-        }
-    }
-    out.push('"');
-    out
-}
+/// Go's `%q` of a string (`strconv.Quote`).
+pub(crate) use aide_base::goquote::quote as go_quote;
 
 #[cfg(test)]
 mod tests {
@@ -135,7 +85,7 @@ mod tests {
 
     #[test]
     fn tables_are_go_unicode() {
-        assert_eq!(crate::unicode_tables::UNICODE_VERSION, "17.0.0");
+        assert_eq!(aide_base::unicode::VERSION, "17.0.0");
         assert!(is_alnum('a') && is_alnum('٣') && !is_alnum('-') && !is_alnum('\u{301}'));
         assert_eq!(to_lower('İ'), 'i');
         assert_eq!(to_lower('Σ'), 'σ');

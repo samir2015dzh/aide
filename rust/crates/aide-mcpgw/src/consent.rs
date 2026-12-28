@@ -264,11 +264,11 @@ impl Gateway {
             ..Default::default()
         };
         if c.source == "cimd"
-            && let Some(u) = Url::parse(&c.id)
+            && let Ok(u) = Url::parse(&c.id)
         {
             d.app_host = u.hostname();
         }
-        if let Some(u) = Url::parse(&a.redirect_uri) {
+        if let Ok(u) = Url::parse(&a.redirect_uri) {
             d.redirect_host = u.host;
         }
         d

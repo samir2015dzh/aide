@@ -246,11 +246,11 @@ impl Gateway {
     pub fn new(cfg: Config) -> Result<Arc<Gateway>, String> {
         let issuer_raw = cfg.issuer.strip_suffix('/').unwrap_or(&cfg.issuer);
         let issuer = match Url::parse(issuer_raw) {
-            Some(u) if !u.host.is_empty() && (u.scheme == "https" || u.scheme == "http") => u,
+            Ok(u) if !u.host.is_empty() && (u.scheme == "https" || u.scheme == "http") => u,
             _ => return Err(format!("mcpgw: bad issuer {:?}", cfg.issuer)),
         };
         let resource = match Url::parse(&cfg.resource_url) {
-            Some(u) if !u.host.is_empty() && !u.path.is_empty() && u.path != "/" => u,
+            Ok(u) if !u.host.is_empty() && !u.path.is_empty() && u.path != "/" => u,
             _ => {
                 return Err(format!("mcpgw: bad resource URL {:?} (it needs a path such as /mcp)", cfg.resource_url));
             }

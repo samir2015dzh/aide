@@ -57,7 +57,7 @@ UNIT_ROOTS = ("cmd/", "internal/", "pkg/")  # make test's packages
 # The Rust components (工单 #320): the rust job tests them. Of them,
 # pkg/identity's tests read the golden samples and the Unicode tables.
 RUST_PREFIX = "rust/"
-RUST_READ_BY_IDENTITY = ("rust/crates/aide-identity/tests/golden/", "rust/crates/aide-identity/src/unicode_tables.rs")
+RUST_READ_BY_IDENTITY = ("rust/crates/aide-identity/tests/golden/", "rust/crates/aide-base/src/unicode_tables.rs")
 
 
 def run(*args):

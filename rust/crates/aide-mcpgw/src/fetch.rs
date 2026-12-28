@@ -265,7 +265,8 @@ pub(crate) async fn fetch(
     let op = op.to_string();
     let wrap = |e: FetchError| FetchError { kind: e.kind, msg: format!("{op} \"{raw_url}\": {}", e.msg) };
     let uerr = |e: String| wrap(ferr(Kind::Other, e));
-    let Some(u) = Url::parse(raw_url) else { return Err(uerr("invalid URL".into())) };
+    // Go's http.NewRequest returns the parse error as it is.
+    let u = Url::parse(raw_url).map_err(|e| ferr(Kind::Other, e.to_string()))?;
     let https = match u.scheme.as_str() {
         "https" => true,
         "http" => false,
@@ -282,10 +283,7 @@ pub(crate) async fn fetch(
         }
         p => p.parse().map_err(|_| uerr(format!("invalid port \":{p}\"")))?,
     };
-    let path = {
-        let p = if u.raw_path.is_empty() { "/".to_string() } else { u.raw_path.clone() };
-        if u.raw_query.is_empty() { p } else { format!("{p}?{}", u.raw_query) }
-    };
+    let path = u.request_uri();
     let mut req = Request::builder().method(method.clone()).uri(path);
     for (k, v) in &headers {
         req = req.header(k, v);

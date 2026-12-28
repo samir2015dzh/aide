@@ -9,7 +9,7 @@ package identity
 //
 // The Rust port's Unicode tables (which runes are letters or digits, their
 // lower case, which are printable as %q prints them, the names \p{…} takes)
-// are this Go's: TestRustUnicodeTables makes src/unicode_tables.rs, and
+// are this Go's: TestRustUnicodeTables makes aide-base's src/unicode_tables.rs, and
 // fails once this Go's Unicode differs from what it holds.
 
 import (
@@ -36,7 +36,7 @@ import (
 	identityv1 "github.com/samir2015dzh/aide/gen/go/aide/identity/v1"
 )
 
-const rustUnicodeTablesFile = "../../rust/crates/aide-identity/src/unicode_tables.rs"
+const rustUnicodeTablesFile = "../../rust/crates/aide-base/src/unicode_tables.rs"
 
 // canonicalUnicodeName is regexp/syntax's canonicalName: what \p{…} looks a
 // name up by.

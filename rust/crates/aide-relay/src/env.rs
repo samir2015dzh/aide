@@ -1,19 +1,7 @@
-//! `internal/brandenv`: AIDE_<name>, else the old name's prefix.
+//! The relay's environment: AIDE_<name>, else the old name's
+//! (`internal/brandenv`, in aide-base), and how the relay reads values.
 
-/// The old product's prefix (`legacy.EnvPrefix`).
-pub const OLD_PREFIX: &str = "HERMESH_";
-pub const PREFIX: &str = "AIDE_";
-
-pub fn get(name: &str) -> String {
-    for p in [PREFIX, OLD_PREFIX] {
-        if let Ok(v) = std::env::var(format!("{p}{name}"))
-            && !v.is_empty()
-        {
-            return v;
-        }
-    }
-    String::new()
-}
+pub use aide_base::brandenv::get;
 
 /// `envOr`.
 pub fn or(name: &str, def: &str) -> String {

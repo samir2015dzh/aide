@@ -151,7 +151,7 @@ pub(crate) fn clip(s: &str, n: usize) -> String {
 /// `checkRedirectURI`: https, or http on a loopback host.
 pub(crate) fn check_redirect_uri(raw: &str) -> Result<(), String> {
     let u = match Url::parse(raw) {
-        Some(u) if !u.host.is_empty() && u.fragment.is_empty() => u,
+        Ok(u) if !u.host.is_empty() && u.fragment.is_empty() => u,
         _ => return Err(format!("redirect URI {} is not valid", go_quote(raw))),
     };
     if u.scheme == "https" || u.scheme == "http" && is_loopback(&u.hostname()) {
@@ -161,27 +161,7 @@ pub(crate) fn check_redirect_uri(raw: &str) -> Result<(), String> {
 }
 
 /// Go's %q of a string (strconv.Quote).
-pub(crate) fn go_quote(s: &str) -> String {
-    let mut out = String::from("\"");
-    for c in s.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            '\x07' => out.push_str("\\a"),
-            '\x08' => out.push_str("\\b"),
-            '\x0c' => out.push_str("\\f"),
-            '\x0b' => out.push_str("\\v"),
-            c if (c as u32) < 0x20 || c == '\x7f' => out.push_str(&format!("\\x{:02x}", c as u32)),
-            c if c.is_control() => out.push_str(&format!("\\u{:04x}", c as u32)),
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
-}
+pub(crate) use aide_base::goquote::quote as go_quote;
 
 pub(crate) fn is_loopback(host: &str) -> bool {
     host == "localhost" || host.parse::<IpAddr>().map(|ip| unmap(ip).is_loopback()).unwrap_or(false)
@@ -193,7 +173,7 @@ pub(crate) fn redirect_matches(registered: &str, requested: &str) -> bool {
     if registered == requested {
         return true;
     }
-    let (Some(r), Some(q)) = (Url::parse(registered), Url::parse(requested)) else { return false };
+    let (Ok(r), Ok(q)) = (Url::parse(registered), Url::parse(requested)) else { return false };
     if r.scheme != "http" || q.scheme != "http" || !is_loopback(&r.hostname()) {
         return false;
     }
@@ -279,10 +259,10 @@ impl Gateway {
             });
         }
         let invalid = || format!("client_id {} is not a valid metadata document URL", go_quote(client_id));
-        let u = Url::parse(client_id).ok_or_else(invalid)?;
+        let u = Url::parse(client_id).map_err(|_| invalid())?;
         if u.scheme != "https"
             || u.host.is_empty()
-            || u.has_user
+            || u.has_user()
             || !u.fragment.is_empty()
             || u.path.is_empty()
             || u.path == "/"
