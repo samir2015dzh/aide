@@ -277,8 +277,10 @@ async fn rust_dials_go() {
     assert!(std::fs::symlink_metadata(&path).is_ok());
     let ln = aide_local::listen(&path).unwrap();
     let accept = tokio::spawn(async move { ln.accept().await.map(|c| aide_local::peer(&c)) });
-    aide_local::dial(&path).await.unwrap();
+    // Held until accepted: on macOS a closed caller's LOCAL_PEERPID is 0.
+    let c = aide_local::dial(&path).await.unwrap();
     assert_eq!(accept.await.unwrap().unwrap().pid as u32, std::process::id());
+    drop(c);
 }
 
 /// Serves path over HTTP/1.1 as the machine's control socket is served:

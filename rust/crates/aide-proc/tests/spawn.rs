@@ -89,9 +89,9 @@ fn start() {
         Err(Error::Io(e)) => assert_eq!(e.to_string(), "invalid argument"),
         other => panic!("{other:?}"),
     }
-    match spawn::start("/bin/true", &s(&["true"]), &[], "/nonexistent", n.as_fd(), n.as_fd(), n.as_fd()) {
+    match spawn::start("/usr/bin/true", &s(&["true"]), &[], "/nonexistent", n.as_fd(), n.as_fd(), n.as_fd()) {
         // glibc reports the chdir as posix_spawn's error.
-        Err(Error::Io(e)) => assert_eq!(e.to_string(), "posix_spawn /bin/true: no such file or directory"),
+        Err(Error::Io(e)) => assert_eq!(e.to_string(), "posix_spawn /usr/bin/true: no such file or directory"),
         other => panic!("{other:?}"),
     }
 }
@@ -230,7 +230,7 @@ fn helper() {
             sc.spawn(|| {
                 let n = null();
                 let (_, exited) =
-                    h.start("/bin/true", &s(&["true"]), &[], "", n.as_fd(), n.as_fd(), n.as_fd()).unwrap();
+                    h.start("/usr/bin/true", &s(&["true"]), &[], "", n.as_fd(), n.as_fd(), n.as_fd()).unwrap();
                 let ws = recv(exited, Duration::from_secs(20)).expect("lost an exit");
                 assert_eq!(ws.exit_status(), 0, "status {ws:?}");
             });
@@ -248,7 +248,7 @@ fn helper_dies() {
     // SAFETY: kill the helper this test started.
     unsafe { libc::kill(h.pid(), libc::SIGKILL) };
     assert!(h.wait_dead(Duration::from_secs(10)), "helper not seen gone");
-    match h.start("/bin/true", &s(&["true"]), &[], "", n.as_fd(), n.as_fd(), n.as_fd()) {
+    match h.start("/usr/bin/true", &s(&["true"]), &[], "", n.as_fd(), n.as_fd(), n.as_fd()) {
         Err(e) => assert!(e.is_helper_gone(), "{e}"),
         Ok(_) => panic!("spawn after helper death should fail"),
     }

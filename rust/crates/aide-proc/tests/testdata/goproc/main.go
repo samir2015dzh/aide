@@ -7,6 +7,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -87,11 +88,12 @@ func answer(tc testCase) any {
 		if err != nil {
 			return map[string]any{"err": err.Error()}
 		}
-		var v any
-		if err := json.Unmarshal(out, &v); err != nil {
-			return map[string]any{"err": err.Error()}
+		// Kept as the child wrote it: decoded, a number past 2^53 (macOS's
+		// RLIM_INFINITY) would come back as a float.
+		if !json.Valid(out) {
+			return map[string]any{"err": "not JSON: " + string(out)}
 		}
-		return v
+		return json.RawMessage(bytes.TrimSpace(out))
 	}
 	return map[string]any{"err": "unknown fn " + tc.Fn}
 }
