@@ -473,7 +473,7 @@ impl Machine {
     /// is the request's coordinator (any next status but confirmed) or its
     /// provisioner (provisioned only). The request as the reply makes it,
     /// and what the coding agent is given; nothing changes until the reply
-    /// is delivered (M3.2's letters record it).
+    /// is delivered (letters.rs records it).
     pub(crate) fn workspace_reply(
         &self,
         session: &str,
@@ -483,6 +483,15 @@ impl Machine {
     ) -> Result<(WorkspaceRequest, String)> {
         let mut all = self.m3_4.ws_reqs.lock().unwrap();
         workspace_reply_in(self.requests_of(&mut all, session)?, session, from, name, m)
+    }
+
+    /// The request as a delivered reply made it (letters.rs's
+    /// deliverLetter).
+    pub(crate) fn workspace_recorded(&self, session: &str, w: WorkspaceRequest) {
+        let mut all = self.m3_4.ws_reqs.lock().unwrap();
+        if let Ok(reqs) = self.requests_of(&mut all, session) {
+            reqs.insert(w.request_id.clone(), w);
+        }
     }
 
     fn log_warn(&self, msg: &str, args: &[(&str, String)]) {

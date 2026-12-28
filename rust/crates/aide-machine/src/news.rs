@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
+use tokio_util::sync::CancellationToken;
 
 use aide_identity::ContactInfo;
 use aide_identity::pb::{BotDirectionPolicy, Contact};
@@ -228,8 +229,8 @@ impl Machine {
 
     /// What `serveConn` starts for the news as the machine connects: conn
     /// is the machine's, the news that waited goes (工单 #273), and the
-    /// inbox is registered. Returns what `news_disconnected` is given.
-    pub(crate) fn news_connected(self: &Arc<Self>, conn: &RelayConn) -> u64 {
+    /// inbox is registered, then followed (letters.rs). Returns what `news_disconnected` is given.
+    pub(crate) fn news_connected(self: &Arc<Self>, conn: &RelayConn, ctx: &CancellationToken) -> u64 {
         let generation = {
             let mut c = self.m3_6.conn.lock().unwrap();
             let generation = c.as_ref().map_or(0, |(g, _)| *g) + 1;
@@ -238,8 +239,12 @@ impl Machine {
         };
         let n = self.clone();
         tokio::spawn(async move { n.send_waiting_news().await });
-        let (n, conn) = (self.clone(), conn.clone());
-        tokio::spawn(async move { n.register_inbox(&conn).await });
+        // Then the machine's messages from the post office (letters.rs).
+        let (n, conn, ctx) = (self.clone(), conn.clone(), ctx.clone());
+        tokio::spawn(async move {
+            n.register_inbox(&conn).await;
+            n.follow_inbox(ctx, conn).await;
+        });
         generation
     }
 

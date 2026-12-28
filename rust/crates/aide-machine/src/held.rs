@@ -7,10 +7,9 @@
 //! session or discards it; a day later, unreleased, they expire.
 //!
 //! What held.go asks of other batches stands at the end of this file:
-//! handing a released message to its session and telling its sender
-//! (letters.go, M3.2), the owner's information boundary from the contacts
-//! the post office hands, and telling the post office what became of a
-//! message (news.go, M3.6).
+//! handing a released message to its session (letters.rs), the owner's
+//! information boundary from the contacts the post office hands, and
+//! telling the post office what became of a message (news.go, M3.6).
 
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -26,7 +25,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::audit::AuditRecord;
 use crate::sessionmeta::{GoTime, go_marshal};
-use crate::{Machine, Result, cerr, plain};
+use crate::{Machine, Result, cerr};
 
 /// `holdHop`: a message this far down a chain of agents is held.
 const HOLD_HOP: u32 = 3;
@@ -356,10 +355,10 @@ impl Machine {
         self.m3_7.boundary.lock().unwrap().clone()
     }
 
-    /// `deliverLetter` (letters.go, M3.2) of a released message, as its
-    /// sender's.
-    async fn deliver_held_letter(&self, _g: &Grant, _m: &Message, _name: &str) -> Result<()> {
-        Err(plain("messages to sessions are not in this aided yet (工单 #320 M3.2)"))
+    /// `deliverLetter` (letters.rs) of a released message, as its sender's.
+    async fn deliver_held_letter(&self, g: &Grant, m: &Message, name: &str) -> Result<()> {
+        let p = crate::sessions::Principal::client(&g.client_id, g.clone());
+        self.deliver_letter(&p, m, name, &[]).await.map(|_| ())
     }
 
     /// `ackHeld`: tells the post office what became of a held message from

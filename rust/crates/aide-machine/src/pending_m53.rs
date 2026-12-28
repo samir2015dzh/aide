@@ -61,3 +61,18 @@ crate::services_m15::unported_rpcs! { "M5.3";
     unary rpc_prepare_dsh_bridge(mv1::PrepareDSHBridgeRequest) -> mv1::PrepareDSHBridgeResponse;
     unary rpc_install_dsh_bridge(mv1::InstallDSHBridgeRequest) -> mv1::InstallDSHBridgeResponse;
 }
+
+/// `dshOf` (dshmail.go): DSH's id of the session a message to this
+/// machine names; "" (none) before M5.3 ports DSH's mail.
+pub(crate) fn dsh_of(_n: &crate::Machine, _session: &str) -> String {
+    String::new()
+}
+
+/// `deliverDSHLetter` (dshmail.go): before M5.3 a message to a DSH session
+/// is refused, said so to its sender.
+pub(crate) fn deliver_dsh_letter() -> crate::Error {
+    crate::cerr(
+        connectrpc::ErrorCode::FailedPrecondition,
+        "messages to DSH sessions are not in this aided yet (工单 #320 M5.3)",
+    )
+}

@@ -1,7 +1,5 @@
 //! held_test.go's TestHeldMessages: why a message is held, the queue, its
-//! release, discard and expiry. Its release reaching the session (and
-//! sendMessage's boundary refusal) come with M3.2's letters and M3.6's
-//! sending; here a release answers that.
+//! release (reaching the session), discard and expiry.
 
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -114,11 +112,19 @@ async fn held_messages() {
     let at = |t: Option<&Timestamp>| SystemTime::try_from(t.unwrap().clone()).unwrap();
     assert_eq!(at(h.expires_at.as_option()).duration_since(at(h.held_at.as_option())).unwrap(), HELD_FOR);
     assert_eq!(h.from, "c_fresh");
-    // Released: handed to its session by M3.2's letters; before them the
-    // release says so, and the message is not held any more.
-    let e = n.release_held_message("msg_01a", true).await.unwrap_err();
-    assert!(crate::text(&e).contains("M3.2"), "{e:?}");
-    assert!(n.held_messages().messages.is_empty());
+    // Released: handed to its session.
+    n.release_held_message("msg_01a", true).await.unwrap();
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    let reached = || {
+        n.st.events(&sid, 0, 1000).unwrap().iter().any(|e| {
+            matches!(&e.kind, Some(aide_proto::aide::session::v1::__buffa::oneof::session_event::Kind::MessageReceived(r)) if r.message_id == "msg_01a")
+        })
+    };
+    while !reached() {
+        assert!(std::time::Instant::now() < deadline, "the released message did not reach the session");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(n.held_messages().messages.is_empty(), "still held once released");
     let e = n.release_held_message("msg_01a", true).await.unwrap_err();
     assert_eq!(e.code, ErrorCode::NotFound);
     // A sender whose grant is gone: discarded.
