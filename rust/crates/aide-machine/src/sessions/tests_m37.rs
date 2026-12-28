@@ -236,6 +236,7 @@ async fn listed_projects(n: &Machine) -> HashMap<String, ListedProject> {
 fn merge_harness(extra: Vec<(&str, Arc<dyn aide_provider::Provider>)>) -> (Harness, tempfile::TempDir) {
     let h = harness_with(Limits::default_limits(), extra);
     let dir = tempfile::tempdir().unwrap();
+    crate::workspace::tests::test_repo_at(dir.path(), &[]);
     let path = dir.path().to_string_lossy().into_owned();
     for (id, path) in [("acme", format!("{path}/")), ("acme-2", path.clone())] {
         h.n.st
@@ -295,6 +296,7 @@ async fn merge_projects() {
     acme2.agents = vec!["codex".into(), "claude".into()];
     h.n.st.put_project(&acme2).unwrap();
     let other = tempfile::tempdir().unwrap();
+    crate::workspace::tests::test_repo_at(other.path(), &[]);
     h.n.st
         .put_project(&Project {
             id: "other".into(),
