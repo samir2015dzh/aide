@@ -4,6 +4,7 @@
 //! a peer can be told, is the Go code's; `tests/golden` checks both ways.
 
 mod botdirections;
+mod category;
 mod error;
 mod goregexp;
 mod keys;
@@ -17,6 +18,9 @@ mod trust;
 mod unicode_tables;
 
 pub use botdirections::{is_bot_direction_allowed, normalize_bot_key};
+pub use category::{
+    CATEGORY_LOCAL, CATEGORY_PERSONAL, agent_category, is_aide_client, is_personal_agent, personal_agent,
+};
 pub use error::Error;
 pub use goregexp::check_go_regexp;
 pub use keys::{
