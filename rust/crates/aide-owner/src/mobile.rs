@@ -261,6 +261,76 @@ impl Core {
     }
 }
 
+/// `Logger` (logger.go): the core's log, as the app keeps it: slog's text
+/// lines on stderr and in dataDir/logs/core.log (made 0600 in a folder made
+/// 0700, appended to; set aside as core.log.1 once past 5 MiB, when the core
+/// starts), so a phone's log can be read back after the fact.
+pub fn logger(data_dir: impl AsRef<std::path::Path>) -> Log {
+    use std::io::Write;
+    let dir = data_dir.as_ref().join("logs");
+    let _ = aide_base::gofile::mkdir_all(&dir, 0o700);
+    let path = dir.join("core.log");
+    if std::fs::metadata(&path).is_ok_and(|m| m.len() > 5 << 20) {
+        let mut old = path.clone().into_os_string();
+        old.push(".1");
+        let _ = std::fs::rename(&path, old);
+    }
+    let mut open = std::fs::OpenOptions::new();
+    open.create(true).append(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut open, 0o600);
+    let file = open.open(&path).ok().map(Mutex::new);
+    Arc::new(move |level, msg, args| {
+        if level == "DEBUG" {
+            return; // below slog's default level
+        }
+        let line = text_line(&slog_time(), level, msg, args);
+        let _ = std::io::stderr().write_all(line.as_bytes());
+        if let Some(f) = &file {
+            let _ = f.lock().unwrap_or_else(|e| e.into_inner()).write_all(line.as_bytes());
+        }
+    })
+}
+
+/// The time as slog's text handler writes it: RFC 3339 with milliseconds,
+/// in local time ("Z" for UTC).
+fn slog_time() -> String {
+    let now = jiff::Zoned::now();
+    let off = now.offset().seconds();
+    let zone = if off == 0 {
+        "Z".to_string()
+    } else {
+        let a = off.unsigned_abs();
+        format!("{}{:02}:{:02}", if off < 0 { '-' } else { '+' }, a / 3600, a / 60 % 60)
+    };
+    format!("{}{zone}", now.strftime("%Y-%m-%dT%H:%M:%S%.3f"))
+}
+
+/// One record as slog.TextHandler writes it: `time=… level=… msg=… k=v…`.
+fn text_line(time: &str, level: &str, msg: &str, args: &[(&str, String)]) -> String {
+    let mut line = format!("time={time} level={level} msg={}", text_value(msg));
+    for (k, v) in args {
+        line.push_str(&format!(" {}={}", text_value(k), text_value(v)));
+    }
+    line.push('\n');
+    line
+}
+
+/// slog's text value: as is, or quoted (strconv.Quote) where its
+/// needsQuoting says so: empty, a space, '=', '"', a control character, or
+/// a rune that is a space or not printable.
+fn text_value(s: &str) -> String {
+    let quote = s.is_empty()
+        || s.chars().any(|c| {
+            if c.is_ascii() {
+                c != '\\' && (c == ' ' || c == '=' || c == '"' || (c as u32) < 0x20)
+            } else {
+                c.is_whitespace() || !aide_base::unicode::is_print(c)
+            }
+        });
+    if quote { aide_base::goquote::quote(s) } else { s.to_string() }
+}
+
 /// `subtle.ConstantTimeCompare`: equal, in a time that depends on the
 /// lengths alone.
 fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
@@ -287,6 +357,50 @@ mod tests {
         c.read_to_string(&mut b).await?;
         let status = b.split(' ').nth(1).and_then(|s| s.parse().ok()).unwrap_or(0);
         Ok((status, b))
+    }
+
+    /// logger.go's lines, as slog.TextHandler writes them.
+    #[test]
+    fn text_lines_as_slog_writes_them() {
+        let line = text_line(
+            "2026-12-28T10:00:00.000Z",
+            "WARN",
+            "relay connection lost",
+            &[
+                ("err", "dial tcp: i/o timeout".into()),
+                ("n", "3".into()),
+                ("empty", String::new()),
+                ("q", "a=\"b\"".into()),
+            ],
+        );
+        assert_eq!(
+            line,
+            "time=2026-12-28T10:00:00.000Z level=WARN msg=\"relay connection lost\" err=\"dial tcp: i/o timeout\" n=3 empty=\"\" q=\"a=\\\"b\\\"\"\n"
+        );
+        assert_eq!(text_value("plain"), "plain");
+        assert_eq!(text_value("tab\there"), "\"tab\\there\"");
+        assert_eq!(text_value("back\\slash"), "back\\slash");
+    }
+
+    /// Logger keeps core.log in dataDir/logs, and sets a big one aside.
+    #[test]
+    fn logger_writes_core_log() {
+        let dir = tempfile::tempdir().unwrap();
+        let logs = dir.path().join("logs");
+        std::fs::create_dir_all(&logs).unwrap();
+        std::fs::write(logs.join("core.log"), vec![b'x'; (5 << 20) + 1]).unwrap();
+        let log = logger(dir.path());
+        log("INFO", "core started", &[("port", "1234".into())]);
+        log("DEBUG", "not written", &[]);
+        assert_eq!(std::fs::metadata(logs.join("core.log.1")).unwrap().len(), (5 << 20) + 1);
+        let got = std::fs::read_to_string(logs.join("core.log")).unwrap();
+        assert!(got.contains(" level=INFO msg=\"core started\" port=1234\n"), "{got}");
+        assert!(!got.contains("not written"));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(logs.join("core.log")).unwrap().permissions().mode() & 0o777, 0o600);
+        }
     }
 
     /// TestResumeFallsBackWhenPreviousPortOccupied.

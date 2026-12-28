@@ -1,0 +1,22 @@
+[package]
+name = "aide-mobile"
+description = "The phone apps' core in Rust (工单 #320 O2): cmd/aide-mobile/android's aidecore, through JNI for Android and a C interface for iOS"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# libaidecore: a shared library for Android (System.loadLibrary("aidecore")),
+# a static one for iOS's framework, and a Rust one for its tests.
+[lib]
+name = "aidecore"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+aide-owner = { path = "../aide-owner" }
+jni-sys = "0.4"
+tokio = { version = "1", features = ["rt-multi-thread"] }
+
+[dev-dependencies]
+tempfile = "3.27.0"

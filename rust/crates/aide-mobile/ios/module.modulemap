@@ -1,0 +1,4 @@
+framework module "Aidecore" {
+    header "Aidecore.h"
+    export *
+}
