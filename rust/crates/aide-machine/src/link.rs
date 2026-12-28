@@ -90,6 +90,8 @@ impl Machine {
         tokio::spawn(self.clone().archive_watch(run.clone()));
         // M3.6: the work counted each quarter hour (work.go).
         tokio::spawn(self.sessions.clone().count_work(run.clone()));
+        tokio::spawn(self.clone().serve_session_tools(run.clone()));
+        tokio::spawn(self.clone().serve_held(run.clone()));
         self.info(
             "aided machine running",
             &[("machine", self.machine_id.clone()), ("name", self.name()), ("relay", self.relay_url())],

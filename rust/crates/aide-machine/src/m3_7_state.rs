@@ -5,4 +5,14 @@
 
 /// Batch M3.7's state.
 #[derive(Default)]
-pub(crate) struct State {}
+pub(crate) struct State {
+    /// `watchMu`, `watchers`: the WatchSessions streams (sessionlist.rs).
+    pub(crate) watchers: crate::sessionlist::Watchers,
+    /// `tools`: the sessions' tools socket and tokens (sessiontools.rs).
+    pub(crate) tools: crate::sessiontools::ToolsState,
+    /// `heldMu`: the held messages' queue changes one at a time (held.rs).
+    pub(crate) held_mu: std::sync::Mutex<()>,
+    /// The owner's information boundary the held messages are checked
+    /// against: the contact book's checker (news.go, M3.6, keeps it).
+    pub(crate) boundary: std::sync::Mutex<Option<std::sync::Arc<aide_cli::boundary::Checker>>>,
+}

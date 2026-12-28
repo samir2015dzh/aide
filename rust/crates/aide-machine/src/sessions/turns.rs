@@ -217,7 +217,7 @@ impl Sessions {
                 ..Default::default()
             };
             if let Some(n) = &n {
-                spec.mcp_servers.extend(crate::pending_m37::mcp_servers(n, &id));
+                spec.mcp_servers.extend(n.mcp_servers(&id));
             }
             spec.mcp_servers.extend(st.row.meta.mcp_servers.iter().map(|m| m.server()));
             spec.instructions =
@@ -706,7 +706,7 @@ impl Sessions {
                 };
                 self.store_row(l, false);
                 if fork_native {
-                    crate::pending_m37::changed(self, &row.id);
+                    self.changed(&row.id);
                 }
                 if !e.mode.is_empty() && e.mode != from {
                     let was = if from.is_empty() { "default" } else { &from };

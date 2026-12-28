@@ -782,7 +782,7 @@ impl Sessions {
                 }),
                 Box::new(move |id| {
                     if let Some(s) = stored.upgrade() {
-                        crate::pending_m37::changed(&s, id);
+                        s.changed(id);
                     }
                 }),
             );
@@ -1333,12 +1333,8 @@ impl Sessions {
         // Saved Agent recipe validation (#267): fail explicitly when any
         // referenced skill or MCP server is missing rather than silently
         // downgrading.
-        let (recipe_prompt, recipe_mcp) = crate::pending_m37::resolve_saved_agent_recipe(
-            &proj.path,
-            &req.system_prompt,
-            &req.skills,
-            &req.mcp_servers,
-        )?;
+        let (recipe_prompt, recipe_mcp) =
+            self.resolve_saved_agent_recipe(&proj.path, &req.system_prompt, &req.skills, &req.mcp_servers)?;
         let outputs = crate::outputs::expected_outputs(&req.expected_outputs)?;
         if req.prompt.trim().is_empty() && req.attachments.is_empty() {
             return Err(cerr(ErrorCode::InvalidArgument, "prompt is empty"));
@@ -1676,7 +1672,7 @@ impl Sessions {
         req: &ListSessionsRequest,
     ) -> Result<(Vec<Session>, Option<aide_proto::aide::session::v1::SessionCursor>)> {
         if req.limit > 0 {
-            return crate::pending_m37::list_page(self, p, req);
+            return self.list_page(p, req);
         }
         let since = req.since.as_option().and_then(|t| SystemTime::try_from(t.clone()).ok());
         let mut out = Vec::new();

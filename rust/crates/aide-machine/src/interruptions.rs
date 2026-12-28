@@ -40,7 +40,7 @@ impl Sessions {
             (changed, clone_row(&st.row))
         };
         if changed {
-            crate::pending_m37::changed(self, &l.id);
+            self.changed(&l.id);
         }
         Ok(self.to_proto(&row))
     }

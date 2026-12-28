@@ -262,6 +262,7 @@ impl Machine {
         }
         st.problems = c.health.clone();
         drop(c);
+        st.her = MessageField::some(self.her_status()); // M3.7
         st.self_update = MessageField::some(match &self.cfg.updater {
             Some(u) => u.status(),
             None => SelfUpdate { unsupported: "manual".into(), ..Default::default() },

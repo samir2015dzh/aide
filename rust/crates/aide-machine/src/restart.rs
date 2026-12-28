@@ -193,7 +193,7 @@ impl Sessions {
             spec.read_dirs = vec![files];
             spec.project = proj.id.clone();
             spec.ceiling = crate::defaults::claude_ceiling(&agent, Some(&proj));
-            spec.mcp_servers.extend(crate::pending_m37::mcp_servers(&n, id));
+            spec.mcp_servers.extend(n.mcp_servers(id));
             spec.mcp_servers.extend(saved_mcp.iter().map(|m| m.server()));
             spec.instructions = combine_instructions(&[&workspace_prompt(&proj.path), &system_prompt]);
             spec.requester = n.known_clients().get(&created_by).map(|c| c.label.clone()).unwrap_or_default();

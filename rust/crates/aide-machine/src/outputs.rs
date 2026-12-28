@@ -136,7 +136,7 @@ impl Sessions {
             st.row.meta.output_check = Some(c.clone());
             self.save_session_meta(id, &st.row.meta);
         }
-        crate::pending_m37::changed(self, id);
+        self.changed(id);
         output_check_proto(&expected, Some(&c))
     }
 }

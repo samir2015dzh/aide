@@ -422,7 +422,7 @@ impl Sessions {
                 live.remove(&l.id);
             }
         }
-        crate::pending_m37::changed(self, &l.id);
+        self.changed(&l.id);
     }
 
     /// `toProto`: the Session a row is.
