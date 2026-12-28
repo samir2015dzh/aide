@@ -232,6 +232,7 @@ impl Server {
                 aide_mcpgw::fetch::Allowed::Doorbell
             },
             wake_page: String::new(),
+            trace: crate::env::get("MCP_TRACE").split(',').map(str::to_string).collect(),
         })?;
         self.set_gateway(g.clone());
         g.start();

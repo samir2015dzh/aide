@@ -19,6 +19,8 @@ mod consent_text;
 mod descriptions_text;
 mod doorbells;
 mod gojson;
+#[cfg(test)]
+mod gotests;
 mod gourl;
 mod goval;
 mod hooks;
@@ -29,6 +31,7 @@ mod push;
 mod schema;
 mod segjson;
 mod tools;
+mod trace;
 mod uploads;
 
 pub use doorbells::{CallCode, CallError};

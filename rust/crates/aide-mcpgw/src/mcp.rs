@@ -483,6 +483,7 @@ impl Gateway {
             Ok(c) => c,
             Err(resp) => return resp,
         };
+        self.trace(r, &conn);
         let version = r.header("mcp-protocol-version").to_string();
         if !version.is_empty() && !VERSIONS.contains(&version.as_str()) && version.as_str() < NEW {
             return text_error(

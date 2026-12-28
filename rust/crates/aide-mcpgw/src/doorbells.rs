@@ -598,6 +598,39 @@ impl Gateway {
         }
     }
 
+    /// Tests: a doorbell's ringing, as if it last rang at last.
+    #[cfg(test)]
+    pub(crate) fn rang_at(&self, owner_id: &str, inbox: &str, name: &str, last: i64) -> String {
+        let key = bell_key(owner_id, inbox, name);
+        let mut r = self.bells.rings.lock().unwrap();
+        let (next, state) = &mut *r;
+        *next += 1;
+        state.insert(key.clone(), RingState { id: *next, last, pending: false, again: 0 });
+        key
+    }
+
+    /// Tests: whether a doorbell's ringing is known (`rings.state[key]`).
+    #[cfg(test)]
+    pub(crate) fn ringing(&self, owner_id: &str, inbox: &str, name: &str) -> bool {
+        self.bells.rings.lock().unwrap().1.contains_key(&bell_key(owner_id, inbox, name))
+    }
+
+    /// Tests: `ringSoon` and `quiet`, by key.
+    #[cfg(test)]
+    pub(crate) fn ring_soon_for(self: &Arc<Self>, key: &str) {
+        self.ring_soon(key.into(), true)
+    }
+    #[cfg(test)]
+    pub(crate) fn quiet_for(&self, key: &str) {
+        self.quiet(key)
+    }
+
+    /// Tests: a doorbell's secret, sealed as the store keeps it.
+    #[cfg(test)]
+    pub(crate) fn seal_doorbell_secret(&self, d: &Doorbell, secret: &[u8]) -> Vec<u8> {
+        self.vault.seal(secret, &doorbell_aad(d, "secret")).unwrap()
+    }
+
     /// `quiet`: forgets a doorbell's ringing.
     fn quiet(&self, key: &str) {
         self.bells.rings.lock().unwrap().1.remove(key);
@@ -629,7 +662,7 @@ impl Gateway {
     }
 
     /// `tried`: the messages a try told of count as rung just now.
-    fn tried(&self, d: &Doorbell) {
+    pub(crate) fn tried(&self, d: &Doorbell) {
         if self.covered(d).values().sum::<usize>() == 0 {
             return;
         }
@@ -756,7 +789,7 @@ impl Gateway {
 
     /// `rang`: records a ring's answer, for name: a 4xx other than 429
     /// stops the doorbell.
-    fn rang(&self, mut d: Doorbell, name: &str, status: i64, err: Option<&FetchError>) {
+    pub(crate) fn rang(&self, mut d: Doorbell, name: &str, status: i64, err: Option<&FetchError>) {
         let prev_updated = d.updated_at;
         let now = self.now();
         (d.last_ring_at, d.last_status, d.updated_at) = (now, status, now);
