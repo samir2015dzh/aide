@@ -12,6 +12,12 @@ fake = []
 # The conformance suite every provider runs (Go's providertest), as a
 # library the providers' own tests call.
 testkit = ["fake", "dep:tempfile"]
+# Asking npm's registry for an agent CLI's newest release (Go's
+# NPMLatest), with the HTTP client it needs.
+npm = ["dep:base64", "dep:http-body-util", "dep:hyper", "dep:hyper-util", "dep:rustls", "dep:tokio-rustls", "dep:webpki-roots"]
+# Claude Code (Go's provider/claude): the stream-json protocol, its process
+# and its permission prompts.
+claude = ["npm", "dep:tempfile"]
 
 [dependencies]
 aide-base = { path = "../aide-base" }
@@ -19,12 +25,19 @@ aide-proc = { path = "../aide-proc" }
 aide-proto = { path = "../aide-proto" }
 aide-sys = { path = "../aide-sys" }
 async-trait = "0.1.95"
+base64 = { version = "0.22", optional = true }
 buffa.workspace = true
+http-body-util = { version = "0.1", optional = true }
+hyper = { version = "1", features = ["client", "http1"], optional = true }
+hyper-util = { version = "0.1", features = ["tokio"], optional = true }
 regex = "1"
+rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12", "logging"], optional = true }
 serde.workspace = true
 serde_json.workspace = true
 tempfile = { version = "3.27.0", optional = true }
 tokio = { version = "1.55.0", features = ["io-util", "macros", "net", "process", "rt", "sync", "time"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs", "tls12", "logging"], optional = true }
+webpki-roots = { version = "1.0.12", optional = true }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

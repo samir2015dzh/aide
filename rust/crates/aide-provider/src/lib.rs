@@ -110,3 +110,11 @@ pub use tooltitle::{aide_mcp_tool_name, batch_tool_name, tool_title};
 pub use tree::{kill_tree, proc_start};
 pub use types::*;
 pub use update::{UpdateCheck, UpdateState, Updater, compare_release};
+
+#[cfg(feature = "npm")]
+mod npm;
+#[cfg(feature = "npm")]
+pub use npm::{npm_latest, npm_latest_from};
+
+#[cfg(feature = "claude")]
+pub mod claude;

@@ -318,13 +318,20 @@ dependencies = [
  "aide-provider",
  "aide-sys",
  "async-trait",
+ "base64 0.22.1",
  "buffa",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
  "libc",
  "regex",
+ "rustls",
  "serde",
  "serde_json",
  "tempfile",
  "tokio",
+ "tokio-rustls",
+ "webpki-roots",
 ]
 
 [[package]]
