@@ -469,7 +469,7 @@ pub(crate) async fn start(a: &mut App, p: &Parsed) -> Result<()> {
     let files = p.array("file");
     let text = read_prompt("prompt", p.str("prompt"), files.len())?;
     let atts = read_files(&files)?;
-    let qt = p.changed("question-timeout").then(|| (p.duration("question-timeout") / SECOND) as u32);
+    let qt = p.changed("question-timeout").then_some((p.duration("question-timeout") / SECOND) as u32);
     let mut idem = p.str("idempotency-key");
     if idem.is_empty() {
         idem = new_idempotency_key();
