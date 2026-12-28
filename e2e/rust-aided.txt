@@ -14,3 +14,12 @@ TestEraseThisMachine
 TestArchiveKeepsUnsavedWorktree
 TestEraseEverything
 TestSessionLifecycle
+#
+# M3.6
+TestFrozenMachineNoticed
+TestMCPInbox
+TestMCPRingOwedAcrossRestart
+TestMCPRoundTrips
+TestMCPTrustedProxy
+TestMachineBackAfterDeadLink
+TestWorkOnIPhone

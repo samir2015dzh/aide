@@ -623,3 +623,223 @@ pub(crate) fn failure_name(k: EnumValue<FailureKind>) -> String {
         None => k.to_i32().to_string(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, SystemTime};
+
+    use aide_proto::aide::session::v1::__buffa::oneof::session_event::Kind;
+    use aide_proto::aide::session::v1::{
+        Answer, DiffStat, ErrorEvent, Failure, FailureCount, FailureKind, Question, QuestionAsked, QuestionItem,
+        QuestionResolution, QuestionResolved, SessionEvent, SessionStatus, StatusChanged, ToolCall, ToolResult,
+        TurnCompleted, TurnStarted, Usage, UserMessage,
+    };
+    use buffa::{EnumValue, MessageField};
+
+    use crate::checks::timestamp;
+
+    /// `TestReviewSession`: the review of a session's events, to the
+    /// millisecond: turns, failures and retries, the question's wait, tool
+    /// calls, changes and tokens, what it finds and the prompt it suggests.
+    #[test]
+    fn review_session() {
+        // 2026-11-20 09:00:00 UTC.
+        let t0 = SystemTime::UNIX_EPOCH + Duration::from_secs(1_795_165_200);
+        let mut evs: Vec<SessionEvent> = Vec::new();
+        let mut add = |ms: u64, k: Kind| {
+            let seq = evs.len() as u64 + 1;
+            evs.push(SessionEvent {
+                seq,
+                ts: MessageField::some(timestamp(t0 + Duration::from_millis(ms))),
+                kind: Some(k),
+                ..Default::default()
+            });
+        };
+        let started = |turn| Kind::TurnStarted(Box::new(TurnStarted { turn, ..Default::default() }));
+        let user = |t: &str| Kind::UserMessage(Box::new(UserMessage { text: t.into(), ..Default::default() }));
+        let status = |s: SessionStatus| {
+            Kind::Status(Box::new(StatusChanged { status: EnumValue::from(s), ..Default::default() }))
+        };
+        let call = |id: &str, kind: &str, summary: &str| {
+            Kind::ToolCall(Box::new(ToolCall {
+                call_id: id.into(),
+                kind: kind.into(),
+                summary: summary.into(),
+                ..Default::default()
+            }))
+        };
+        let result = |id: &str, is_error| {
+            Kind::ToolResult(Box::new(ToolResult { call_id: id.into(), is_error, ..Default::default() }))
+        };
+        let rate = FailureKind::FAILURE_KIND_RATE_LIMIT;
+        let stalled = FailureKind::FAILURE_KIND_STALLED;
+        let done = |turn, kind: Option<FailureKind>, input_tokens, output_tokens, files: u32| {
+            let mut tc = TurnCompleted {
+                turn,
+                usage: MessageField::some(Usage { input_tokens, output_tokens, ..Default::default() }),
+                diff_stat: MessageField::some(DiffStat {
+                    files_changed: files,
+                    insertions: 3 * files,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            };
+            if let Some(k) = kind {
+                tc.is_error = true;
+                tc.failure = MessageField::some(Failure { kind: EnumValue::from(k), ..Default::default() });
+            }
+            Kind::TurnCompleted(Box::new(tc))
+        };
+        let error = |msg: &str| {
+            Kind::Error(Box::new(ErrorEvent {
+                message: msg.into(),
+                failure: MessageField::some(Failure { kind: EnumValue::from(rate), ..Default::default() }),
+                ..Default::default()
+            }))
+        };
+        // Turn 1: two edits and a failed shell; the machine retries once
+        // after a rate limit; 2.5 s.
+        add(0, started(1));
+        add(0, user("fix the login page"));
+        add(100, call("a", "edit", "login.go"));
+        add(200, result("a", false));
+        add(300, call("b", "shell", "go test"));
+        add(400, result("b", true));
+        add(450, error("429 (retrying)"));
+        add(500, status(SessionStatus::SESSION_STATUS_QUEUED));
+        add(600, status(SessionStatus::SESSION_STATUS_RUNNING));
+        add(700, call("c", "edit", "login_test.go"));
+        add(2500, done(1, None, 100, 10, 2));
+        // Turn 2: asks a question answered after 4 s, then stalls; 6 s.
+        add(3000, started(2));
+        add(3000, user("also keep the old URL working"));
+        add(
+            3500,
+            Kind::QuestionAsked(Box::new(QuestionAsked {
+                question: MessageField::some(Question {
+                    question_id: "q1".into(),
+                    turn: 2,
+                    asked_at: MessageField::some(timestamp(t0 + Duration::from_millis(3500))),
+                    items: vec![QuestionItem {
+                        id: "i".into(),
+                        text: "Redirect or alias?".into(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }),
+                ..Default::default()
+            })),
+        );
+        add(
+            7500,
+            Kind::QuestionResolved(Box::new(QuestionResolved {
+                question_id: "q1".into(),
+                resolution: EnumValue::from(QuestionResolution::QUESTION_RESOLUTION_ANSWERED),
+                answers: vec![Answer { item_id: "i".into(), selected: vec!["Redirect".into()], ..Default::default() }],
+                ..Default::default()
+            })),
+        );
+        add(9000, done(2, Some(stalled), 50, 5, 0));
+        // The agent can't start again: a failure with no turn.
+        add(9500, error("429"));
+        // Turn 3 asks again and fails on the rate limit; turn 4 runs on.
+        add(10000, started(3));
+        add(10000, user("try again"));
+        add(11000, done(3, Some(rate), 1, 1, 0));
+        add(12000, started(4));
+        add(12000, user("try again"));
+        add(12300, call("d", "read", "a.go"));
+
+        let diff = DiffStat { files_changed: 2, insertions: 6, deletions: 1, ..Default::default() };
+        let in_ = super::review_session("s_1", "Login", Some(&diff), &evs, t0 + Duration::from_secs(3600));
+        assert!(
+            in_.last_event_seq == evs.len() as u64
+                && in_.turns.len() == 4
+                && in_.failed_turns == 2
+                && in_.auto_retries == 1
+                && in_.retried_turns == 2
+                && in_.stalls == 1
+                && in_.interrupts == 0
+                && in_.busy_ms == 2500 + 6000 + 1000 + 300
+                && in_.question_wait_ms == 4000,
+            "totals: {in_:?}"
+        );
+        let (t1, t2, t4) = (&in_.turns[0], &in_.turns[1], &in_.turns[3]);
+        assert!(
+            t1.duration_ms == 2500
+                && t1.tool_calls == 3
+                && t1.tool_errors == 1
+                && t1.auto_retries == 1
+                && t1.failure.to_i32() == 0
+                && t1.diff_stat.as_option().unwrap().files_changed == 2
+                && t1.usage.as_option().unwrap().input_tokens == 100
+                && t2.duration_ms == 6000
+                && t2.question_wait_ms == 4000
+                && t2.failure == stalled
+                && t4.ended_at.is_unset()
+                && t4.duration_ms == 300
+                && t4.tool_calls == 1,
+            "turns: {:?}",
+            in_.turns
+        );
+        let want = [
+            FailureCount { kind: EnumValue::from(rate), count: 3, ..Default::default() },
+            FailureCount { kind: EnumValue::from(stalled), count: 1, ..Default::default() },
+        ];
+        assert_eq!(in_.failures, want, "failures");
+        let q = &in_.questions;
+        assert!(
+            q.len() == 1
+                && q[0].wait_ms == 4000
+                && q[0].turn == 2
+                && q[0].resolution == QuestionResolution::QUESTION_RESOLUTION_ANSWERED
+                && q[0].texts[0] == "Redirect or alias?",
+            "questions: {q:?}"
+        );
+        let t = &in_.tools;
+        assert!(
+            t.len() == 3
+                && t[0].kind == "edit"
+                && t[0].calls == 2
+                && t[1].kind == "read"
+                && t[2].kind == "shell"
+                && t[2].errors == 1,
+            "tools: {t:?}"
+        );
+        let (u, d) = (in_.usage.as_option().unwrap(), in_.diff_stat.as_option().unwrap());
+        assert!(
+            u.input_tokens == 151 && u.output_tokens == 16 && d.files_changed == 2 && d.deletions == 1,
+            "{u:?} {d:?}"
+        );
+        let codes: Vec<&str> = in_.findings.iter().map(|f| f.code.as_str()).collect();
+        assert_eq!(codes.join(","), "clarifying_questions,follow_ups,repeated_failures,stalled");
+        let p = &in_.suggested_prompt;
+        for want in [
+            "fix the login page\n",
+            "- also keep the old URL working",
+            "- Redirect or alias? → Redirect",
+            "## Done when",
+            "small steps",
+            "same failure comes back",
+        ] {
+            assert!(p.contains(want), "suggested prompt lacks {want:?}:\n{p}");
+        }
+        assert_eq!(p.matches("try again").count(), 1, "a message said twice is said once:\n{p}");
+        for want in [
+            "## Session insights: Login (s_1)",
+            "| Turns | 4 (2 failed) |",
+            "| Retries | 1 by the machine, 2 turn(s) asked again |",
+            "| Stalls / interrupts | 1 / 0 |",
+            "| Questions | 1, waited 4.0s |",
+            "| Tool calls | edit 2, read 1, shell 1 (1 failed) |",
+            "| Changes | 2 file(s), +6 −1 |",
+            "| 2 | 2026-11-20 09:00:03Z | 6.0s | 4.0s | 0 | 0 | stalled |",
+            "| 4 | ",
+            "running",
+            "Redirect or alias? (answered after 4.0s)",
+            "```text\nfix the login page",
+        ] {
+            assert!(in_.markdown.contains(want), "markdown lacks {want:?}:\n{}", in_.markdown);
+        }
+    }
+}
