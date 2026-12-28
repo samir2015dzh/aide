@@ -87,6 +87,14 @@ pub trait Relay: Send + Sync + 'static {
     fn rename_grant(&self, grant_id: &str, from: &str, to: &str) -> Result<Option<Signed>, RelayError>;
     /// `ClientActive`: the agent did something at at.
     fn client_active(&self, owner_id: &str, client_id: &str, at: SystemTime);
+    /// `InboxWaiting`: how many messages wait in the owner's agent's inbox.
+    fn inbox_waiting(&self, owner_id: &str, inbox: &str) -> usize;
+    /// `RingsWaiting`: the messages waiting in an inbox, by the doorbell
+    /// their sender asked to ring ("" the agent's own).
+    fn rings_waiting(&self, owner_id: &str, inbox: &str) -> HashMap<String, usize>;
+    /// How the gateway's agents reach this relay: in its own process
+    /// (Go's in-process pipe to `relay.internal`).
+    fn connector(&self) -> aide_peer::relayconn::Connector;
 }
 
 /// The log: level ("INFO", "WARN", "ERROR"), message and attributes, as
@@ -133,6 +141,10 @@ pub struct Gateway {
     secret: Vec<u8>,
     now: Option<Arc<dyn Fn() -> i64 + Send + Sync>>,
     pub(crate) mu: Mutex<State>,
+    /// The tools the MCP endpoint lists and runs.
+    pub(crate) tools: Vec<crate::mcp::Tool>,
+    pub(crate) limits: crate::tools::Limits,
+    pub(crate) files: Mutex<crate::uploads::Uploads>,
     stop: tokio::sync::watch::Sender<bool>,
     looping: Mutex<Option<tokio::task::JoinHandle<()>>>,
 }
@@ -143,6 +155,8 @@ pub(crate) struct State {
     pub keys: HashMap<String, CachedKey>,
     pub conn_locks: HashMap<String, (Arc<tokio::sync::Mutex<()>>, usize)>,
     pub dcr: HashMap<String, Vec<i64>>,
+    /// Each connection's peer and when it was last used.
+    pub peers: HashMap<String, (Arc<aide_cli::Peer>, i64)>,
 }
 
 /// A connection's lock, held: unlocked when dropped.
@@ -222,6 +236,9 @@ impl Gateway {
             secret,
             now: cfg.now,
             mu: Mutex::new(State::default()),
+            tools: crate::tools::tools(),
+            limits: crate::tools::Limits::default(),
+            files: Mutex::new(crate::uploads::Uploads::default()),
             stop: tokio::sync::watch::channel(false).0,
             looping: Mutex::new(None),
         });
@@ -248,7 +265,11 @@ impl Gateway {
             loop {
                 tokio::select! {
                     _ = stop.changed() => return,
-                    _ = sweep.tick() => g.sweep().await,
+                    _ = sweep.tick() => {
+                        g.sweep().await;
+                        g.close_idle_peers(false);
+                        g.limits.sweep(g.now());
+                    }
                 }
             }
         });
@@ -271,6 +292,8 @@ impl Gateway {
         if let Some(h) = h {
             let _ = h.await;
         }
+        self.close_idle_peers(true);
+        self.files.lock().unwrap().close();
     }
 
     /// The gateway's clock, in milliseconds.
@@ -313,7 +336,6 @@ impl Gateway {
         ConnGuard { g: self.clone(), id: id.to_string(), _held: held }
     }
 
-    #[allow(dead_code)] // the MCP endpoint's (R1c-3)
     pub(crate) fn resource_metadata_url(&self) -> String {
         format!(
             "{}://{}/.well-known/oauth-protected-resource{}",
@@ -357,7 +379,11 @@ impl Gateway {
     /// Serves the gateway's endpoints; a request for a path that is not one
     /// comes back.
     #[allow(clippy::result_large_err)] // the request, given back as it came
-    pub async fn serve<B>(self: &Arc<Self>, req: http::Request<B>, remote: String) -> Result<Resp, http::Request<B>>
+    pub async fn serve<B>(
+        self: &Arc<Self>,
+        req: http::Request<B>,
+        remote: String,
+    ) -> Result<http::Response<web::Body>, http::Request<B>>
     where
         B: Body<Data = Bytes> + Send,
         B::Error: std::fmt::Display,
@@ -375,18 +401,29 @@ impl Gateway {
             "/oauth/register" => Some((Some(Method::POST), crate::clients::MAX_CIMD_BYTES)),
             "/oauth/consent" => Some((None, web::MAX_FORM + 1)),
             p if p == format!("{prm}{}", self.resource.path) => Some((Some(Method::GET), 0)),
+            p if p == self.resource.path => Some((None, crate::mcp::MAX_BODY + 1)),
+            p if upload_id(p).is_some() => Some((Some(Method::PUT), 0)),
             _ => None,
         };
         let Some((want, limit)) = route else { return Err(req) };
         if path == "/oauth/consent" && method != Method::GET && method != Method::POST && method != Method::HEAD {
-            return Ok(method_not_allowed("GET, HEAD, POST"));
+            return Ok(web::boxed(method_not_allowed("GET, HEAD, POST")));
         }
         if let Some(m) = &want
             && method != *m
             && !(*m == Method::GET && method == Method::HEAD)
         {
             let allow = if *m == Method::GET { "GET, HEAD" } else { m.as_str() };
-            return Ok(method_not_allowed(allow));
+            return Ok(web::boxed(method_not_allowed(allow)));
+        }
+        if let Some(id) = upload_id(&path) {
+            let id = id.to_string();
+            let (room, file) = match self.begin_upload(&id) {
+                Ok(x) => x,
+                Err(resp) => return Ok(web::boxed(resp)),
+            };
+            let body = read_capped(req.into_body(), room as usize + 1).await;
+            return Ok(web::boxed(self.finish_upload(&id, room, file, body)));
         }
         let (parts, body) = req.into_parts();
         let body = if limit == 0 { Bytes::new() } else { read_limited(body, limit).await };
@@ -408,9 +445,13 @@ impl Gateway {
             "/oauth/consent" if r.method == Method::POST => self.handle_consent_action(&r).await,
             "/oauth/consent" => self.handle_consent_page(&r).await,
             "/oauth/consent/continue" => self.handle_consent_continue(&r).await,
+            p if p == self.resource.path => {
+                let too_big = r.body.len() > crate::mcp::MAX_BODY;
+                self.serve_mcp(&r, too_big).await
+            }
             _ => self.handle_prm(),
         };
-        Ok(resp)
+        Ok(web::boxed(resp))
     }
 }
 
@@ -444,6 +485,34 @@ where
         }
     }
     Bytes::from(out)
+}
+
+/// The body, at most limit bytes of it, or why it broke off.
+async fn read_capped<B>(body: B, limit: usize) -> Result<Bytes, String>
+where
+    B: Body<Data = Bytes>,
+    B::Error: std::fmt::Display,
+{
+    let mut out = Vec::new();
+    let mut body = std::pin::pin!(body);
+    while out.len() < limit {
+        match body.frame().await {
+            Some(Ok(f)) => {
+                if let Ok(d) = f.into_data() {
+                    let room = limit - out.len();
+                    out.extend_from_slice(&d[..d.len().min(room)]);
+                }
+            }
+            Some(Err(e)) => return Err(e.to_string()),
+            None => break,
+        }
+    }
+    Ok(Bytes::from(out))
+}
+
+/// The id of a `PUT /mcp/upload/{id}` path.
+fn upload_id(path: &str) -> Option<&str> {
+    path.strip_prefix("/mcp/upload/").filter(|id| !id.is_empty() && !id.contains('/'))
 }
 
 fn client_ip(remote: &str) -> String {

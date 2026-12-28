@@ -132,19 +132,32 @@ fn go_q(s: &str) -> String {
     format!("{s:?}")
 }
 
-async fn handle(s: Arc<Server>, remote: SocketAddr, mut req: Request<Incoming>) -> Result<Resp, Infallible> {
+/// The relay's endpoints, then its MCP gateway's (whose answers may come
+/// as they are written).
+async fn handle(
+    s: Arc<Server>,
+    remote: SocketAddr,
+    req: Request<Incoming>,
+) -> Result<Response<aide_mcpgw::web::Body>, Infallible> {
+    let p = req.uri().path();
+    let relay = p == "/v1/connect" || p == "/healthz" || p.starts_with("/aide.relay.v1.RelayPublicService/");
+    let mut req = req;
+    if !relay && let Some(g) = s.gateway() {
+        match g.serve(req, remote.to_string()).await {
+            Ok(r) => return Ok(r),
+            Err(r) => req = r,
+        }
+    }
+    let r = handle_relay(s, remote, req).await?;
+    Ok(r.map(http_body_util::BodyExt::boxed_unsync))
+}
+
+async fn handle_relay(s: Arc<Server>, remote: SocketAddr, mut req: Request<Incoming>) -> Result<Resp, Infallible> {
     match req.uri().path() {
         "/v1/connect" => {}
         "/healthz" => return Ok(Response::new(Full::new(Bytes::from_static(b"ok\n")))),
         p if p.starts_with("/aide.relay.v1.RelayPublicService/") => return Ok(public(s, remote, req).await),
-        _ => {
-            if let Some(g) = s.gateway()
-                && let Ok(r) = g.serve(req, remote.to_string()).await
-            {
-                return Ok(r);
-            }
-            return Ok(text(StatusCode::NOT_FOUND, "404 page not found"));
-        }
+        _ => return Ok(text(StatusCode::NOT_FOUND, "404 page not found")),
     }
     if s.stopping() {
         return Ok(text(StatusCode::SERVICE_UNAVAILABLE, "the relay is closing"));

@@ -25,7 +25,10 @@ use crate::obj;
 use crate::peer::{Peer, SeenMachine};
 
 /// The version a document reports (Go's machine.Version).
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const VERSION: &str = match option_env!("AIDE_VERSION") {
+    Some(v) => v,
+    None => "0.1.0-dev",
+};
 
 /// A client's credentials kept by the caller rather than in files: the MCP
 /// gateway runs commands for the connections it holds keys for.

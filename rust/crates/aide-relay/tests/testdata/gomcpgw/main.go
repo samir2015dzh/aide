@@ -7,6 +7,10 @@
 //	gomcpgw serve KEY        a Go relay, set up, serving its gateway at /mcp/KEY:
 //	                         prints {"url": …, "dir": …}, serves until stdin closes
 //	gomcpgw setup URL CODE   sets the relay at URL up
+//	gomcpgw machine URL      a Go machine logged in to the relay at URL (a fake
+//	                         coding agent, projects "demo" in place and "wt" in
+//	                         worktrees): prints {"machineId": …} once it is
+//	                         online, runs until stdin closes
 package main
 
 import (
@@ -18,10 +22,16 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"time"
 
+	identityv1 "github.com/samir2015dzh/aide/gen/go/aide/identity/v1"
 	relayv1 "github.com/samir2015dzh/aide/gen/go/aide/relay/v1"
 	"github.com/samir2015dzh/aide/gen/go/aide/relay/v1/relayv1connect"
+	"github.com/samir2015dzh/aide/internal/machine"
+	"github.com/samir2015dzh/aide/internal/provider"
+	"github.com/samir2015dzh/aide/internal/provider/fake"
 	"github.com/samir2015dzh/aide/internal/sqlitedb"
 	"github.com/samir2015dzh/aide/pkg/identity"
 	"github.com/samir2015dzh/aide/pkg/mcpgw"
@@ -42,7 +52,7 @@ func must(err error) {
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: gomcpgw serve KEY | setup URL CODE")
+		fmt.Fprintln(os.Stderr, "usage: gomcpgw serve KEY | setup URL CODE | machine URL")
 		os.Exit(2)
 	}
 	switch os.Args[1] {
@@ -50,6 +60,8 @@ func main() {
 		serve(os.Args[2])
 	case "setup":
 		must(setUp(os.Args[2], os.Args[3]))
+	case "machine":
+		runMachine(os.Args[2])
 	default:
 		fmt.Fprintln(os.Stderr, "unknown mode", os.Args[1])
 		os.Exit(2)
@@ -96,4 +108,57 @@ func serve(key string) {
 	must(setUp(url, code))
 	must(json.NewEncoder(os.Stdout).Encode(map[string]string{"url": url, "dir": tmp}))
 	io.Copy(io.Discard, os.Stdin)
+}
+
+func gitRepo(dir string) {
+	must(os.MkdirAll(dir, 0o755))
+	must(os.WriteFile(filepath.Join(dir, "README.md"), []byte("x\n"), 0o644))
+	env := append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t",
+		"GIT_AUTHOR_DATE=2026-01-01T00:00:00Z", "GIT_COMMITTER_DATE=2026-01-01T00:00:00Z")
+	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"add", "-A"}, {"commit", "-q", "-m", "init"}} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir, cmd.Env = dir, env
+		if out, err := cmd.CombinedOutput(); err != nil {
+			must(fmt.Errorf("git %v: %v %s", args, err, out))
+		}
+	}
+}
+
+// runMachine runs a Go machine logged in to the relay at url, until stdin
+// closes.
+func runMachine(url string) {
+	tmp, err := os.MkdirTemp("", "aide-gomcpgw-machine-")
+	must(err)
+	defer os.RemoveAll(tmp)
+	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	n, err := machine.Open(machine.Config{DataDir: filepath.Join(tmp, "m1"), Logger: quiet,
+		Providers: map[string]provider.Provider{"claude": fake.Provider{}}})
+	must(err)
+	must(n.LogIn(ctx, url, account, password, "m1", io.Discard))
+	for _, p := range []struct {
+		id string
+		ws identityv1.Workspace
+	}{{"demo", identityv1.Workspace_WORKSPACE_IN_PLACE}, {"wt", identityv1.Workspace_WORKSPACE_WORKTREE}} {
+		dir := filepath.Join(tmp, p.id)
+		gitRepo(dir)
+		_, err = n.ApplyLocal(ctx, &identityv1.AdminCommand{Command: &identityv1.AdminCommand_AddProject{AddProject: &identityv1.AddProject{
+			ProjectId: p.id, Path: dir, Workspace: p.ws}}})
+		must(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		n.Run(ctx)
+		close(done)
+	}()
+	for deadline := time.Now().Add(20 * time.Second); !n.Connected(); time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			must(fmt.Errorf("the machine did not connect"))
+		}
+	}
+	must(json.NewEncoder(os.Stdout).Encode(map[string]string{"machineId": n.MachineID(), "dir": tmp}))
+	io.Copy(io.Discard, os.Stdin)
+	cancel()
+	<-done
 }

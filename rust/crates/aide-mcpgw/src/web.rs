@@ -14,6 +14,37 @@ use crate::gourl;
 
 pub type Resp = Response<Full<Bytes>>;
 
+/// The body of an answer as the gateway gives it: whole, or written as it
+/// comes (chunked, as Go's flushed answers are).
+pub type Body = http_body_util::combinators::UnsyncBoxBody<Bytes, Infallible>;
+
+/// Marks an answer Go writes as it comes (it flushes): its body goes
+/// chunked, with no Content-Length.
+#[derive(Clone, Copy)]
+pub(crate) struct Flushed;
+
+/// A whole body that does not say its size.
+struct Chunked(Full<Bytes>);
+
+impl http_body::Body for Chunked {
+    type Data = Bytes;
+    type Error = Infallible;
+
+    fn poll_frame(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<Result<http_body::Frame<Bytes>, Infallible>>> {
+        std::pin::Pin::new(&mut self.0).poll_frame(cx)
+    }
+}
+
+/// An answer, as the gateway gives it.
+pub(crate) fn boxed(r: Resp) -> Response<Body> {
+    use http_body_util::BodyExt;
+    let flushed = r.extensions().get::<Flushed>().is_some();
+    r.map(|b| if flushed { Chunked(b).boxed_unsync() } else { b.boxed_unsync() })
+}
+
 /// A request as the gateway's handlers read it: its body already read (at
 /// most what the endpoint takes).
 pub struct Req {
