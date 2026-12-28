@@ -22,3 +22,8 @@ impl Rules {
 pub(crate) fn load(_project_path: &str, _work_dir: &str) -> Option<Rules> {
     None
 }
+
+/// `HasRules`: the project at path has an .antigravityignore (M5.1).
+pub(crate) fn has_rules(_project_path: &str) -> bool {
+    false
+}

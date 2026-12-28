@@ -56,3 +56,14 @@ pub(crate) fn within(mode: &str, ceiling: &str) -> bool {
     let mode = if mode.is_empty() { DEFAULT_MODE } else { mode };
     order.iter().position(|o| *o == tier(mode)).is_some_and(|t| t <= c)
 }
+
+#[allow(unused_imports)]
+use aide_proto::aide::{machine::v1 as mv1, session::v1 as sv1};
+
+// The calls of M2.2's, until it ports them (M1.5's dispatch calls them).
+crate::services_m15::unported_rpcs! { "M2.2";
+    unary rpc_machine_list_claude_sessions(mv1::ListClaudeSessionsRequest) -> mv1::ListClaudeSessionsResponse;
+    unary rpc_list_claude_sessions(mv1::ListClaudeSessionsRequest) -> mv1::ListClaudeSessionsResponse;
+    unary rpc_read_claude_session(mv1::ReadClaudeSessionRequest) -> mv1::ReadClaudeSessionResponse;
+    unary rpc_continue_claude_session(mv1::ContinueClaudeSessionRequest) -> mv1::ContinueClaudeSessionResponse;
+}

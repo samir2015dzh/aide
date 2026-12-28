@@ -21,3 +21,33 @@ pub(crate) fn awaits_read_back(_st: &LiveState, _r: &ReceiptMeta) -> bool {
 pub(crate) fn dsh_dispatched(_r: &SessionRow) -> bool {
     false
 }
+
+/// `dshArchiveKey` and `dshArchiveValue` (dsharchive.go): the note that
+/// DSH Desktop's sidebar is to archive (or unarchive) the session of ref,
+/// when its plugin next answers.
+pub(crate) fn dsh_archive_key(r#ref: &str) -> String {
+    format!("dsh-archive/{}", r#ref)
+}
+
+pub(crate) fn dsh_archive_value(archived: bool) -> &'static [u8] {
+    if archived { b"1" } else { b"0" }
+}
+
+#[allow(unused_imports)]
+use aide_proto::aide::{machine::v1 as mv1, session::v1 as sv1};
+
+// The calls of M5.3's, until it ports them (M1.5's dispatch calls them).
+crate::services_m15::unported_rpcs! { "M5.3";
+    unary rpc_machine_list_dsh_sessions(mv1::ListDSHSessionsRequest) -> mv1::ListDSHSessionsResponse;
+    unary rpc_machine_read_dsh_session(mv1::ReadDSHSessionRequest) -> mv1::ReadDSHSessionResponse;
+    unary rpc_machine_send_dsh_message(mv1::SendDSHMessageRequest) -> mv1::SendDSHMessageResponse;
+    unary rpc_machine_dsh_session_options(mv1::DSHSessionOptionsRequest) -> mv1::DSHSessionOptionsResponse;
+    unary rpc_list_dsh_sessions(mv1::ListDSHSessionsRequest) -> mv1::ListDSHSessionsResponse;
+    unary rpc_read_dsh_session(mv1::ReadDSHSessionRequest) -> mv1::ReadDSHSessionResponse;
+    unary rpc_dsh_session_options(mv1::DSHSessionOptionsRequest) -> mv1::DSHSessionOptionsResponse;
+    unary rpc_set_dsh_takeover(mv1::SetDSHTakeoverRequest) -> mv1::SetDSHTakeoverResponse;
+    unary rpc_send_dsh_message(mv1::SendDSHMessageRequest) -> mv1::SendDSHMessageResponse;
+    unary rpc_interrupt_dsh_session(mv1::InterruptDSHSessionRequest) -> mv1::InterruptDSHSessionResponse;
+    unary rpc_prepare_dsh_bridge(mv1::PrepareDSHBridgeRequest) -> mv1::PrepareDSHBridgeResponse;
+    unary rpc_install_dsh_bridge(mv1::InstallDSHBridgeRequest) -> mv1::InstallDSHBridgeResponse;
+}

@@ -24,3 +24,18 @@ pub(crate) fn receipt_delivered(
     _name: &str,
 ) {
 }
+
+/// `insights` (insights.go): a session's review, made as it is archived
+/// and kept (M3.6).
+pub(crate) fn insights(_s: &Sessions, _r: &crate::store::SessionRow) {}
+
+#[allow(unused_imports)]
+use aide_proto::aide::{machine::v1 as mv1, session::v1 as sv1};
+
+// The calls of M3.6's, until it ports them (M1.5's dispatch calls them).
+crate::services_m15::unported_rpcs! { "M3.6";
+    unary rpc_get_session_insights(sv1::GetSessionInsightsRequest) -> sv1::SessionInsights;
+    unary rpc_get_session_pull_request(sv1::GetSessionPullRequestRequest) -> sv1::SessionPullRequest;
+    stream rpc_watch(mv1::WatchRequest) -> mv1::WatchResponse;
+    unary rpc_pull_work(mv1::PullWorkRequest) -> mv1::PullWorkResponse;
+}

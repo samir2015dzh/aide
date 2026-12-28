@@ -262,7 +262,8 @@ async fn an_agents_message_for_information_waits_for_the_next_turn() {
     assert_eq!(fyi.len(), 1);
     assert!(fyi[0].fyi && fyi[0].quiet);
     assert_eq!(fyi[0].answer, "fyi text");
-    // Recorded as it came.
+    // Recorded as it came (stored once the writer has it).
+    s.sync(WriteOp::default()).await.unwrap();
     let evs = n.st.events(&id, 0, 10).unwrap();
     assert!(evs.iter().any(|e| matches!(&e.kind, Some(Kind::MessageReceived(m)) if m.delivered == "queued")));
     let e = s.deliver_message(&Principal::owner(), &id, "", "x", rec, &[], false).await.unwrap_err();

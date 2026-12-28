@@ -6,9 +6,9 @@
 //! failed send ending the turn, a retry after a rate limit, a plugin
 //! command's audit, the owner's draft, a start's expected outputs).
 //!
-//! emit, the status changes, storing and the delivery work as Go's, less
-//! what M1.6 brings with them: drafts, the owner's notices, subscribers
-//! (M1.5's Stream) and the cache status of the Session. M1.6 moves them
+//! emit, the status changes, storing and the delivery (with M1.5's
+//! streams) work as Go's, less what M1.6 brings with them: drafts, the
+//! owner's notices and the cache status of the Session. M1.6 moves them
 //! into sessions.rs and removes this file.
 
 use std::sync::{Arc, MutexGuard};
@@ -228,19 +228,29 @@ impl Sessions {
         (Some(rx.0), true, res)
     }
 
-    /// `deliver`: runs after an event is committed: for a terminal status,
-    /// the session is retired. (Fanning out to subscribers comes with
-    /// M1.5's Stream and M1.6's drafts.)
+    /// `deliver`: runs after an event is committed: the streams following
+    /// the session get it (a draft, those that take drafts), and for a
+    /// terminal status the session is retired.
     pub(crate) fn deliver(&self, l: &Arc<Live>, e: SessionEvent) {
-        if matches!(e.kind, Some(Kind::AgentDraft(_))) {
+        if let Some(Kind::AgentDraft(d)) = &e.kind {
+            let mut st = l.mu.lock().unwrap();
+            if d.whole {
+                st.draft = d.text.clone();
+            } else {
+                st.draft.push_str(&d.text);
+            }
+            // Too slow: the stream is let go, and the client resumes by seq.
+            st.subs.retain(|_, sub| !sub.partial || sub.tx.try_send(e.clone()).is_ok());
             return;
         }
         let terminal = matches!(&e.kind, Some(Kind::Status(s)) if is_terminal(s.status));
         {
             let mut st = l.mu.lock().unwrap();
             st.persisted_seq = e.seq;
-            st.draft.clear();
+            st.draft.clear(); // a stored event ends the draft on every screen
+            st.subs.retain(|_, sub| sub.tx.try_send(e.clone()).is_ok());
             if terminal {
+                st.subs.clear();
                 st.ended = true;
             }
         }
@@ -367,6 +377,74 @@ pub(crate) fn start_retry(
     s.save_unsent(&mut st, &l.id);
 }
 
+/// Whether dispatch starts the sessions it claims (M1.6's prepare). Before
+/// M1.6 nothing starts an agent: dispatch leaves a session queued, unless
+/// a test watches it claim one (Sessions.preparing_hook).
+pub(crate) const PREPARES: bool = false;
+
+/// `prepare` (M1.6): the start of a session dispatch moved to PREPARING.
+pub(crate) async fn prepare(_s: Arc<Sessions>, _l: Arc<Live>) {}
+
+/// `stopTurn` (M1.6): the turn in progress ends as failed f, the session
+/// going to status. Before M1.6 no turn runs (none is RUNNING but a
+/// test's): its agent process goes, and the session takes status.
+pub(crate) fn stop_turn(
+    s: &Sessions,
+    l: &Arc<Live>,
+    ps: Option<Arc<dyn aide_provider::Session>>,
+    f: aide_provider::Failure,
+    status: SessionStatus,
+) {
+    let ps = {
+        let mut st = l.mu.lock().unwrap();
+        if !crate::sessions::turn_active(st.row.status) || st.finishing {
+            return;
+        }
+        st.finishing = true;
+        let ps = ps.or_else(|| st.sess.clone());
+        if let (Some(cur), Some(p)) = (&st.sess, &ps)
+            && crate::sessions::same_sess(cur, p)
+        {
+            st.sess = None;
+            st.row.pgid = 0;
+        }
+        ps
+    };
+    if let Some(ps) = ps {
+        go(async move {
+            let _ = ps.close().await;
+        });
+    }
+    {
+        let mut st = l.mu.lock().unwrap();
+        st.finishing = false;
+    }
+    s.set_status(l, status, &f.message);
+}
+
+/// `stopped`: ends a start an interrupt stopped: a turn that never ran is
+/// settled. (A restarted one, which had started, ends as an interrupted
+/// turn does, with its TurnCompleted: M1.6's finishTurn; settled before.)
+pub(crate) fn stopped(s: &Sessions, l: &Arc<Live>, f: aide_provider::Failure, _restarted: bool) {
+    settle(s, l, &f, IDLE);
+}
+
+/// `settle`: records f for a turn that never ran and moves the session to
+/// status.
+pub(crate) fn settle(s: &Sessions, l: &Arc<Live>, f: &aide_provider::Failure, status: SessionStatus) {
+    let pf = f.proto();
+    l.mu.lock().unwrap().row.progress.last_failure = MessageField::some(pf.clone());
+    let msg = pf.message.clone();
+    let ev = aide_proto::aide::session::v1::ErrorEvent {
+        message: msg.clone(),
+        failure: MessageField::some(pf),
+        ..Default::default()
+    };
+    s.emit(l, crate::sessions::event(Kind::Error(Box::new(ev))));
+    s.set_status(l, status, &msg);
+    s.dispatch();
+}
+
 /// `maxExpectedOutputs`, `maxExpectedOutputLen` (outputs.go).
 const MAX_EXPECTED_OUTPUTS: usize = 50;
 const MAX_EXPECTED_OUTPUT_LEN: usize = 1024;
@@ -432,6 +510,15 @@ fn clean_path(p: &str) -> String {
         }
     }
     if out.is_empty() { ".".into() } else { out.join("/") }
+}
+
+#[allow(unused_imports)]
+use aide_proto::aide::{machine::v1 as mv1, session::v1 as sv1};
+
+// The calls of M1.6's, until it ports them (M1.5's dispatch calls them).
+crate::services_m15::unported_rpcs! { "M1.6";
+    unary rpc_set_session_draft(sv1::SetSessionDraftRequest) -> sv1::Session;
+    unary rpc_read_attachment(sv1::ReadAttachmentRequest) -> sv1::ReadAttachmentResponse;
 }
 
 #[cfg(test)]

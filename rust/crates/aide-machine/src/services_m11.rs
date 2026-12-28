@@ -2,7 +2,8 @@
 //! services (services.go: `applyAdmin`, `execAdmin`, `projectAgents`,
 //! `projectWorkspace`; control.go: `ApplyLocal`): adding and removing a
 //! project, setting the workspace roots and an agent's defaults, which the
-//! configuration file and the defaults apply.
+//! configuration file and the defaults apply, and (M1.5) an agent's
+//! kickoff pack.
 //!
 //! M1.5 ports the other commands with the rest of services.go: it moves
 //! these into its services file, `exec_admin`'s other arms included, and
@@ -51,6 +52,7 @@ fn command_type(c: &Option<Command>) -> &'static str {
         Some(Command::SetAgentDefaults(_)) => "*identityv1.AdminCommand_SetAgentDefaults",
         Some(Command::MergeProjects(_)) => "*identityv1.AdminCommand_MergeProjects",
         Some(Command::SetName(_)) => "*identityv1.AdminCommand_SetName",
+        Some(Command::SetAgentKickoffPack(_)) => "*identityv1.AdminCommand_SetAgentKickoffPack",
         Some(_) => "*identityv1.AdminCommand",
         None => "<nil>",
     }
@@ -186,6 +188,11 @@ impl Machine {
                 Ok(format!("defaults set for {}", d.agent))
             }
             Some(Command::SetWorkspaceRoots(r)) => self.set_workspace_roots(&r.roots),
+            Some(Command::SetAgentKickoffPack(c)) => {
+                self.set_agent_kickoff_pack(Some(c)).map_err(|e| cerr(ErrorCode::InvalidArgument, crate::text(&e)))?;
+                let state = if c.enabled { "enabled" } else { "disabled" };
+                Ok(format!("{} kickoff pack {state}", c.agent))
+            }
             _ => Err(err_unknown_admin()),
         }
     }
