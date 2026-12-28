@@ -115,7 +115,9 @@ impl Machine {
             *n.m4_2.sources.lock().unwrap() = crate::claudeusage::Sources::real();
             n.load_usage_sources();
         }
-        Ok(n.shared())
+        let n = n.shared();
+        n.load_quota_resumes(); // M4.1: they wait again
+        Ok(n)
     }
 
     /// `loadState`: what the store keeps of the machine's settings and its
@@ -125,6 +127,7 @@ impl Machine {
         self.load_defaults();
         self.load_agent_kickoff_packs();
         self.load_agent_accounts(); // M4.2
+        self.load_quota_warmup(); // M4.1
         self.forget_her(); // M3.7
         let owner = self.st.get(K_OWNER_ID).ok().flatten().unwrap_or_default();
         let relay = self.st.get(K_RELAY_URL).ok().flatten().unwrap_or_default();

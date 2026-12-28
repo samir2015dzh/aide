@@ -1829,7 +1829,7 @@ impl Sessions {
             return Ok(sess);
         }
         // A message now: no resume waits for the quota (工单 #297 #4).
-        crate::pending_m41::quota_resume_off(id, false);
+        self.quota_resume_off(id, false);
         let files = m.files.clone();
         let dropped = m.clone();
         let (delivered, res) = self.take(&l, m).await;

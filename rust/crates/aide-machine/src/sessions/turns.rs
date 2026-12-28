@@ -594,6 +594,17 @@ impl Sessions {
         let err = ps.err();
         let guarded =
             err.as_ref().is_some_and(|e| aide_provider::classify(e.text()) == FailureKind::FAILURE_KIND_MEMORY_LIMIT);
+        if mine && let Some(wc) = self.warm_turn(&l.id) {
+            // Its process ended during a prompt cache warm-up (M4.1).
+            let mut msg = "agent process exited during cache warmup".to_string();
+            if let Some(e) = &err {
+                msg += &format!(": {e}");
+            }
+            wc.set_err_if_empty(&msg);
+            wc.finish();
+            self.dispatch();
+            return;
+        }
         if mine && turn_active(status) {
             let mut msg = "agent process exited unexpectedly".to_string();
             if let Some(e) = &err {
@@ -642,6 +653,8 @@ impl Sessions {
 
     /// `onEvent`: one of the agent's events.
     pub(crate) async fn on_event(&self, l: &Arc<Live>, ps: &Arc<dyn aide_provider::Session>, mut e: Event) {
+        // A prompt cache warm-up's turn (M4.1): its events are its own.
+        let wc = self.warm_turn(&l.id);
         let stale = {
             let mut st = l.mu.lock().unwrap();
             st.last_event = SystemTime::now();
@@ -649,7 +662,7 @@ impl Sessions {
                 // An error (a retry), or a name, is not progress.
                 st.last_progress = st.last_event;
             }
-            if st.awaiting_first && e.kind != EventKind::Ref && e.kind != EventKind::Title {
+            if wc.is_none() && st.awaiting_first && e.kind != EventKind::Ref && e.kind != EventKind::Title {
                 st.awaiting_first = false;
             }
             !st.sess.as_ref().is_some_and(|s| same_sess(s, ps))
@@ -665,23 +678,44 @@ impl Sessions {
                 return;
             }
             EventKind::Title => {
-                self.agent_title(l, &e).await;
+                if wc.is_none() {
+                    self.agent_title(l, &e).await;
+                }
                 return;
             }
             EventKind::Compacted => {
                 // Said in the conversation where it happened (工单 #292): a
                 // StatusChanged with no status, which changes none.
-                let sc = StatusChanged { reason: "compacted".into(), ..Default::default() };
-                self.emit(l, event(Kind::Status(Box::new(sc))));
+                if wc.is_none() {
+                    let sc = StatusChanged { reason: "compacted".into(), ..Default::default() };
+                    self.emit(l, event(Kind::Status(Box::new(sc))));
+                }
                 return;
             }
             EventKind::Wake => {
-                self.wake(l, ps, &e.text);
+                if wc.is_none() {
+                    self.wake(l, ps, &e.text);
+                }
                 return;
             }
             _ => {}
         }
-        if crate::burnmonitor::off_turn_output(&e) {
+        if let Some(wc) = &wc
+            && e.kind != EventKind::Ref
+        {
+            let fmsg = e.failure.as_ref().map(|f| f.message.clone()).unwrap_or_default();
+            let or = |a: &str, b: &str| if a.is_empty() { b.to_string() } else { a.to_string() };
+            match e.kind {
+                EventKind::Error => wc.set_err(&or(&e.text, &fmsg)),
+                EventKind::TurnCompleted => {
+                    let msg = or(&or(&e.text, &fmsg), "warmup turn failed");
+                    wc.complete(e.usage.clone(), e.is_error, &msg);
+                }
+                _ => {}
+            }
+            return;
+        }
+        if wc.is_none() && crate::burnmonitor::off_turn_output(&e) {
             let st = l.mu.lock().unwrap();
             let s = st.row.status;
             if !turn_active(s) && s != QUEUED && s != PREPARING {
@@ -1421,7 +1455,7 @@ impl Sessions {
                 st.row.progress.last_message_excerpt = aide_provider::truncate(&e.text, 280).0;
             }
             if st.row.agent == "antigravity" {
-                crate::pending_m41::antigravity_turn(self, &mut st, &tc, now, owner_following, turn_started);
+                self.antigravity_turn(&mut st, &tc, now, owner_following, turn_started);
             }
             st.idle_since = now;
         }
@@ -1484,10 +1518,12 @@ impl Sessions {
         self.dispatch();
         if tc.is_error && tc.failure.as_option().is_some_and(|f| f.kind == FailureKind::FAILURE_KIND_QUOTA) {
             let ag = l.mu.lock().unwrap().row.agent.clone();
-            crate::pending_m41::on_quota_failure(self, &l.id, &ag);
+            if let Some(n) = self.machine() {
+                n.on_quota_failure(&l.id, &ag);
+            }
         } else if !tc.is_error {
             // It went through: auto-resumes count again from none.
-            crate::pending_m41::quota_resume_off(&l.id, true);
+            self.quota_resume_off(&l.id, true);
         }
         match tc.diff_stat.as_option() {
             None => {}

@@ -601,7 +601,7 @@ impl Machine {
         acc.event_usage_timers.insert(agent.into(), t.abort_handle());
     }
 
-    async fn run_event_usage_refresh(self: &Arc<Self>, agent: &str) {
+    pub(crate) async fn run_event_usage_refresh(self: &Arc<Self>, agent: &str) {
         {
             let mut acc = self.acc();
             acc.event_usage_timers.remove(agent);

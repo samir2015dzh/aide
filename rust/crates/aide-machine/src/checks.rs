@@ -277,6 +277,7 @@ impl Machine {
         st.problems = c.health.clone();
         let kicks = self.m4_2_kicks(&c); // M4.2
         drop(c);
+        self.m4_1_status(&mut st); // M4.1
         self.m4_2_status(&mut st, kicks); // M4.2
         st.her = MessageField::some(self.her_status()); // M3.7
         st.rooms = self.rooms_in_status(); // M3.1

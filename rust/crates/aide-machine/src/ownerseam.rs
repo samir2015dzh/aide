@@ -327,6 +327,14 @@ impl LocalMachine for Local {
         update_agent => rpc_update_agent: mach::UpdateAgentRequest => mach::UpdateAgentResponse;
     }
 
+    // M4.1: the quota recovery's policy, its log, a recovery by hand.
+    owner_calls! {
+        get_quota_recovery_policy => rpc_get_quota_recovery_policy: mach::GetQuotaRecoveryPolicyRequest => mach::GetQuotaRecoveryPolicyResponse;
+        set_quota_recovery_policy => rpc_set_quota_recovery_policy: mach::SetQuotaRecoveryPolicyRequest => mach::SetQuotaRecoveryPolicyResponse;
+        list_account_switch_log => rpc_list_account_switch_log: mach::ListAccountSwitchLogRequest => mach::ListAccountSwitchLogResponse;
+        trigger_quota_recovery => rpc_trigger_quota_recovery: mach::TriggerQuotaRecoveryRequest => mach::TriggerQuotaRecoveryResponse;
+    }
+
     // ---- The owner seam: the rest of local.go that the owner's own
     // device asks of its machine (each the machine service's call of the
     // same name, as the owner; Go's `Local` method in brackets) ----

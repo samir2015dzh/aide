@@ -97,6 +97,8 @@ impl Machine {
         tokio::spawn(self.clone().room_watch(run.clone()));
         // M3.5: the automations' scheduler (machine.go).
         tokio::spawn(self.clone().automation_loop(run.clone()));
+        // M4.1: the quota warm-up's scheduler (quotawarm.rs).
+        tokio::spawn(self.clone().quota_warm_loop(run.clone()));
         self.info(
             "aided machine running",
             &[("machine", self.machine_id.clone()), ("name", self.name()), ("relay", self.relay_url())],

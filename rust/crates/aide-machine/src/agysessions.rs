@@ -297,10 +297,7 @@ impl Sessions {
         if agent == "antigravity" {
             let eff_ctx = ctx_tok.max(stats.context_used_tokens).max(meta.prev_context_tokens);
             if !meta.last_cache_at.is_zero() || !stats.cache_status.is_set() {
-                // buildLiveCacheStatus is M4.1's: none before it.
-                if let Some(cs) = crate::pending_m41::live_cache_status(eff_ctx, &meta, now) {
-                    stats.cache_status = MessageField::some(cs);
-                }
+                stats.cache_status = MessageField::some(crate::cachewarm::live_cache_status(eff_ctx, &meta, now));
             } else if let Some(cs) = stats.cache_status.as_option_mut() {
                 cs.auto_warmup = meta.auto_warmup;
                 cs.warmup_count = cs.warmup_count.max(meta.warmup_count);

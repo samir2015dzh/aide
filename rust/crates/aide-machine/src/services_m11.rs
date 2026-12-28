@@ -195,6 +195,12 @@ impl Machine {
                 let state = if c.enabled { "enabled" } else { "disabled" };
                 Ok(format!("{} kickoff pack {state}", c.agent))
             }
+            // M4.1
+            Some(Command::SetAgentQuotaWarmup(c)) => {
+                self.set_quota_warmup(c).map_err(|e| cerr(ErrorCode::InvalidArgument, e))?;
+                let state = if c.enabled { "on" } else { "off" };
+                Ok(format!("{} quota warm-up {state}", c.agent))
+            }
             // M3.7
             Some(Command::MergeProjects(c)) => self.merge_projects(c).await,
             Some(Command::SetHer(c)) => self.set_her(c.enabled, c.erase),

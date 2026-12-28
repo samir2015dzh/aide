@@ -244,7 +244,7 @@ const TEST_PROMPT: &str = "Reply with the single word ready, and nothing else. U
 const TEST_TIMEOUT: Duration = Duration::from_secs(90);
 
 /// `notSignedInReply`: an agent's reply saying it is not signed in.
-static NOT_SIGNED_IN_REPLY: LazyLock<regex::Regex> =
+pub(crate) static NOT_SIGNED_IN_REPLY: LazyLock<regex::Regex> =
     LazyLock::new(|| regex::Regex::new(r"(?i)not logged in|please run /login|invalid api key").unwrap());
 
 fn answer(reply: impl Into<String>, start: Instant, ok: bool) -> TestAgentResponse {
