@@ -181,6 +181,10 @@ pub struct Machine {
     pub(crate) acks: crate::receiptack::ReceiptAcks,
     /// `kickoffPacks` (kickoff.go).
     pub(crate) kickoff_packs: crate::kickoff::KickoffPacks,
+
+    // M2.6, the machine's side: what the owner says of each agent here
+    // (agentsettings.rs: paused, hidden, filed as, the client name).
+    pub(crate) agent_settings: crate::agentsettings::State,
 }
 
 impl Machine {
@@ -223,6 +227,7 @@ impl Machine {
             chains: Default::default(),
             acks: Default::default(),
             kickoff_packs: Default::default(),
+            agent_settings: Default::default(),
         }
     }
 
@@ -231,6 +236,7 @@ impl Machine {
     pub(crate) fn shared(self) -> Arc<Machine> {
         let n = Arc::new(self);
         n.sessions.wire(&n);
+        n.arm_paused_resumes(); // M2.6: the resumes by themselves
         n
     }
 
@@ -242,6 +248,7 @@ impl Machine {
         n.load_defaults();
         n.load_grants();
         n.load_agent_kickoff_packs();
+        n.load_agent_settings(); // M2.6
         n
     }
 
@@ -257,6 +264,7 @@ impl Machine {
     /// store closes and the data folder is free again.
     pub fn close(&self) {
         self.link.stop.cancel();
+        self.stop_resume_timers(); // M2.6
         self.sessions.detach_processes();
         self.sessions.close();
         self.m3_6.news_out.close_now();

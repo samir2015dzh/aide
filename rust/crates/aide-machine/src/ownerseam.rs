@@ -349,7 +349,7 @@ impl LocalMachine for Local {
                 crate::wait_checked(self.n.check_agents_on_purpose()).await;
             }
             if rescan_hidden {
-                crate::pending_m26::rescan_hidden(&self.n);
+                self.n.rescan_hidden();
             }
             Ok(())
         })

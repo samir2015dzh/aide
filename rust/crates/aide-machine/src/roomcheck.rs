@@ -120,7 +120,7 @@ impl Machine {
             }
             let paused = self.sessions.agent_paused_until(agent).0 || self.is_paused();
             let info = self.mu.lock().unwrap().infos.get(agent).cloned();
-            let hidden = crate::pending_m26::is_hidden(self, agent);
+            let hidden = self.is_hidden(agent);
             match info {
                 Some(i) if i.available && !hidden => {
                     if paused {

@@ -55,6 +55,12 @@ fn command_type(c: &Option<Command>) -> &'static str {
         Some(Command::SetPaused(_)) => "*identityv1.AdminCommand_SetPaused",
         Some(Command::SetProjectName(_)) => "*identityv1.AdminCommand_SetProjectName",
         Some(Command::SetHer(_)) => "*identityv1.AdminCommand_SetHer",
+        Some(Command::SetAgentHidden(_)) => "*identityv1.AdminCommand_SetAgentHidden",
+        Some(Command::SetAgentClientName(_)) => "*identityv1.AdminCommand_SetAgentClientName",
+        Some(Command::SetAgentCategory(_)) => "*identityv1.AdminCommand_SetAgentCategory",
+        Some(Command::SetAgentPaused(_)) => "*identityv1.AdminCommand_SetAgentPaused",
+        Some(Command::SetProjectPermission(_)) => "*identityv1.AdminCommand_SetProjectPermission",
+        Some(Command::SetProjectAutoAllow(_)) => "*identityv1.AdminCommand_SetProjectAutoAllow",
         Some(_) => "*identityv1.AdminCommand",
         None => "<nil>",
     }
@@ -218,6 +224,76 @@ impl Machine {
                     self.wake_inbox();
                 }
                 Ok(format!("paused={v}"))
+            }
+            Some(Command::SetProjectPermission(c2)) => {
+                let i = self.mu.lock().unwrap().infos.get(crate::defaults::DSH_AGENT).cloned().unwrap_or_default();
+                crate::defaults::check_mode(crate::defaults::DSH_AGENT, &i, &c2.dsh_preset)?;
+                if !self.st.set_project_dsh_preset(&c2.project_id, &c2.dsh_preset)? {
+                    return Err(cerr(
+                        ErrorCode::NotFound,
+                        format!("no project {} here", aide_base::goquote::quote(&c2.project_id)),
+                    ));
+                }
+                self.changes().project(&c2.project_id);
+                if c2.dsh_preset.is_empty() {
+                    return Ok(format!(
+                        "project {}: DSH sessions start with DSH's own permission preset",
+                        c2.project_id
+                    ));
+                }
+                // Claude Code's sessions are held to it too (工单 #200): said, as a change to them.
+                let held = if crate::pending_m22::tier(&c2.dsh_preset) == c2.dsh_preset {
+                    "; Claude Code sessions start with it when none is chosen, and none goes past it"
+                } else {
+                    ""
+                };
+                let agy = self.mu.lock().unwrap().infos.get("antigravity").cloned().unwrap_or_default();
+                if crate::defaults::has_mode(&agy, &c2.dsh_preset) {
+                    return Ok(format!(
+                        "project {}: DSH and Antigravity sessions start with {}{held}",
+                        c2.project_id, c2.dsh_preset
+                    ));
+                }
+                Ok(format!("project {}: DSH sessions start with {}{held}", c2.project_id, c2.dsh_preset))
+            }
+            Some(Command::SetProjectAutoAllow(c2)) => {
+                let scope = crate::sessionmeta::normalize_auto_allow_scope(&c2.acp_auto_allow)?;
+                if self.st.project(&c2.project_id)?.is_none() {
+                    return Err(cerr(
+                        ErrorCode::NotFound,
+                        format!("no project {} here", aide_base::goquote::quote(&c2.project_id)),
+                    ));
+                }
+                let key = crate::store::project_auto_allow_key(&c2.project_id);
+                if scope.is_empty() {
+                    self.st.delete(&key)?;
+                } else {
+                    self.st.set(&key, scope.as_bytes())?;
+                }
+                self.changes().project(&c2.project_id);
+                let s = if scope.is_empty() { "off" } else { &scope };
+                Ok(format!("project {}: ACP auto-allow={s}", c2.project_id))
+            }
+            // M2.6, the machine's side.
+            Some(Command::SetAgentHidden(c)) => {
+                self.set_agent_hidden(c).map_err(|e| cerr(ErrorCode::InvalidArgument, crate::text(&e)))?;
+                let state = if c.hidden { "hidden" } else { "shown" };
+                Ok(format!("{} {state}", c.agent))
+            }
+            Some(Command::SetAgentClientName(c)) => {
+                self.set_agent_client_name(c).map_err(|e| cerr(ErrorCode::InvalidArgument, crate::text(&e)))?;
+                let name = if c.client_name.is_empty() { "aide" } else { &c.client_name };
+                Ok(format!("{} is told Aide is {name}", c.agent))
+            }
+            Some(Command::SetAgentCategory(c)) => {
+                self.set_agent_category(c).map_err(|e| cerr(ErrorCode::InvalidArgument, crate::text(&e)))?;
+                let kind = if c.category.is_empty() { "told from what it is" } else { &c.category };
+                Ok(format!("{} filed as {kind}", c.agent))
+            }
+            Some(Command::SetAgentPaused(c)) => {
+                self.set_agent_paused(c).map_err(|e| cerr(ErrorCode::InvalidArgument, crate::text(&e)))?;
+                let state = if c.paused { "paused" } else { "resumed" };
+                Ok(format!("{} {state}", c.agent))
             }
             Some(Command::SetProjectName(c)) => {
                 let name = c.name.trim();

@@ -2151,3 +2151,7 @@ mod m33;
 // roommove_test, roomresend_test, roomkeys_test and rooms_159_test's table.
 #[path = "tests_m31.rs"]
 mod m31;
+
+// M2.6, the machine's side: pausedagents, hiddenagents, agentcategory, agentclient.
+#[path = "tests_m26m.rs"]
+mod m26m;
