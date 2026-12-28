@@ -28,6 +28,7 @@ jobs:
       unit: ${{ steps.select.outputs.unit }}
       e2e: ${{ steps.select.outputs.e2e }}
       race: ${{ steps.select.outputs.race }}
+      rust: ${{ steps.select.outputs.rust }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -290,15 +291,52 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+      - name: cargo-deny
+        working-directory: .
+        run: |
+          v=0.22.3 sum=f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c
+          curl -fsSL -o "$RUNNER_TEMP/cd.tgz" "https://github.com/EmbarkStudios/cargo-deny/releases/download/$v/cargo-deny-$v-x86_64-unknown-linux-musl.tar.gz"
+          echo "$sum  $RUNNER_TEMP/cd.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/cd.tgz" -C "$RUNNER_TEMP" --strip-components=1 "cargo-deny-$v-x86_64-unknown-linux-musl/cargo-deny"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      # Licenses (permissive only, THIRD_PARTY_LICENSES.md) and sources (crates.io
+      # only); known vulnerabilities are the daily vulnerabilities job's.
+      - run: cargo deny --locked check bans licenses sources
+  # The Rust relay's image (deploy/relay/Dockerfile.rust), built and started
+  # when rust/ or what builds it changed; pushed only by relay-image.yml.
+  rust-image:
+    needs: select
+    if: needs.select.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/relay/Dockerfile.rust
+          platforms: linux/amd64
+          load: true
+          tags: aide-relay:rust-ci
+          cache-from: type=gha,scope=relay-rust
+          cache-to: type=gha,scope=relay-rust,mode=max
+      - name: starts, serves /healthz, and setup-code reads its volume
+        run: |
+          docker run -d --name relay -p 18080:8080 -v relay-data:/data aide-relay:rust-ci
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:18080/healthz && break; sleep 1; done
+          curl -fsS http://127.0.0.1:18080/healthz | grep -qx ok
+          docker exec relay aide-relay setup-code
+          docker stop relay
+          test "$(docker inspect relay --format '{{.State.ExitCode}}')" = 0
   # One check for the whole Linux line, whatever select skipped: red when any
   # part of it failed, green when each passed or was skipped by select.
   linux:
-    needs: [select, go, e2e-build, e2e, e2e-ledger, upgrade, rust]
+    needs: [select, go, e2e-build, e2e, e2e-ledger, upgrade, rust, rust-image]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - env:
-          RESULTS: select=${{ needs.select.result }} go=${{ needs.go.result }} e2e-build=${{ needs.e2e-build.result }} e2e=${{ needs.e2e.result }} e2e-ledger=${{ needs.e2e-ledger.result }} upgrade=${{ needs.upgrade.result }} rust=${{ needs.rust.result }}
+          RESULTS: select=${{ needs.select.result }} go=${{ needs.go.result }} e2e-build=${{ needs.e2e-build.result }} e2e=${{ needs.e2e.result }} e2e-ledger=${{ needs.e2e-ledger.result }} upgrade=${{ needs.upgrade.result }} rust=${{ needs.rust.result }} rust-image=${{ needs.rust-image.result }}
           MODE: ${{ needs.select.outputs.mode }}
         run: |
           echo "mode: $MODE; $RESULTS"
@@ -326,6 +364,60 @@ jobs:
       - name: npm
         if: always()
         run: pnpm audit --audit-level high
+      - name: cargo-deny
+        if: always()
+        run: |
+          v=0.22.3 sum=f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c
+          curl -fsSL -o "$RUNNER_TEMP/cd.tgz" "https://github.com/EmbarkStudios/cargo-deny/releases/download/$v/cargo-deny-$v-x86_64-unknown-linux-musl.tar.gz"
+          echo "$sum  $RUNNER_TEMP/cd.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/cd.tgz" -C "$RUNNER_TEMP" --strip-components=1 "cargo-deny-$v-x86_64-unknown-linux-musl/cargo-deny"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Rust (工单 #320; rust/deny.toml says what is ignored and why)
+        if: always()
+        working-directory: rust
+        run: cargo deny --locked check advisories
+  # The end-to-end suite on the Rust relay (工单 #320), daily and by hand: Go's
+  # aided and aide, rust/'s aide-relay. Not the tests that need serve --mcp,
+  # which the Rust relay does not have yet (PLAN-RUST-RELAY 阶段 7).
+  rust-e2e:
+    name: rust-e2e (${{ matrix.shard }}/3)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: rust-release-${{ runner.os }}-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: rust-release-${{ runner.os }}-
+      - name: binaries
+        run: |
+          d="$RUNNER_TEMP/e2e-bin"; mkdir -p "$d"
+          go test -c -o "$d/e2e.test" ./e2e/
+          go build -o "$d/" ./cmd/aided ./cmd/aide ./internal/provider/acp/fakeacp ./internal/provider/claude/fakeclaude ./bench/fakecodex
+          (cd rust && cargo build --release --locked -p aide-relay)
+          cp rust/target/release/aide-relay "$d/"
+          "$d/e2e.test" -test.list '^Test' > "$d/e2e-tests.txt"
+      - name: end-to-end on the Rust relay
+        shell: bash
+        env:
+          AIDE_E2E_BIN_DIR: ${{ runner.temp }}/e2e-bin
+          NEEDS_MCP: '^(TestAgentControl284|TestHooks281|TestHooks297|TestMCPGateway|TestMCPInbox|TestMCPPush281|TestMCPResumeMissingWorktree|TestMCPRingOwedAcrossRestart|TestMCPRoundTrips|TestMCPStrangers|TestMCPTrustedProxy|TestSessionStartDefaults|TestUnseenClearedByAgentAck285|TestWake|TestWakeRequest)$'
+        run: |
+          d="$RUNNER_TEMP/e2e-bin"
+          run=$(python3 scripts/e2e_shards.py run-pattern --of ${{ strategy.job-total }} --shard ${{ matrix.shard }} "$d/e2e-tests.txt")
+          "$d/e2e.test" -test.count=1 -test.timeout=60m -test.v -test.run "$run" -test.skip "$NEEDS_MCP" 2>&1 | tee "$RUNNER_TEMP/e2e.log"
   # The Aide plugin and aided on DeepSeek Harness's latest release (工单 #319), daily and by
   # hand: a DSH release that breaks them is known the day after it, not from the owner.
   dsh-latest:

@@ -278,24 +278,20 @@ fn provider() -> Arc<tokio_rustls::rustls::crypto::CryptoProvider> {
 }
 
 fn static_tls(cert: &str, key: &str) -> Result<Arc<tokio_rustls::rustls::ServerConfig>, String> {
-    use rustls_pemfile::Item;
-    let certs: Vec<_> = rustls_pemfile::certs(&mut std::io::BufReader::new(
-        std::fs::File::open(cert).map_err(|e| format!("open {cert}: {e}"))?,
-    ))
-    .collect::<Result<_, _>>()
-    .map_err(|e| format!("tls: {cert}: {e}"))?;
+    use tokio_rustls::rustls::pki_types::pem::{self, PemObject};
+    use tokio_rustls::rustls::pki_types::{CertificateDer, PrivateKeyDer};
+    let certs: Vec<_> = CertificateDer::pem_file_iter(cert)
+        .map_err(|e| format!("open {cert}: {e}"))?
+        .collect::<Result<_, _>>()
+        .map_err(|e| format!("tls: {cert}: {e}"))?;
     if certs.is_empty() {
         return Err(format!("tls: failed to find any PEM data in certificate input ({cert})"));
     }
-    let mut kr = std::io::BufReader::new(std::fs::File::open(key).map_err(|e| format!("open {key}: {e}"))?);
-    let key = loop {
-        match rustls_pemfile::read_one(&mut kr).map_err(|e| format!("tls: {key}: {e}"))? {
-            Some(Item::Pkcs1Key(k)) => break k.into(),
-            Some(Item::Pkcs8Key(k)) => break k.into(),
-            Some(Item::Sec1Key(k)) => break k.into(),
-            Some(_) => continue,
-            None => return Err(format!("tls: failed to find any PEM data in key input ({key})")),
-        }
+    let key = match PrivateKeyDer::from_pem_file(key) {
+        Ok(k) => k,
+        Err(pem::Error::NoItemsFound) => return Err(format!("tls: failed to find any PEM data in key input ({key})")),
+        Err(pem::Error::Io(e)) => return Err(format!("open {key}: {e}")),
+        Err(e) => return Err(format!("tls: {key}: {e}")),
     };
     let mut c = tokio_rustls::rustls::ServerConfig::builder_with_provider(provider())
         .with_safe_default_protocol_versions()

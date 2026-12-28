@@ -55,3 +55,28 @@ strictly excluded.
   The diff notes (#188), scheduled automations (#189) and agent accounts
   (#191) follow its Annotate AI Diff, Automations and Codex account designs
   without its code.
+
+## The Rust relay (`rust/`, #320)
+
+Its crates come from crates.io only, and `cargo deny check` (`rust/deny.toml`,
+in CI) fails on any license outside this list: MIT, Apache-2.0 (also WITH
+LLVM-exception), BSD-1-Clause, BSD-3-Clause, ISC, Zlib, Unicode-3.0, CC0-1.0,
+MIT-0, Unlicense, CDLA-Permissive-2.0. A crate that offers a copyleft license
+as one choice beside a permissive one (`r-efi`, only for UEFI targets) is taken
+under the permissive one. `cargo deny list` in `rust/` gives every crate with
+its license. The main ones in the relay's binary:
+
+- **tokio**, **hyper**, **h2**, **tower**, **tokio-tungstenite** (MIT) — async
+  runtime, HTTP/1.1 and HTTP/2, WebSocket.
+- **connectrpc**, **buffa** (Apache-2.0) — Connect RPC and protobuf code
+  generated from `proto/`.
+- **rustls**, **rustls-acme** (Apache-2.0 OR MIT, rustls also ISC) — TLS and
+  Let's Encrypt certificates; **aws-lc-rs** / **aws-lc-sys** (ISC, Apache-2.0,
+  MIT, BSD-3-Clause) — its cryptography; **webpki-roots**
+  (CDLA-Permissive-2.0) — the Mozilla root certificates.
+- **rusqlite** / **libsqlite3-sys** (MIT) — SQLite, whose bundled source is in
+  the public domain.
+- RustCrypto **p256**, **argon2**, **blake2**, **sha2**, **hpke**, **aes-gcm**,
+  **chacha20poly1305** (Apache-2.0 OR MIT); **curve25519-dalek**,
+  **x25519-dalek** (BSD-3-Clause).
+- **clap** (Apache-2.0 OR MIT) — the command line.

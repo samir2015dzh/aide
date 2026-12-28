@@ -26,7 +26,15 @@ pub struct SoftwareKey {
 
 impl SoftwareKey {
     pub fn generate() -> Self {
-        SoftwareKey { key: SigningKey::random(&mut OsRng) }
+        // A uniform scalar by rejection, as SigningKey::random draws it (that
+        // one takes the rand_core of p256's own version).
+        loop {
+            let mut b = [0u8; 32];
+            OsRng.fill_bytes(&mut b);
+            if let Ok(key) = SigningKey::from_slice(&b) {
+                return SoftwareKey { key };
+            }
+        }
     }
 
     pub fn from_pkcs8_der(der: &[u8]) -> Result<Self, Error> {

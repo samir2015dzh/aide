@@ -524,6 +524,10 @@ sudo -u aide-relay /usr/local/bin/aide-relay setup-code --data-dir /var/lib/aide
 sudo -u aide-relay /usr/local/bin/aide-relay mcp-url --data-dir /var/lib/aide-relay
 ```
 
+### 方式 D：Rust 版中继（试用）
+
+每次发版同时推送 Rust 实现的中继镜像 `ghcr.io/samir2015dzh/aide-relay:v<版本>-rust`（协议、数据目录与 Go 版一致，同一个 `/data` 卷可以来回切换）。它**不含远程 MCP 网关**：开了 `AIDE_RELAY_MCP=1` 的服务器请继续用 Go 版镜像。默认镜像和 `:latest` 仍是 Go 版。差异与切换方法见 [docs/rust-relay.md](docs/rust-relay.md)。
+
 ### 服务端运维命令与配置项速查
 
 **常用子命令（Docker 环境在前面加 `docker exec [-i] aide-relay`）：**
@@ -659,6 +663,7 @@ Aide 针对「单人自托管机队」设计，安全模型与代价公开透明
   - 机器自动更新与回滚机制：[docs/machine-updates.md](docs/machine-updates.md)
   - 调度命令行 `aide` 与输出规范：[docs/cli.md](docs/cli.md)、[docs/cli-output.md](docs/cli-output.md)
   - 远程 MCP 网关设计：[docs/mcp-gateway.md](docs/mcp-gateway.md)
+  - Rust 版中继（试用）：[docs/rust-relay.md](docs/rust-relay.md)
   - Agent 信箱消息与圆桌房间：[docs/agent-messages.md](docs/agent-messages.md)、[docs/rooms.md](docs/rooms.md)
 - **专项能力文档**
   - Google Antigravity 官方 ACP 接入：[docs/antigravity.md](docs/antigravity.md)
