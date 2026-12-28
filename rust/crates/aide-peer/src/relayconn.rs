@@ -95,11 +95,13 @@ fn ws_config() -> WebSocketConfig {
     c
 }
 
-async fn connect_io(d: &Dialer, url: &str) -> io::Result<BoxIo> {
-    if let Connector::InProcess(f) = &d.connector {
+/// A connection to the relay at url (ws, wss, http or https): over the
+/// network, TLS for wss and https, or to the relay in this process.
+pub async fn connect_io(connector: &Connector, url: &str) -> io::Result<BoxIo> {
+    if let Connector::InProcess(f) = connector {
         return f().await;
     }
-    let tls = url.starts_with("wss://");
+    let tls = url.starts_with("wss://") || url.starts_with("https://");
     let rest = url.split_once("://").map(|(_, r)| r).unwrap_or(url);
     let host = rest.split('/').next().unwrap_or(rest);
     let addr = if host.rsplit_once(':').is_some_and(|(_, p)| p.parse::<u16>().is_ok()) && !host.ends_with(']') {
@@ -138,7 +140,7 @@ async fn dial_websocket(d: &Dialer, url: &str) -> Result<WsIo<BoxIo>, Error> {
     let mut last = Error::Timeout;
     for attempt in 0..3 {
         let one = async {
-            let io = connect_io(d, url).await.map_err(|e| (Error::from(e), false))?;
+            let io = connect_io(&d.connector, url).await.map_err(|e| (Error::from(e), false))?;
             let mut req = url.into_client_request().map_err(|e| (Error::other(e.to_string()), true))?;
             req.headers_mut().insert("Sec-WebSocket-Protocol", http::HeaderValue::from_static(SUBPROTOCOL));
             match tokio_tungstenite::client_async_with_config(req, io, Some(ws_config())).await {
