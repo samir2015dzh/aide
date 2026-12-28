@@ -115,6 +115,12 @@ fn repo_at(home: &str, path: &Path) -> Option<Repo> {
 /// empty path is the first root when the home folder is outside them.
 pub(crate) fn list_folders(roots: &[String], path: &str, hidden: bool) -> Result<ListFoldersResponse> {
     let home = home().ok_or_else(|| plain("$HOME is not defined"))?;
+    list_folders_in(&home, roots, path, hidden)
+}
+
+/// `ListFolders` with home the home folder.
+fn list_folders_in(home: &str, roots: &[String], path: &str, hidden: bool) -> Result<ListFoldersResponse> {
+    let home = home.to_string();
     let dir = if path.is_empty() && check_roots(roots, &home).is_err() && !roots[0].is_empty() {
         roots[0].clone()
     } else if path.is_empty() || path == "~" {
@@ -412,5 +418,73 @@ mod tests {
         std::fs::write(git.join("HEAD"), "0123456789012345678901234567890123456789").unwrap();
         assert_eq!(repo_at(&home, &d.path().join("r")).unwrap().branch, "0123456");
         assert!(repo_at(&home, d.path()).is_none());
+    }
+
+    /// TestListFolders: a folder's folders (hidden ones left out, a link
+    /// to a folder kept, case aside), whether each is a repository and on
+    /// which branch; inside one its local branches.
+    #[cfg(unix)]
+    #[test]
+    fn list_folders() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().to_path_buf();
+        let home = root.to_string_lossy().into_owned();
+        let write = |rel: &str, content: &str| {
+            let p = root.join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, content).unwrap();
+        };
+        write("code/app/.git/HEAD", "ref: refs/heads/feat/x\n");
+        write("code/app/.git/refs/heads/main", "0\n");
+        write("code/app/.git/refs/heads/feat/x", "0\n");
+        write(
+            "code/app/.git/packed-refs",
+            "# pack-refs with: peeled\n0 refs/heads/old\n0 refs/tags/v1\n0 refs/remotes/origin/main\n",
+        );
+        write("code/app/main.go", "package main\n");
+        write("code/Notes/a.md", "");
+        write("code/.cache/x", "");
+        write("code/readme.txt", "");
+        std::os::unix::fs::symlink(root.join("code/Notes"), root.join("code/linked")).unwrap();
+        std::os::unix::fs::symlink(root.join("code/readme.txt"), root.join("code/file-link")).unwrap();
+        write("Documents/thesis/.git/HEAD", "ref: refs/heads/main\n");
+
+        let res = list_folders_in(&home, &[], "~/code", false).unwrap();
+        assert_eq!((res.path.as_str(), res.repo, res.files), ("~/code", false, 2));
+        let names: Vec<&str> = res.folders.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(names, ["app", "linked", "Notes"]);
+        let app = &res.folders[0];
+        assert_eq!((app.path.as_str(), app.repo, app.branch.as_str()), ("~/code/app", true, "feat/x"));
+        assert!(!res.folders[2].repo, "Notes is no repository");
+
+        let with_hidden = list_folders_in(&home, &[], "~/code", true).unwrap();
+        assert_eq!(with_hidden.folders.len(), 4);
+        assert_eq!(with_hidden.folders[0].name, ".cache");
+
+        let repo = list_folders_in(&home, &[], &root.join("code/app").to_string_lossy(), false).unwrap();
+        let real = std::fs::canonicalize(root.join("code/app")).unwrap();
+        assert_eq!(repo.path, "~/code/app");
+        assert_eq!(repo.full_path, real.to_string_lossy());
+        assert!(repo.repo && repo.branch == "feat/x" && repo.files == 1, "{repo:?}");
+        assert_eq!(repo.branches, ["feat/x", "main", "old"]);
+
+        let top = list_folders_in(&home, &[], "", false).unwrap();
+        assert_eq!(top.path, "~");
+        for f in &top.folders {
+            if f.name == "Documents" {
+                assert!(f.protected == cfg!(target_os = "macos") && !f.repo, "{f:?}");
+            }
+        }
+        assert_eq!(list_folders_in(&home, &[], "~/nowhere", false).unwrap_err().code, ErrorCode::NotFound);
+        assert_eq!(list_folders_in(&home, &[], "code", false).unwrap_err().code, ErrorCode::InvalidArgument);
+    }
+
+    /// TestNotSignedInReply (工单 #44).
+    #[test]
+    fn not_signed_in_reply() {
+        for r in ["Not logged in · Please run /login", "Invalid API key · Please run /login"] {
+            assert!(NOT_SIGNED_IN_REPLY.is_match(r), "{r:?} passed as an answer");
+        }
+        assert!(!NOT_SIGNED_IN_REPLY.is_match("Hello from the test folder."));
     }
 }
