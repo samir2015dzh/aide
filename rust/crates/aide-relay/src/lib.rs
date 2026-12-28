@@ -9,7 +9,7 @@ mod control;
 mod doorbells;
 pub mod env;
 mod fanout;
-mod frame;
+pub use aide_peer::frame;
 pub mod gofmt;
 mod heard;
 mod hooks;
@@ -33,7 +33,7 @@ mod store_personas;
 mod store_push;
 #[cfg(test)]
 mod tests;
-mod ws;
+pub use aide_peer::ws;
 
 pub use frame::{read_frame, write_frame};
 pub use http::SUBPROTOCOL;
