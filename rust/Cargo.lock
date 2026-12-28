@@ -50,7 +50,10 @@ dependencies = [
 name = "aide-base"
 version = "0.0.0"
 dependencies = [
+ "libc",
  "serde_json",
+ "sha2 0.10.9",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
