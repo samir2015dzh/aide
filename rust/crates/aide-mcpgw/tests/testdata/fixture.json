@@ -1,0 +1,425 @@
+{
+ "base": 4102444800000,
+ "owner": "o1",
+ "clients": [
+  {
+   "id": "https://claude.ai/oauth/mcp.json",
+   "source": "cimd",
+   "name": "Claude",
+   "uri": "https://claude.ai",
+   "redirect_uris": [
+    "https://claude.ai/api/mcp/auth_callback?a=1&b=<2>"
+   ],
+   "verified": true,
+   "cache_until": 4102444801000,
+   "created_at": 4093804800000,
+   "last_used": 4098124800000
+  },
+  {
+   "id": "dcr_old",
+   "source": "dcr",
+   "name": "Old   app",
+   "uri": "",
+   "redirect_uris": [
+    "http://127.0.0.1:3000/cb"
+   ],
+   "verified": false,
+   "cache_until": 0,
+   "created_at": 4101753600000,
+   "last_used": 0
+  },
+  {
+   "id": "dcr_kept",
+   "source": "dcr",
+   "name": "Kept",
+   "uri": "https://kept.example",
+   "redirect_uris": [
+    "https://kept.example/a",
+    "https://kept.example/b"
+   ],
+   "verified": false,
+   "cache_until": 0,
+   "created_at": 4101753600000,
+   "last_used": 0
+  },
+  {
+   "id": "dcr_none",
+   "source": "dcr",
+   "name": "No URIs",
+   "uri": "",
+   "redirect_uris": [],
+   "verified": false,
+   "cache_until": 0,
+   "created_at": 4102358400000,
+   "last_used": 0
+  }
+ ],
+ "authorizations": [
+  {
+   "id_hash": "a1a1",
+   "client_id": "https://claude.ai/oauth/mcp.json",
+   "redirect_uri": "https://claude.ai/cb",
+   "state": "st&<>",
+   "code_challenge": "ch",
+   "resource": "https://relay.example/mcp/k",
+   "account_id": "",
+   "connection_id": "",
+   "created_at": 4102444740000,
+   "expires_at": 4102445400000
+  },
+  {
+   "id_hash": "a2a2",
+   "client_id": "dcr_kept",
+   "redirect_uri": "https://kept.example/a",
+   "state": "",
+   "code_challenge": "",
+   "resource": "",
+   "account_id": "owner",
+   "connection_id": "c3",
+   "created_at": 4102441200000,
+   "expires_at": 4102444799999
+  }
+ ],
+ "connections": [
+  {
+   "id": "c1",
+   "account_id": "owner",
+   "account_hint": "o…r",
+   "owner_id": "o1",
+   "client_id": "https://claude.ai/oauth/mcp.json",
+   "client_name": "Claude",
+   "state": "active",
+   "sealed_key": "client-key-1",
+   "grant_id": "g1",
+   "grant": "0a0102",
+   "root_chain": "1203",
+   "consent_ua": "Mozilla/5.0",
+   "created_at": 4101580800000,
+   "approved_at": 4101580800005,
+   "last_used": 4102444799999,
+   "ended_at": 0,
+   "end_reason": ""
+  },
+  {
+   "id": "c2",
+   "account_id": "owner",
+   "account_hint": "o…r",
+   "owner_id": "o1",
+   "client_id": "dcr_kept",
+   "client_name": "Kept",
+   "state": "revoked",
+   "sealed_key": null,
+   "grant_id": "g2",
+   "grant": null,
+   "root_chain": null,
+   "consent_ua": "",
+   "created_at": 4098988800000,
+   "approved_at": 4098988800000,
+   "last_used": 4099420800000,
+   "ended_at": 4099766400000,
+   "end_reason": "revoked by the owner"
+  },
+  {
+   "id": "c3",
+   "account_id": "owner",
+   "account_hint": "o…r",
+   "owner_id": "o1",
+   "client_id": "dcr_kept",
+   "client_name": "Kept (2)",
+   "state": "active",
+   "sealed_key": "client-key-3",
+   "grant_id": "g3",
+   "grant": "0a",
+   "root_chain": null,
+   "consent_ua": "",
+   "created_at": 4102358400000,
+   "approved_at": 4102358400000,
+   "last_used": 0,
+   "ended_at": 0,
+   "end_reason": ""
+  },
+  {
+   "id": "c4",
+   "account_id": "other",
+   "account_hint": "x",
+   "owner_id": "o2",
+   "client_id": "dcr_kept",
+   "client_name": "Elsewhere",
+   "state": "expired",
+   "sealed_key": null,
+   "grant_id": "",
+   "grant": null,
+   "root_chain": null,
+   "consent_ua": "",
+   "created_at": 4102272000000,
+   "approved_at": 0,
+   "last_used": 0,
+   "ended_at": 4102272000000,
+   "end_reason": "lapsed"
+  }
+ ],
+ "codes": [
+  {
+   "hash": "c0de",
+   "connection_id": "c1",
+   "client_id": "https://claude.ai/oauth/mcp.json",
+   "redirect_uri": "https://claude.ai/cb",
+   "code_challenge": "ch",
+   "resource": "https://relay.example/mcp/k",
+   "expires_at": 4102444860000,
+   "used_at": 0
+  },
+  {
+   "hash": "01d0",
+   "connection_id": "c3",
+   "client_id": "dcr_kept",
+   "redirect_uri": "https://kept.example/a",
+   "code_challenge": "",
+   "resource": "",
+   "expires_at": 4102437600000,
+   "used_at": 4102434000000
+  }
+ ],
+ "tokens": [
+  {
+   "hash": "aa01",
+   "kind": "access",
+   "connection_id": "c1",
+   "client_id": "https://claude.ai/oauth/mcp.json",
+   "family_id": "f1",
+   "created_at": 4102444799990,
+   "expires_at": 4102448400000,
+   "rotated_at": 0,
+   "revoked_at": 0
+  },
+  {
+   "hash": "bb01",
+   "kind": "refresh",
+   "connection_id": "c1",
+   "client_id": "https://claude.ai/oauth/mcp.json",
+   "family_id": "f1",
+   "created_at": 4102444799990,
+   "expires_at": 4105036800000,
+   "rotated_at": 0,
+   "revoked_at": 0
+  },
+  {
+   "hash": "bb02",
+   "kind": "refresh",
+   "connection_id": "c3",
+   "client_id": "dcr_kept",
+   "family_id": "f2",
+   "created_at": 4102444799990,
+   "expires_at": 4105036800000,
+   "rotated_at": 0,
+   "revoked_at": 0
+  },
+  {
+   "hash": "aa09",
+   "kind": "access",
+   "connection_id": "c3",
+   "client_id": "dcr_kept",
+   "family_id": "f2",
+   "created_at": 4102437600000,
+   "expires_at": 4102444799999,
+   "rotated_at": 0,
+   "revoked_at": 0
+  }
+ ],
+ "inboxes": [
+  {
+   "connection_id": "c1",
+   "key": "inbox-key-1",
+   "registered": "poll",
+   "updated_at": 4102444799995
+  },
+  {
+   "connection_id": "c2",
+   "key": "inbox-key-2",
+   "registered": "",
+   "updated_at": 4099420800000
+  }
+ ],
+ "doorbells": [
+  {
+   "inbox": "cl_1",
+   "name": "",
+   "url": "https://hooks.example/w?x=1&y=2",
+   "auth": "Bearer t",
+   "secret": "whsec_1",
+   "broken": "",
+   "last_ring_at": 4102444799995,
+   "last_status": 200,
+   "updated_at": 4102444799990,
+   "failing": "",
+   "fail_step": "",
+   "failures": 0
+  },
+  {
+   "inbox": "cl_1",
+   "name": "ops",
+   "url": "https://hooks.example/ops",
+   "auth": null,
+   "secret": "whsec_2",
+   "broken": "",
+   "last_ring_at": 0,
+   "last_status": 0,
+   "updated_at": 4102444799980,
+   "failing": "unreachable",
+   "fail_step": "connect",
+   "failures": 3
+  },
+  {
+   "inbox": "cl_2",
+   "name": "",
+   "url": "https://gone.example/",
+   "auth": null,
+   "secret": "whsec_9",
+   "broken": "gone (410)",
+   "last_ring_at": 4102358400000,
+   "last_status": 410,
+   "updated_at": 4102358400000,
+   "failing": "",
+   "fail_step": "",
+   "failures": 0
+  }
+ ],
+ "rings": [
+  {
+   "inbox": "cl_1",
+   "name": "",
+   "at": 4102444799993,
+   "check": true,
+   "as_name": "",
+   "status": 200
+  },
+  {
+   "inbox": "cl_1",
+   "name": "",
+   "at": 4102444799994,
+   "check": false,
+   "as_name": "ops",
+   "status": 0
+  }
+ ],
+ "wake_links": [
+  {
+   "code_hash": "w1",
+   "inbox": "cl_1",
+   "name": "ops",
+   "expires_at": 4102446600000,
+   "url": "https://x.example/w",
+   "auth_hint": "Bearer …tok",
+   "auth": "Bearer tok",
+   "secret": "whsec_3",
+   "problems": [
+    {
+     "field": "url",
+     "code": "not_https",
+     "message": "m"
+    },
+    {
+     "field": "authorization",
+     "code": "invalid",
+     "message": "sent <plain> & clear"
+    }
+   ]
+  },
+  {
+   "code_hash": "w2",
+   "inbox": "cl_1",
+   "name": "",
+   "expires_at": 4102444799999,
+   "url": "",
+   "auth_hint": "",
+   "auth": null,
+   "secret": null,
+   "problems": []
+  },
+  {
+   "code_hash": "w3",
+   "inbox": "cl_2",
+   "name": "",
+   "expires_at": 1000,
+   "url": "https://old.example",
+   "auth_hint": "",
+   "auth": null,
+   "secret": null,
+   "problems": []
+  },
+  {
+   "code_hash": "w4",
+   "inbox": "cl_2",
+   "name": "x",
+   "expires_at": 4102444860000,
+   "url": "",
+   "auth_hint": "",
+   "auth": null,
+   "secret": "whsec_4",
+   "problems": [
+    {
+     "field": "signing_secret",
+     "code": "invalid",
+     "message": "short"
+    }
+   ]
+  }
+ ],
+ "hooks": [
+  {
+   "id": "hk_1",
+   "machine_id": "m_1",
+   "kind": "github",
+   "name": "repo",
+   "token_hash": "aa",
+   "secret": "gh-secret",
+   "created_at": 4102358400000,
+   "updated_at": 4102441200000
+  },
+  {
+   "id": "hk_2",
+   "machine_id": "m_1",
+   "kind": "generic",
+   "name": "ci",
+   "token_hash": "bb",
+   "secret": null,
+   "created_at": 4102358400001,
+   "updated_at": 4102358400001
+  }
+ ],
+ "receipts": [
+  {
+   "hook_id": "hk_1",
+   "receipt_id": "r_1",
+   "key": "d-1",
+   "received_at": 4102444799900,
+   "source": "github",
+   "event": "push",
+   "summary": "pushed <3> commits & more",
+   "duplicates": 0,
+   "test": false
+  },
+  {
+   "hook_id": "hk_1",
+   "receipt_id": "r_2",
+   "key": "",
+   "received_at": 4102444799950,
+   "source": "github",
+   "event": "ping",
+   "summary": "",
+   "duplicates": 2,
+   "test": true
+  },
+  {
+   "hook_id": "hk_2",
+   "receipt_id": "r_3",
+   "key": "k",
+   "received_at": 4102444799990,
+   "source": "generic",
+   "event": "",
+   "summary": "build failed",
+   "duplicates": 0,
+   "test": false
+  }
+ ]
+}

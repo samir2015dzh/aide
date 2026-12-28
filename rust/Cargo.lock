@@ -91,6 +91,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "aide-mcpgw"
+version = "0.1.0"
+dependencies = [
+ "aes-gcm",
+ "rand_core 0.6.4",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "aide-peer"
 version = "0.1.0"
 dependencies = [
