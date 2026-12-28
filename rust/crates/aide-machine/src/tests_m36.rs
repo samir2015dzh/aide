@@ -171,7 +171,7 @@ fn news_harness_extra(lim: Limits, extra: Vec<(&str, Arc<dyn aide_provider::Prov
     let stop = tokio_util::sync::CancellationToken::new();
     tokio::spawn(n.sessions.clone().janitor(stop.clone()));
     let demo = dir.path().join("demo");
-    std::fs::create_dir_all(&demo).unwrap();
+    crate::workspace::tests::test_repo_at(&demo, &[]);
     n.st.put_project(&Project {
         id: "demo".into(),
         path: demo.to_string_lossy().into_owned(),
