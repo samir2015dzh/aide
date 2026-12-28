@@ -274,7 +274,7 @@ fn last_err(s: &str) -> String {
 /// address, and why, for the owner); none when it got through.
 fn ring_failure(target: &str, status: i64, err: Option<&FetchError>) -> (String, String, String) {
     let host = match crate::gourl::Url::parse(target) {
-        Some(u) if !u.host.is_empty() => u.host.clone(),
+        Ok(u) if !u.host.is_empty() => u.host.clone(),
         _ => target.to_string(),
     };
     let Some(e) = err else {
@@ -328,8 +328,8 @@ fn wake_problems(raw: &str, auth: &str, tests: bool) -> Vec<WakeProblem> {
     let mut out = Vec::new();
     if !raw.is_empty() {
         match crate::gourl::Url::parse(raw) {
-            Some(u) if !u.host.is_empty() && raw.len() <= 2000 => {
-                if u.has_user {
+            Ok(u) if !u.host.is_empty() && raw.len() <= 2000 => {
+                if u.has_user() {
                     out.push(problem(
                         "url",
                         "credentials_in_url",

@@ -8,14 +8,13 @@ mod category;
 mod error;
 mod goregexp;
 mod keys;
-pub mod legacy;
+/// The product's names from before the rename (aide-base).
+pub use aide_base::legacy;
 mod messages;
 mod names;
 mod seal;
 mod signed;
 mod trust;
-#[rustfmt::skip] // made by the Go tests, as they make it
-mod unicode_tables;
 
 pub use botdirections::{is_bot_direction_allowed, normalize_bot_key};
 pub use category::{

@@ -296,7 +296,7 @@ pub fn redirect(r: &Req, url: &str, status: StatusCode) -> Resp {
 /// `http.Redirect` after headers set before it (cookies).
 pub fn redirect_with_headers(r: &Req, url: &str, status: StatusCode, before: HeaderMap) -> Resp {
     let mut url = url.to_string();
-    if let Some(u) = gourl::Url::parse(&url)
+    if let Ok(u) = gourl::Url::parse(&url)
         && u.scheme.is_empty()
         && u.host.is_empty()
     {

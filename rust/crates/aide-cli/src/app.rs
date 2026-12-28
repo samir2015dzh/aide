@@ -233,10 +233,7 @@ pub(crate) fn offline_json(o: &[OfflineMachine]) -> Json {
 }
 
 /// connaddr.Format.
-pub(crate) fn conn_address(relay_url: &str, owner_id: &str) -> String {
-    let u = relay_url.strip_suffix('/').unwrap_or(relay_url);
-    format!("{}/{owner_id}", u.strip_prefix("https://").unwrap_or(u))
-}
+pub(crate) use aide_base::connaddr::format as conn_address;
 
 /// A Connect client config for the relay's control services.
 fn relay_config() -> ClientConfig {

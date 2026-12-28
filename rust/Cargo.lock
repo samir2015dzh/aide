@@ -47,9 +47,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "aide-base"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "aide-cli"
 version = "0.1.0"
 dependencies = [
+ "aide-base",
  "aide-identity",
  "aide-peer",
  "aide-proto",
@@ -74,6 +82,7 @@ dependencies = [
 name = "aide-identity"
 version = "0.0.0"
 dependencies = [
+ "aide-base",
  "aide-proto",
  "base64 0.22.1",
  "buffa",
@@ -95,6 +104,7 @@ name = "aide-mcpgw"
 version = "0.1.0"
 dependencies = [
  "aes-gcm",
+ "aide-base",
  "aide-cli",
  "aide-identity",
  "aide-peer",
@@ -168,6 +178,7 @@ name = "aide-relay"
 version = "0.1.0"
 dependencies = [
  "aes-gcm",
+ "aide-base",
  "aide-identity",
  "aide-mcpgw",
  "aide-peer",

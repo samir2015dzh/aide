@@ -55,7 +55,7 @@ impl Gateway {
 
     /// `sameResource`.
     pub(crate) fn same_resource(&self, v: &str) -> bool {
-        let Some(u) = Url::parse(v) else { return false };
+        let Ok(u) = Url::parse(v) else { return false };
         u.scheme.eq_ignore_ascii_case(&self.resource.scheme)
             && u.host.eq_ignore_ascii_case(&self.resource.host)
             && u.path.strip_suffix('/').unwrap_or(&u.path)

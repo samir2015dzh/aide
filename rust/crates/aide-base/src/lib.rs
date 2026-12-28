@@ -1,0 +1,19 @@
+//! What every Aide component shares and Go keeps in `internal/`: the
+//! product's names from before it was called Aide (`legacy`), the
+//! environment variables under both names (`brandenv`), the network
+//! interfaces a move is noticed on (`netif`) and connection addresses
+//! (`connaddr`); with the parts of Go's standard library whose answers
+//! these depend on (`gourl`: net/url, `netip`: net/netip's ParseAddr,
+//! `goquote`: strconv.Quote, `unicode`: Go's Unicode tables).
+//! `tests/gobase.rs` checks them against Go.
+
+pub mod brandenv;
+pub mod connaddr;
+pub mod goquote;
+pub mod gourl;
+pub mod legacy;
+pub mod netif;
+pub mod netip;
+pub mod unicode;
+#[rustfmt::skip] // made by the Go tests, as they make it
+mod unicode_tables;

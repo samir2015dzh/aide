@@ -31,7 +31,7 @@ use flags::ParseError;
 
 /// AIDE_<name>, else the old name's (internal/brandenv).
 pub(crate) fn env(name: &str) -> Option<String> {
-    ["AIDE_", "HERMESH_"].iter().find_map(|p| std::env::var(format!("{p}{name}")).ok().filter(|v| !v.is_empty()))
+    Some(aide_base::brandenv::get(name)).filter(|v| !v.is_empty())
 }
 
 /// Runs one command (args without "aide", e.g. "session", "get", "s_..."),

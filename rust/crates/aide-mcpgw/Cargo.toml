@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+aide-base = { path = "../aide-base" }
 aide-cli = { path = "../aide-cli" }
 aide-peer = { path = "../aide-peer" }
 aide-identity = { path = "../aide-identity" }

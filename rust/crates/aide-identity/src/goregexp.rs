@@ -10,7 +10,7 @@
 //! deeply`) are past what a pattern of at most 1000 bytes reaches; invalid
 //! UTF-8 is not a &str.
 
-use crate::unicode_tables::CLASS_NAMES;
+use aide_base::unicode::CLASS_NAMES;
 
 const INVALID_CHAR_RANGE: &str = "invalid character class range";
 const INVALID_ESCAPE: &str = "invalid escape sequence";
