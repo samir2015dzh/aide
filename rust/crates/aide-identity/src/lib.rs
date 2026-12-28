@@ -6,7 +6,10 @@
 mod botdirections;
 mod category;
 mod error;
+mod gofile;
+pub mod gopem;
 mod goregexp;
+pub mod gox509;
 mod keys;
 /// The product's names from before the rename (aide-base).
 pub use aide_base::legacy;

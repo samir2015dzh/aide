@@ -1,12 +1,13 @@
 use data_encoding::{BASE32_NOPAD, Encoding};
 use p256::ecdsa::signature::{Signer as _, Verifier as _};
 use p256::ecdsa::{DerSignature, Signature, SigningKey, VerifyingKey};
-use p256::pkcs8::{DecodePrivateKey, DecodePublicKey, EncodePrivateKey, EncodePublicKey, LineEnding};
+use p256::pkcs8::{DecodePublicKey, EncodePrivateKey, EncodePublicKey};
 use rand_core::{OsRng, RngCore};
 use sha2::{Digest, Sha256};
 use std::path::Path;
 
-use crate::Error;
+use crate::gox509::Pkcs8Key;
+use crate::{Error, gofile};
 
 /// A P-256 public key.
 pub type PublicKey = VerifyingKey;
@@ -37,37 +38,51 @@ impl SoftwareKey {
         }
     }
 
+    /// The key of a PKCS#8 DER document, as Go's `x509.ParsePKCS8PrivateKey`
+    /// reads it, with its errors; "not a P-256 key" for another key.
     pub fn from_pkcs8_der(der: &[u8]) -> Result<Self, Error> {
-        SigningKey::from_pkcs8_der(der).map(|key| SoftwareKey { key }).map_err(|_| Error::new("not a P-256 key"))
+        match crate::gox509::parse_pkcs8_private_key(der).map_err(Error::new)? {
+            Pkcs8Key::P256(d) => Ok(SoftwareKey { key: SigningKey::from_slice(&d).expect("a scalar Go takes") }),
+            Pkcs8Key::Other => Err(Error::new("not a P-256 key")),
+        }
     }
 
+    /// `x509.MarshalPKCS8PrivateKey`.
     pub fn to_pkcs8_der(&self) -> Vec<u8> {
         self.key.to_pkcs8_der().expect("P-256 keys always marshal").as_bytes().to_vec()
     }
 
-    /// Reads a key saved as PKCS#8 PEM.
+    /// `LoadKey`: the key in a PEM file (its first block, whatever its
+    /// type, as PKCS#8), with Go's errors: the file's
+    /// (`open <path>: no such file or directory`, of kind NotFound), then
+    /// `<path>: no PEM block`, Go's x509 errors, and
+    /// `<path>: not a P-256 key`.
     pub fn load(path: &Path) -> std::io::Result<Self> {
-        let pem = std::fs::read_to_string(path)?;
-        SigningKey::from_pkcs8_pem(&pem).map(|key| SoftwareKey { key }).map_err(|_| {
-            std::io::Error::new(std::io::ErrorKind::InvalidData, format!("{}: not a P-256 key", path.display()))
-        })
-    }
-
-    /// Writes the key as PKCS#8 PEM, mode 0600, through a temporary file.
-    pub fn save(&self, path: &Path) -> std::io::Result<()> {
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir)?;
+        let data = gofile::read_file(path)?;
+        let invalid = |m: String| std::io::Error::new(std::io::ErrorKind::InvalidData, m);
+        let p = path.to_string_lossy();
+        let Some((block, _)) = crate::gopem::decode(&data) else {
+            return Err(invalid(format!("{p}: no PEM block")));
+        };
+        match crate::gox509::parse_pkcs8_private_key(&block.bytes).map_err(invalid)? {
+            Pkcs8Key::P256(d) => Ok(SoftwareKey { key: SigningKey::from_slice(&d).expect("a scalar Go takes") }),
+            Pkcs8Key::Other => Err(invalid(format!("{p}: not a P-256 key"))),
         }
-        let pem = self.key.to_pkcs8_pem(LineEnding::LF).expect("P-256 keys always marshal");
-        let tmp = path.with_extension(match path.extension() {
-            Some(e) => format!("{}.tmp", e.to_string_lossy()),
-            None => "tmp".to_string(),
-        });
-        write_private(&tmp, pem.as_bytes())?;
-        std::fs::rename(&tmp, path)
     }
 
-    /// Loads the key at path, creating it if missing.
+    /// `SaveKey`: the key as PKCS#8 PEM, mode 0600, written to path.tmp and
+    /// renamed; the folder is made 0700 first. Go's errors.
+    pub fn save(&self, path: &Path) -> std::io::Result<()> {
+        gofile::mkdir_all(&gofile::dir(path), 0o700)?;
+        let data = crate::gopem::encode("PRIVATE KEY", &self.to_pkcs8_der());
+        let mut tmp = path.as_os_str().to_owned();
+        tmp.push(".tmp");
+        let tmp = std::path::PathBuf::from(tmp);
+        gofile::write_file(&tmp, &data, 0o600)?;
+        gofile::rename(&tmp, path)
+    }
+
+    /// `LoadOrCreateKey`: the key at path, made and saved if there is none.
     pub fn load_or_create(path: &Path) -> std::io::Result<Self> {
         match Self::load(path) {
             Ok(k) => Ok(k),
@@ -79,19 +94,6 @@ impl SoftwareKey {
             Err(e) => Err(e),
         }
     }
-}
-
-#[cfg(unix)]
-fn write_private(path: &Path, data: &[u8]) -> std::io::Result<()> {
-    use std::io::Write;
-    use std::os::unix::fs::OpenOptionsExt;
-    let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(path)?;
-    f.write_all(data)
-}
-
-#[cfg(not(unix))]
-fn write_private(path: &Path, data: &[u8]) -> std::io::Result<()> {
-    std::fs::write(path, data)
 }
 
 impl Signer for SoftwareKey {
