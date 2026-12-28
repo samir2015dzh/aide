@@ -1,8 +1,7 @@
 //! `internal/workstats`: what machines and owner devices share of counting
 //! work (docs/work-stats.md): quarter hours, the hours and days of a range
-//! in a time zone, and the queries that add up a range. Here until the Rust
-//! machine (工单 #320 M) shares it; `Spread`, which only a machine uses, is
-//! left to it.
+//! in a time zone, the queries that add up a range, and how a turn's time
+//! spreads over quarters (`Spread`, which only a machine uses).
 
 use aide_proto::aide::session::v1::SessionStatus;
 use aide_sqlite::rusqlite::Connection;
@@ -25,6 +24,35 @@ pub fn quarter_start(q: i64) -> i64 {
 /// `Hour`: the hour quarter q is in (Unix seconds / 3600).
 pub fn hour(q: i64) -> i64 {
     q / 4
+}
+
+/// `maxSpreadSpan`: the longest a turn counts as at work, a month: a clock
+/// gone wrong must not count years.
+pub const MAX_SPREAD_SECONDS: i64 = 31 * 24 * 3600;
+
+/// `Spread`: the seconds of the time from start to end (Unix nanoseconds) in
+/// each quarter it overlaps; an end at a quarter's very start does not count
+/// that quarter, unless the time is an instant.
+pub fn spread(start_ns: i128, end_ns: i128) -> std::collections::BTreeMap<i64, u32> {
+    let mut start = start_ns.min(end_ns);
+    let max = i128::from(MAX_SPREAD_SECONDS) * 1_000_000_000;
+    if end_ns - start > max {
+        start = end_ns - max;
+    }
+    let unix = |ns: i128| ns.div_euclid(1_000_000_000) as i64;
+    let (s, e) = (unix(start), unix(end_ns));
+    let mut last = quarter(e);
+    if start < end_ns && e % QUARTER_SECONDS == 0 {
+        last -= 1;
+    }
+    let mut out = std::collections::BTreeMap::new();
+    let mut q = quarter(s);
+    while q <= last {
+        let (a, b) = (s.max(q * QUARTER_SECONDS), e.min((q + 1) * QUARTER_SECONDS));
+        *out.entry(q).or_insert(0u32) += (b - a).max(0) as u32;
+        q += 1;
+    }
+    out
 }
 
 /// `MaxDays` a range may cover, and `MaxHourDays` when it is counted by
@@ -262,5 +290,27 @@ mod tests {
         assert_eq!(buckets("", "2026-01-01", 1, false).unwrap_err(), "unknown time zone \"\"");
         assert_eq!(buckets("UTC", "2026-01-01", 32, true).unwrap_err(), "days must be 1 to 400 (31 by hour)");
         assert_eq!(buckets("UTC", "01/01/2026", 1, false).unwrap_err(), "first_day must be YYYY-MM-DD");
+    }
+
+    /// TestSpread.
+    #[test]
+    fn spread_over_quarters() {
+        let at = |h: i64, m: i64, s: i64| -> i128 {
+            // 2026-03-04 UTC
+            let day = 1_772_582_400i64;
+            i128::from(day + h * 3600 + m * 60 + s) * 1_000_000_000
+        };
+        let q = |h: i64, m: i64| quarter((at(h, m, 0) / 1_000_000_000) as i64);
+        let got = spread(at(10, 14, 50), at(10, 15, 5));
+        assert!(got.len() == 2 && got[&q(10, 0)] == 10 && got[&q(10, 15)] == 5, "over a quarter's edge: {got:?}");
+        let got = spread(at(10, 0, 0), at(10, 15, 0));
+        assert!(got.len() == 1 && got[&q(10, 0)] == 900, "up to the next quarter: {got:?}");
+        let got = spread(at(10, 15, 0), at(10, 15, 0));
+        assert!(got.len() == 1 && got[&q(10, 15)] == 0, "no time: {got:?}");
+        let got = spread(at(10, 20, 0), at(10, 10, 0));
+        assert!(got.len() == 1 && got[&q(10, 0)] == 0, "start after end: {got:?}");
+        let ten_years = i128::from(10 * 365 * 24 * 3600i64) * 1_000_000_000;
+        let got = spread(at(10, 0, 0), at(10, 0, 0) + ten_years);
+        assert!(got.len() as i64 <= MAX_SPREAD_SECONDS / QUARTER_SECONDS + 1, "not capped: {}", got.len());
     }
 }

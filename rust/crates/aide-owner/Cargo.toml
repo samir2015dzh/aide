@@ -16,6 +16,7 @@ aide-peer = { path = "../aide-peer" }
 aide-cli = { path = "../aide-cli" }
 aide-local = { path = "../aide-local" }
 aide-sys = { path = "../aide-sys" }
+aide-session = { path = "../aide-session" }
 base64 = "0.22"
 buffa.workspace = true
 buffa-types.workspace = true

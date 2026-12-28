@@ -130,6 +130,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "aide-machine"
+version = "0.0.0"
+dependencies = [
+ "aide-base",
+ "aide-cli",
+ "aide-identity",
+ "aide-peer",
+ "aide-proto",
+ "aide-session",
+ "aide-sqlite",
+ "base64 0.22.1",
+ "buffa",
+ "buffa-types",
+ "connectrpc",
+ "flate2",
+ "jiff",
+ "rand_core 0.6.4",
+ "regex",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "aide-mcpgw"
 version = "0.1.0"
 dependencies = [
@@ -185,6 +211,7 @@ dependencies = [
  "aide-peer",
  "aide-proto",
  "aide-relay",
+ "aide-session",
  "aide-sqlite",
  "aide-sys",
  "base64 0.22.1",
@@ -306,6 +333,25 @@ dependencies = [
  "tokio-tungstenite",
  "tokio-util",
  "tower-service",
+]
+
+[[package]]
+name = "aide-session"
+version = "0.0.0"
+dependencies = [
+ "aide-base",
+ "aide-cli",
+ "aide-identity",
+ "aide-proto",
+ "aide-sqlite",
+ "buffa",
+ "buffa-types",
+ "connectrpc",
+ "jiff",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-util",
 ]
 
 [[package]]

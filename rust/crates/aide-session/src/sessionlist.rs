@@ -13,7 +13,7 @@ use buffa_types::google::protobuf::Timestamp;
 
 /// Go's `ts.AsTime()` as a key: (seconds, nanoseconds), the Unix epoch
 /// when unset.
-pub(crate) fn ts_key<P: ProtoBox<Timestamp>>(t: &MessageField<Timestamp, P>) -> (i64, i32) {
+pub fn ts_key<P: ProtoBox<Timestamp>>(t: &MessageField<Timestamp, P>) -> (i64, i32) {
     t.as_option().map(|t| (t.seconds, t.nanos)).unwrap_or((0, 0))
 }
 

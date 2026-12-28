@@ -4,18 +4,18 @@
 use std::collections::HashMap;
 use std::time::{Duration, SystemTime};
 
-pub(crate) const MAX_HOPS: u32 = 4;
-pub(crate) const MAX_PASSES: usize = 3;
-pub(crate) const WINDOW: Duration = Duration::from_secs(3600);
+pub const MAX_HOPS: u32 = 4;
+pub const MAX_PASSES: usize = 3;
+pub const WINDOW: Duration = Duration::from_secs(3600);
 
 /// A new chain: its trace id, and the first hop.
-pub(crate) fn new() -> (String, u32) {
+pub fn new() -> (String, u32) {
     (format!("tr_{}", crate::cmd_session::new_ulid()), 1)
 }
 
 /// Guard: how often each chain came round to each endpoint.
 #[derive(Default)]
-pub(crate) struct Guard {
+pub struct Guard {
     seen: HashMap<String, Vec<SystemTime>>,
 }
 
@@ -25,7 +25,7 @@ fn age(now: SystemTime, at: SystemTime) -> Duration {
 
 impl Guard {
     /// Check: why a message of the chain must be held for the owner, or "".
-    pub(crate) fn check(&mut self, endpoint: &str, trace_id: &str, hop: u32, now: SystemTime) -> String {
+    pub fn check(&mut self, endpoint: &str, trace_id: &str, hop: u32, now: SystemTime) -> String {
         if hop > MAX_HOPS {
             return "the chain of messages it belongs to has gone more than 4 hops without the owner".into();
         }
