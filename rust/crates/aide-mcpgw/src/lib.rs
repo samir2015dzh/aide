@@ -30,6 +30,7 @@ mod segjson;
 mod tools;
 mod uploads;
 
+pub use doorbells::{CallCode, CallError};
 pub use gateway::{BoxFuture, Config, ErrorCode, Gateway, Log, Relay, RelayError};
 
 pub use store::{

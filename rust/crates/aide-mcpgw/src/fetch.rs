@@ -30,6 +30,41 @@ pub enum Allowed {
     Any,
 }
 
+/// What stopped a fetch, as `ringFailure` tells the errors apart.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Kind {
+    /// The dial was refused for its address (`refusedAddr`).
+    Refused(IpAddr),
+    /// The name did not resolve (`net.DNSError`).
+    Dns(String),
+    /// The certificate was not trusted: why, as `certReason` says it.
+    Cert(String),
+    /// A redirect (`errRedirect`), with its status.
+    Redirect(u16),
+    /// Nothing takes connections on the port (`ECONNREFUSED`).
+    ConnRefused,
+    /// No answer in time.
+    Timeout,
+    Other,
+}
+
+/// A failed fetch: Go's error text, and what kind of failure it was.
+#[derive(Clone, Debug)]
+pub(crate) struct FetchError {
+    pub kind: Kind,
+    pub msg: String,
+}
+
+impl std::fmt::Display for FetchError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.msg)
+    }
+}
+
+fn ferr(kind: Kind, msg: String) -> FetchError {
+    FetchError { kind, msg }
+}
+
 pub(crate) struct Fetched {
     pub status: StatusCode,
     pub headers: HeaderMap,
@@ -136,42 +171,62 @@ fn host_port(ip: IpAddr, port: u16) -> String {
 
 /// Dials host:port, checking each address (`net.Dialer` with Control):
 /// the first error when none connects.
-async fn dial(host: &str, port: u16, allowed: Allowed) -> Result<TcpStream, String> {
+async fn dial(host: &str, port: u16, allowed: Allowed) -> Result<TcpStream, FetchError> {
+    let no_host = || ferr(Kind::Dns(host.to_string()), format!("dial tcp: lookup {host}: no such host"));
     let addrs: Vec<SocketAddr> = match host.parse::<IpAddr>() {
         Ok(ip) => vec![SocketAddr::new(ip, port)],
         Err(_) => match tokio::net::lookup_host((host, port)).await {
             Ok(a) => a.collect(),
-            Err(_) => return Err(format!("dial tcp: lookup {host}: no such host")),
+            Err(_) => return Err(no_host()),
         },
     };
     let mut first = None;
     for a in addrs {
-        let ip = a.ip();
-        let err = if !allowed.allows(ip) {
-            format!("dial tcp {}: refusing to fetch from {}: not a public address", host_port(ip, port), ip)
+        let ip = unmap(a.ip());
+        let err = if !allowed.allows(a.ip()) {
+            ferr(
+                Kind::Refused(ip),
+                format!("dial tcp {}: refusing to fetch from {}: not a public address", host_port(a.ip(), port), ip),
+            )
         } else {
             match TcpStream::connect(a).await {
                 Ok(s) => return Ok(s),
-                Err(e) if e.kind() == std::io::ErrorKind::ConnectionRefused => {
-                    format!("dial tcp {}: connect: connection refused", host_port(ip, port))
-                }
-                Err(e) => format!("dial tcp {}: connect: {e}", host_port(ip, port)),
+                Err(e) if e.kind() == std::io::ErrorKind::ConnectionRefused => ferr(
+                    Kind::ConnRefused,
+                    format!("dial tcp {}: connect: connection refused", host_port(a.ip(), port)),
+                ),
+                Err(e) => ferr(Kind::Other, format!("dial tcp {}: connect: {e}", host_port(a.ip(), port))),
             }
         };
         first.get_or_insert(err);
     }
-    Err(first.unwrap_or_else(|| format!("dial tcp: lookup {host}: no such host")))
+    Err(first.unwrap_or_else(no_host))
 }
 
-async fn exchange<IO>(io: IO, req: Request<Full<Bytes>>, limit: usize) -> Result<Fetched, String>
+/// `certReason`, for a certificate rustls did not trust.
+fn cert_reason(e: &rustls::Error) -> Option<String> {
+    use rustls::CertificateError as C;
+    let rustls::Error::InvalidCertificate(c) = e else { return None };
+    Some(match c {
+        C::NotValidForName | C::NotValidForNameContext { .. } => "it is for another name".into(),
+        C::UnknownIssuer => "no authority the relay trusts signed it".into(),
+        C::Expired | C::ExpiredContext { .. } | C::NotValidYet | C::NotValidYetContext { .. } => {
+            "it has expired or isn't valid yet".into()
+        }
+        other => format!("{other:?}"),
+    })
+}
+
+async fn exchange<IO>(io: IO, req: Request<Full<Bytes>>, limit: usize) -> Result<Fetched, FetchError>
 where
     IO: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
-    let (mut send, conn) = hyper::client::conn::http1::handshake(TokioIo::new(io)).await.map_err(|e| e.to_string())?;
+    let other = |e: hyper::Error| ferr(Kind::Other, e.to_string());
+    let (mut send, conn) = hyper::client::conn::http1::handshake(TokioIo::new(io)).await.map_err(other)?;
     tokio::spawn(async move {
         let _ = conn.await;
     });
-    let res = send.send_request(req).await.map_err(|e| e.to_string())?;
+    let res = send.send_request(req).await.map_err(other)?;
     let (parts, body) = res.into_parts();
     let mut out = Vec::new();
     let mut body = std::pin::pin!(body);
@@ -183,7 +238,7 @@ where
                     out.extend_from_slice(&d[..d.len().min(room)]);
                 }
             }
-            Some(Err(e)) => return Err(e.to_string()),
+            Some(Err(e)) => return Err(other(e)),
             None => break,
         }
     }
@@ -199,7 +254,7 @@ pub(crate) async fn fetch(
     body: Bytes,
     allowed: Allowed,
     limit: usize,
-) -> Result<Fetched, String> {
+) -> Result<Fetched, FetchError> {
     let op = if method == Method::GET {
         "Get"
     } else if method == Method::POST {
@@ -208,7 +263,8 @@ pub(crate) async fn fetch(
         method.as_str()
     };
     let op = op.to_string();
-    let uerr = |e: String| format!("{op} \"{raw_url}\": {e}");
+    let wrap = |e: FetchError| FetchError { kind: e.kind, msg: format!("{op} \"{raw_url}\": {}", e.msg) };
+    let uerr = |e: String| wrap(ferr(Kind::Other, e));
     let Some(u) = Url::parse(raw_url) else { return Err(uerr("invalid URL".into())) };
     let https = match u.scheme.as_str() {
         "https" => true,
@@ -243,9 +299,15 @@ pub(crate) async fn fetch(
     let run = async {
         let tcp = dial(&host, port, allowed).await?;
         if https {
-            let name = rustls::pki_types::ServerName::try_from(host.clone()).map_err(|e| e.to_string())?;
-            let tls =
-                tokio_rustls::TlsConnector::from(tls()).connect(name, tcp).await.map_err(|e| format!("tls: {e}"))?;
+            let name =
+                rustls::pki_types::ServerName::try_from(host.clone()).map_err(|e| ferr(Kind::Other, e.to_string()))?;
+            let tls = tokio_rustls::TlsConnector::from(tls()).connect(name, tcp).await.map_err(|e| {
+                let why = e.get_ref().and_then(|i| i.downcast_ref::<rustls::Error>()).and_then(cert_reason);
+                match why {
+                    Some(why) => ferr(Kind::Cert(why), format!("tls: failed to verify certificate: {e}")),
+                    None => ferr(Kind::Other, format!("remote error: tls: {e}")),
+                }
+            })?;
             exchange(tls, req, limit).await
         } else {
             exchange(tcp, req, limit).await
@@ -253,16 +315,19 @@ pub(crate) async fn fetch(
     };
     let res = match tokio::time::timeout(TIMEOUT, run).await {
         Err(_) => {
-            return Err(uerr("context deadline exceeded (Client.Timeout exceeded while awaiting headers)".into()));
+            return Err(wrap(ferr(
+                Kind::Timeout,
+                "context deadline exceeded (Client.Timeout exceeded while awaiting headers)".into(),
+            )));
         }
-        Ok(Err(e)) => return Err(uerr(e)),
+        Ok(Err(e)) => return Err(wrap(e)),
         Ok(Ok(r)) => r,
     };
     if matches!(res.status.as_u16(), 301 | 302 | 303 | 307 | 308)
         && let Some(loc) = res.headers.get(http::header::LOCATION).and_then(|v| v.to_str().ok())
         && !loc.is_empty()
     {
-        return Err(format!("{op} \"{loc}\": redirects are not followed"));
+        return Err(ferr(Kind::Redirect(res.status.as_u16()), format!("{op} \"{loc}\": redirects are not followed")));
     }
     Ok(res)
 }
@@ -307,8 +372,11 @@ mod tests {
             .err()
             .unwrap();
         assert_eq!(
-            e,
-            "Get \"https://127.0.0.1/x.json\": dial tcp 127.0.0.1:443: refusing to fetch from 127.0.0.1: not a public address"
+            (e.kind, e.msg.as_str()),
+            (
+                Kind::Refused("127.0.0.1".parse().unwrap()),
+                "Get \"https://127.0.0.1/x.json\": dial tcp 127.0.0.1:443: refusing to fetch from 127.0.0.1: not a public address"
+            )
         );
     }
 
@@ -328,6 +396,9 @@ mod tests {
         });
         let url = format!("http://{addr}/a");
         let e = fetch(Method::GET, &url, HeaderMap::new(), Bytes::new(), Allowed::Any, 10).await.err().unwrap();
-        assert_eq!(e, "Get \"http://elsewhere/\": redirects are not followed");
+        assert_eq!(
+            (e.kind, e.msg.as_str()),
+            (Kind::Redirect(302), "Get \"http://elsewhere/\": redirects are not followed")
+        );
     }
 }

@@ -255,14 +255,6 @@ impl Gateway {
         self.drop_peer(&c.id);
     }
 
-    /// `forgetDoorbells`: the doorbells of an agent that ended.
-    pub(crate) fn forget_doorbells(&self, owner_id: &str, inbox: &str) {
-        let Ok(bells) = self.db.list_doorbells(owner_id, inbox) else { return };
-        for d in bells {
-            let _ = self.db.delete_doorbell(owner_id, inbox, &d.name);
-        }
-    }
-
     /// `Forget`: the doorbells of an agent whose grant the relay revoked go,
     /// and the connection that agent is ends, apart (工单 #239 G-01).
     pub fn forget(self: &Arc<Self>, owner_id: &str, inbox: &str) {

@@ -228,6 +228,29 @@ pub(crate) fn field_str(text: &[u8], field: &str) -> String {
     }
 }
 
+/// The members of a JSON object, in order, keys and values; none when
+/// text is not one.
+pub(crate) fn object_members(text: &[u8]) -> Option<Vec<(String, Val)>> {
+    Val::parse(text)?;
+    let mut p = Parser { b: text, i: 0 };
+    p.ws();
+    p.eat(b"{")?;
+    let mut out = Vec::new();
+    loop {
+        p.ws();
+        if p.eat(b"}").is_some() {
+            return Some(out);
+        }
+        let k = p.string()?;
+        p.ws();
+        p.eat(b":")?;
+        p.ws();
+        out.push((k, p.value(1)?));
+        p.ws();
+        p.eat(b",");
+    }
+}
+
 /// `json.Compact` with HTML escaping, as json.Marshal writes a RawMessage:
 /// None for text that is not JSON.
 pub(crate) fn compact(raw: &[u8]) -> Option<String> {

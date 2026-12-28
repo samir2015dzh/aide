@@ -87,6 +87,8 @@ pub trait Relay: Send + Sync + 'static {
     fn rename_grant(&self, grant_id: &str, from: &str, to: &str) -> Result<Option<Signed>, RelayError>;
     /// `ClientActive`: the agent did something at at.
     fn client_active(&self, owner_id: &str, client_id: &str, at: SystemTime);
+    /// `IsAgent`: inbox is one of the owner's live agents.
+    fn is_agent(&self, owner_id: &str, inbox: &str) -> bool;
     /// `InboxWaiting`: how many messages wait in the owner's agent's inbox.
     fn inbox_waiting(&self, owner_id: &str, inbox: &str) -> usize;
     /// `RingsWaiting`: the messages waiting in an inbox, by the doorbell
@@ -120,6 +122,12 @@ pub struct Config {
     pub csrf_key: Vec<u8>,
     /// The clock, in milliseconds since the epoch (tests).
     pub now: Option<Arc<dyn Fn() -> i64 + Send + Sync>>,
+    /// Which addresses the doorbells' webhooks may be at (`WebhookClient`):
+    /// public and tailnet ones; any, in tests.
+    pub webhooks: crate::fetch::Allowed,
+    /// Where an owner sets up a doorbell from an agent's link, its code
+    /// appended (`WakePage`); "": the Aide app, or the relay's page.
+    pub wake_page: String,
 }
 
 pub(crate) struct CachedKey {
@@ -145,6 +153,9 @@ pub struct Gateway {
     pub(crate) tools: Vec<crate::mcp::Tool>,
     pub(crate) limits: crate::tools::Limits,
     pub(crate) files: Mutex<crate::uploads::Uploads>,
+    pub(crate) bells: crate::doorbells::Bells,
+    pub(crate) webhooks: crate::fetch::Allowed,
+    pub(crate) wake_page: String,
     stop: tokio::sync::watch::Sender<bool>,
     looping: Mutex<Option<tokio::task::JoinHandle<()>>>,
 }
@@ -239,6 +250,9 @@ impl Gateway {
             tools: crate::tools::tools(),
             limits: crate::tools::Limits::default(),
             files: Mutex::new(crate::uploads::Uploads::default()),
+            bells: crate::doorbells::Bells::default(),
+            webhooks: cfg.webhooks,
+            wake_page: cfg.wake_page.clone(),
             stop: tokio::sync::watch::channel(false).0,
             looping: Mutex::new(None),
         });
@@ -254,6 +268,7 @@ impl Gateway {
         let mut stop = self.stop.subscribe();
         let h = tokio::spawn(async move {
             g.recall_activity();
+            g.recall_rings();
             if !g.relay.single_owner().is_empty() {
                 g.rename_hosted().await; // once, on a self-hosted relay: its server signs the grants
                 g.link_replaced().await;
@@ -262,12 +277,17 @@ impl Gateway {
                 tokio::time::Instant::now() + std::time::Duration::from_secs(600),
                 std::time::Duration::from_secs(600),
             );
+            let every = crate::doorbells::LOOP_EVERY;
+            let mut beat = tokio::time::interval_at(tokio::time::Instant::now() + every, every);
             loop {
                 tokio::select! {
                     _ = stop.changed() => return,
+                    _ = beat.tick() => {
+                        g.ring_again_due();
+                        g.close_idle_peers(false);
+                    }
                     _ = sweep.tick() => {
                         g.sweep().await;
-                        g.close_idle_peers(false);
                         g.limits.sweep(g.now());
                     }
                 }
@@ -403,6 +423,7 @@ impl Gateway {
             p if p == format!("{prm}{}", self.resource.path) => Some((Some(Method::GET), 0)),
             p if p == self.resource.path => Some((None, crate::mcp::MAX_BODY + 1)),
             p if upload_id(p).is_some() => Some((Some(Method::PUT), 0)),
+            p if wake_code_of(p).is_some() => Some((Some(Method::GET), 0)),
             _ => None,
         };
         let Some((want, limit)) = route else { return Err(req) };
@@ -415,6 +436,9 @@ impl Gateway {
         {
             let allow = if *m == Method::GET { "GET, HEAD" } else { m.as_str() };
             return Ok(web::boxed(method_not_allowed(allow)));
+        }
+        if let Some(code) = wake_code_of(&path) {
+            return Ok(web::boxed(wake_page_answer(code)));
         }
         if let Some(id) = upload_id(&path) {
             let id = id.to_string();
@@ -453,6 +477,35 @@ impl Gateway {
         };
         Ok(web::boxed(resp))
     }
+}
+
+/// The code of `GET /wake/{code}`: one segment.
+fn wake_code_of(path: &str) -> Option<&str> {
+    path.strip_prefix("/wake/").filter(|c| !c.is_empty() && !c.contains('/'))
+}
+
+/// `handleWakePage`: the relay's page for a wake link (工单 #228), which
+/// opens it in the Aide app. It reads nothing.
+fn wake_page_answer(code: &str) -> Resp {
+    if !crate::doorbells::wake_code(code) {
+        let mut r = web::status_only(StatusCode::NOT_FOUND);
+        *r.body_mut() = http_body_util::Full::new(Bytes::from_static(b"404 page not found\n"));
+        let h = r.headers_mut();
+        h.insert(http::header::CONTENT_TYPE, http::HeaderValue::from_static("text/plain; charset=utf-8"));
+        h.insert("x-content-type-options", http::HeaderValue::from_static("nosniff"));
+        return r;
+    }
+    let mut r = web::status_only(StatusCode::OK);
+    *r.body_mut() = http_body_util::Full::new(Bytes::from(crate::doorbells::wake_page(code)));
+    let h = r.headers_mut();
+    h.insert(http::header::CONTENT_TYPE, http::HeaderValue::from_static("text/html; charset=utf-8"));
+    h.insert(http::header::CACHE_CONTROL, http::HeaderValue::from_static("no-store"));
+    h.insert("referrer-policy", http::HeaderValue::from_static("no-referrer"));
+    h.insert(
+        http::header::CONTENT_SECURITY_POLICY,
+        http::HeaderValue::from_static("default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"),
+    );
+    r
 }
 
 /// Go's ServeMux answer to a method a pattern does not take.

@@ -80,6 +80,13 @@ impl aide_mcpgw::Relay for ForGateway {
         }
     }
 
+    fn is_agent(&self, owner_id: &str, inbox: &str) -> bool {
+        match self.0.upgrade() {
+            Some(s) if ours(&s, owner_id) => crate::messages::is_agent(&s, owner_id, inbox),
+            _ => false,
+        }
+    }
+
     fn inbox_waiting(&self, owner_id: &str, inbox: &str) -> usize {
         match self.0.upgrade() {
             Some(s) if ours(&s, owner_id) => crate::messages::inbox_waiting(&s, inbox),
@@ -195,6 +202,13 @@ impl Server {
             trusted_proxies,
             csrf_key: Vec::new(),
             now: None,
+            // Tests: webhooks on this computer.
+            webhooks: if crate::env::get("MCP_LOCAL_WEBHOOKS") == "1" {
+                aide_mcpgw::fetch::Allowed::Any
+            } else {
+                aide_mcpgw::fetch::Allowed::Doorbell
+            },
+            wake_page: String::new(),
         })?;
         self.set_gateway(g.clone());
         g.start();

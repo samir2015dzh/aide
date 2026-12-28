@@ -1,6 +1,6 @@
-//! `doorbells.go`: doorbells are the MCP gateway's, which this relay does
-//! not run (`serve --mcp` stays with the Go relay): their calls are refused
-//! as the Go relay refuses them without it.
+//! `doorbells.go`: doorbells are the MCP gateway's, which keeps them with
+//! their keys in its vault. The relay hands their calls to it; without it,
+//! they are refused Unimplemented.
 
 use std::sync::Arc;
 
@@ -14,75 +14,96 @@ fn no_doorbells() -> ConnectError {
     errf(ErrorCode::Unimplemented, "this relay keeps no doorbells: it runs without the MCP gateway")
 }
 
-/// `ownerDoorbells`: for a trusted device of the owner.
-fn owner_doorbells(c: &Call) -> Result<(), ConnectError> {
-    if c.peer().device_cert.is_none() {
+/// The gateway's error, as the relay answers it.
+pub(crate) fn connect_error(e: aide_mcpgw::CallError) -> ConnectError {
+    use aide_mcpgw::CallCode as C;
+    let code = match e.code {
+        C::InvalidArgument => ErrorCode::InvalidArgument,
+        C::NotFound => ErrorCode::NotFound,
+        C::ResourceExhausted => ErrorCode::ResourceExhausted,
+        C::FailedPrecondition => ErrorCode::FailedPrecondition,
+        C::Plain => ErrorCode::Unknown,
+    };
+    errf(code, e.message)
+}
+
+/// `ownerDoorbells`: the doorbells, for a trusted device of the owner.
+fn owner_doorbells(s: &Server, c: &Call) -> Result<(Arc<aide_mcpgw::Gateway>, String), ConnectError> {
+    let p = c.peer();
+    if p.device_cert.is_none() {
         return Err(errf(ErrorCode::PermissionDenied, "only one of the owner's devices sets up doorbells"));
     }
-    Err(no_doorbells())
+    let g = s.gateway().cloned().ok_or_else(no_doorbells)?;
+    Ok((g, p.t.owner_id.clone()))
 }
 
 pub(crate) async fn list_wakes(
-    _s: &Arc<Server>,
+    s: &Arc<Server>,
     c: &Call,
-    _req: ListWakesRequest,
+    req: ListWakesRequest,
 ) -> Result<ListWakesResponse, ConnectError> {
-    owner_doorbells(c)?;
-    unreachable!()
+    let (g, owner) = owner_doorbells(s, c)?;
+    let wakes = g.list_wakes(&owner, &req.client_id).map_err(connect_error)?;
+    Ok(ListWakesResponse { wakes, ..Default::default() })
 }
 
-pub(crate) async fn set_wake(_s: &Arc<Server>, c: &Call, req: SetWakeRequest) -> Result<SetWakeResponse, ConnectError> {
-    owner_doorbells(c)?;
+pub(crate) async fn set_wake(s: &Arc<Server>, c: &Call, req: SetWakeRequest) -> Result<SetWakeResponse, ConnectError> {
+    let (g, owner) = owner_doorbells(s, c)?;
     if req.code.is_empty() && req.request_id.is_empty() && !req.client_id.starts_with("c_") {
         return Err(errf(ErrorCode::InvalidArgument, "a doorbell is an agent's (c_…), or a wake link's"));
     }
-    unreachable!()
+    g.set_wake(&owner, &req).await.map_err(connect_error)
 }
 
 pub(crate) async fn check_wake(
-    _s: &Arc<Server>,
+    s: &Arc<Server>,
     c: &Call,
-    _req: CheckWakeRequest,
+    req: CheckWakeRequest,
 ) -> Result<CheckWakeResponse, ConnectError> {
-    owner_doorbells(c)?;
-    unreachable!()
+    let (g, owner) = owner_doorbells(s, c)?;
+    g.check_wake(&owner, &req.client_id, &req.name).await.map_err(connect_error)
 }
 
 pub(crate) async fn clear_wake(
-    _s: &Arc<Server>,
+    s: &Arc<Server>,
     c: &Call,
-    _req: ClearWakeRequest,
+    req: ClearWakeRequest,
 ) -> Result<ClearWakeResponse, ConnectError> {
-    owner_doorbells(c)?;
-    unreachable!()
+    let (g, owner) = owner_doorbells(s, c)?;
+    g.clear_wake(&owner, &req.client_id, &req.name).map_err(connect_error)?;
+    Ok(ClearWakeResponse::default())
 }
 
 pub(crate) async fn open_wake_link(
-    _s: &Arc<Server>,
+    s: &Arc<Server>,
     c: &Call,
-    _req: OpenWakeLinkRequest,
+    req: OpenWakeLinkRequest,
 ) -> Result<OpenWakeLinkResponse, ConnectError> {
-    owner_doorbells(c)?;
-    unreachable!()
+    let (g, owner) = owner_doorbells(s, c)?;
+    g.open_wake_link(&owner, &req.code, &req.request_id).map_err(connect_error)
 }
 
 pub(crate) async fn list_wake_requests(
-    _s: &Arc<Server>,
+    s: &Arc<Server>,
     c: &Call,
     _req: ListWakeRequestsRequest,
 ) -> Result<ListWakeRequestsResponse, ConnectError> {
-    owner_doorbells(c)?;
-    unreachable!()
+    let (g, owner) = owner_doorbells(s, c)?;
+    let requests = g.list_wake_requests(&owner).map_err(connect_error)?;
+    Ok(ListWakeRequestsResponse { requests, ..Default::default() })
 }
 
-/// An agent asking for its own doorbell (`message wake`).
+/// `WakeLink`: an agent asking for its own doorbell (`message wake`).
 pub(crate) async fn message_wake_link(
-    _s: &Arc<Server>,
+    s: &Arc<Server>,
     c: &Call,
-    _req: WakeLinkRequest,
+    req: WakeLinkRequest,
 ) -> Result<WakeLinkResponse, ConnectError> {
-    if !c.peer().subject.id.starts_with("c_") {
+    let p = c.peer();
+    if !p.subject.id.starts_with("c_") {
         return Err(errf(ErrorCode::PermissionDenied, "agents ask for doorbells"));
     }
-    Err(no_doorbells())
+    let g = s.gateway().cloned().ok_or_else(no_doorbells)?;
+    g.wake_link(&p.t.owner_id, &p.subject.id, &req.name, &req.url, &req.authorization, &req.signing_secret)
+        .map_err(connect_error)
 }
