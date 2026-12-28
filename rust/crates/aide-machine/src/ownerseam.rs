@@ -258,6 +258,28 @@ impl LocalMachine for Local {
 
     // ---- M3.x / O1.5: machine features ----
 
+    // M3.6: the owner's own machine's work counts, added up in process
+    // (work.go).
+    fn work_seq(&self) -> i64 {
+        self.n.st.work_seq()
+    }
+
+    #[allow(clippy::type_complexity)]
+    fn count_work<'a>(
+        &'a self,
+        buckets: &'a [aide_session::workstats::Bound],
+        whole: aide_session::workstats::Bound,
+    ) -> BoxFuture<
+        'a,
+        aide_session::Result<(
+            Vec<aide_session::workstats::Row>,
+            Vec<aide_session::workstats::Row>,
+            std::collections::HashMap<i64, aide_session::workstats::WorkKey>,
+        )>,
+    > {
+        Box::pin(self.n.count_work_local(buckets, whole))
+    }
+
     // ---- M3.7, M4.x / O1.6: bots, quota, erase ----
 }
 

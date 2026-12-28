@@ -883,7 +883,7 @@ A computer that runs no coding agents can approve instead: aided device.",
             Err(Fail::Msg("spawn-helper is for macOS".into()))
         }))
         .sub(Cmd::new("message-mcp", "").hidden().args(Args::None).run(|_| {
-            Err(Fail::Msg("message-mcp is not in this aided yet (工单 #320 M3.6)".into()))
+            rt().block_on(aide_machine::messagemcp::serve_message_mcp()).map_err(Fail::Msg)
         }))
         .sub(Cmd::new("user-path add|remove <dir>", "").hidden().args(Args::Exact(2)).run(|ctx| {
             let (op, dir) = (ctx.args[0].clone(), ctx.args[1].clone());

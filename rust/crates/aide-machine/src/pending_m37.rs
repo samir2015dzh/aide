@@ -9,9 +9,11 @@ use aide_proto::aide::session::v1::{ListSessionsRequest, Session, SessionCursor}
 use crate::sessions::{Principal, Sessions};
 use crate::{Result, cerr};
 
-/// `changed`: session id's watchers are told it changed. Nothing listens
-/// before M3.7.
-pub(crate) fn changed(_s: &Sessions, _id: &str) {}
+/// `changed`: session id's watchers are told it changed: M3.6's change
+/// log (feed.rs), which M3.7's changed tells too.
+pub(crate) fn changed(s: &Sessions, id: &str) {
+    crate::feed::session_changed(s, id);
+}
 
 /// `listPage`: one page of the sessions p can read (M3.7).
 pub(crate) fn list_page(

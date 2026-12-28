@@ -209,15 +209,7 @@ impl Machine {
             let a = &asks[m];
             match got.get(m).map(String::as_str) {
                 Some("handled") => {
-                    crate::pending_m36::receipt_delivered(
-                        &self.sessions,
-                        &a.session,
-                        m,
-                        State::STATE_HANDLED,
-                        "",
-                        "",
-                        "",
-                    );
+                    self.sessions.receipt_delivered(&a.session, m, State::STATE_HANDLED, "", "", "");
                     if a.result && self.sessions.seen_through(&a.session, a.turn).await {
                         self.info(
                             "a finished turn counts as seen: the personal agent that asked for it acknowledged its receipt handled",
