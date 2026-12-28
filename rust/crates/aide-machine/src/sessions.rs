@@ -42,7 +42,7 @@
 //! and statuses, the rows stored in order with them, its start, its event
 //! loop and its end, the janitor) are in the files of `sessions/`.
 //! Stand-ins for what later batches port are in the files named after
-//! them (`pending_m35.rs`, ...).
+//! them (`pending_m31.rs`, ...).
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
@@ -70,7 +70,7 @@ use crate::store::{SessionRow, Store, asked_key, fyi_key, start_notes_key, unsen
 use crate::writer::{IdemKey, WriteOp, Writer, clone_row};
 use crate::{Error, Result, cerr, go_text, plain};
 
-pub(crate) use crate::pending_m35::turn_active;
+pub(crate) use crate::questions::turn_active;
 
 const QUEUED: SessionStatus = SessionStatus::SESSION_STATUS_QUEUED;
 const PREPARING: SessionStatus = SessionStatus::SESSION_STATUS_PREPARING;
@@ -301,7 +301,12 @@ pub(crate) struct LiveState {
     /// sends; it takes no more (工单 #239 S-L07).
     pub(crate) ended: bool,
     /// The questions the agent waits on, oldest first.
-    pub(crate) questions: Vec<crate::pending_m35::Question>,
+    pub(crate) questions: Vec<crate::questions::Question>,
+    /// Numbers the session's questions.
+    pub(crate) question_seq: u32,
+    /// Up to when the turn's time has been moved for waiting on questions
+    /// (工单 #239 S-L11).
+    pub(crate) waited_to: SystemTime,
     /// The last turn failed and no status followed it yet.
     pub(crate) turn_failed: bool,
     /// Re-runs the current turn in a fresh provider session, or resumes it
@@ -427,6 +432,8 @@ impl LiveState {
             rollback: None,
             ended: false,
             questions: Vec::new(),
+            question_seq: 0,
+            waited_to: SystemTime::UNIX_EPOCH,
             turn_failed: false,
             restarting: false,
             retries: 0,
@@ -1508,13 +1515,17 @@ impl Sessions {
                 self.save_session_meta(&id, &st.row.meta);
             }
         }
+        // What the notice tells of it, as it is before dispatch.
+        let ns = (!owner).then(|| NoticeSession::of(&id, &l.mu.lock().unwrap()));
         if let Some(f) = opts.before_dispatch {
             f(&id);
         }
         self.dispatch();
-        if !owner {
+        if let Some(ns) = ns
+            && let Some(me) = self.arc()
+        {
             // The owner hears of a session an agent started.
-            crate::pending_m35::notice_started(self, &l);
+            go(async move { me.notice(ns, status_event(QUEUED, "")) });
         }
         let st = l.mu.lock().unwrap();
         Ok(self.to_proto(&st.row))
@@ -1888,9 +1899,7 @@ impl Sessions {
                     let _ = wait.wait_for(|done| *done).await;
                 }
                 Step::Answer => {
-                    if crate::pending_m35::answer_with_text(self, l, &m.by, m.answer_text().to_string(), &m.client_ids)
-                        .await
-                    {
+                    if self.answer_with_text(l, &m.by, m.answer_text().to_string(), &m.client_ids).await {
                         return ("answer".into(), Ok(()));
                     }
                     // Answered meanwhile.
@@ -2507,6 +2516,7 @@ mod emit;
 pub(crate) use emit::NoticeSession;
 pub(crate) use emit::is_receipt;
 mod janitor;
+pub(crate) use janitor::go_duration;
 mod turns;
 
 #[cfg(test)]

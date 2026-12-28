@@ -2138,6 +2138,10 @@ async fn rollback_refused() {
 #[path = "tests_m37.rs"]
 mod m37;
 
+// M3.5: questions_test, automations_test, hookforge_test's refusals.
+#[path = "tests_m35.rs"]
+mod m35;
+
 // M3.3: continue_test, fork_test, checkpoints_test, rollbackplan_test,
 // inplacediff_test, diffbinary_test and TestRollbackSnapshotReadErrors.
 #[path = "tests_m33.rs"]
