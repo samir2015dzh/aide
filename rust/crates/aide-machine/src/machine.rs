@@ -3,15 +3,15 @@
 //! the rest of machine.go into this module; M1.1 has the fields its own
 //! files use and the slots of the batches after it.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Instant, SystemTime};
 
 use aide_identity::Trust;
 use aide_identity::pb::{AgentDefaults, Grant, RevocationList, Signed};
+use aide_provider::{Info, Offers, Provider};
 
-use crate::pending_m12::{Info, Offers, Provider, Providers};
 use crate::pending_m26::CustomAgents;
 use crate::store::Store;
 use crate::{
@@ -37,14 +37,16 @@ pub fn stderr_log() -> Log {
     })
 }
 
+/// `Config.Providers`: the coding agents, by name.
+pub type Providers = BTreeMap<String, Arc<dyn Provider>>;
+
 /// `machine.Config`.
 #[derive(Clone, Default)]
 pub struct Config {
     pub data_dir: PathBuf,
     /// `Logger`; None: stderr.
     pub log: Option<Log>,
-    /// The coding agents, by name (`Providers`; M1.2's aide-provider
-    /// replaces the stand-in type).
+    /// The coding agents, by name (`Providers`).
     pub providers: Providers,
     /// `WorkspaceMode` "none" disables git worktrees (benchmarking only).
     pub workspace_mode: String,
@@ -200,8 +202,8 @@ impl Machine {
     }
 
     /// `provider`: the coding agent of that name, if this machine has it.
-    pub(crate) fn provider(&self, name: &str) -> Option<&Provider> {
-        self.cfg.providers.get(name)
+    pub(crate) fn provider(&self, name: &str) -> Option<&dyn Provider> {
+        self.cfg.providers.get(name).map(|p| p.as_ref())
     }
 
     /// `knownAgent` (customagents.go): a coding agent of this machine has

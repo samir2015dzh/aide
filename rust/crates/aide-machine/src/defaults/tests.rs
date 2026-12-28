@@ -6,17 +6,24 @@
 //! M1.4's harness; TestKeptOffersFromBefore's renaming with M2.4's
 //! NormalizeModels.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use aide_identity::pb::__buffa::oneof::admin_command::Command;
 use aide_identity::pb::{AddProject, AdminCommand, RemoveProject, Workspace};
 
 use super::*;
+use crate::machine::Providers;
 use crate::machine::test_machine_with;
-use crate::pending_m12::{Provider, Providers};
+
+/// An agent with no optional interfaces, as the stand-in's default was:
+/// the fake.
+fn fake() -> Arc<dyn aide_provider::Provider> {
+    Arc::new(aide_provider::fake::Provider)
+}
 
 fn agents(names: &[&str]) -> Providers {
-    names.iter().map(|n| (n.to_string(), Provider::default())).collect()
+    names.iter().map(|n| (n.to_string(), fake())).collect()
 }
 
 async fn admin(n: &Machine, c: Command) -> Result<String> {

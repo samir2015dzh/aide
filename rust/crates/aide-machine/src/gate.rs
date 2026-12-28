@@ -6,13 +6,14 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::pending_m12::{Decision, Gate, ToolAction};
+use aide_provider::{Decision, Gate, ToolAction};
+
 use crate::pending_m17::{AuditRecord, audit_log};
 
 /// `Sessions.gate`: the gate of session id, started by by; warming is the
 /// live session's cache warmup flag.
 pub(crate) fn gate(id: String, by: String, warming: Arc<AtomicBool>) -> Gate {
-    Arc::new(move |a: &ToolAction| {
+    Gate::new(move |a: &ToolAction| {
         let action = format!("{} {}: {}", a.kind, a.name, a.summary);
         if warming.load(Ordering::SeqCst) {
             audit_log(AuditRecord {
@@ -42,14 +43,19 @@ pub(crate) fn gate(id: String, by: String, warming: Arc<AtomicBool>) -> Gate {
 mod tests {
     use super::*;
 
-    #[test]
-    fn warmup_denies() {
+    #[tokio::test]
+    async fn warmup_denies() {
         let warming = Arc::new(AtomicBool::new(false));
         let g = gate("s1".into(), "c1".into(), warming.clone());
-        let a = ToolAction { kind: "read".into(), name: "Read".into(), summary: "a.go".into() };
-        assert!(g(&a).allow);
+        let a = ToolAction {
+            kind: aide_provider::ToolKind::Read,
+            name: "Read".into(),
+            summary: "a.go".into(),
+            ..Default::default()
+        };
+        assert!(g.decide(a.clone()).await.allow);
         warming.store(true, Ordering::SeqCst);
-        let d = g(&a);
+        let d = g.decide(a).await;
         assert!(!d.allow);
         assert_eq!(d.reason, "cache warmup turn denies tool calls");
     }

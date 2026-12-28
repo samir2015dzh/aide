@@ -7,7 +7,8 @@
 //! M1.4 calls [`take_agent_title`] in `Sessions.agentTitle`, under the
 //! session row's change (changeRow), and audits what it took.
 
-use crate::pending_m12::{TitleEvent, clean_title};
+use aide_provider::{Event, clean_title};
+
 use crate::pending_m14::SessionMeta;
 
 /// `titleSet`: whoever started it named it, or the owner renamed it.
@@ -27,7 +28,7 @@ pub(crate) struct TookTitle {
 /// The change of `agentTitle`: the session's title and meta take the
 /// agent's title e; None: they keep theirs (no title, or a made-up one over
 /// a title someone set).
-pub(crate) fn take_agent_title(title: &mut String, meta: &mut SessionMeta, e: &TitleEvent) -> Option<TookTitle> {
+pub(crate) fn take_agent_title(title: &mut String, meta: &mut SessionMeta, e: &Event) -> Option<TookTitle> {
     let t = clean_title(&e.text);
     if t.is_empty() || e.generated && !meta.title_by.is_empty() {
         return None;
@@ -47,13 +48,15 @@ pub(crate) fn title_detail(generated: bool) -> String {
 
 #[cfg(test)]
 mod tests {
+    use aide_provider::EventKind;
+
     use super::*;
 
     #[test]
     fn agent_titles() {
         let mut title = "fix the bug".to_string();
         let mut meta = SessionMeta::default();
-        let made = TitleEvent { text: "Fix login".into(), generated: true };
+        let made = Event { kind: EventKind::Title, text: "Fix login".into(), generated: true, ..Default::default() };
         let took = take_agent_title(&mut title, &mut meta, &made).unwrap();
         assert_eq!(
             (took.from.as_str(), title.as_str(), meta.title_by.as_str()),
@@ -63,11 +66,11 @@ mod tests {
         meta.title_by = TITLE_SET.into();
         assert!(take_agent_title(&mut title, &mut meta, &made).is_none());
         // A rename does.
-        let rename = TitleEvent { text: "Renamed".into(), generated: false };
+        let rename = Event { kind: EventKind::Title, text: "Renamed".into(), ..Default::default() };
         let took = take_agent_title(&mut title, &mut meta, &rename).unwrap();
         assert!(took.meta_changed);
         assert_eq!(title, "Renamed");
-        assert!(take_agent_title(&mut title, &mut meta, &TitleEvent::default()).is_none());
+        assert!(take_agent_title(&mut title, &mut meta, &Event::default()).is_none());
         assert_eq!(title_detail(true), "by=agent generated=true");
     }
 }

@@ -3,7 +3,7 @@
 //! project's permission holds Claude Code sessions to (工单 #200). M2.2
 //! replaces them with the claude module's and removes this file.
 
-use crate::pending_m12::{Mode, PRESET_FULL_ACCESS, PRESET_READ_ONLY, PRESET_WORKSPACE_WRITE, preset_modes};
+use aide_provider::{Mode, PRESET_FULL_ACCESS, PRESET_READ_ONLY, PRESET_WORKSPACE_WRITE, preset_modes};
 
 pub(crate) const MODE_MANUAL: &str = "default";
 pub(crate) const MODE_ACCEPT_EDITS: &str = "acceptEdits";
