@@ -265,6 +265,11 @@ pub(crate) struct ToolRequest {
 /// events when first needed.
 pub(crate) type Requests = HashMap<String, HashMap<String, WorkspaceRequest>>;
 
+/// A request that did not reach its coordinator: nothing kept.
+pub(crate) fn not_reached(err: &str) -> crate::Error {
+    plain(format!("the request did not reach the coordinator ({err}): try again later"))
+}
+
 fn request_event(w: &WorkspaceRequest) -> SessionEvent {
     SessionEvent { kind: Some(Kind::WorkspaceRequest(Box::new(w.clone()))), ..Default::default() }
 }
@@ -298,7 +303,7 @@ impl Machine {
     }
 
     /// `sessionWorkspace`: the managed workspace a session's project is in.
-    fn session_workspace(&self, session: &str) -> std::result::Result<ManagedWorkspace, String> {
+    pub(crate) fn session_workspace(&self, session: &str) -> std::result::Result<ManagedWorkspace, String> {
         let Some(r) = self.st.session(session).ok().flatten() else { return Err("no such session".into()) };
         let Some(p) = self.st.project(&r.project_id).ok().flatten() else {
             return Err("the session's project is gone".into());
@@ -314,6 +319,21 @@ impl Machine {
         req: &ToolRequest,
         send: impl FnOnce(&Message) -> Result<()>,
     ) -> Result<WorkspaceRequest> {
+        let (w, m) = self.workspace_request_made(session, req)?;
+        if let Err(e) = send(&m) {
+            return Err(not_reached(&crate::go_text(&e)));
+        }
+        Ok(self.workspace_request_sent(session, w))
+    }
+
+    /// The first half of `workspaceRequest`: the request checked, and the
+    /// message that sends it; nothing is kept until it is sent
+    /// (workspace_request_sent).
+    pub(crate) fn workspace_request_made(
+        &self,
+        session: &str,
+        req: &ToolRequest,
+    ) -> Result<(WorkspaceRequest, Message)> {
         let ws = self.session_workspace(session).map_err(plain)?;
         let Some(ch) = ws.mark.channel.clone() else {
             return Err(plain(format!(
@@ -368,16 +388,19 @@ impl Machine {
         };
         w.message_id = m.message_id.clone();
         m.workspace_request = MessageField::some(w.clone());
-        if let Err(e) = send(&m) {
-            return Err(plain(format!(
-                "the request did not reach the coordinator ({}): try again later",
-                crate::go_text(&e)
-            )));
+        Ok((w, m))
+    }
+
+    /// The second half of `workspaceRequest`: the request sent is kept,
+    /// and shown in the session.
+    pub(crate) fn workspace_request_sent(&self, session: &str, w: WorkspaceRequest) -> WorkspaceRequest {
+        let mut all = self.m3_4.ws_reqs.lock().unwrap();
+        if let Ok(reqs) = self.requests_of(&mut all, session) {
+            reqs.insert(w.request_id.clone(), w.clone());
         }
-        reqs.insert(w.request_id.clone(), w.clone());
         drop(all);
         self.sessions.record(session, request_event(&w));
-        Ok(w)
+        w
     }
 
     /// `requestText`: a request as the coordinator reads it.
@@ -419,6 +442,26 @@ impl Machine {
         note: &str,
         send: impl FnOnce(&Message) -> Result<()>,
     ) -> Result<WorkspaceRequest> {
+        let (w, m) = self.workspace_confirm_made(session, id, note)?;
+        if let Err(e) = send(&m) {
+            self.confirm_not_told(id, &crate::go_text(&e));
+        }
+        Ok(self.workspace_request_sent(session, w))
+    }
+
+    /// A confirmation the coordinator was not told of: kept all the same.
+    pub(crate) fn confirm_not_told(&self, id: &str, err: &str) {
+        self.log_warn("telling the coordinator of a confirmed request", &[("request", id.into()), ("err", err.into())]);
+    }
+
+    /// The first half of `workspaceConfirm`: the request as confirmed, and
+    /// the message that tells the coordinator.
+    pub(crate) fn workspace_confirm_made(
+        &self,
+        session: &str,
+        id: &str,
+        note: &str,
+    ) -> Result<(WorkspaceRequest, Message)> {
         let mut all = self.m3_4.ws_reqs.lock().unwrap();
         let reqs = self.requests_of(&mut all, session)?;
         let Some(o) = reqs.get(id).cloned() else {
@@ -451,16 +494,7 @@ impl Machine {
         };
         w.message_id = m.message_id.clone();
         m.workspace_request = MessageField::some(w.clone());
-        if let Err(e) = send(&m) {
-            self.log_warn(
-                "telling the coordinator of a confirmed request",
-                &[("request", id.into()), ("err", crate::go_text(&e))],
-            );
-        }
-        reqs.insert(id.into(), w.clone());
-        drop(all);
-        self.sessions.record(session, request_event(&w));
-        Ok(w)
+        Ok((w, m))
     }
 
     /// `workspaceList`: the session's requests, as they stand.
