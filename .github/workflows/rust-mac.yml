@@ -1,0 +1,42 @@
+name: rust-mac
+# The Rust crates that differ by platform (工单 #320 A3: posix_spawn and its
+# helper, LOCAL_PEERCRED, launchd, the login shell) on a Mac, when they change;
+# rust-windows in ci.yml runs them on Windows. macOS runners stay out of every
+# other change's CI; run it by hand for anything else.
+on:
+  pull_request:
+    paths:
+      - rust/Cargo.lock
+      - rust/crates/aide-base/**
+      - rust/crates/aide-sqlite/**
+      - rust/crates/aide-identity/**
+      - rust/crates/aide-local/**
+      - rust/crates/aide-proc/**
+      - rust/crates/aide-sys/**
+      - .github/workflows/rust-mac.yml
+  workflow_dispatch:
+concurrency:
+  group: rust-mac-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  crates:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: rustup toolchain install stable --profile minimal --component clippy && rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: rust-${{ runner.os }}-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: rust-${{ runner.os }}-
+      - run: cargo clippy --locked --all-targets -p aide-base -p aide-sqlite -p aide-identity -p aide-local -p aide-proc -p aide-sys -- -D warnings
+      - run: cargo test --locked -p aide-base -p aide-sqlite -p aide-identity -p aide-local -p aide-proc -p aide-sys
