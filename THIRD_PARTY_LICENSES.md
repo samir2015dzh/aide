@@ -80,3 +80,7 @@ its license. The main ones in the relay's binary:
   **chacha20poly1305** (Apache-2.0 OR MIT); **curve25519-dalek**,
   **x25519-dalek** (BSD-3-Clause).
 - **clap** (Apache-2.0 OR MIT) — the command line.
+
+The owner role (`aide-owner`) adds, to check and re-encode the icon an agent's
+grant shows: **image**, **png**, **zune-jpeg** (MIT OR Apache-2.0, zune-jpeg
+also Zlib) and **moxcms** (BSD-3-Clause OR Apache-2.0).
