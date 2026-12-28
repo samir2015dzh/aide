@@ -1,6 +1,6 @@
 //! M3.6's tests that run sessions with aide-provider's fake agent:
-//! batch273_test's receipts and news outbox, receipts277_test, and
-//! crashnews_test. A worktree is a plain folder here until M3.4, so a
+//! batch273_test's receipts and news outbox, receipts277_test,
+//! crashnews_test, feed_test's TestWatchResumes and work_test's pulls. A worktree is a plain folder here until M3.4, so a
 //! session has no branch of its own and its receipt looks up no pull
 //! request: what Go checks of the branch and the pull request (and the
 //! receipt of one expected) waits for M3.4's worktrees.
@@ -16,7 +16,7 @@ use aide_proto::aide::session::v1::unfinished_reason::Kind as Why;
 use aide_proto::aide::session::v1::{
     FailureKind, ReceiptDelivery, Session, SessionEvent, SessionStatus, StartSessionRequest, TurnUnfinished,
 };
-use buffa::MessageField;
+use buffa::{EnumValue, MessageField};
 
 use crate::machine::{Config, Machine, Providers};
 use crate::news::SendError;
@@ -119,12 +119,23 @@ fn test_client() -> Principal {
     Principal::client("c_test", g)
 }
 
-fn open(dir: &std::path::Path, mut lim: Limits) -> Arc<Machine> {
+fn open(dir: &std::path::Path, lim: Limits) -> Arc<Machine> {
+    open_with(dir, lim, Vec::new())
+}
+
+fn open_with(
+    dir: &std::path::Path,
+    mut lim: Limits,
+    extra: Vec<(&str, Arc<dyn aide_provider::Provider>)>,
+) -> Arc<Machine> {
     if lim.idle_process_ttl.is_zero() {
         lim.idle_process_ttl = Duration::from_secs(3600);
     }
     let mut ps = Providers::new();
     ps.insert("fake".into(), Arc::new(aide_provider::fake::Provider));
+    for (k, v) in extra {
+        ps.insert(k.into(), v);
+    }
     let n = Machine::open_for_test(Config {
         data_dir: dir.to_path_buf(),
         log: Some(Arc::new(|_, _, _| {})),
@@ -150,8 +161,12 @@ fn post_to(n: &Machine, pb: &Arc<Postbox>) {
 
 /// `newsHarnessWith`.
 fn news_harness_with(lim: Limits) -> (Harness, Arc<Postbox>) {
+    news_harness_extra(lim, Vec::new())
+}
+
+fn news_harness_extra(lim: Limits, extra: Vec<(&str, Arc<dyn aide_provider::Provider>)>) -> (Harness, Arc<Postbox>) {
     let dir = tempfile::tempdir().unwrap();
-    let n = open(dir.path(), lim);
+    let n = open_with(dir.path(), lim, extra);
     *n.sessions.janitor_every.lock().unwrap() = Duration::from_millis(20);
     let stop = tokio_util::sync::CancellationToken::new();
     tokio::spawn(n.sessions.clone().janitor(stop.clone()));
@@ -199,9 +214,13 @@ impl Harness {
     }
 
     async fn start(&self, prompt: &str) -> String {
+        self.start_agent("fake", prompt).await
+    }
+
+    async fn start_agent(&self, agent: &str, prompt: &str) -> String {
         let req = StartSessionRequest {
             project_id: "demo".into(),
-            agent: "fake".into(),
+            agent: agent.into(),
             prompt: prompt.into(),
             ..Default::default()
         };
@@ -656,4 +675,209 @@ fn news_recipients_follow_successors() {
     let owner =
         crate::sessions::NoticeSession { created_by: "u_owner".into(), asker: "u_owner".into(), ..Default::default() };
     assert!(crate::receipts277::news_recipients(&owner, &HashMap::new()).is_empty(), "the owner is no agent");
+}
+
+/// `firstWatch`: the first message of a Watch with req, as the owner.
+async fn first_watch(
+    n: &Arc<Machine>,
+    req: aide_proto::aide::machine::v1::WatchRequest,
+) -> aide_proto::aide::machine::v1::WatchResponse {
+    let (tx, mut rx) = crate::services_m15::Sender::channel();
+    let w = tokio::spawn(n.clone().rpc_watch(Principal::owner(), req, tx));
+    let m = tokio::time::timeout(Duration::from_secs(5), rx.recv()).await.expect("no first message").unwrap().unwrap();
+    w.abort();
+    m
+}
+
+fn ids(list: &[Session]) -> Vec<String> {
+    let mut out: Vec<String> = list.iter().map(|s| s.session_id.clone()).collect();
+    out.sort();
+    out
+}
+
+/// `TestWatchResumes`: a watcher that reconnects gets only what changed
+/// since its token, a deletion included, and nothing when nothing changed;
+/// after this machine started again its token is refused, and the fresh
+/// start says what was deleted since the watcher's last message.
+#[tokio::test(flavor = "multi_thread")]
+async fn watch_resumes() {
+    use aide_proto::aide::machine::v1::WatchRequest;
+    use aide_proto::aide::session::v1::SessionView;
+    let (h, _pb) = news_harness();
+    let first = h.start("say one").await;
+    h.wait_turns(&first, 1, IDLE).await;
+
+    let fresh = first_watch(
+        &h.n,
+        WatchRequest { view: EnumValue::from(SessionView::SESSION_VIEW_BASIC), ..Default::default() },
+    )
+    .await;
+    assert!(
+        fresh.reset
+            && ids(&fresh.sessions) == vec![first.clone()]
+            && fresh.status.is_set()
+            && fresh.projects.len() == 1
+            && fresh.resume_token.len() == 16,
+        "fresh start: {fresh:?}"
+    );
+    assert!(fresh.sessions[0].result.is_empty(), "BASIC carries the reply");
+
+    let second = h.start("say two").await;
+    h.wait_turns(&second, 1, IDLE).await;
+    h.n.sessions.delete(&Principal::owner(), &first).await.unwrap();
+    let resumed = first_watch(
+        &h.n,
+        WatchRequest { resume_token: fresh.resume_token.clone(), held_at: fresh.sent_at.clone(), ..Default::default() },
+    )
+    .await;
+    assert!(
+        !resumed.reset
+            && ids(&resumed.sessions) == vec![second.clone()]
+            && resumed.deleted_session_ids == vec![first.clone()],
+        "resumed: {} {:?} {:?}",
+        resumed.reset,
+        ids(&resumed.sessions),
+        resumed.deleted_session_ids
+    );
+    let again =
+        first_watch(&h.n, WatchRequest { resume_token: resumed.resume_token.clone(), ..Default::default() }).await;
+    assert!(
+        !again.reset && again.sessions.is_empty() && again.deleted_session_ids.is_empty(),
+        "resumed with nothing changed: {again:?}"
+    );
+
+    *h.n.m3_6.changes.lock().unwrap() = Arc::new(crate::feed::ChangeLog::new()); // as after aided started again
+    let restarted = first_watch(
+        &h.n,
+        WatchRequest { resume_token: again.resume_token.clone(), held_at: fresh.sent_at.clone(), ..Default::default() },
+    )
+    .await;
+    assert!(
+        restarted.reset
+            && ids(&restarted.sessions) == vec![second.clone()]
+            && restarted.deleted_session_ids == vec![first.clone()],
+        "after a restart: {} {:?} {:?}",
+        restarted.reset,
+        ids(&restarted.sessions),
+        restarted.deleted_session_ids
+    );
+}
+
+/// `TestWorkCounted`, its pulls: the sessions as they ran are counted, the
+/// machine's Watch says where the counts are, the owner pulls them and
+/// another agent pulls none.
+#[tokio::test(flavor = "multi_thread")]
+async fn work_counted_and_pulled() {
+    use aide_proto::aide::machine::v1::{PullWorkRequest, WatchRequest};
+    let (h, _pb) = news_harness();
+    for p in ["say one", "say two"] {
+        let id = h.start(p).await;
+        h.wait_turns(&id, 1, IDLE).await;
+    }
+    h.n.sessions.sync(crate::writer::WriteOp::default()).await.unwrap();
+    let w = first_watch(&h.n, WatchRequest::default()).await;
+    assert!(
+        w.work_seq != 0 && w.work_seq as i64 == h.n.st.work_seq(),
+        "watch's work seq {} at {}",
+        w.work_seq,
+        h.n.st.work_seq()
+    );
+    let owner = h.n.sessions.pull_work(&Principal::owner(), &PullWorkRequest::default()).unwrap();
+    assert!(
+        owner.sessions.len() == 2
+            && owner.keys.len() == 1
+            && owner.keys[0].client == "c_test"
+            && owner.keys[0].agent == "fake",
+        "the owner pulls: {owner:?}"
+    );
+    let other = Principal::client(
+        "c_other",
+        aide_identity::pb::Grant { grant_id: "g_other".into(), project_ids: vec!["*".into()], ..Default::default() },
+    );
+    let res = h.n.sessions.pull_work(&other, &PullWorkRequest::default()).unwrap();
+    assert!(res.sessions.is_empty() && res.keys.is_empty(), "another agent pulls: {res:?}");
+}
+
+/// `startTrouble`'s part here: the fake agent whose next starts fail.
+#[derive(Default)]
+struct Flaky {
+    fails: Mutex<usize>,
+}
+
+#[async_trait::async_trait]
+impl aide_provider::Provider for Flaky {
+    fn name(&self) -> String {
+        "flaky".into()
+    }
+    async fn discover(&self, c: aide_provider::Check) -> aide_provider::Info {
+        aide_provider::fake::Provider.discover(c).await
+    }
+    async fn start(&self, spec: aide_provider::StartSpec) -> Result<aide_provider::Started, aide_provider::Error> {
+        {
+            let mut f = self.fails.lock().unwrap();
+            if *f > 0 {
+                *f -= 1;
+                return Err(aide_provider::Error::new(
+                    "codex thread/resume: thread 01a1 already has an active writer (code -32600)",
+                ));
+            }
+        }
+        aide_provider::fake::Provider.start(spec).await
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+/// `TestCrashNews`: a start the agent refuses, and a turn whose agent
+/// crashes, are news of a failure, each once.
+#[tokio::test(flavor = "multi_thread")]
+async fn crash_news() {
+    const CRASHED: SessionStatus = SessionStatus::SESSION_STATUS_CRASHED;
+    let flaky = Arc::new(Flaky::default());
+    *flaky.fails.lock().unwrap() = 1;
+    let (h, pb) = news_harness_extra(Limits::default_limits(), vec![("flaky", flaky.clone())]);
+    // told: the n-th news, and none after it.
+    let told = async |id: &str, n: usize| {
+        let got = pb.wait_news(id, n).await;
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let got2 = pb.news(id);
+        assert_eq!(got2.len(), n, "{} news, want {n}: {got:?}", got2.len());
+        got2[n - 1].clone()
+    };
+    let start_failed = |n: &SessionNews| {
+        assert!(
+            n.kind == "failure"
+                && n.failure == FailureKind::FAILURE_KIND_START_FAILED
+                && n.failure_message.contains("already has an active writer"),
+            "news of the failed start: {n:?}"
+        );
+    };
+    let wait_crashed = async |id: &str| {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while h.get(id).status != CRASHED {
+            assert!(Instant::now() < deadline, "never crashed");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+
+    let id = h.start_agent("flaky", "say one").await;
+    wait_crashed(&id).await;
+    start_failed(&told(&id, 1).await);
+
+    *flaky.fails.lock().unwrap() = 1;
+    h.send(&id, "say two").await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    wait_crashed(&id).await;
+    start_failed(&told(&id, 2).await);
+
+    h.send(&id, "crash").await;
+    let n = told(&id, 3).await;
+    assert!(
+        n.kind == "failure"
+            && n.failure == FailureKind::FAILURE_KIND_AGENT_CRASHED
+            && !n.failure_message.is_empty()
+            && n.turn == 1,
+        "news of the crashed turn: {n:?}"
+    );
 }

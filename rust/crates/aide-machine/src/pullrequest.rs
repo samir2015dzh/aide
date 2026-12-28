@@ -409,3 +409,201 @@ pub(crate) fn gh_check(m: &Value) -> Option<PullRequestCheck> {
     }
     Some(c)
 }
+
+#[cfg(all(test, unix))]
+mod tests {
+    use aide_proto::aide::session::v1::{GhStatus, PullRequestCommentKind, PullRequestState, SessionPullRequest};
+
+    /// `fakeGh`: a gh command line in a folder of its own, answering from
+    /// the files beside it, and writing each command it was given to its
+    /// log. Canned answers only: it never reaches the network.
+    struct FakeGh {
+        dir: tempfile::TempDir,
+    }
+
+    const SCRIPT: &str = r#"#!/bin/sh
+d=$(dirname "$0")
+echo "$*" >> "$d/log"
+case "$1 $2" in
+"auth status") [ -f "$d/signed-out" ] && { echo "You are not logged into any GitHub hosts. To log in, run: gh auth login" >&2; exit 1; }; echo "Logged in to github.com account octo (keyring)"; echo "Token: gho_****"; exit 0;;
+"pr view") [ -f "$d/view.json" ] || { echo "no pull requests found for branch \"$3\"" >&2; exit 1; }; cat "$d/view.json";;
+"api -X") case "$4" in *comments*) cat "$d/lines.json";; *reviews*) cat "$d/reviews.json";; esac;;
+*) echo "unexpected: $*" >&2; exit 2;;
+esac
+"#;
+
+    impl FakeGh {
+        fn new() -> FakeGh {
+            use std::os::unix::fs::PermissionsExt as _;
+            let dir = tempfile::tempdir().unwrap();
+            let p = dir.path().join("gh");
+            std::fs::write(&p, SCRIPT).unwrap();
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+            FakeGh { dir }
+        }
+
+        fn put(&self, name: &str, content: &str) {
+            std::fs::write(self.dir.path().join(name), content).unwrap();
+        }
+
+        fn log(&self) -> String {
+            std::fs::read_to_string(self.dir.path().join("log")).unwrap_or_default()
+        }
+
+        fn path(&self) -> String {
+            self.dir.path().to_string_lossy().into_owned()
+        }
+
+        async fn read(&self, env: Vec<String>) -> crate::Result<SessionPullRequest> {
+            let work = tempfile::tempdir().unwrap();
+            super::read_pull_request(&work.path().to_string_lossy(), &self.path(), env, "acme/widget", "aide/s1").await
+        }
+
+        fn env(&self) -> Vec<String> {
+            vec![format!("PATH={}:/usr/bin:/bin", self.path())]
+        }
+    }
+
+    const PR_VIEW: &str = r#"{"number":42,"url":"https://github.com/acme/widget/pull/42","title":"Fix the login page","state":"OPEN","isDraft":true,
+"reviewDecision":"CHANGES_REQUESTED","headRefOid":"abc123",
+"statusCheckRollup":[
+ {"__typename":"CheckRun","name":"unit-tests","workflowName":"CI","status":"COMPLETED","conclusion":"FAILURE","detailsUrl":"https://github.com/acme/widget/actions/runs/1/job/2"},
+ {"__typename":"CheckRun","name":"lint","workflowName":"CI","status":"COMPLETED","conclusion":"SUCCESS","detailsUrl":"https://github.com/acme/widget/actions/runs/1/job/3"},
+ {"__typename":"CheckRun","name":"e2e","status":"IN_PROGRESS","conclusion":null,"detailsUrl":null},
+ {"__typename":"CheckRun","name":"old","status":"COMPLETED","conclusion":"STARTUP_FAILURE"},
+ {"__typename":"StatusContext","context":"ci/legacy","state":"ERROR","targetUrl":"https://ci.example/1"},
+ {"__typename":"StatusContext","context":"deploy/preview","state":"PENDING","targetUrl":""},
+ {"__typename":"CheckRun","name":"","status":"COMPLETED"},
+ {"__typename":"SomethingNew","weird":[1,2]}
+],
+"comments":[{"id":"IC_1","author":{"login":"bob"},"body":"Looks close.","url":"https://github.com/acme/widget/pull/42#issuecomment-1","createdAt":"2026-11-02T10:00:00Z"}]}"#;
+
+    /// `TestReadPullRequest`.
+    #[tokio::test]
+    async fn read_pull_request() {
+        let f = FakeGh::new();
+        f.put("view.json", PR_VIEW);
+        let long = "é".repeat(3000); // 6000 bytes
+        f.put(
+            "lines.json",
+            &format!(
+                r#"[
+ {{"id":7,"user":{{"login":"alice"}},"body":"Check err here.","path":"login.go","line":12,"html_url":"https://github.com/acme/widget/pull/42#discussion_r7","created_at":"2026-11-01T09:00:00Z"}},
+ {{"id":8,"user":{{"login":"bob"}},"body":"{long}","path":"login.go","line":null,"original_line":3,"html_url":"https://github.com/acme/widget/pull/42#discussion_r8","created_at":"2026-11-03T09:00:00Z","in_reply_to_id":7}}
+]"#
+            ),
+        );
+        f.put(
+            "reviews.json",
+            r#"[
+ {"id":90,"user":{"login":"alice"},"body":"Please handle the error.","state":"CHANGES_REQUESTED","html_url":"https://github.com/acme/widget/pull/42#pullrequestreview-90","submitted_at":"2026-11-01T09:01:00Z"},
+ {"id":91,"user":{"login":"carol"},"body":"","state":"APPROVED","html_url":"x","submitted_at":"2026-11-01T09:02:00Z"}
+]"#,
+        );
+        let res = f.read(f.env()).await.unwrap();
+        assert!(
+            res.gh == GhStatus::GH_STATUS_OK
+                && !res.none
+                && res.number == 42
+                && res.title == "Fix the login page"
+                && res.draft
+                && res.state == PullRequestState::PULL_REQUEST_STATE_OPEN
+                && res.review_decision == "CHANGES_REQUESTED"
+                && res.head_sha == "abc123"
+                && res.repo == "acme/widget",
+            "pull request: {res:?}"
+        );
+        let want = [
+            ("unit-tests", "completed", "failure", "https://github.com/acme/widget/actions/runs/1/job/2"),
+            ("lint", "completed", "success", "https://github.com/acme/widget/actions/runs/1/job/3"),
+            ("e2e", "in_progress", "", ""),
+            ("old", "completed", "failure", ""),
+            ("ci/legacy", "completed", "failure", "https://ci.example/1"),
+            ("deploy/preview", "queued", "", ""),
+        ];
+        let got: Vec<(&str, &str, &str, &str)> = res
+            .checks
+            .iter()
+            .map(|c| (c.name.as_str(), c.status.as_str(), c.conclusion.as_str(), c.url.as_str()))
+            .collect();
+        assert_eq!(got, want, "checks");
+        assert_eq!(res.checks[0].workflow, "CI");
+        // Oldest first; a review without a body left out; a long body cut on a character.
+        let ids: Vec<&str> = res.comments.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids.join(" "), "l7 r90 cIC_1 l8", "comments");
+        let (l7, r90, c1, l8) = (&res.comments[0], &res.comments[1], &res.comments[2], &res.comments[3]);
+        let day = |c: &aide_proto::aide::session::v1::PullRequestComment| {
+            crate::go_time_json(crate::feed::as_time(c.created_at.as_option().unwrap()))[..10].to_string()
+        };
+        assert!(
+            l7.kind == PullRequestCommentKind::PULL_REQUEST_COMMENT_KIND_LINE
+                && l7.path == "login.go"
+                && l7.line == 12
+                && l7.author == "alice"
+                && l7.url == "https://github.com/acme/widget/pull/42#discussion_r7"
+                && day(l7) == "2026-11-01",
+            "line comment: {l7:?}"
+        );
+        assert!(
+            r90.kind == PullRequestCommentKind::PULL_REQUEST_COMMENT_KIND_REVIEW
+                && r90.review_state == "CHANGES_REQUESTED"
+                && r90.body == "Please handle the error.",
+            "review: {r90:?}"
+        );
+        assert!(
+            c1.kind == PullRequestCommentKind::PULL_REQUEST_COMMENT_KIND_CONVERSATION
+                && c1.author == "bob"
+                && !c1.url.is_empty(),
+            "conversation comment: {c1:?}"
+        );
+        assert!(
+            l8.line == 0
+                && l8.in_reply_to == "l7"
+                && l8.truncated
+                && l8.body.len() <= super::PR_BODY_MAX
+                && long.starts_with(&l8.body)
+                && l8.body.len() % 2 == 0,
+            "outdated, long reply: {} {} {} {}",
+            l8.line,
+            l8.in_reply_to,
+            l8.truncated,
+            l8.body.len()
+        );
+        // gh was asked to read only.
+        assert_eq!(
+            f.log(),
+            "auth status --hostname github.com\n\
+             pr view aide/s1 --repo acme/widget --json number,url,title,state,isDraft,reviewDecision,headRefOid,statusCheckRollup,comments\n\
+             api -X GET repos/acme/widget/pulls/42/comments?per_page=100\n\
+             api -X GET repos/acme/widget/pulls/42/reviews?per_page=100\n"
+        );
+    }
+
+    /// `TestReadPullRequestWithoutOne`: gh missing, signed out, or with no
+    /// pull request of the branch: said, not an error.
+    #[tokio::test]
+    async fn read_pull_request_without_one() {
+        let f = FakeGh::new();
+        let res = f.read(f.env()).await.unwrap();
+        assert!(res.gh == GhStatus::GH_STATUS_OK && res.none && res.number == 0, "no pull request: {res:?}");
+        f.put("signed-out", "");
+        let res = f.read(f.env()).await.unwrap();
+        assert_eq!(res.gh, GhStatus::GH_STATUS_SIGNED_OUT);
+        let (work, empty) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let res = super::read_pull_request(
+            &work.path().to_string_lossy(),
+            &empty.path().to_string_lossy(),
+            Vec::new(),
+            "acme/widget",
+            "aide/s1",
+        )
+        .await
+        .unwrap();
+        assert_eq!(res.gh, GhStatus::GH_STATUS_MISSING);
+        // What gh prints that is not a pull request is an error, not a guess.
+        std::fs::remove_file(f.dir.path().join("signed-out")).unwrap();
+        f.put("view.json", r#"{"number":"forty-two"}"#);
+        let err = f.read(Vec::new()).await.unwrap_err();
+        assert_eq!(err.code, connectrpc::ErrorCode::Internal, "garbled: {err:?}");
+    }
+}
