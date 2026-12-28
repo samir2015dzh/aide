@@ -17,3 +17,57 @@ pub struct SessionMeta {
 /// `Sessions.changes().project(id)`: the watchers are told project id
 /// changed. Nothing listens before M1.4.
 pub(crate) fn project_changed(_id: &str) {}
+
+/// `PrincipalKind` (sessions.go): who a call is of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PrincipalKind {
+    Client,
+    Owner,
+}
+
+/// `Principal` (sessions.go): the verified caller of an RPC, as a tunnel's
+/// handshake found it (link.rs). M1.4 moves it to its sessions, with the
+/// room's `literal`.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Principal {
+    pub(crate) kind: PrincipalKind,
+    pub(crate) client_id: String,
+    pub(crate) grant: Option<aide_identity::pb::Grant>,
+    /// An owner device's device key id, over a tunnel (signing it out ends
+    /// it), and the root key id that signed its device cert, or an agent's
+    /// grant (removing the root key ends it).
+    pub(crate) device_key: String,
+    pub(crate) signer_key: String,
+}
+
+impl Principal {
+    /// The owner, on this machine's own behalf (no device).
+    pub(crate) fn owner() -> Principal {
+        Principal {
+            kind: PrincipalKind::Owner,
+            client_id: String::new(),
+            grant: None,
+            device_key: String::new(),
+            signer_key: String::new(),
+        }
+    }
+
+    /// `ID`.
+    pub(crate) fn id(&self) -> String {
+        match self.kind {
+            PrincipalKind::Owner => "owner".into(),
+            PrincipalKind::Client => self.client_id.clone(),
+        }
+    }
+}
+
+/// What a revocation stops of the sessions of the clients it covers
+/// (applyRevocations: `sessions.InterruptByClient`). Nothing runs before
+/// M1.4.
+pub(crate) fn interrupt_by_client(_client_ids: &[String]) {}
+
+/// `Busy`'s count (control.go): the sessions a restart would stop. None
+/// before M1.4.
+pub(crate) fn busy() -> usize {
+    0
+}

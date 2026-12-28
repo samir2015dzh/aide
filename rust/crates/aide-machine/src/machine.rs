@@ -1,21 +1,23 @@
 //! `machine.go`'s types: the [`Machine`], its [`Config`] and the state its
-//! batches share. M1.3 ports `Open` (keys, identity, the link), `Run` and
-//! the rest of machine.go into this module; M1.1 has the fields its own
-//! files use and the slots of the batches after it.
+//! batches share. M1.1 has the fields its own files use and the slots of
+//! the batches after it; M1.3 the fields of machine.go's own (the key, the
+//! data folder's lock, the agents' checks, health, tunnels), with `Open` in
+//! open.rs, `Run` and the link in link.rs.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Instant, SystemTime};
 
-use aide_identity::Trust;
 use aide_identity::pb::{AgentDefaults, Grant, RevocationList, Signed};
+use aide_identity::{SoftwareKey, Trust};
+use aide_proto::aide::machine::v1::MachineProblem;
 use aide_provider::{Info, Offers, Provider};
 
 use crate::pending_m26::CustomAgents;
 use crate::store::Store;
 use crate::{
-    Result, m3_1_state, m3_2_state, m3_3_state, m3_4_state, m3_5_state, m3_6_state, m3_7_state, m4_1_state, m4_2_state,
+    m3_1_state, m3_2_state, m3_3_state, m3_4_state, m3_5_state, m3_6_state, m3_7_state, m4_1_state, m4_2_state,
 };
 
 /// Where the machine logs: a level ("DEBUG", "INFO", "WARN", "ERROR"), a
@@ -61,6 +63,11 @@ pub struct Config {
     /// `UpdateFailed`: the version this machine updated itself to and went
     /// back from (internal/update, 工单 #162).
     pub update_failed: String,
+    /// `Updater`: updates Aide here from the owner's devices
+    /// (selfupdate.rs); None where nothing can (tests).
+    pub updater: Option<Arc<dyn crate::selfupdate::Updater>>,
+    /// `HTTPClient`: how the relay is reached (None: over the network).
+    pub connector: Option<aide_peer::Connector>,
 }
 
 /// What `Machine.mu` guards in Go: the machine's state that changes as it
@@ -97,6 +104,21 @@ pub(crate) struct Core {
     /// checkedOffers.
     pub(crate) probe_logged: HashMap<String, Option<SystemTime>>,
     pub(crate) probe_failed: HashMap<String, String>,
+
+    // M1.3 (machine.go, health.go, link.go).
+    /// `checking`: the check of the coding agents under way, done once it
+    /// says true; `checkingOn`: it is on purpose.
+    pub(crate) checking: Option<tokio::sync::watch::Receiver<bool>>,
+    pub(crate) checking_on: bool,
+    /// `pending`: the agents whose check is under way.
+    pub(crate) pending: std::collections::HashSet<String>,
+    /// `checked`: when the last check of every agent ended.
+    pub(crate) checked: Option<SystemTime>,
+    /// `health`, and when it was read (`healthAt`).
+    pub(crate) health: Vec<MachineProblem>,
+    pub(crate) health_at: Option<Instant>,
+    /// `tunnels`: the agents' and owner devices' connections being served.
+    pub(crate) tunnels: HashMap<u64, crate::link::Tunnel>,
 }
 
 /// `Machine`: this machine, its store and state.
@@ -133,14 +155,23 @@ pub struct Machine {
     pub(crate) m4_1: m4_1_state::State,
     /// M4.2 usage, accounts, logins, agent updates.
     pub(crate) m4_2: m4_2_state::State,
+
+    // M1.3: machine.go's own.
+    /// `key`: the machine's key (keys/machine.key), whose fingerprint is
+    /// its id.
+    pub(crate) key: SoftwareKey,
+    /// `lock`: the data folder, this process's while the machine is open.
+    pub(crate) lock: Mutex<Option<aide_base::flock::Lock>>,
+    /// The link's own: the status kick, the stop and the tunnel ids.
+    pub(crate) link: crate::link::Link,
 }
 
 impl Machine {
-    /// A machine of st, as `Open` assembles it once it has its key (M1.3
-    /// calls this; the tests make one with a fresh store).
-    pub(crate) fn assemble(cfg: Config, st: Arc<Store>, machine_id: String) -> Machine {
+    /// A machine of st and key, as `Open` puts it together before it reads
+    /// its state.
+    pub(crate) fn build(cfg: Config, st: Arc<Store>, key: SoftwareKey, machine_id: String) -> Machine {
         let log = cfg.log.clone().unwrap_or_else(stderr_log);
-        let n = Machine {
+        Machine {
             cfg,
             log,
             st,
@@ -157,7 +188,17 @@ impl Machine {
             m3_7: Default::default(),
             m4_1: Default::default(),
             m4_2: Default::default(),
-        };
+            key,
+            lock: Mutex::new(None),
+            link: Default::default(),
+        }
+    }
+
+    /// A machine of st with an id of its own and a key that is not its
+    /// (the store's tests, which compare with Go's under a set id).
+    #[cfg(test)]
+    pub(crate) fn assemble(cfg: Config, st: Arc<Store>, machine_id: String) -> Machine {
+        let n = Machine::build(cfg, st, SoftwareKey::generate(), machine_id);
         n.load_defaults();
         n.load_grants();
         n
@@ -165,14 +206,18 @@ impl Machine {
 
     /// A machine with a fresh store in data_dir, for tests: what `Open`
     /// does before it has keys.
-    pub(crate) fn open_for_test(cfg: Config) -> Result<Machine> {
+    #[cfg(test)]
+    pub(crate) fn open_for_test(cfg: Config) -> crate::Result<Machine> {
         let st = Arc::new(Store::open(&cfg.data_dir.join(STORE_NAME))?);
         Ok(Machine::assemble(cfg, st, "m_test".into()))
     }
 
-    /// `Close`, as far as M1.1 has it: the store.
+    /// `Close`: what runs stops, the store closes and the data folder is
+    /// free again (the sessions' part comes with M1.4).
     pub fn close(&self) {
+        self.link.stop.cancel();
         self.st.close();
+        self.lock.lock().unwrap().take();
     }
 
     /// `MachineID`.

@@ -6,7 +6,11 @@
 //! store (every table and Go's migrations), the writer, the configuration
 //! file, agent defaults, grants, the tool gate, titles, views, workspace
 //! roots, project names, GitHub repositories and prompt expansion; the
-//! [`Machine`] type with the fields and the slots later batches fill.
+//! [`Machine`] type with the fields and the slots later batches fill. M1.3
+//! opens the machine (its key, owner, name, revocations), logs it in,
+//! checks its agents and health, reports its status, and runs it: its
+//! connection to the relay, the tunnels it serves there and on the local
+//! door, and its control socket.
 //!
 //! Seams for the batches after it (docs: the M plan):
 //! - each wave-3 batch keeps its state in its own `mX_Y_state.rs`, held in
@@ -18,7 +22,8 @@
 //!   removes;
 //! - the `mod` lines below are only ever appended to, a batch at a time.
 
-// Until M1.3 opens and runs a machine, much of the crate has no caller yet.
+// Until the aided bin (M1.7) and the service dispatch (M1.5) call it, much
+// of the crate has no caller yet.
 #![allow(dead_code)]
 
 // M1.1
@@ -56,15 +61,35 @@ mod m3_6_state;
 mod m3_7_state;
 mod m4_1_state;
 mod m4_2_state;
+// M1.3
+mod checks;
+mod control;
+mod health;
+mod link;
+mod localdoor;
+mod login;
+mod open;
+mod ops;
+mod revoke;
+mod selfupdate;
+mod services_m13;
+// M1.3: the stand-ins later batches replace.
+mod pending_m35;
 
+pub use checks::{AGENTS_FRESH, AGENTS_ONCE, Checked, wait_checked};
 pub use config::{
     CONFIG_VERSION, ConfigAgentDefaults, ConfigChange, ConfigCustomAgent, ConfigEnv, ConfigError, ConfigFile,
     ConfigProject, ConfigResult,
 };
+pub use control::{Roots, control_request};
+pub use link::ERR_ERASED;
+pub use login::{host_label, owner_gone};
 pub use machine::{Config, Log, Machine, Providers, stderr_log};
-pub use ownerseam::Local;
+pub use open::{clean_name, key_path, retire, sanitize_name};
+pub use ownerseam::{Host, Local};
 pub use projectname::folder_is_project;
 pub use roots::{OUTSIDE_ROOTS_REASON, is_outside_roots};
+pub use selfupdate::Updater;
 pub use store::{Project, SessionRow, Store};
 
 /// The error the machine's calls answer: a Connect error, as the Go code's
