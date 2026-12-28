@@ -89,36 +89,37 @@ impl Machine {
         }
         let (shell, args) = exec_shell(&req.command);
         let env = aide_proc::shellenv::environ();
-        let run = tokio::time::timeout(timeout, aide_provider::run_command(&shell, &args, &dir, Some(&env))).await;
+        // RunCommandTo under a timeout: one that runs too long is ended,
+        // and says what it printed until then.
+        let (out, timed_out) =
+            aide_provider::run_command_until(&shell, &args, &dir, Some(&env), tokio::time::sleep(timeout)).await;
         let base = shell.trim_end_matches(".exe");
         let base = base.rsplit(['/', '\\']).next().unwrap_or(base).to_string();
         let mut res =
             ExecResponse { started_at: rec.started_at.clone(), shell: base, workdir: dir, ..Default::default() };
-        match run {
-            Err(_) => {
+        (res.stdout, res.stdout_truncated) = capped(&out.stdout);
+        (res.stderr, res.stderr_truncated) = capped(&out.stderr);
+        match timed_out {
+            true => {
                 res.exit_code = -1;
                 res.timed_out = true;
                 rec.exit_code = -1;
                 end(&mut rec, ExecOutcome::EXEC_OUTCOME_TIMED_OUT, format!("ended after {}", go_duration(timeout)));
             }
-            Ok(out) => {
-                (res.stdout, res.stdout_truncated) = capped(&out.stdout);
-                (res.stderr, res.stderr_truncated) = capped(&out.stderr);
-                match out.result {
-                    Ok(()) => end(&mut rec, ExecOutcome::EXEC_OUTCOME_EXITED, String::new()),
-                    Err(e) => match e.exit_code() {
-                        Some(c) => {
-                            res.exit_code = c as i32;
-                            rec.exit_code = res.exit_code;
-                            end(&mut rec, ExecOutcome::EXEC_OUTCOME_EXITED, String::new());
-                        }
-                        None => {
-                            end(&mut rec, ExecOutcome::EXEC_OUTCOME_FAILED, e.to_string());
-                            return Err(cerr(ErrorCode::FailedPrecondition, format!("could not run it: {e}")));
-                        }
-                    },
-                }
-            }
+            false => match out.result {
+                Ok(()) => end(&mut rec, ExecOutcome::EXEC_OUTCOME_EXITED, String::new()),
+                Err(e) => match e.exit_code() {
+                    Some(c) => {
+                        res.exit_code = c as i32;
+                        rec.exit_code = res.exit_code;
+                        end(&mut rec, ExecOutcome::EXEC_OUTCOME_EXITED, String::new());
+                    }
+                    None => {
+                        end(&mut rec, ExecOutcome::EXEC_OUTCOME_FAILED, e.to_string());
+                        return Err(cerr(ErrorCode::FailedPrecondition, format!("could not run it: {e}")));
+                    }
+                },
+            },
         }
         res.ended_at = rec.ended_at.clone();
         Ok(res)
@@ -330,6 +331,9 @@ mod tests {
         assert!(started.elapsed() < Duration::from_secs(10));
         let log = n.exec_log().unwrap();
         assert_eq!(log.records[0].reason, "ended after 1s");
+        // What it printed before it was ended stays (machine_exec_test.go).
+        let res = n.exec(Some(&agent(true)), &req("echo started; sleep 30", &work, 1)).await.unwrap();
+        assert!(res.timed_out && res.stdout == "started\n", "{res:?}");
     }
 
     // TestExecOutputCap: what a command writes past the cap is dropped,

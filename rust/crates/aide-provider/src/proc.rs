@@ -830,14 +830,57 @@ impl Drop for KillOnDrop {
 /// may take the drain grace after it exited to reach the end: a
 /// descendant can hold the pipes open for good (工单 #239 P-03).
 pub async fn run_command(bin: &str, args: &[String], dir: &str, env: Option<&[String]>) -> RunOutput {
-    #[cfg(unix)]
-    if let Some(h) = next_helper() {
-        return run_spawned(h, bin, args, dir, env).await;
-    }
-    run_exec(bin, args, dir, env).await
+    run_command_until(bin, args, dir, env, std::future::pending()).await.0
 }
 
-async fn run_exec(bin: &str, args: &[String], dir: &str, env: Option<&[String]>) -> RunOutput {
+/// `RunCommandTo` with its ctx: run_command until `until` resolves, when
+/// its process group is ended and what it printed by then is kept (true:
+/// it was ended so). The output is read as it comes, so a command ended
+/// for running too long still says what it said.
+pub async fn run_command_until(
+    bin: &str,
+    args: &[String],
+    dir: &str,
+    env: Option<&[String]>,
+    until: impl std::future::Future<Output = ()> + Send,
+) -> (RunOutput, bool) {
+    let ended = AtomicBool::new(false);
+    #[cfg(unix)]
+    if let Some(h) = next_helper() {
+        let out = run_spawned(h, bin, args, dir, env, until, &ended).await;
+        return (out, ended.load(Ordering::SeqCst));
+    }
+    let out = run_exec(bin, args, dir, env, until, &ended).await;
+    (out, ended.load(Ordering::SeqCst))
+}
+
+/// The exit of a command's process pid, or, once until resolves first,
+/// its group ended (ended set) and then its exit.
+async fn exit_or_end(
+    exited: impl std::future::Future<Output = aide_proc::spawn::WaitStatus>,
+    until: impl std::future::Future<Output = ()>,
+    pid: i32,
+    ended: &AtomicBool,
+) -> aide_proc::spawn::WaitStatus {
+    tokio::pin!(exited);
+    tokio::select! {
+        s = &mut exited => s,
+        _ = until => {
+            ended.store(true, Ordering::SeqCst);
+            kill_group_now(pid);
+            exited.await
+        }
+    }
+}
+
+async fn run_exec(
+    bin: &str,
+    args: &[String],
+    dir: &str,
+    env: Option<&[String]>,
+    until: impl std::future::Future<Output = ()>,
+    ended: &AtomicBool,
+) -> RunOutput {
     let fail = |e: Error| RunOutput { stdout: Vec::new(), stderr: Vec::new(), result: Err(e) };
     let mut cmd = tokio::process::Command::new(bin);
     cmd.args(args).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped());
@@ -856,14 +899,16 @@ async fn run_exec(bin: &str, args: &[String], dir: &str, env: Option<&[String]>)
     let _kill = KillOnDrop { pid, armed: armed.clone() };
     let out = child.stdout.take().expect("piped stdout");
     let errp = child.stderr.take().expect("piped stderr");
-    let status = child.wait();
-    let (stdout, stderr, ws) = drain(Box::new(out), Box::new(errp), async move {
-        let s = status.await;
-        armed.store(false, Ordering::SeqCst);
-        match s {
+    let status = async move {
+        match child.wait().await {
             Ok(s) => s.into(),
             Err(_) => aide_proc::spawn::UNKNOWN_STATUS,
         }
+    };
+    let (stdout, stderr, ws) = drain(Box::new(out), Box::new(errp), async move {
+        let s = exit_or_end(status, until, pid, ended).await;
+        armed.store(false, Ordering::SeqCst);
+        s
     })
     .await;
     RunOutput { stdout, stderr, result: exit_result(ws) }
@@ -877,6 +922,8 @@ async fn run_spawned(
     args: &[String],
     dir: &str,
     env: Option<&[String]>,
+    until: impl std::future::Future<Output = ()>,
+    ended: &AtomicBool,
 ) -> RunOutput {
     use std::os::fd::AsFd;
     let fail = |e: Error| RunOutput { stdout: Vec::new(), stderr: Vec::new(), result: Err(e) };
@@ -924,10 +971,13 @@ async fn run_spawned(
     let armed = Arc::new(AtomicBool::new(true));
     let _kill = KillOnDrop { pid, armed: armed.clone() };
     let (stdout, stderr, ws) = drain(Box::new(out), Box::new(errp), async move {
-        let ws = match exited {
-            Some(rx) => rx.await.unwrap_or(aide_proc::spawn::UNKNOWN_STATUS),
-            None => wait_pid(pid).await,
+        let exited = async move {
+            match exited {
+                Some(rx) => rx.await.unwrap_or(aide_proc::spawn::UNKNOWN_STATUS),
+                None => wait_pid(pid).await,
+            }
         };
+        let ws = exit_or_end(exited, until, pid, ended).await;
         armed.store(false, Ordering::SeqCst);
         ws
     })
