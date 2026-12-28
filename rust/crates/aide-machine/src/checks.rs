@@ -252,6 +252,12 @@ impl Machine {
                 ..Default::default()
             };
             self.agent_models(&c, &mut a, &i);
+            // M2.6: what the owner said of it.
+            a.hidden = self.is_hidden(&name);
+            let (pause, resumed) = self.pause_of(&name);
+            a.pause = pause.map(MessageField::some).unwrap_or_default();
+            a.auto_resumed_at = resumed.map(MessageField::some).unwrap_or_default();
+            (a.category, a.client_name) = self.category_and_client_name(&name);
             a.last_failure = crate::agentsteady::check_failure_locked(&c, &name).into();
             if let Some(at) = i.checked_at {
                 a.checked_at = MessageField::some(timestamp(at));

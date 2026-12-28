@@ -346,7 +346,7 @@ impl aide_provider::Provider for Unconfirmed {
 /// TestCheckRoomMembers (工单 #159 第 1 条): each member picked for a room
 /// is checked for real: a personal agent's grant here and what the post
 /// office says of its inbox now; a coding agent of this machine's checked
-/// again. (Pausing one agent is M2.6's: fake is checked unpaused.)
+/// again.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn check_room_members() {
     let h = harness_with(Limits::default_limits(), vec![("shy", Arc::new(Unconfirmed))]);
@@ -366,6 +366,8 @@ async fn check_room_members() {
         };
         Box::pin(async move { Ok(r) })
     }));
+    n.set_agent_paused(&aide_identity::pb::SetAgentPaused { agent: "fake".into(), paused: true, ..Default::default() })
+        .unwrap();
     let here = format!("m:{}/", n.machine_id);
     let keys: Vec<String> = ["c:c_ok", "c:c_ghost", "c:c_quiet", "c:c_stranger", "c:c_nogrant"]
         .iter()
@@ -383,7 +385,7 @@ async fn check_room_members() {
         P::ROOM_MEMBER_PROBLEM_NOT_TAKING,
         P::ROOM_MEMBER_PROBLEM_NOT_CONTACT,
         P::ROOM_MEMBER_PROBLEM_NO_GRANT,
-        P::ROOM_MEMBER_PROBLEM_UNSPECIFIED,
+        P::ROOM_MEMBER_PROBLEM_AGENT_PAUSED,
         P::ROOM_MEMBER_PROBLEM_AGENT_UNCONFIRMED,
         P::ROOM_MEMBER_PROBLEM_AGENT_MISSING,
         P::ROOM_MEMBER_PROBLEM_AGENT_MISSING,
@@ -395,6 +397,10 @@ async fn check_room_members() {
     }
     assert_eq!(crate::rooms::time_of(&res.members[2].last_seen), seen, "when it was last there");
     assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 4, "once for each personal agent with a grant here");
+    // Resumed and checked again: it can take its turn.
+    n.set_agent_paused(&aide_identity::pb::SetAgentPaused { agent: "fake".into(), ..Default::default() }).unwrap();
+    let c = &n.check_room_members(&members[5..6]).await.members[0];
+    assert_eq!(c.problem, P::ROOM_MEMBER_PROBLEM_UNSPECIFIED, "fake resumed");
     // The post office out of reach: said so, not taken for reachable.
     *n.m3_2.reach.lock().unwrap() = Some(Arc::new(|_| Box::pin(async { Err(crate::plain("not connected")) })));
     let c = &n.check_room_members(&members[..1]).await.members[0];

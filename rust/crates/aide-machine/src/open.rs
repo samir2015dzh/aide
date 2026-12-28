@@ -125,6 +125,7 @@ impl Machine {
     /// categories, accounts, Her) come with them.
     pub(crate) fn load_state(&self) -> Result<()> {
         self.load_defaults();
+        self.load_agent_settings(); // M2.6: hidden, paused, filed as, client names
         self.load_agent_kickoff_packs();
         self.load_agent_accounts(); // M4.2
         self.load_quota_warmup(); // M4.1

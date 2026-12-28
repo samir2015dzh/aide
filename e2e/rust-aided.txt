@@ -85,3 +85,6 @@ TestAndroidAutoResumeSwitch
 TestBatch253To269EndToEnd
 TestQuotaResetShown
 TestQuotaWarmupDailyWithoutAReading
+#
+# M2.6 machine side
+TestRoster
