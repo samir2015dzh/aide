@@ -327,7 +327,7 @@ jobs:
           key: rust-${{ runner.os }}-${{ hashFiles('rust/Cargo.lock') }}
           restore-keys: rust-${{ runner.os }}-
       - run: cargo clippy --locked --all-targets -p aide-base -p aide-sqlite -p aide-identity -p aide-local -p aide-proc -p aide-sys -- -D warnings
-      - run: cargo test --locked -p aide-base -p aide-sqlite -p aide-identity -p aide-local -p aide-proc -p aide-sys
+      - run: cargo test --locked --no-fail-fast -p aide-base -p aide-sqlite -p aide-identity -p aide-local -p aide-proc -p aide-sys
   # The Rust relay's image (deploy/relay/Dockerfile.rust), built and started
   # when rust/ or what builds it changed; pushed only by relay-image.yml.
   rust-image:
