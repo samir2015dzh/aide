@@ -12,9 +12,8 @@ use connectrpc::{ConnectRpcService, Limits, Router};
 use http::{Request, Response, StatusCode};
 use http_body_util::{Either, Full};
 use hyper::body::Incoming;
-use hyper_util::rt::{TokioExecutor, TokioIo};
 
-use crate::limits::{MAX_CONTROL_CALL, MAX_CONTROL_CALLS};
+use crate::limits::MAX_CONTROL_CALL;
 use crate::server::{Peer, Server, grant_expired};
 
 /// The peer a call came from, in its request's extensions.
@@ -83,8 +82,5 @@ pub(crate) async fn serve(s: Arc<Server>, p: Arc<Peer>, st: aide_yamux::Stream) 
             Ok(r.map(Either::Left))
         }
     });
-    let _ = hyper::server::conn::http2::Builder::new(TokioExecutor::new())
-        .max_concurrent_streams(MAX_CONTROL_CALLS)
-        .serve_connection(TokioIo::new(st), service)
-        .await;
+    aide_peer::h2::serve_control(st, service).await;
 }

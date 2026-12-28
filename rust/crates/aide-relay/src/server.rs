@@ -12,7 +12,7 @@ use aide_identity::pb::__buffa::oneof::credentials::Subject as CredSubject;
 use aide_identity::pb::{Grant, MachineCert, RevocationList, RootChain, Signed};
 use aide_identity::{Subject, SubjectKind, Trust};
 use aide_proto::aide::relay::v1::__buffa::oneof::machine_update::Update as MachineUpdateKind;
-use aide_proto::aide::relay::v1::{Challenge, Hello, HelloResult, Role, StreamHeader, StreamKind, StreamRefusal};
+use aide_proto::aide::relay::v1::{Challenge, Hello, HelloResult, Role, StreamHeader, StreamKind};
 use aide_yamux::Session;
 use buffa::{EnumValue, MessageField};
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -26,6 +26,7 @@ use crate::heard::{Heard, HeardIo, keep_alive};
 use crate::limits::{HOARDED_STREAMS, MAX_STREAMS, REASON_BUSY, RateLimiter, WRITE_STALL};
 use crate::log;
 use crate::store::{Store, StoreError};
+use aide_peer::limits::refuse;
 
 /// How long an owner device may say nothing before its connection is
 /// closed: the iPhone app answers no ping while suspended in the background.
@@ -984,16 +985,6 @@ pub(crate) fn grant_expired(sub: &Subject, now: SystemTime) -> bool {
         Err(e) => -(e.duration().as_nanos() as i128),
     };
     now_ns - aide_identity::CLOCK_SKEW.as_nanos() as i128 > exp_ns
-}
-
-/// Closes a stream the relay does not take, saying why to an opener that
-/// reads it (`transport.Refuse`).
-async fn refuse(st: &mut aide_yamux::Stream, h: &StreamHeader, reason: &str, message: &str) {
-    if h.takes_refusal {
-        let r = StreamRefusal { reason: reason.into(), message: message.into(), ..Default::default() };
-        let _ = write_frame(st, &r).await;
-    }
-    st.close();
 }
 
 /// Copies each way; once either side is done, both are closed for writing

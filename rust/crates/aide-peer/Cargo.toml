@@ -1,6 +1,6 @@
 [package]
 name = "aide-peer"
-description = "Aide's client side in Rust (工单 #320): the relay connection, tunnels to machines and the end-to-end TLS in them (pkg/transport, internal/peer)"
+description = "Aide's peers in Rust (工单 #320): the relay connection, tunnels to machines and the end-to-end TLS in them, both ends (pkg/transport, internal/peer, internal/reason)"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
@@ -13,11 +13,13 @@ aide-identity = { path = "../aide-identity" }
 aide-yamux = { path = "../aide-yamux" }
 buffa.workspace = true
 connectrpc = { workspace = true, features = ["client"] }
+base64 = "0.22"
 bytes = "1.12.2"
 futures-util = "0.3.34"
 http = "1.6.0"
+http-body = "1"
 http-body-util = "0.1.5"
-hyper = { version = "1.13.1", features = ["client", "http2"] }
+hyper = { version = "1.13.1", features = ["client", "server", "http2"] }
 hyper-util = { version = "0.1.22", features = ["tokio"] }
 tokio = { version = "1.55.0", features = ["full"] }
 tokio-tungstenite = "0.30.0"

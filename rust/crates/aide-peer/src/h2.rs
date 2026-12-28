@@ -1,6 +1,8 @@
-//! HTTP/2 with prior knowledge on one established connection
-//! (transport.H2Client): the relay's control stream, or the TLS inside a
-//! tunnel to a machine. Connect clients take it as their transport.
+//! HTTP/2 with prior knowledge on one established connection: the client
+//! (transport.H2Client) of the relay's control stream or of the TLS inside a
+//! tunnel to a machine, which Connect clients take as their transport; and
+//! the server (transport.ServeH2, ServeControl) a machine runs in a tunnel
+//! and the relay on a control stream.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -12,6 +14,7 @@ use http::{Request, Response};
 use http_body_util::BodyExt;
 use hyper::body::Incoming;
 use hyper::client::conn::http2::{Builder, SendRequest};
+use hyper::service::HttpService;
 use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::task::AbortHandle;
@@ -121,4 +124,52 @@ impl ClientTransport for H2Client {
         let c = self.clone();
         Box::pin(async move { c.request(req).await })
     }
+}
+
+/// `ServeH2`'s streams at a time: one tunnel carries every concurrent call
+/// of an agent (event streams stay open for a whole turn), far more than
+/// x/net/http2's default 250.
+pub const MAX_TUNNEL_CALLS: u32 = 4096;
+
+/// x/net/http2's server settings: frames up to 1 MiB, 1 MiB windows a
+/// stream and for the connection, and net/http's 1 MB of headers padded for
+/// ten fields (`adjustHTTP1MaxHeaderSize`).
+fn server(calls: u32) -> hyper::server::conn::http2::Builder<TokioExecutor> {
+    let mut b = hyper::server::conn::http2::Builder::new(TokioExecutor::new());
+    b.max_concurrent_streams(calls)
+        .max_frame_size(1 << 20)
+        .initial_stream_window_size(1 << 20)
+        .initial_connection_window_size(1 << 20)
+        .max_header_list_size((1 << 20) + 10 * 32);
+    b
+}
+
+/// `ServeH2`: serves HTTP/2 (prior knowledge) on an established connection
+/// until it closes.
+pub async fn serve_h2<IO, S, B>(io: IO, svc: S)
+where
+    IO: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    S: HttpService<Incoming, ResBody = B> + Send + 'static,
+    S::Future: Send + 'static,
+    S::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
+    B: http_body::Body + Send + 'static,
+    B::Data: Send,
+    B::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
+{
+    let _ = server(MAX_TUNNEL_CALLS).serve_connection(TokioIo::new(io), svc).await;
+}
+
+/// `ServeControl`: `serve_h2` for the calls to the relay itself, at most
+/// `MAX_CONTROL_CALLS` at a time.
+pub async fn serve_control<IO, S, B>(io: IO, svc: S)
+where
+    IO: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    S: HttpService<Incoming, ResBody = B> + Send + 'static,
+    S::Future: Send + 'static,
+    S::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
+    B: http_body::Body + Send + 'static,
+    B::Data: Send,
+    B::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
+{
+    let _ = server(crate::limits::MAX_CONTROL_CALLS).serve_connection(TokioIo::new(io), svc).await;
 }

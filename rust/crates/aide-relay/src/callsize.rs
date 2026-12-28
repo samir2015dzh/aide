@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::task::{Context, Poll};
 
 use bytes::Bytes;
-use connectrpc::{ConnectError, ConnectRpcBody, ConnectRpcService, ErrorDetail};
+use connectrpc::{ConnectError, ConnectRpcBody, ConnectRpcService};
 use http::{Request, Response};
 use http_body::{Body, Frame};
 use tower_service::Service;
@@ -99,8 +99,10 @@ where
 
 /// The error a too-large call is answered with (`reason.New`).
 pub(crate) fn too_big(most: usize) -> ConnectError {
-    use aide_proto::aide::local::v1::ErrorReason;
-    let reason = ErrorReason { reason: REASON_TOO_BIG.into(), ..Default::default() };
-    ConnectError::resource_exhausted(format!("too large for the server: at most {} MiB", most >> 20))
-        .with_detail(ErrorDetail::from_message("aide.local.v1.ErrorReason", &reason))
+    aide_peer::reason::new(
+        connectrpc::ErrorCode::ResourceExhausted,
+        REASON_TOO_BIG,
+        format!("too large for the server: at most {} MiB", most >> 20),
+        &[],
+    )
 }

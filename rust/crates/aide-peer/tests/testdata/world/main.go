@@ -1,12 +1,22 @@
 // Command world runs, for aide-peer's tests, a Go relay and a Go machine
-// (with a fake coding agent and a project "demo"), and an agent client's
-// credentials the relay issued, as the MCP gateway's are.
+// (with a fake coding agent and a project "demo"), an agent client's
+// credentials the relay issued, as the MCP gateway's are, and a second
+// machine's, logged in but not running, for the Rust machine end.
 //
-// It prints one JSON line once the machine is connected, then waits for
-// stdin to close.
+// It prints one JSON line once the machine is connected, then answers
+// commands, a JSON line each on stdin, with a JSON line each, until stdin
+// closes:
+//
+//   - {"op":"tunnel","machineId":…,"path":…}: dials the relay as the agent,
+//     opens a tunnel to the machine, runs ClientHandshake and GETs path on
+//     its HTTP/2: {"status","body","err"}.
+//   - {"op":"refuse","reason":…,"message":…}: the bytes transport.Refuse
+//     writes to an opener that takes a refusal: {"bytes"}.
+//   - {"op":"probe","url":…}: transport.Probe within 5 s: {"err"}.
 package main
 
 import (
+	"bufio"
 	"context"
 	"crypto/x509"
 	"encoding/base64"
@@ -31,6 +41,7 @@ import (
 	"github.com/samir2015dzh/aide/internal/provider/fake"
 	"github.com/samir2015dzh/aide/pkg/identity"
 	"github.com/samir2015dzh/aide/pkg/relay"
+	"github.com/samir2015dzh/aide/pkg/transport"
 )
 
 const account, password = "owner", "correct horse battery"
@@ -114,9 +125,97 @@ func main() {
 	must(err)
 	der, err := x509.MarshalPKCS8PrivateKey(key.Key)
 	must(err)
+
+	// The second machine: logged in, its credentials for the Rust end.
+	mkey, err := identity.GenerateKey()
+	must(err)
+	mres, err := machine.LogInTo(ctx, http.DefaultClient, url, account, password, &relayv1.Joiner{Kind: relayv1.JoinKind_JOIN_KIND_MACHINE,
+		PublicKey: identity.MarshalPublicKey(mkey.Public()), Label: "rust"})
+	must(err)
+	mder, err := x509.MarshalPKCS8PrivateKey(mkey.Key)
+	must(err)
+	mcreds := &identityv1.Credentials{RootChain: mres.RootChain, MachineName: mres.MachineName,
+		Subject: &identityv1.Credentials_MachineCert{MachineCert: mres.Credential}}
+
 	must(json.NewEncoder(os.Stdout).Encode(map[string]string{
 		"url": url, "ownerId": rs.SingleOwner(), "machineId": n.MachineID(), "machineName": "m1",
 		"key": base64.StdEncoding.EncodeToString(der), "grant": b64(grant), "rootChain": b64(chain),
+		"rustMachineId":  identity.MachineID(identity.MarshalPublicKey(mkey.Public())),
+		"rustMachineKey": base64.StdEncoding.EncodeToString(mder), "rustMachineCreds": b64(mcreds),
 	}))
-	io.Copy(io.Discard, os.Stdin)
+
+	agentCreds := &identityv1.Credentials{RootChain: chain, Subject: &identityv1.Credentials_Grant{Grant: grant}}
+	trust := identity.NewTrust(rs.SingleOwner())
+	_, err = trust.AcceptRootChain(chain)
+	must(err)
+	in := bufio.NewScanner(os.Stdin)
+	out := json.NewEncoder(os.Stdout)
+	for in.Scan() {
+		var c struct{ Op, MachineID, Path, Reason, Message, URL string }
+		must(json.Unmarshal(in.Bytes(), &c))
+		switch c.Op {
+		case "tunnel":
+			status, body, err := tunnel(ctx, url, key, agentCreds, trust, c.MachineID, c.Path)
+			must(out.Encode(map[string]any{"status": status, "body": body, "err": errText(err)}))
+		case "refuse":
+			a, b := net.Pipe()
+			go transport.Refuse(a, &relayv1.StreamHeader{TakesRefusal: true}, c.Reason, c.Message)
+			got, _ := io.ReadAll(b)
+			must(out.Encode(map[string]string{"bytes": base64.StdEncoding.EncodeToString(got)}))
+		case "probe":
+			pctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			err := transport.Probe(pctx, c.URL, http.DefaultClient)
+			cancel()
+			must(out.Encode(map[string]string{"err": errText(err)}))
+		default:
+			must(fmt.Errorf("no op %q", c.Op))
+		}
+	}
+}
+
+func errText(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
+}
+
+// tunnel is what an agent does to reach a machine: dial the relay, open a
+// tunnel, the end-to-end handshake, then HTTP/2 in it.
+func tunnel(ctx context.Context, url string, key *identity.SoftwareKey, creds *identityv1.Credentials, trust *identity.Trust,
+	machineID, path string) (int, string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	d := &transport.Dialer{RelayURL: url, Role: relayv1.Role_ROLE_CLIENT, Key: key,
+		Credentials: func() *identityv1.Credentials { return creds }}
+	rc, err := d.Dial(ctx)
+	if err != nil {
+		return 0, "", err
+	}
+	defer rc.Close()
+	raw, err := rc.OpenTunnel(machineID)
+	if err != nil {
+		return 0, "", err
+	}
+	tc, _, err := transport.ClientHandshake(ctx, raw, key.CryptoSigner(), func() *identityv1.Credentials { return creds }, trust, machineID)
+	if err != nil {
+		raw.Close()
+		return 0, "", err
+	}
+	hc, err := transport.NewTunnelClient(tc)
+	if err != nil {
+		return 0, "", err
+	}
+	defer hc.Close()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://machine"+path, nil)
+	if err != nil {
+		return 0, "", err
+	}
+	res, err := hc.Do(req)
+	if err != nil {
+		return 0, "", err
+	}
+	defer res.Body.Close()
+	b, err := io.ReadAll(res.Body)
+	return res.StatusCode, string(b), err
 }

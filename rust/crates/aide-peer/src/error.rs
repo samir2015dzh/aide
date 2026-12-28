@@ -38,6 +38,14 @@ impl Error {
     pub fn is_admission(&self) -> bool {
         matches!(self, Error::Admission(_))
     }
+
+    /// `reason.Of`: the reason key of a refusal, "" for any other error.
+    pub fn reason(&self) -> &str {
+        match self {
+            Error::Refused { reason, .. } => reason,
+            _ => "",
+        }
+    }
 }
 
 impl fmt::Display for Error {
