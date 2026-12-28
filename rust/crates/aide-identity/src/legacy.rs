@@ -13,6 +13,14 @@ pub const MESSAGE: &str = "hermesh-message-v1\x00";
 pub const PASSWORD_KEY: &str = "hermesh password key\x00";
 /// Starts the hash of a wake link's code.
 pub const WAKE_LINK: &str = "hermesh-wake-link-v1\x00";
+/// The AAD of the MCP gateway's sealed client keys.
+pub const MCP_KEY: &str = "hermesh-mcp-key-v1\x00";
+/// The AAD of the MCP gateway's sealed doorbell secrets.
+pub const MCP_DOORBELL: &str = "hermesh-mcp-doorbell-v1\x00";
+/// The AAD of the MCP gateway's sealed inbox keys.
+pub const MCP_INBOX: &str = "hermesh-mcp-inbox-v1\x00";
+/// Starts the hash of a secret the MCP gateway handed out (with its domain).
+pub const MCP_SECRET: &str = "hermesh-mcp-";
 
 /// The name a message type is signed under: its full name, with the
 /// packages' name from before the rename.

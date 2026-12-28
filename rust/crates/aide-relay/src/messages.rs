@@ -162,7 +162,7 @@ fn maybe_expire(s: &Server) {
 }
 
 /// `dropInboxes`: forgets the inboxes of revoked agents and removed
-/// machines.
+/// machines, and the agents' doorbells and connections at the gateway.
 pub(crate) fn drop_inboxes(s: &Server, t: &Tenant, clients: &[String], machines: &[String]) {
     for id in clients.iter().chain(machines) {
         if let Err(e) = s.store.drop_inbox(id, now_ns()) {
@@ -170,6 +170,11 @@ pub(crate) fn drop_inboxes(s: &Server, t: &Tenant, clients: &[String], machines:
                 "dropping an inbox",
                 &[("owner", t.owner_id.clone()), ("inbox", id.clone()), ("err", e.to_string())],
             );
+        }
+    }
+    if let Some(g) = s.gateway() {
+        for id in clients {
+            g.forget(&t.owner_id, id);
         }
     }
 }

@@ -11,7 +11,7 @@
 //! Argon2id per try; whoever runs the server can do anything the owner can.
 //!
 //! The MCP gateway's grants (`IssueGrant`, `RenameGrant`, `SetGrantReplaces`)
-//! are not here: the Rust relay runs no gateway (`serve --mcp` stays Go).
+//! are at the end, for the gateway (crate::gateway).
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -1075,6 +1075,144 @@ pub(crate) async fn remove_device(
 /// The setup code ("" once set up).
 pub(crate) fn setup_code(s: &Server) -> Result<String, String> {
     s.setup_code()
+}
+
+// ---------------------------------------------------------------------------
+// Agents whose key a server holds: the MCP gateway's (crate::relaylink).
+
+/// `IssueGrant`: signs in an agent whose key a server holds for it (the MCP
+/// gateway, docs/mcp-gateway.md): as LogIn with an agent, for the right
+/// account and password, with the grant's custodian and task visibility
+/// set. It returns the signed grant and the root chain.
+///
+/// replaces are the clients of the same app's earlier connections, which
+/// this one takes the place of (Grant.replaces_client_ids, 工单 #234).
+pub(crate) async fn issue_grant(
+    s: &Arc<Server>,
+    account: String,
+    password: String,
+    client_key: Vec<u8>,
+    label: String,
+    custodian: String,
+    replaces: Vec<String>,
+) -> Result<(Signed, Option<RootChain>), ConnectError> {
+    let owner = s.single_owner();
+    if owner.is_empty() {
+        return Err(errf(ErrorCode::FailedPrecondition, "this server is not set up yet"));
+    }
+    s.locked(Instant::now())?;
+    if s.store.logins_off().map_err(unknown)? {
+        return Err(errf(ErrorCode::FailedPrecondition, "logging in is turned off for this account"));
+    }
+    let t = s.tenant_for(&owner).map_err(unknown)?;
+    // Until the login is kept (LogIn).
+    let _g = s.setup_mu.lock().await;
+    let s2 = s.clone();
+    blocking(move || {
+        let s = s2;
+        let (key, acct) = match s.check_password(&t, &account, &password) {
+            Ok(v) => v,
+            Err(PwErr::Wrong) => return Err(errf(ErrorCode::PermissionDenied, WRONG_PASSWORD)),
+            Err(PwErr::Other(e)) => return Err(e),
+        };
+        let now = SystemTime::now();
+        let mut g = default_grant(&owner, &client_key, &label, now);
+        g.custodian = custodian;
+        g.replaces_client_ids = replaces;
+        // An agent product reached through the gateway sees what is going on,
+        // as the owner chose for those when they were approved.
+        g.task_visibility = TaskVisibility::TASK_VISIBILITY_ALL.into();
+        let sg = aide_identity::sign(&g, &key).map_err(unknown)?;
+        s.store.put_grant(&g, &sg).map_err(unknown)?;
+        let l = Login {
+            key_id: g.grant_id.clone(),
+            kind: JoinKind::JOIN_KIND_AGENT.into(),
+            label,
+            platform: "mcp".into(),
+            generation: acct.generation,
+            at: crate::store::unix(now),
+        };
+        s.store.put_login(&l).map_err(unknown)?;
+        s.push_grants(&t);
+        wake_owner(&t);
+        Ok((sg, t.trust.root_chain()))
+    })
+    .await
+}
+
+/// The owner's tenant and the server's key, for a change to a grant the
+/// server signs again.
+fn resigning(s: &Server) -> Result<(Arc<Tenant>, SoftwareKey), ConnectError> {
+    let owner = s.single_owner();
+    if owner.is_empty() {
+        return Err(errf(ErrorCode::FailedPrecondition, "this server is not set up yet"));
+    }
+    let t = s.tenant_for(&owner).map_err(unknown)?;
+    match s.store.server_key() {
+        Ok(Some(key)) => Ok((t, key)),
+        Ok(None) => Err(unknown("the server's key: <nil>")),
+        Err(e) => Err(unknown(format!("the server's key: {e}"))),
+    }
+}
+
+fn not_custodied(grant_id: &str) -> ConnectError {
+    errf(ErrorCode::NotFound, format!("no agent with grant {grant_id} whose key a server holds"))
+}
+
+/// `resignGrant`: signs g again as the next version of its grant, which
+/// machines then hold it to. The caller holds grant_mu from reading g.
+fn resign_grant(s: &Server, t: &Arc<Tenant>, key: &SoftwareKey, mut g: Grant) -> Result<Signed, ConnectError> {
+    g.version += 1;
+    let sg = aide_identity::sign(&g, key).map_err(unknown)?;
+    s.store.put_grant(&g, &sg).map_err(unknown)?;
+    let mut r = RevocationList { owner_id: t.owner_id.clone(), ..Default::default() };
+    r.min_grant_versions.insert(g.grant_id.clone(), g.version);
+    s.apply_revocations(t, &r).map_err(unknown)?;
+    Ok(sg)
+}
+
+/// `RenameGrant`: names an agent whose key a server holds (issue_grant) to
+/// instead of from: its grant signed again by the server, the label alone
+/// changed, as the next version, which machines then hold it to (as the
+/// owner's rename). None when the grant is not named from (the owner
+/// renamed it since).
+pub(crate) fn rename_grant(s: &Server, grant_id: &str, from: &str, to: &str) -> Result<Option<Signed>, ConnectError> {
+    let (t, key) = resigning(s)?;
+    let _g = s.grant_mu.lock().unwrap();
+    let grants = s.grants().map_err(unknown)?;
+    let cur = grants.into_iter().map(|(g, _)| g).rfind(|g| g.grant_id == grant_id);
+    let Some(mut g) = cur.filter(|g| !g.custodian.is_empty()) else { return Err(not_custodied(grant_id)) };
+    if g.client_label != from {
+        return Ok(None);
+    }
+    g.client_label = to.into();
+    resign_grant(s, &t, &key, g).map(Some)
+}
+
+/// `SetGrantReplaces`: says of an agent whose key a server holds which
+/// clients it took the place of (工单 #234), for a connection made before
+/// its grant said so: its grant signed again by the server, that alone
+/// changed. None when it says so already.
+pub(crate) fn set_grant_replaces(
+    s: &Server,
+    grant_id: &str,
+    replaces: Vec<String>,
+) -> Result<Option<Signed>, ConnectError> {
+    let (t, key) = resigning(s)?;
+    let _g = s.grant_mu.lock().unwrap();
+    let grants = s.grants().map_err(unknown)?;
+    let mut cur: Option<Grant> = None;
+    for (g, _) in grants {
+        if g.grant_id == grant_id && cur.as_ref().is_none_or(|c| g.version > c.version) {
+            cur = Some(g);
+        }
+    }
+    let Some(mut g) = cur.filter(|g| !g.custodian.is_empty()) else { return Err(not_custodied(grant_id)) };
+    if g.replaces_client_ids == replaces {
+        return Ok(None);
+    }
+    g.replaces_client_ids = replaces;
+    resign_grant(s, &t, &key, g).map(Some)
 }
 
 #[cfg(test)]

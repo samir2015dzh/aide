@@ -2,14 +2,26 @@
 //!
 //! So far: its store, the same SQLite database (`mcp.db`) the Go gateway
 //! keeps, table for table, so that either relay opens what the other
-//! wrote; and its vault, which seals the keys it holds for agents
-//! (`mcp-vault.key`).
+//! wrote; its vault, which seals the keys it holds for agents
+//! (`mcp-vault.key`); and its authorization server: OAuth, client
+//! registration, the consent page and the connections it makes.
 
+pub mod fetch;
+pub mod gateway;
 pub mod store;
 pub mod vault;
+pub mod web;
 
+mod clients;
+mod connections;
+mod consent;
+mod consent_text;
 mod gojson;
+mod gourl;
+mod oauth;
 mod schema;
+
+pub use gateway::{BoxFuture, Config, ErrorCode, Gateway, Log, Relay, RelayError};
 
 pub use store::{
     Authorization, Client, Code, Connection, ConnectionFilter, Doorbell, Hook, HookReceipt, Inbox, Store, StoreError,

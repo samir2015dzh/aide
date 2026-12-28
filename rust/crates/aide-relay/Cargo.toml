@@ -12,6 +12,7 @@ aide-proto = { path = "../aide-proto" }
 aide-identity = { path = "../aide-identity" }
 aide-yamux = { path = "../aide-yamux" }
 aide-peer = { path = "../aide-peer" }
+aide-mcpgw = { path = "../aide-mcpgw" }
 buffa.workspace = true
 buffa-types.workspace = true
 connectrpc = { workspace = true, features = ["server"] }

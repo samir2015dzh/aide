@@ -137,7 +137,14 @@ async fn handle(s: Arc<Server>, remote: SocketAddr, mut req: Request<Incoming>) 
         "/v1/connect" => {}
         "/healthz" => return Ok(Response::new(Full::new(Bytes::from_static(b"ok\n")))),
         p if p.starts_with("/aide.relay.v1.RelayPublicService/") => return Ok(public(s, remote, req).await),
-        _ => return Ok(text(StatusCode::NOT_FOUND, "404 page not found")),
+        _ => {
+            if let Some(g) = s.gateway()
+                && let Ok(r) = g.serve(req, remote.to_string()).await
+            {
+                return Ok(r);
+            }
+            return Ok(text(StatusCode::NOT_FOUND, "404 page not found"));
+        }
     }
     if s.stopping() {
         return Ok(text(StatusCode::SERVICE_UNAVAILABLE, "the relay is closing"));

@@ -402,6 +402,9 @@ impl Server {
         tokio::spawn(async move {
             tokio::time::sleep(Duration::from_millis(500)).await;
             s.forget(&owner);
+            if let Some(g) = s.gateway() {
+                g.owner_gone(&owner).await;
+            }
             if let Ok(code) = crate::account::setup_code(&s)
                 && !code.is_empty()
             {
