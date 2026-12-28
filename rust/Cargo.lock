@@ -243,6 +243,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "aide-sys"
+version = "0.0.0"
+dependencies = [
+ "aide-base",
+ "libc",
+ "serde_json",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "aide-yamux"
 version = "0.1.0"
 dependencies = [
