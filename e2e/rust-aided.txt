@@ -44,3 +44,14 @@ TestPushNotices
 TestSessionInsights
 TestSessionInsightsRollback
 TestSessionNews
+#
+# M3.1 + M3.2 together (rooms, the rooms' watch, letters from the inbox)
+TestBotDirectionsHoldWhereMessagesArrive
+TestDirectConversationsTitleArchive202
+TestHooks281
+TestHooks297
+TestMCPPush281
+TestRoomRoundTableE2E
+TestRoomWakesE2E
+TestShadowConversationAndZeroPlaintextRelay
+TestUnfinishedTurnReceipt
