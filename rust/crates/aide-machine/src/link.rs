@@ -72,6 +72,7 @@ impl Machine {
             return Err(plain("this machine is not logged in yet; run `aided login <server>`"));
         }
         self.sessions.recover()?;
+        self.sessions.recover_continues().await;
         self.await_unseen_receipts();
         let run = self.link.stop.child_token();
         {

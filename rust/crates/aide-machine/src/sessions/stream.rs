@@ -11,7 +11,9 @@ use aide_proto::aide::session::v1::{
 use aide_session::machineviews::basic_event;
 
 use super::*;
-use crate::pending_m33::{diff_commands, in_place_diff, repo_of, review_err, snapshot_of, snapshot_read_err};
+use crate::checkpoints::{snapshot_of, snapshot_read_err};
+use crate::diffbinary::diff_commands;
+use crate::inplacediff::{repo_of, review_err};
 use crate::services_m15::Sender;
 use crate::workspace::{Ctx, diff_stat, git, git_pages, git_remote};
 
@@ -171,7 +173,7 @@ impl Sessions {
             return Err(super::control::project_gone(&r.project_id));
         };
         if in_place {
-            return in_place_diff(self, &r, &proj, req).await;
+            return self.in_place_diff(&r, &proj, req).await;
         }
         if r.base_commit.len() != 40 {
             return Ok(GetDiffResponse::default());
@@ -224,7 +226,7 @@ impl Sessions {
         if req.stat_only {
             return Ok(resp);
         }
-        let cmds = match diff_commands(&proj.path, &from, &to).await {
+        let cmds = match diff_commands(&Ctx::none(), &proj.path, &[&from, &to]).await {
             Ok(c) => c,
             Err(e) => return Err(unread(e).await),
         };

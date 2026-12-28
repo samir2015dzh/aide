@@ -582,17 +582,16 @@ async fn rollback_refusals_and_what_it_reads_of_the_turns() {
         .await
         .unwrap_err();
     assert_eq!(crate::text(&e), format!("session {id} has 2 turns: roll back to a turn from 0 to 1"));
-    // The plan is M3.3's: nothing is rolled back, and the session is let go.
-    let e = s
+    // Its worktree can't be read (it has none): nothing is rolled back, and
+    // the session is let go.
+    let r = s
         .rollback(&p, &RollbackSessionRequest { session_id: id.clone(), message_seq: second, ..Default::default() })
-        .await
-        .unwrap_err();
-    assert_eq!(code_key(&e), (ErrorCode::Unimplemented, "rollback_unported".into()), "{e:?}");
+        .await;
+    assert!(r.is_err(), "{r:?}");
     assert!(l.mu.lock().unwrap().rollback.is_none());
     assert_eq!(status(&n, &id), IDLE);
     let preview = PreviewRollbackRequest { session_id: id.clone(), turn: 1, ..Default::default() };
-    let e = s.preview_rollback(&p, &preview).await.unwrap_err();
-    assert_eq!(code_key(&e).1, "rollback_unported");
+    assert!(s.preview_rollback(&p, &preview).await.is_err());
     // A turn a rollback discarded is no target.
     s.emit(&l, event(Kind::RolledBack(Box::new(RolledBack { turn: 1, last_turn: 2, ..Default::default() }))));
     s.sync(WriteOp::default()).await.unwrap();
@@ -605,9 +604,9 @@ async fn rollback_refusals_and_what_it_reads_of_the_turns() {
 async fn the_services_dispatch() {
     let (_d, n) = harness();
     // A call of a later batch's.
-    let e = n.rpc_fork_session(owner(), Default::default()).await.unwrap_err();
+    let e = n.rpc_list_custom_agents(owner(), Default::default()).await.unwrap_err();
     assert_eq!(e.code, ErrorCode::Unimplemented);
-    assert!(crate::text(&e).contains("(M3.3)"), "{e:?}");
+    assert!(crate::text(&e).contains("(M2.6)"), "{e:?}");
     // Projects: the owner's, a client's grant's.
     let all = n.rpc_list_projects(owner(), Default::default()).await.unwrap();
     assert_eq!(all.projects.iter().map(|p| p.project_id.as_str()).collect::<Vec<_>>(), vec!["demo"]);

@@ -42,7 +42,7 @@
 //! and statuses, the rows stored in order with them, its start, its event
 //! loop and its end, the janitor) are in the files of `sessions/`.
 //! Stand-ins for what later batches port are in the files named after
-//! them (`pending_m33.rs`, ...).
+//! them (`pending_m35.rs`, ...).
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
@@ -2501,6 +2501,7 @@ mod control;
 mod dispatch;
 mod rollback;
 mod stream;
+pub(crate) use stream::MAX_DIFF;
 // M1.6
 mod emit;
 pub(crate) use emit::NoticeSession;
