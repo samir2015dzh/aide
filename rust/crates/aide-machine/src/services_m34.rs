@@ -1,13 +1,35 @@
-//! M3.4's calls: rescue, restart and handoff come with the second half of
-//! the batch.
+//! M3.4's calls of the machine service: RescueSession (rescue.rs),
+//! RestartSession (restart.rs) and HandoffSession (handoff.rs).
 
-#[allow(unused_imports)]
+use std::sync::Arc;
+
 use aide_proto::aide::session::v1 as sv1;
 
-// The calls of M3.4's second half, until it ports them (M1.5's dispatch
-// calls them).
-crate::services_m15::unported_rpcs! { "M3.4";
-    unary rpc_rescue_session(sv1::RescueSessionRequest) -> sv1::Session;
-    unary rpc_restart_session(sv1::RestartSessionRequest) -> sv1::RestartSessionResponse;
-    unary rpc_handoff_session(sv1::HandoffSessionRequest) -> sv1::HandoffSessionResponse;
+use crate::sessions::Principal;
+use crate::{Machine, Result};
+
+impl Machine {
+    pub(crate) async fn rpc_rescue_session(
+        self: &Arc<Self>,
+        p: Principal,
+        req: sv1::RescueSessionRequest,
+    ) -> Result<sv1::Session> {
+        self.sessions.rescue(&p, &req).await
+    }
+
+    pub(crate) async fn rpc_restart_session(
+        self: &Arc<Self>,
+        p: Principal,
+        req: sv1::RestartSessionRequest,
+    ) -> Result<sv1::RestartSessionResponse> {
+        self.sessions.restart(&p, &req.session_id).await
+    }
+
+    pub(crate) async fn rpc_handoff_session(
+        self: &Arc<Self>,
+        p: Principal,
+        req: sv1::HandoffSessionRequest,
+    ) -> Result<sv1::HandoffSessionResponse> {
+        self.sessions.handoff(&p, &req).await
+    }
 }

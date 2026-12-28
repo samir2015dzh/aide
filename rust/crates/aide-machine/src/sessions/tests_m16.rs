@@ -1611,3 +1611,498 @@ async fn diff_from_an_offset() {
         h.s().diff(&h.p, &GetDiffRequest { session_id: id.clone(), offset: 10, ..Default::default() }).await.unwrap();
     assert_eq!(rest.diff, whole.diff[10..], "from offset 10");
 }
+
+// handoff_test.go (M3.4).
+
+fn handoff_harness() -> Harness {
+    harness_with(
+        Limits::default_limits(),
+        vec![("codex", Arc::new(aide_provider::fake::Provider) as Arc<dyn aide_provider::Provider>)],
+    )
+}
+
+impl Harness {
+    /// `handoff`: id handed to codex, its first turn there waited for. A
+    /// goal is given: the one made from the source's first prompt would be
+    /// run again by the fake agent, and hide work that did not come over.
+    async fn handoff(&self, id: &str) -> aide_proto::aide::session::v1::HandoffSessionResponse {
+        let req = aide_proto::aide::session::v1::HandoffSessionRequest {
+            session_id: id.into(),
+            target_agent: "codex".into(),
+            summary: buffa::MessageField::some(aide_proto::aide::session::v1::HandoffSummary {
+                goal: "go on".into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let res = self.s().handoff(&self.p, &req).await.unwrap();
+        assert_eq!(res.source_session.status, ARCHIVED, "the source after the handoff");
+        self.wait(&res.target_session.session_id, IDLE).await;
+        res
+    }
+
+    fn row(&self, id: &str) -> crate::store::SessionRow {
+        let l = self.s().live(id).unwrap_or_else(|| panic!("session {id} is not live"));
+        crate::writer::clone_row(&l.mu.lock().unwrap().row)
+    }
+}
+
+/// `fileIs`: a file of dir; "" is that there is none.
+fn file_is(dir: &str, name: &str, want: &str) {
+    let b = std::fs::read_to_string(std::path::Path::new(dir).join(name));
+    let got = b.as_deref().unwrap_or("").replace("\r\n", "\n");
+    assert!(got == want && (want.is_empty() == b.is_err()), "{name} is {got:?} ({b:?}), want {want:?}");
+}
+
+const ARCHIVED: SessionStatus = SessionStatus::SESSION_STATUS_ARCHIVED;
+
+/// TestHandoffKeepsCommittedWork (工单 #313): the target goes on from the
+/// files the source's turns left, committed to its branch as each ended,
+/// and is told of them; its own changes are counted from there.
+#[tokio::test]
+async fn handoff_keeps_committed_work() {
+    let h = handoff_harness();
+    let src = h.start("write made.txt hello").await;
+    h.wait(&src, IDLE).await;
+    h.send(&src, "write a.txt changed").await;
+    h.wait(&src, IDLE).await;
+    let last = h.last_turn(&src).commit;
+
+    let res = h.handoff(&src).await;
+    let to = h.row(&res.target_session.session_id);
+    file_is(&to.worktree, "made.txt", "hello\n");
+    file_is(&to.worktree, "a.txt", "changed\n");
+    assert_eq!(to.base_commit, last, "the target starts at the source's last commit");
+    assert!(!h.s().ws_exists(&src), "the source's worktree is kept, though every change in it is committed");
+    assert_eq!(res.summary.key_files, ["a.txt", "made.txt"]);
+    let ws = &res.summary.workspace_state;
+    for want in [crate::workspace::short(&last), "Changed by that session (2):\nM a.txt\nA made.txt"] {
+        assert!(ws.contains(want), "the note does not say {want:?}:\n{ws}");
+    }
+    assert!(!ws.contains("Not committed"), "the note tells of uncommitted changes:\n{ws}");
+
+    h.send(&to.id, "write own.txt mine").await;
+    h.wait(&to.id, IDLE).await;
+    let d = h.s().diff(&h.p, &GetDiffRequest { session_id: to.id.clone(), ..Default::default() }).await.unwrap();
+    assert_eq!(d.stat.files_changed, 1, "the target's own diff: {:?}", d.stat);
+}
+
+/// TestHandoffKeepsTheStoppedTurnsWork: a turn under way is stopped, and
+/// what it had written comes over: the handoff waits until the turn's end
+/// has committed it.
+#[tokio::test]
+async fn handoff_keeps_the_stopped_turns_work() {
+    let h = handoff_harness();
+    let src = h.start("write half.txt done so far\nhang").await;
+    let half = std::path::Path::new(&h.s().ws_path(&src)).join("half.txt");
+    wait_for("the turn's file", || half.exists()).await;
+    let res = h.handoff(&src).await;
+    file_is(&h.s().ws_path(&res.target_session.session_id), "half.txt", "done so far\n");
+    let f = h.last_turn(&src).failure;
+    assert_eq!(f.kind, FailureKind::FAILURE_KIND_INTERRUPTED, "the source's turn ended with {f:?}");
+}
+
+/// TestHandoffOfAnArchivedSession: an archived source has no worktree any
+/// more: its last snapshot stands in.
+#[tokio::test]
+async fn handoff_of_an_archived_session() {
+    let h = handoff_harness();
+    let src = h.start("write made.txt hello").await;
+    h.wait(&src, IDLE).await;
+    h.send(&src, "say no edits in this one").await;
+    h.wait(&src, IDLE).await;
+    h.s().archive(&h.p, &src).await.unwrap();
+    assert!(!h.s().ws_exists(&src), "the worktree is still there");
+    // The project's own folder is nobody's work here.
+    let proj = h.n.st.project("demo").unwrap().unwrap();
+    std::fs::write(std::path::Path::new(&proj.path).join("owners.txt"), "x\n").unwrap();
+    let res = h.handoff(&src).await;
+    file_is(&h.s().ws_path(&res.target_session.session_id), "made.txt", "hello\n");
+    let s = &res.summary.workspace_state;
+    assert!(s.contains("A made.txt") && !s.contains("owners.txt"), "the note:\n{s}");
+}
+
+/// TestHandoffKeepsTheBase: a source that changed nothing hands on the
+/// commit it was started at, not the project's default.
+#[tokio::test]
+async fn handoff_keeps_the_base() {
+    let h = handoff_harness();
+    let proj = h.n.st.project("demo").unwrap().unwrap();
+    let g = |args: &[&str]| crate::workspace::tests::git_out(&proj.path, args);
+    g(&["checkout", "-q", "-b", "side"]);
+    std::fs::write(std::path::Path::new(&proj.path).join("side.txt"), "side\n").unwrap();
+    g(&["add", "."]);
+    g(&["commit", "-q", "-m", "side"]);
+    g(&["checkout", "-q", "-"]);
+    let req = StartSessionRequest {
+        project_id: "demo".into(),
+        agent: "fake".into(),
+        prompt: "say hi".into(),
+        base_ref: "side".into(),
+        ..Default::default()
+    };
+    let id = h.s().start(&h.p, &req).await.unwrap().session_id;
+    h.wait(&id, IDLE).await;
+    let res = h.handoff(&id).await;
+    file_is(&h.s().ws_path(&res.target_session.session_id), "side.txt", "side\n");
+    let s = &res.summary.workspace_state;
+    assert!(s.contains("changed no files"), "the note:\n{s}");
+}
+
+/// TestHandoffInPlace: a source that works in place hands on its folder.
+#[tokio::test]
+async fn handoff_in_place() {
+    let h = handoff_harness();
+    let mut proj = h.n.st.project("demo").unwrap().unwrap();
+    proj.workspace = aide_identity::pb::Workspace::WORKSPACE_IN_PLACE.into();
+    h.n.st.put_project(&proj).unwrap();
+    let src = h.start("write made.txt hello").await;
+    h.wait(&src, IDLE).await;
+    let res = h.handoff(&src).await;
+    let to = h.row(&res.target_session.session_id);
+    assert!(
+        to.workspace == aide_identity::pb::Workspace::WORKSPACE_IN_PLACE && to.worktree == proj.path,
+        "the target works in {} ({:?}), want in place in {}",
+        to.worktree,
+        to.workspace,
+        proj.path
+    );
+    file_is(&proj.path, "made.txt", "hello\n");
+    let s = &res.summary.workspace_state;
+    assert!(s.contains("?? made.txt"), "the note:\n{s}");
+}
+
+/// TestHandoffTellsTheLatestHistory: the note's history is the end of the
+/// conversation, however long it is.
+#[tokio::test]
+async fn handoff_tells_the_latest_history() {
+    let h = handoff_harness();
+    let src = h.start("say first").await;
+    h.wait(&src, IDLE).await;
+    let l = h.s().live(&src).unwrap();
+    for _ in 0..600 {
+        let ev = SessionEvent {
+            kind: Some(Kind::AgentMessage(Box::new(aide_proto::aide::session::v1::AgentMessage {
+                text: "working".into(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+        h.s().emit(&l, ev);
+    }
+    h.send(&src, "say the latest").await;
+    h.wait(&src, IDLE).await;
+    let s = h.handoff(&src).await.summary;
+    assert!(
+        s.history_summary.contains("say the latest"),
+        "the history does not reach the last turn:\n{}",
+        s.history_summary
+    );
+}
+
+/// TestHandoffWaitsForTheTurn: a turn that does not stop is not handed off
+/// half-done.
+#[tokio::test]
+async fn handoff_waits_for_the_turn() {
+    let h = handoff_harness();
+    let src = h.start("say one").await;
+    h.wait(&src, IDLE).await;
+    let l = h.s().live(&src).unwrap();
+    l.mu.lock().unwrap().warming = true; // it never ends
+    let req = aide_proto::aide::session::v1::HandoffSessionRequest {
+        session_id: src.clone(),
+        target_agent: "codex".into(),
+        ..Default::default()
+    };
+    let res = h.s().handoff_until(&h.p, &req, Instant::now() + Duration::from_millis(300)).await;
+    assert!(res.is_err(), "handed off: {:?}", res.map(|r| r.target_session));
+    l.mu.lock().unwrap().warming = false;
+}
+
+// restart_and_rooms_test.go's restart (M3.4).
+
+/// `noRestartProvider`: the fake agent saying it can neither restart nor
+/// resume.
+struct NoRestart;
+
+#[async_trait::async_trait]
+impl aide_provider::Provider for NoRestart {
+    fn name(&self) -> String {
+        "norestart".into()
+    }
+    async fn discover(&self, check: aide_provider::Check) -> aide_provider::Info {
+        aide_provider::fake::Provider.discover(check).await
+    }
+    async fn start(
+        &self,
+        spec: aide_provider::StartSpec,
+    ) -> std::result::Result<aide_provider::Started, aide_provider::Error> {
+        aide_provider::fake::Provider.start(spec).await
+    }
+    fn observed_capabilities(&self) -> Option<(aide_provider::Capabilities, u32)> {
+        Some((aide_provider::Capabilities::default(), 0))
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+/// TestRestartSessionPIDChangeAndContextPreserved (工单 #258): a real
+/// subprocess (a fake pi): restart ends the old engine process and starts
+/// one with another PID, the session's id, workspace and history kept; an
+/// engine that can't is refused explicitly.
+#[cfg(unix)]
+#[tokio::test]
+async fn restart_changes_the_pid_and_keeps_the_context() {
+    let dir = tempfile::tempdir().unwrap();
+    let bin = dir.path().join("pi");
+    let script = r#"#!/bin/sh
+if [ "$1" = "--version" ]; then echo "pi 0.9.1"; exit 0; fi
+if [ "$1" = "--list-models" ]; then echo "anthropic/claude-sonnet-4-5"; exit 0; fi
+while IFS= read -r line; do
+  case "$line" in
+    *'"type":"get_state"'*)
+      echo '{"type":"response","command":"get_state","success":true,"data":{"sessionId":"pi-restart-1","sessionFile":"pi-restart-1.jsonl"}}'
+      ;;
+    *'"type":"prompt"'*)
+      echo '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","delta":"reply-ok"}}'
+      echo '{"type":"agent_end"}'
+      ;;
+  esac
+done
+"#;
+    aide_base::gofile::write_file(&bin, script.as_bytes(), 0o755).unwrap();
+    let pi: Arc<dyn aide_provider::Provider> =
+        Arc::new(aide_provider::pi::Provider::with_binary(bin.to_string_lossy().into_owned()));
+    let h = harness_with(Limits::default_limits(), vec![("pi", pi)]);
+    let sess = h.start_agent("pi", "turn one").await;
+    h.wait(&sess, IDLE).await;
+    let res = h.s().restart(&h.p, &sess).await.unwrap();
+    assert!(
+        res.previous_pid != 0 && res.new_pid != 0 && res.previous_pid != res.new_pid,
+        "expected distinct non-zero PIDs across restart, got prev={} new={}",
+        res.previous_pid,
+        res.new_pid
+    );
+    assert!(res.session.session_id == sess && res.session.project_id == "demo", "{:?}", res.session);
+    h.send(&sess, "turn two after restart").await;
+    h.wait(&sess, IDLE).await;
+    let (mut turn1, mut restarted, mut turn2) = (false, false, false);
+    for ev in h.events(&sess) {
+        match &ev.kind {
+            Some(Kind::UserMessage(u)) => {
+                turn1 |= u.text.contains("turn one");
+                turn2 |= u.text.contains("turn two after restart");
+            }
+            Some(Kind::SessionRestarted(r)) => {
+                restarted |= r.previous_pid == res.previous_pid && r.new_pid == res.new_pid;
+            }
+            _ => {}
+        }
+    }
+    assert!(turn1 && restarted && turn2, "turn1={turn1} restarted={restarted} turn2={turn2}\n{}", h.dump(&sess));
+
+    // An engine that can't is refused, not restarted silently.
+    let h2 = harness_with(
+        Limits::default_limits(),
+        vec![("norestart", Arc::new(NoRestart) as Arc<dyn aide_provider::Provider>)],
+    );
+    let id = h2.start_agent("norestart", "say hi").await;
+    h2.wait(&id, IDLE).await;
+    let e = h2.s().restart(&h2.p, &id).await.unwrap_err();
+    assert_eq!(
+        (e.code, aide_peer::reason::of(&e)),
+        (ErrorCode::FailedPrecondition, "restart_unsupported".into()),
+        "{e:?}"
+    );
+}
+
+// archivesync_test.go (M3.4).
+
+/// `archivingApp`: the fake agent with an app of its own that keeps
+/// whether each conversation is archived.
+#[derive(Default)]
+struct ArchivingApp {
+    app: StdMutex<HashMap<String, bool>>,
+}
+
+impl ArchivingApp {
+    fn set(&self, r: &str, v: bool) {
+        self.app.lock().unwrap().insert(r.into(), v);
+    }
+    fn is(&self, r: &str) -> bool {
+        self.app.lock().unwrap().get(r).copied().unwrap_or(false)
+    }
+}
+
+#[async_trait::async_trait]
+impl aide_provider::Provider for ArchivingApp {
+    fn name(&self) -> String {
+        "fake".into()
+    }
+    async fn discover(&self, check: aide_provider::Check) -> aide_provider::Info {
+        aide_provider::fake::Provider.discover(check).await
+    }
+    async fn start(
+        &self,
+        spec: aide_provider::StartSpec,
+    ) -> std::result::Result<aide_provider::Started, aide_provider::Error> {
+        aide_provider::fake::Provider.start(spec).await
+    }
+    fn as_archiver(&self) -> Option<&dyn aide_provider::Archiver> {
+        Some(self)
+    }
+    fn as_archive_reader(&self) -> Option<&dyn aide_provider::ArchiveReader> {
+        Some(self)
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+#[async_trait::async_trait]
+impl aide_provider::Archiver for ArchivingApp {
+    async fn archive(
+        &self,
+        r: &str,
+        archived: bool,
+        _env: Option<Vec<String>>,
+    ) -> std::result::Result<(), aide_provider::Error> {
+        self.set(r, archived);
+        Ok(())
+    }
+}
+
+impl aide_provider::ArchiveReader for ArchivingApp {
+    fn archived(&self, refs: &[String]) -> Option<HashMap<String, bool>> {
+        Some(refs.iter().map(|r| (r.clone(), self.is(r))).collect())
+    }
+}
+
+/// TestArchiveSync (工单 #67 rule 6): archived in Aide is archived in the
+/// agent's own app; archived or unarchived there by the owner, Aide
+/// follows at its next look; the first look only learns; what was seen is
+/// kept.
+#[tokio::test]
+async fn archive_sync() {
+    let app = Arc::new(ArchivingApp::default());
+    let h = harness_with(Limits::default_limits(), vec![("fake", app.clone() as Arc<dyn aide_provider::Provider>)]);
+    let owner = Principal::owner();
+    let id = h.start("hello").await;
+    h.wait(&id, IDLE).await;
+    let mut r = String::new();
+    wait_for("the provider ref", || {
+        r = h.n.st.session(&id).ok().flatten().map(|s| s.provider_ref).unwrap_or_default();
+        !r.is_empty()
+    })
+    .await;
+    let status = || h.s().get(&owner, &id).unwrap().status;
+    h.s().sync_archives().await; // the first look: learns, changes nothing
+    assert_ne!(status(), ARCHIVED, "archived at the first look");
+    // Archived in Aide: archived in the app too, and the next look leaves it so.
+    h.s().archive(&owner, &id).await.unwrap();
+    assert!(app.is(&r), "not archived in the app");
+    h.s().sync_archives().await;
+    assert_eq!(status(), ARCHIVED, "after a look");
+    // Unarchived in the app by the owner: Aide follows.
+    app.set(&r, false);
+    h.s().sync_archives().await;
+    assert_ne!(status(), ARCHIVED, "not unarchived after the app");
+    // Archived in the app: Aide follows again.
+    app.set(&r, true);
+    h.s().sync_archives().await;
+    assert_eq!(status(), ARCHIVED, "not archived after the app");
+    assert!(std::path::Path::new(&h.s().archive_seen_path()).exists(), "what was seen is not kept");
+}
+
+/// TestSessionRescueAndProviderErrorRecycle's rescue (agy_integration_test,
+/// M3.4), with the fake agent for Antigravity's: the rescued session works
+/// in a worktree of its own with the original's committed files, its
+/// package's secrets redacted and within budget, and says where it came
+/// from. (The uncommitted file the Go test also expects comes over with
+/// M3.3's copy of a worktree's changes.)
+#[tokio::test]
+async fn session_rescue() {
+    let mut h = harness(Limits::default_limits());
+    h.p = Principal::owner();
+    let secret = "sk-ant-api03-secretsecretsecretsecret123456";
+    let s1 = h.start(&format!("write saved.txt step1\nsay finished step 1 with {secret}")).await;
+    h.wait(&s1, IDLE).await;
+    let orig_wt = h.s().ws_path(&s1);
+    let req = aide_proto::aide::session::v1::RescueSessionRequest {
+        session_id: s1.clone(),
+        idempotency_key: "rescue-key-1".into(),
+        ..Default::default()
+    };
+    let starts = h.rec.starts.lock().unwrap().len();
+    let rescued = h.s().rescue(&h.p, &req).await.unwrap();
+    assert_eq!(rescued.rescued_from_session_id, s1);
+    h.wait(&rescued.session_id, IDLE).await;
+    let new_wt = h.s().ws_path(&rescued.session_id);
+    assert_ne!(new_wt, orig_wt, "the rescued session's worktree is its own");
+    file_is(&new_wt, "saved.txt", "step1\n");
+    let spec = h.rec.starts.lock().unwrap()[starts].clone();
+    assert!(!spec.prompt.contains(secret), "secret leaked into rescue prompt:\n{}", spec.prompt);
+    assert!(
+        spec.prompt.len() <= crate::rescue::MAX_RESCUE_BRIEF_BYTES + crate::kickoff::MAX_KICKOFF_PACK_BYTES + 256,
+        "rescue prompt exceeded budget: {} bytes",
+        spec.prompt.len()
+    );
+    let saw = h.events(&rescued.session_id).iter().any(|e| match &e.kind {
+        Some(Kind::SessionRescued(r)) => r.from_session_id == s1,
+        _ => false,
+    });
+    assert!(saw, "missing SessionRescued event on the rescued session:\n{}", h.dump(&rescued.session_id));
+    // Asked again with the same key: the same session.
+    assert_eq!(h.s().rescue(&h.p, &req).await.unwrap().session_id, rescued.session_id);
+}
+
+/// TestRollbackRefused's parts that come before M3.3's plan (M3.4): to
+/// the last turn, while a turn runs, and in place, refused; the in-place
+/// folder untouched.
+#[tokio::test]
+async fn rollback_refused() {
+    let h = harness(Limits::default_limits());
+    let rollback = async |id: &str, turn: u32| {
+        let req =
+            aide_proto::aide::session::v1::RollbackSessionRequest { session_id: id.into(), turn, ..Default::default() };
+        h.s().rollback(&h.p, &req).await
+    };
+    let id = h.start("write n.txt one\nsay 1").await;
+    h.wait(&id, IDLE).await;
+    let e = rollback(&id, 1).await.unwrap_err();
+    assert_eq!(e.code, ErrorCode::InvalidArgument, "to the last turn: {e:?}");
+    h.send(&id, "sleep 10s").await;
+    h.wait(&id, SessionStatus::SESSION_STATUS_RUNNING).await;
+    let e = rollback(&id, 0).await.unwrap_err();
+    assert!(
+        e.code == ErrorCode::FailedPrecondition && crate::text(&e).contains("interrupt it first"),
+        "while running: {e:?}"
+    );
+    h.s().interrupt_session(&h.p, &id).unwrap();
+    h.wait(&id, IDLE).await;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().to_string_lossy().into_owned();
+    h.n.st
+        .put_project(&Project {
+            id: "notes".into(),
+            path: path.clone(),
+            workspace: aide_identity::pb::Workspace::WORKSPACE_IN_PLACE.into(),
+            ..Default::default()
+        })
+        .unwrap();
+    let req = StartSessionRequest {
+        project_id: "notes".into(),
+        agent: "fake".into(),
+        prompt: "write x.txt x\nsay x".into(),
+        ..Default::default()
+    };
+    let ip = h.s().start(&h.p, &req).await.unwrap().session_id;
+    h.wait(&ip, IDLE).await;
+    h.send(&ip, "say y").await;
+    h.wait(&ip, IDLE).await;
+    let e = rollback(&ip, 1).await.unwrap_err();
+    assert!(e.code == ErrorCode::FailedPrecondition && crate::text(&e).contains("works in place"), "in place: {e:?}");
+    file_is(&path, "x.txt", "x\n");
+}

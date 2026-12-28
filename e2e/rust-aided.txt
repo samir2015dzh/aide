@@ -9,3 +9,8 @@ TestAgentsOnTheLoginShellsPath
 TestAidedStatusOnTheAppsDataFolder
 TestConfigExportApply
 TestEraseThisMachine
+#
+# M3.4
+TestArchiveKeepsUnsavedWorktree
+TestEraseEverything
+TestSessionLifecycle

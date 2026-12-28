@@ -107,6 +107,10 @@ mod agentsteady;
 mod agysessions;
 mod services_m52;
 // M3.4
+mod archivesync;
+mod handoff;
+mod rescue;
+mod restart;
 mod services_m34;
 mod workspace;
 mod workspacereq;

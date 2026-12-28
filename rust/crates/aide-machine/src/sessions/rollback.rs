@@ -1,7 +1,7 @@
 //! `sessions.go` 2237–2560: the entry points of a rollback (Rollback,
 //! PreviewRollback) and what they read of a session's turns. The plan of
 //! what a rollback does to the worktree, and the reset itself, are M3.3's
-//! and M3.4's (pending_m33, pending_m34).
+//! and M3.4's (pending_m33, workspace.rs).
 
 use aide_proto::aide::session::v1::{
     PreviewRollbackRequest, RollbackPreview, RollbackSessionRequest, RolledBack, TurnCompleted,
