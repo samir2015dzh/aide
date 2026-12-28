@@ -22,8 +22,9 @@ fn go_answers(cases: &[Value]) -> Vec<Value> {
     let gen_dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("aide-sys-goservice");
     let _ = std::fs::remove_dir_all(&gen_dir);
     go(&repo, &["run", "./rust/crates/aide-sys/tests/testdata/goservice", ".", gen_dir.to_str().unwrap()]);
-    go(&gen_dir, &["build", "-o", "goservice", "."]);
-    let mut child = Command::new(gen_dir.join("goservice"))
+    let exe = format!("goservice{}", std::env::consts::EXE_SUFFIX);
+    go(&gen_dir, &["build", "-o", &exe, "."]);
+    let mut child = Command::new(gen_dir.join(&exe))
         .arg(gen_dir.join("home"))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

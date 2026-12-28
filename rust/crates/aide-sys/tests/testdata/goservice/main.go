@@ -134,7 +134,11 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
-	goLine := regexp.MustCompile(`(?m)^go [0-9.]+$`).Find(mod)
+	// A checkout on Windows may end its lines with \r\n.
+	goLine := bytes.TrimSpace(regexp.MustCompile(`(?m)^go [0-9.]+\r?$`).Find(mod))
+	if len(goLine) == 0 {
+		fail(fmt.Errorf("no go line in %s", filepath.Join(repo, "go.mod")))
+	}
 	write(filepath.Join(dir, "go.mod"), []byte("module goservicegen\n\n"+string(goLine)+"\n"))
 	write(filepath.Join(dir, "main.go"), formatted)
 	legacyDir := filepath.Join(repo, "internal", "legacy")

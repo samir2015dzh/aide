@@ -149,7 +149,10 @@ fn add_column_and_failure_words() {
 #[test]
 fn special_chars_in_the_path_keep_the_pragmas() {
     let dir = TempDir::new("chars");
-    let path = dir.0.join("dir#1%20").join("a#b%20?.db");
+    // Go's test names a#b%20.db; ? (a URI's query, here a file's) is added
+    // where a file name may have it, which Windows' may not.
+    let name = if cfg!(windows) { "a#b%20.db" } else { "a#b%20?.db" };
+    let path = dir.0.join("dir#1%20").join(name);
     let db = open(&path, &["CREATE TABLE t (v INTEGER)"]).unwrap();
     assert!(path.exists());
     let mode: String = db.pragma_query_value(None, "journal_mode", |r| r.get(0)).unwrap();
