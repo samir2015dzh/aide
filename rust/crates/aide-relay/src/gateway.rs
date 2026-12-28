@@ -26,6 +26,7 @@ fn relay_error(e: ConnectError) -> RelayError {
         ErrorCode::ResourceExhausted => Code::ResourceExhausted,
         ErrorCode::FailedPrecondition => Code::FailedPrecondition,
         ErrorCode::NotFound => Code::NotFound,
+        ErrorCode::InvalidArgument => Code::InvalidArgument,
         _ => Code::Other,
     };
     RelayError { code, message: e.message.unwrap_or_default() }
@@ -85,6 +86,28 @@ impl aide_mcpgw::Relay for ForGateway {
             Some(s) if ours(&s, owner_id) => crate::messages::is_agent(&s, owner_id, inbox),
             _ => false,
         }
+    }
+
+    fn hook_message_states(&self, owner_id: &str, ids: &[String]) -> HashMap<String, String> {
+        match self.0.upgrade() {
+            Some(s) if ours(&s, owner_id) => s
+                .store
+                .message_states(ids)
+                .map(|m| m.into_iter().map(|(id, st)| (id, st.state)).collect())
+                .unwrap_or_default(),
+            _ => HashMap::new(),
+        }
+    }
+
+    fn deliver_hook_event(
+        &self,
+        owner_id: &str,
+        machine_id: &str,
+        id: &str,
+        ev: aide_proto::aide::inbox::v1::HookEvent,
+    ) -> Result<(), RelayError> {
+        let s = self.0.upgrade().ok_or_else(gone)?;
+        crate::messages::deliver_hook_event(&s, owner_id, machine_id, id, ev).map_err(relay_error)
     }
 
     fn inbox_waiting(&self, owner_id: &str, inbox: &str) -> usize {

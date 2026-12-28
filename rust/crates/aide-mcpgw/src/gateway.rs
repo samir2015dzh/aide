@@ -47,6 +47,7 @@ pub enum ErrorCode {
     ResourceExhausted,
     FailedPrecondition,
     NotFound,
+    InvalidArgument,
     Other,
 }
 
@@ -94,6 +95,19 @@ pub trait Relay: Send + Sync + 'static {
     /// `RingsWaiting`: the messages waiting in an inbox, by the doorbell
     /// their sender asked to ring ("" the agent's own).
     fn rings_waiting(&self, owner_id: &str, inbox: &str) -> HashMap<String, usize>;
+    /// `HookMessageStates`: what became of the messages hooks put in a
+    /// machine's inbox, by id (waiting, handed, held, handled, refused;
+    /// missing when not known).
+    fn hook_message_states(&self, owner_id: &str, ids: &[String]) -> HashMap<String, String>;
+    /// `DeliverHookEvent`: seals what a hook took to the machine's inbox,
+    /// as message id.
+    fn deliver_hook_event(
+        &self,
+        owner_id: &str,
+        machine_id: &str,
+        id: &str,
+        ev: aide_proto::aide::inbox::v1::HookEvent,
+    ) -> Result<(), RelayError>;
     /// How the gateway's agents reach this relay: in its own process
     /// (Go's in-process pipe to `relay.internal`).
     fn connector(&self) -> aide_peer::relayconn::Connector;
@@ -154,6 +168,7 @@ pub struct Gateway {
     pub(crate) limits: crate::tools::Limits,
     pub(crate) files: Mutex<crate::uploads::Uploads>,
     pub(crate) bells: crate::doorbells::Bells,
+    pub(crate) hook_locks: crate::hooks::HookLocks,
     pub(crate) webhooks: crate::fetch::Allowed,
     pub(crate) wake_page: String,
     stop: tokio::sync::watch::Sender<bool>,
@@ -251,6 +266,7 @@ impl Gateway {
             limits: crate::tools::Limits::default(),
             files: Mutex::new(crate::uploads::Uploads::default()),
             bells: crate::doorbells::Bells::default(),
+            hook_locks: crate::hooks::HookLocks::default(),
             webhooks: cfg.webhooks,
             wake_page: cfg.wake_page.clone(),
             stop: tokio::sync::watch::channel(false).0,
@@ -410,6 +426,24 @@ impl Gateway {
     {
         let path = req.uri().path().to_string();
         let method = req.method().clone();
+        if let Some((id, receipt)) = hook_path(&path) {
+            let Some(receipt) = receipt else {
+                if method != Method::POST {
+                    return Ok(web::boxed(method_not_allowed("POST")));
+                }
+                let (h, limit) = match self.hook_before_body(id, req.headers()) {
+                    Ok(x) => x,
+                    Err(r) => return Ok(web::boxed(r)),
+                };
+                let (parts, body) = req.into_parts();
+                let body = read_capped(body, limit + 1).await;
+                return Ok(web::boxed(self.handle_hook(h, limit, &parts.headers, body)));
+            };
+            if method != Method::GET && method != Method::HEAD {
+                return Ok(web::boxed(method_not_allowed("GET, HEAD")));
+            }
+            return Ok(web::boxed(self.handle_hook_receipt(id, receipt, req.headers())));
+        }
         let prm = "/.well-known/oauth-protected-resource";
         // (method or any, limit of what is read of the body)
         let route: Option<(Option<Method>, usize)> = match path.as_str() {
@@ -476,6 +510,20 @@ impl Gateway {
             _ => self.handle_prm(),
         };
         Ok(web::boxed(resp))
+    }
+}
+
+/// `POST /hooks/{id}`, `GET /hooks/{id}/receipts/{receipt}`: the hook's id,
+/// and the receipt's.
+fn hook_path(path: &str) -> Option<(&str, Option<&str>)> {
+    let rest = path.strip_prefix("/hooks/")?;
+    let seg = |s: &str| !s.is_empty() && !s.contains('/');
+    match rest.split_once('/') {
+        None => seg(rest).then_some((rest, None)),
+        Some((id, r)) => {
+            let receipt = r.strip_prefix("receipts/")?;
+            (seg(id) && seg(receipt)).then_some((id, Some(receipt)))
+        }
     }
 }
 

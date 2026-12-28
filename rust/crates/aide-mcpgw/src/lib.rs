@@ -21,6 +21,7 @@ mod doorbells;
 mod gojson;
 mod gourl;
 mod goval;
+mod hooks;
 mod inbox;
 mod mcp;
 mod oauth;

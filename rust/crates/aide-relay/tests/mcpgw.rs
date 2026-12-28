@@ -63,9 +63,15 @@ async fn request(base: &str, method: &str, path: &str, headers: &[(&str, &str)],
     }
     req += "\r\n";
     req += body;
-    s.write_all(req.as_bytes()).await.unwrap();
+    // A server may answer before it read a body it refuses, and reset the
+    // connection once it answered: what it answered counts.
+    if let Err(e) = s.write_all(req.as_bytes()).await {
+        assert!(matches!(e.kind(), std::io::ErrorKind::ConnectionReset | std::io::ErrorKind::BrokenPipe), "{e}");
+    }
     let mut raw = Vec::new();
-    s.read_to_end(&mut raw).await.unwrap();
+    if let Err(e) = s.read_to_end(&mut raw).await {
+        assert!(e.kind() == std::io::ErrorKind::ConnectionReset && !raw.is_empty(), "{e}");
+    }
     let split = raw.windows(4).position(|w| w == b"\r\n\r\n").expect("a response head");
     let head = String::from_utf8(raw[..split].to_vec()).unwrap();
     let mut rest = raw[split + 4..].to_vec();
@@ -117,6 +123,10 @@ const HEADERS: &[&str] = &[
     "x-content-type-options",
     "x-frame-options",
 ];
+
+/// The headers compared of the hooks' answers.
+const HOOK_HEADERS: &[&str] =
+    &["allow", "cache-control", "content-type", "retry-after", "www-authenticate", "x-content-type-options"];
 
 /// The headers compared of the MCP endpoint's answers.
 const MCP_HEADERS: &[&str] = &[
@@ -1131,6 +1141,235 @@ async fn mcp_script(s: &mut Side, at: &str) {
     rpc(s, "new: future version", at, "2099-01-01", &[("Mcp-Method", "tools/list")], &future).await;
 }
 
+/// HMAC-SHA256, as GitHub signs its deliveries.
+fn hmac_sha256(key: &[u8], msg: &[u8]) -> String {
+    let mut k = [0u8; 64];
+    if key.len() > 64 {
+        k[..32].copy_from_slice(&Sha256::digest(key));
+    } else {
+        k[..key.len()].copy_from_slice(key);
+    }
+    let pad = |b: u8| k.iter().map(|x| x ^ b).collect::<Vec<u8>>();
+    let inner = Sha256::digest([pad(0x36), msg.to_vec()].concat());
+    let outer = Sha256::digest([pad(0x5c), inner.to_vec()].concat());
+    outer.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+const GENERIC_HOOK: &str = "hk_01genericgenericgeneric000";
+const GITHUB_HOOK: &str = "hk_01githubgithubgithub000000";
+const BUSY_HOOK: &str = "hk_01busybusybusybusybusybusy";
+const HOOK_TOKEN: &str = "generic-token-1234";
+const HOOK_SECRET: &str = "github-secret-5678";
+
+/// A GitHub delivery, signed with the hook's secret.
+async fn gh(s: &mut Side, path: &str, label: &str, event: &str, body: &str) -> Answer {
+    let sig = format!("sha256={}", hmac_sha256(HOOK_SECRET.as_bytes(), body.as_bytes()));
+    let mut h = vec![("Content-Type", "application/json"), ("X-Hub-Signature-256", sig.as_str())];
+    if !event.is_empty() {
+        h.push(("X-GitHub-Event", event));
+    }
+    h.push(("X-GitHub-Delivery", label));
+    s.ask(label, "POST", path, &h, body).await
+}
+
+/// The machine's hooks, put in a gateway's store (Go's or this one's; each
+/// reads the other's) as RegisterHook keeps them.
+fn put_hooks(dir: &Path, owner: &str, machine: &str) {
+    let store = aide_mcpgw::Store::open(&dir.join("mcp.db")).unwrap();
+    let vault = aide_mcpgw::Vault::key_file(&dir.join("mcp-vault.key"), false).unwrap();
+    let hook = |id: &str, kind: &str, token: &str| aide_mcpgw::Hook {
+        id: id.into(),
+        owner_id: owner.into(),
+        machine_id: machine.into(),
+        kind: kind.into(),
+        name: "Deploys".into(),
+        token_hash: Sha256::digest(token.as_bytes()).to_vec(),
+        sealed_secret: (kind == "github")
+            .then(|| vault.seal(token.as_bytes(), format!("aide-hook:{id}").as_bytes()).unwrap()),
+        created_at: 1_700_000_000_000,
+        updated_at: 1_700_000_000_000,
+    };
+    store.put_hook(&hook(GENERIC_HOOK, "generic", HOOK_TOKEN)).unwrap();
+    store.put_hook(&hook(GITHUB_HOOK, "github", HOOK_SECRET)).unwrap();
+    store.put_hook(&hook(BUSY_HOOK, "generic", HOOK_TOKEN)).unwrap();
+}
+
+/// What the hooks put in the machine's inbox, opened with its key: each
+/// event as the chat gets it, in the order they came.
+fn hook_events(relay_db: &Path, key: &[u8], machine: &str) -> Vec<String> {
+    let db = rusqlite::Connection::open(relay_db).unwrap();
+    let mut q = db
+        .prepare("SELECT id, sealed FROM messages WHERE sender LIKE 'hook:%' AND sealed IS NOT NULL ORDER BY received_at, rowid")
+        .unwrap();
+    let rows: Vec<(String, Vec<u8>)> =
+        q.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(Result::unwrap).collect();
+    rows.into_iter()
+        .map(|(id, sealed)| {
+            let m: aide_proto::aide::inbox::v1::SignedMessage =
+                aide_identity::open_message(key, machine, &id, &sealed).unwrap();
+            let e = m.hook_event.as_option().unwrap();
+            format!("{} {} {} {} test={}\n{}", e.hook_id, e.receipt_id == id, e.source, e.event, e.test, e.text)
+        })
+        .collect()
+}
+
+/// The owner of the gateway's one connection.
+fn owner_of(dir: &Path) -> String {
+    let store = aide_mcpgw::Store::open(&dir.join("mcp.db")).unwrap();
+    store.list_connections(&aide_mcpgw::ConnectionFilter::default()).unwrap()[0].owner_id.clone()
+}
+
+/// Inbound webhooks (R1c-5): the endpoint's answers, with the machine away
+/// (its messages wait).
+async fn hook_script(s: &mut Side) {
+    let mh = s.headers;
+    s.headers = HOOK_HEADERS;
+    let generic = format!("/hooks/{GENERIC_HOOK}");
+    let github = format!("/hooks/{GITHUB_HOOK}");
+    let auth = format!("Bearer {HOOK_TOKEN}");
+    let json = |extra: &[(&'static str, &'static str)]| {
+        let mut h = vec![("Content-Type", "application/json")];
+        h.extend_from_slice(extra);
+        h
+    };
+    s.ask("hook: not an id", "POST", "/hooks/nope", &[], "{}").await;
+    s.ask("hook: no such hook", "POST", "/hooks/hk_00000000000000000000000000", &[], "{}").await;
+    s.ask("hook: GET", "GET", &generic, &[], "").await;
+    s.ask("hook: deeper", "POST", &format!("{generic}/x"), &[], "").await;
+    s.ask("hook: no token", "POST", &generic, &json(&[]), r#"{"message":"hi"}"#).await;
+    s.ask("hook: wrong token", "POST", &generic, &[("Authorization", "Bearer nope")], r#"{"message":"hi"}"#).await;
+    s.ask("hook: bearer lowercase", "POST", &generic, &[("Authorization", "bearer generic-token-1234")], "x").await;
+    let a = auth.as_str();
+    let first = s
+        .ask(
+            "hook: json",
+            "POST",
+            &generic,
+            &[("Authorization", a), ("Content-Type", "application/json"), ("Idempotency-Key", "deploy-1")],
+            r#"{"title":" v1.4.2 已上线 ","message":"生产部署完成","url":"https://example.com/d/1","event":"deploy"}"#,
+        )
+        .await;
+    s.ask(
+        "hook: json again",
+        "POST",
+        &generic,
+        &[("Authorization", a), ("Content-Type", "application/json"), ("Idempotency-Key", "deploy-1")],
+        r#"{"message":"another"}"#,
+    )
+    .await;
+    s.ask("hook: text", "POST", &generic, &[("Authorization", a), ("X-Event-Type", "  note  ")], "  just text \n")
+        .await;
+    s.ask("hook: text, padded token", "POST", &generic, &[("Authorization", "Bearer  generic-token-1234 ")], "t").await;
+    s.ask("hook: empty", "POST", &generic, &[("Authorization", a)], "  ").await;
+    s.ask("hook: json, no type", "POST", &generic, &[("Authorization", a)], r#" {"text":"from text"}"#).await;
+    s.ask("hook: json, bad", "POST", &generic, &[("Authorization", a), ("Content-Type", "application/json")], "{")
+        .await;
+    s.ask("hook: json, nothing", "POST", &generic, &[("Authorization", a), ("Content-Type", "application/json")], "{}")
+        .await;
+    s.ask("hook: json, null", "POST", &generic, &[("Authorization", a), ("Content-Type", "application/json")], "null")
+        .await;
+    s.ask("hook: json, a list", "POST", &generic, &[("Authorization", a), ("Content-Type", "text/x+json")], "[1]")
+        .await;
+    s.ask(
+        "hook: json, a number",
+        "POST",
+        &generic,
+        &[("Authorization", a), ("Content-Type", "application/json")],
+        r#"{"message":5}"#,
+    )
+    .await;
+    s.ask(
+        "hook: json, folded names",
+        "POST",
+        &generic,
+        &[("Authorization", a), ("Content-Type", "application/json; charset=utf-8")],
+        r#"{"MESSAGE":"one","Message":"two","URL":"ftp://x","Event":"","other":[1]}"#,
+    )
+    .await;
+    s.ask(
+        "hook: json, trailing",
+        "POST",
+        &generic,
+        &[("Authorization", a), ("Content-Type", "application/json")],
+        r#"{"message":"x"} 1"#,
+    )
+    .await;
+    let big = "x".repeat(64 * 1024 + 1);
+    s.ask("hook: too big", "POST", &generic, &[("Authorization", a)], &big).await;
+    let receipt =
+        serde_json::from_str::<serde_json::Value>(&first.body).unwrap()["receipt"].as_str().unwrap_or("").to_string();
+    let rpath = format!("{generic}/receipts/{receipt}");
+    s.ask("receipt: no token", "GET", &rpath, &[], "").await;
+    s.ask("receipt", "GET", &rpath, &[("Authorization", a)], "").await;
+    s.ask("receipt: HEAD", "HEAD", &rpath, &[("Authorization", a)], "").await;
+    s.ask("receipt: POST", "POST", &rpath, &[("Authorization", a)], "").await;
+    s.ask("receipt: none", "GET", &format!("{generic}/receipts/msg_x"), &[("Authorization", a)], "").await;
+    s.ask(
+        "receipt: another hook's",
+        "GET",
+        &format!("/hooks/{BUSY_HOOK}/receipts/{receipt}"),
+        &[("Authorization", a)],
+        "",
+    )
+    .await;
+
+    // GitHub's.
+    s.ask("github: unsigned", "POST", &github, &json(&[("X-GitHub-Event", "ping")]), "{}").await;
+    s.ask("github: badly signed", "POST", &github, &json(&[("X-Hub-Signature-256", "sha256=00")]), "{}").await;
+    s.ask("github: odd hex", "POST", &github, &json(&[("X-Hub-Signature-256", "sha256=0")]), "{}").await;
+    gh(s, &github, "github: no event", "", "{}").await;
+    gh(s, &github, "github: not json", "ping", "nope").await;
+    gh(s, &github, "github: a list", "ping", "[]").await;
+    gh(s, &github, "github: null", "ping", "null").await;
+    gh(s, &github, "github: ping", "ping", r#"{"zen":"Keep it simple.","hook":{"type":"Repository","id":42,"events":["push","issues"]},"repository":{"full_name":"o/r"}}"#).await;
+    gh(s, &github, "github: push", "push", r###"{"ref":"refs/heads/main","forced":true,"compare":"https://github.com/o/r/compare/a...b","pusher":{"name":"ann"},"sender":{"login":"ann-gh"},"repository":{"full_name":"o/r"},"commits":[{"id":"0123456789abcdef","message":"## **Fix** the thing\n\nbody"},{"id":"abc","message":"two"},{"id":"3"},{"id":"4"},{"id":"5"},{"id":"6"},{"id":"7"}]}"###).await;
+    gh(s, &github, "github: merged", "pull_request", r#"{"action":"closed","pull_request":{"number":7,"merged":true,"title":"Add   the\nthing","html_url":"https://github.com/o/r/pull/7"},"sender":{"login":"bob"}}"#).await;
+    gh(s, &github, "github: review", "pull_request_review", r#"{"action":"submitted","pull_request":{"number":7.0,"title":"T"},"review":{"state":"approved","body":"  lgtm  ","html_url":"https://x/r"},"sender":{"login":"cy"}}"#).await;
+    gh(s, &github, "github: review comment", "pull_request_review_comment", r#"{"action":"created","pull_request":{"number":1e2},"comment":{"body":" nit ","html_url":"https://x/c"},"sender":{"login":"d"}}"#).await;
+    gh(
+        s,
+        &github,
+        "github: issue",
+        "issues",
+        r#"{"action":"opened","issue":{"number":3,"title":"Bug","html_url":"https://x/i"},"sender":{"login":"e"}}"#,
+    )
+    .await;
+    gh(s, &github, "github: issue comment", "issue_comment", r#"{"action":"created","issue":{"number":3,"title":"Bug"},"comment":{"body":"me too","html_url":"https://x/ic"},"sender":{"login":"f"}}"#).await;
+    gh(s, &github, "github: workflow", "workflow_run", r###"{"action":"completed","workflow_run":{"name":"ci","status":"completed","conclusion":"failure","head_branch":"main","display_title":"## Fix\nmore","html_url":"https://x/w"}}"###).await;
+    gh(
+        s,
+        &github,
+        "github: check run",
+        "check_run",
+        r#"{"action":"completed","check_run":{"status":"completed","html_url":"https://x/cr"}}"#,
+    )
+    .await;
+    gh(s, &github, "github: release", "release", r#"{"action":"published","release":{"tag_name":"v1","name":"One","html_url":"https://x/rel"},"sender":{"login":"g"}}"#).await;
+    gh(s, &github, "github: other", " star ", r#"{"action":"created","sender":{"login":"h"}}"#).await;
+    gh(s, &github, "github: ping again", "ping", r#"{"zen":"Keep it simple.","hook":{"type":"Repository","id":42,"events":["push","issues"]},"repository":{"full_name":"o/r"}}"#).await;
+    let big = format!(r#"{{"zen":"{}"}}"#, "z".repeat(2 << 20));
+    let sig = format!("sha256={}", hmac_sha256(HOOK_SECRET.as_bytes(), big.as_bytes()));
+    s.ask("github: too big", "POST", &github, &[("X-GitHub-Event", "ping"), ("X-Hub-Signature-256", &sig)], &big).await;
+    let secret_auth = format!("Bearer {HOOK_SECRET}");
+    s.ask("github: receipt, the token", "GET", &format!("{github}/receipts/msg_x"), &[("Authorization", a)], "").await;
+    s.ask(
+        "github: receipt, the secret",
+        "GET",
+        &format!("{github}/receipts/msg_x"),
+        &[("Authorization", &secret_auth)],
+        "",
+    )
+    .await;
+
+    // At most 30 a minute a hook.
+    let busy = format!("/hooks/{BUSY_HOOK}");
+    for _ in 0..30 {
+        request(&s.base, "POST", &busy, &[("Authorization", a)], "busy").await;
+    }
+    s.ask("hook: the 31st in a minute", "POST", &busy, &[("Authorization", a)], "busy").await;
+    s.headers = mh;
+}
+
 /// Whether any receipt in v still waits for its recipient.
 fn waits(v: &serde_json::Value) -> bool {
     match v {
@@ -1260,6 +1499,30 @@ async fn the_mcp_server_answers_as_go() {
     mcp_script(&mut go, &go_at).await;
     mcp_script(&mut rust, &rust_at).await;
 
+    // The machines go; what hooks bring waits for them, sealed with their
+    // inbox keys.
+    let inbox_key =
+        |m: &serde_json::Value| std::fs::read(Path::new(m["dir"].as_str().unwrap()).join("m1/keys/inbox.key")).unwrap();
+    let (go_key, rust_key) = (inbox_key(&gmi), inbox_key(&rmi));
+    for m in [&mut gm, &mut rm] {
+        drop(m.stdin.take());
+        let _ = m.wait().await;
+    }
+    let go_dir = PathBuf::from(info["dir"].as_str().unwrap());
+    put_hooks(&go_dir, &owner_of(&go_dir), gmi["machineId"].as_str().unwrap());
+    put_hooks(dir.path(), &owner_of(dir.path()), rmi["machineId"].as_str().unwrap());
+    hook_script(&mut go).await;
+    hook_script(&mut rust).await;
+    let ge = hook_events(&go_dir.join("relay.db"), &go_key, gmi["machineId"].as_str().unwrap());
+    let re = hook_events(&dir.path().join("relay.db"), &rust_key, rmi["machineId"].as_str().unwrap());
+    assert!(ge.len() > 20, "the events the hooks took: {}", ge.len());
+    if std::env::var_os("MCP_DUMP").is_some() {
+        for e in &ge {
+            eprintln!("── event\n{e}\n");
+        }
+    }
+    assert_eq!(ge, re, "the events as the machine gets them");
+
     let g: Vec<(String, String)> = go.renamed().into_iter().map(|(l, t)| (l, settle(&t, &gmi))).collect();
     let r: Vec<(String, String)> = rust.renamed().into_iter().map(|(l, t)| (l, settle(&t, &rmi))).collect();
     if std::env::var_os("MCP_DUMP").is_some() {
@@ -1275,8 +1538,6 @@ async fn the_mcp_server_answers_as_go() {
         }
     }
     assert!(wrong.is_empty(), "{} of {} answers differ:\n{}", wrong.len(), g.len(), wrong.join("\n"));
-    for m in [&mut gm, &mut rm, &mut child] {
-        drop(m.stdin.take());
-        let _ = m.wait().await;
-    }
+    drop(child.stdin.take());
+    let _ = child.wait().await;
 }
