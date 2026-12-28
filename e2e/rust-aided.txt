@@ -78,3 +78,10 @@ TestClaudeSignInIsWhatSessionsRun
 TestClaudeUsageFromClaudeCodeCache
 TestClaudeUsageSaysWhy
 TestCodexTurnUsage
+#
+# M4.1
+TestACPQuotaExceededResetTime
+TestAndroidAutoResumeSwitch
+TestBatch253To269EndToEnd
+TestQuotaResetShown
+TestQuotaWarmupDailyWithoutAReading

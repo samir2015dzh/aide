@@ -432,7 +432,7 @@ impl Sessions {
         let effort = if r.effort.is_empty() { r.agent_effort.clone() } else { r.effort.clone() };
         let cache_status = if r.agent == "antigravity" {
             let ctx = r.progress.usage.as_option().map_or(0, |u| u.context_tokens);
-            crate::pending_m41::live_cache_status(ctx, &meta, SystemTime::now())
+            Some(crate::cachewarm::live_cache_status(ctx, &meta, SystemTime::now()))
         } else {
             None
         };
@@ -497,14 +497,16 @@ impl Sessions {
     /// `quotaResumeAtOf`: when session id is resumed after its quota
     /// resets; none when no such resume is scheduled (工单 #293).
     pub(crate) fn quota_resume_at_of(&self, id: &str) -> Option<buffa_types::google::protobuf::Timestamp> {
-        crate::pending_m41::quota_resume_at(id).map(Into::into)
+        self.machine().and_then(|n| n.quota_resume_at(id)).map(Into::into)
     }
 
     /// `failureProto`: f for the API, with when it can be tried again, as
     /// far as the machine knows it now (工单 #293).
     pub(crate) fn failure_proto(&self, agent: &str, f: &Failure) -> aide_proto::aide::session::v1::Failure {
         let mut pf = f.proto();
-        crate::pending_m41::stamp_reset(agent, &mut pf, SystemTime::now());
+        if let Some(n) = self.machine() {
+            n.stamp_reset(agent, &mut pf, SystemTime::now());
+        }
         pf
     }
 

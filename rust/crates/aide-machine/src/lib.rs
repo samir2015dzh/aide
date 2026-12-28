@@ -82,7 +82,6 @@ mod receiptack;
 mod sessionmeta;
 mod sessions;
 // M1.4: the stand-ins later batches replace.
-mod pending_m41;
 mod pending_m51;
 mod pending_m53;
 // M1.5
@@ -244,3 +243,12 @@ mod passive;
 mod services_m42;
 #[cfg(test)]
 mod tests_m42;
+
+// M4.1: quota warm-up and recovery, the prompt cache's warm-up.
+mod cachewarm;
+mod quotarecovery;
+mod quotareset;
+mod quotawarm;
+mod services_m41;
+#[cfg(test)]
+mod tests_m41;

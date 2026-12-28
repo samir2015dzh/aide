@@ -412,6 +412,19 @@ impl Machine {
         let (n, ns2, e2) = (self.clone(), ns.clone(), e.clone());
         crate::sessions::go(async move { n.session_news(&ns2, &e2, oc.as_ref()).await });
         self.room_turn(ns, e); // a session that talks for a room (rooms.rs)
+        if let Some(Kind::TurnCompleted(tc)) = &e.kind {
+            // M4.2, M4.1: the usage read again after it, and the window it
+            // starts (工单 #222).
+            let mut tot = tc.usage.as_option().map_or(0, |u| u.input_tokens + u.output_tokens);
+            if let Some(l) = self.sessions.live(&ns.id) {
+                let st = l.mu.lock().unwrap();
+                if let Some(pu) = st.row.progress.usage.as_option() {
+                    tot = tot.max(pu.input_tokens + pu.output_tokens);
+                }
+            }
+            self.note_session_usage_activity(&ns.id, &ns.agent, tot, true);
+            self.note_real_turn(&ns.agent);
+        }
     }
 
     /// `sessionNews`: writes the agent that asked for a turn how it went,
