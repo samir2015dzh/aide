@@ -291,13 +291,19 @@ impl Sessions {
             return;
         }
         // The account it started with, resumed or not (工单 #191).
-        match crate::pending_m42::account_env(&agent, &account) {
-            Ok(extra) => spec.env.extend(extra.unwrap_or_default()),
+        // Held while the agent starts with it, to the end here, when its
+        // process is the session's or did not start: never removed under
+        // it.
+        let _hold = match self.account_env(&agent, &account) {
+            Ok(a) => {
+                spec.env.extend(a.env);
+                a.hold
+            }
             Err(e) => {
-                self.start_fail(&l, &cancel, aide_provider::Error::new(crate::text(&e)));
+                self.start_fail(&l, &cancel, e);
                 return;
             }
-        }
+        };
         crate::pending_m53::note_dsh_shell(&self, &agent, &spec.new_ref, !spec.new_ref.is_empty());
         let resuming = !spec.resume_ref.is_empty();
         let mut started = self.start_agent(&n, &agent, &cancel, spec.clone()).await;
@@ -675,11 +681,11 @@ impl Sessions {
             }
             _ => {}
         }
-        if crate::pending_m42::off_turn_output(&e) {
-            let mut st = l.mu.lock().unwrap();
+        if crate::burnmonitor::off_turn_output(&e) {
+            let st = l.mu.lock().unwrap();
             let s = st.row.status;
             if !turn_active(s) && s != QUEUED && s != PREPARING {
-                crate::pending_m42::note_off_turn(&mut st, SystemTime::now());
+                self.note_off_turn(&l.id, SystemTime::now(), &aide_provider::Usage::default());
             }
         }
         match e.kind {
@@ -1583,11 +1589,9 @@ impl Sessions {
         let Some(n) = self.machine() else { return };
         match f.map(|f| f.kind.as_known()) {
             Some(Some(FailureKind::FAILURE_KIND_AUTH)) => {
-                crate::pending_m42::session_signed_in(&n, agent, account, false, &f.unwrap().message)
+                n.session_signed_in(agent, account, false, &f.unwrap().message)
             }
-            None | Some(Some(FailureKind::FAILURE_KIND_UNSPECIFIED)) => {
-                crate::pending_m42::session_signed_in(&n, agent, account, true, "")
-            }
+            None | Some(Some(FailureKind::FAILURE_KIND_UNSPECIFIED)) => n.session_signed_in(agent, account, true, ""),
             _ => {}
         }
     }

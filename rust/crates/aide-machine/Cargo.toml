@@ -56,3 +56,8 @@ tokio = { version = "1", features = ["full"] }
 # M3.4: restart_and_rooms_test's restart runs a fake pi subprocess.
 [target.'cfg(unix)'.dev-dependencies]
 aide-provider = { path = "../aide-provider", features = ["pi"] }
+
+# M4.2: Claude Code's sign-in from Aide and its plan usage's sources
+# (always on: a target table only so this stays an append).
+[target.'cfg(all())'.dependencies]
+aide-provider = { path = "../aide-provider", features = ["claude"] }

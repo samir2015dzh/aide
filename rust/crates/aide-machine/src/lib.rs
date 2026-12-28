@@ -83,7 +83,6 @@ mod sessionmeta;
 mod sessions;
 // M1.4: the stand-ins later batches replace.
 mod pending_m41;
-mod pending_m42;
 mod pending_m51;
 mod pending_m53;
 // M1.5
@@ -232,3 +231,16 @@ mod hooks;
 mod notify;
 mod questions;
 mod services_m35;
+
+// M4.2: usage, accounts, logins, agent updates.
+mod accountusage;
+mod agentaccounts;
+mod agentlogin;
+mod agentupdate;
+mod burnmonitor;
+mod claudeusage;
+mod m4_2_status;
+mod passive;
+mod services_m42;
+#[cfg(test)]
+mod tests_m42;

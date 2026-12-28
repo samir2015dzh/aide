@@ -68,3 +68,13 @@ TestMergeRepointsGrantsAndContacts
 TestOwnMacWithoutRelay
 TestUserJourney
 TestWorkspaceRequests
+#
+# M4.2
+TestAccountUsageEachAccount
+TestAgentUpdateOutlivesItsCaller
+TestBatch205_219_ArchiveSearchAndBurnMonitor
+TestClaudeLoginFromAide
+TestClaudeSignInIsWhatSessionsRun
+TestClaudeUsageFromClaudeCodeCache
+TestClaudeUsageSaysWhy
+TestCodexTurnUsage
