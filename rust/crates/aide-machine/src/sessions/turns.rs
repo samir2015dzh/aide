@@ -741,7 +741,7 @@ impl Sessions {
             EventKind::Question => {
                 if let Some(q) = e.question.take() {
                     self.store_draft(l);
-                    crate::pending_m35::ask(self, l, ps, q).await;
+                    self.ask(l, ps, q).await;
                 }
             }
             EventKind::ToolCall => {
@@ -1234,7 +1234,7 @@ impl Sessions {
     /// short).
     pub(crate) async fn finish_turn(&self, l: &Arc<Live>, e: Event, status: SessionStatus) {
         self.store_draft(l); // a reply cut short stays as far as it got
-        crate::pending_m35::drop_questions(self, l);
+        self.drop_questions(l);
         let (id, turn, repo, agent, account, model, agent_model, shown, work_dir, in_place, edits, turn_started) = {
             let mut st = l.mu.lock().unwrap();
             st.resumed_start = false;

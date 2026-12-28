@@ -97,7 +97,10 @@ impl Sessions {
                 }
             } else if st == WAITING_INPUT {
                 // Not stalled: waiting for an answer.
-                crate::pending_m35::expire_questions(self, &l, now);
+                if let Some(me) = self.arc() {
+                    let l = l.clone();
+                    go(async move { me.expire_questions(&l, now).await });
+                }
             } else if st == RUNNING {
                 if let Some(mut f) = self.stalled(&l, ps.as_ref(), now) {
                     // What it was doing goes with the failure, or nobody can

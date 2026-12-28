@@ -68,7 +68,7 @@ impl Machine {
             (cur, close)
         };
         let _ = self.st.set_proto(K_REVOCATIONS, &cur);
-        self.prune_push_targets();
+        self.prune_push_targets(&cur.revoked_device_keys);
         for t in close {
             t.cancel();
         }

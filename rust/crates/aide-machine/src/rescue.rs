@@ -287,7 +287,7 @@ pub(crate) async fn build_rescue_package(
     }
     if started_turns > completed_turns
         || orig.status == SessionStatus::SESSION_STATUS_CRASHED
-        || crate::pending_m35::turn_active(orig.status)
+        || crate::questions::turn_active(orig.status)
     {
         interrupted = true;
     }

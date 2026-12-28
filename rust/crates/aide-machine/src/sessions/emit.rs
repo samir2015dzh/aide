@@ -37,7 +37,7 @@ pub(crate) struct NoticeSession {
 }
 
 impl NoticeSession {
-    fn of(id: &str, st: &LiveState) -> NoticeSession {
+    pub(crate) fn of(id: &str, st: &LiveState) -> NoticeSession {
         NoticeSession {
             id: id.into(),
             title: st.row.title.clone(),
