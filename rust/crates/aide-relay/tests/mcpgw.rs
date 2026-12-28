@@ -740,6 +740,7 @@ async fn the_authorization_server_keeps_its_limits() {
         })),
         webhooks: aide_mcpgw::fetch::Allowed::Doorbell,
         wake_page: String::new(),
+        trace: vec![],
     })
     .unwrap();
     server.set_gateway(g.clone());

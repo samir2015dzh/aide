@@ -142,6 +142,9 @@ pub struct Config {
     /// Where an owner sets up a doorbell from an agent's link, its code
     /// appended (`WakePage`); "": the Aide app, or the relay's page.
     pub wake_page: String,
+    /// The connection, account or owner ids whose MCP requests are logged
+    /// (the relay's AIDE_MCP_TRACE: trace.rs).
+    pub trace: Vec<String>,
 }
 
 pub(crate) struct CachedKey {
@@ -173,6 +176,9 @@ pub struct Gateway {
     pub(crate) hook_locks: crate::hooks::HookLocks,
     pub(crate) webhooks: crate::fetch::Allowed,
     pub(crate) wake_page: String,
+    pub(crate) trace: std::collections::HashSet<String>,
+    /// The work run apart that Close waits for (`work`).
+    work: tokio_util::task::TaskTracker,
     stop: tokio::sync::watch::Sender<bool>,
     looping: Mutex<Option<tokio::task::JoinHandle<()>>>,
 }
@@ -185,6 +191,8 @@ pub(crate) struct State {
     pub dcr: HashMap<String, Vec<i64>>,
     /// Each connection's peer and when it was last used.
     pub peers: HashMap<String, (Arc<aide_cli::Peer>, i64)>,
+    /// Close began: nothing more runs apart.
+    pub closing: bool,
 }
 
 /// A connection's lock, held: unlocked when dropped.
@@ -272,6 +280,8 @@ impl Gateway {
             hook_locks: crate::hooks::HookLocks::default(),
             webhooks: cfg.webhooks,
             wake_page: cfg.wake_page.clone(),
+            trace: cfg.trace.iter().map(|id| id.trim().to_string()).filter(|id| !id.is_empty()).collect(),
+            work: tokio_util::task::TaskTracker::new(),
             stop: tokio::sync::watch::channel(false).0,
             looping: Mutex::new(None),
         });
@@ -308,7 +318,7 @@ impl Gateway {
                     }
                     _ = sweep.tick() => {
                         g.sweep().await;
-                        g.limits.sweep(g.now());
+                        g.sweep_limits();
                     }
                 }
             }
@@ -325,15 +335,41 @@ impl Gateway {
         }
     }
 
-    /// `Close`: stops the background work and waits for it.
+    /// `sweepLimits`: the rate windows no longer in use go, and so do the
+    /// registrations counted more than an hour ago and the connections'
+    /// keys past their time in memory.
+    pub(crate) fn sweep_limits(&self) {
+        let now = self.now();
+        self.limits.sweep(now);
+        let mut st = self.mu.lock().unwrap();
+        st.dcr.retain(|_, ts| ts.last().is_some_and(|t| now - t < 3_600_000));
+        st.keys.retain(|_, k| now <= k.exp);
+    }
+
+    /// `Close`: stops the background work and waits for it, and for the
+    /// work run apart (工单 #239, found with G-01).
     pub async fn close(&self) {
         let _ = self.stop.send(true);
         let h = self.looping.lock().unwrap().take();
         if let Some(h) = h {
             let _ = h.await;
         }
+        self.mu.lock().unwrap().closing = true;
+        self.work.close();
+        self.work.wait().await;
         self.close_idle_peers(true);
         self.files.lock().unwrap().close();
+    }
+
+    /// `background`: runs f apart, within the gateway's life: Close waits
+    /// for it, and once it closes nothing runs (工单 #239, found with G-01).
+    pub(crate) fn background(&self, f: impl std::future::Future<Output = ()> + Send + 'static) {
+        let st = self.mu.lock().unwrap();
+        if st.closing {
+            return;
+        }
+        self.work.spawn(f);
+        drop(st);
     }
 
     /// The gateway's clock, in milliseconds.

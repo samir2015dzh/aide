@@ -260,7 +260,7 @@ impl Gateway {
     pub fn forget(self: &Arc<Self>, owner_id: &str, inbox: &str) {
         self.forget_doorbells(owner_id, inbox);
         let (g, owner, inbox) = (self.clone(), owner_id.to_string(), inbox.to_string());
-        tokio::spawn(async move { g.end_agent(&owner, &inbox).await });
+        self.background(async move { g.end_agent(&owner, &inbox).await });
     }
 
     /// `endAgent`: the live connections that are the owner's agent inbox
