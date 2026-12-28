@@ -23,3 +23,6 @@ TestMCPRoundTrips
 TestMCPTrustedProxy
 TestMachineBackAfterDeadLink
 TestWorkOnIPhone
+#
+# M3.7
+TestSessionPorts

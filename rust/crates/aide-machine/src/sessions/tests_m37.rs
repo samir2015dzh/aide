@@ -206,3 +206,228 @@ async fn draft_is_watched() {
         assert!(m.sessions.iter().all(|s| s.draft.is_unset()), "an agent watched the owner's draft: {m:?}");
     }
 }
+
+// ---- projectmerge_test.go, projectmerge298_test.go ----
+
+use aide_identity::pb::__buffa::oneof::admin_command::Command;
+use aide_identity::pb::{AddProject, AdminCommand, AgentDefaults, MergeProjects, Workspace};
+use aide_proto::aide::machine::v1::{Automation, ListAutomationsResponse, Project as ListedProject};
+
+async fn admin(h: &Harness, c: Command) -> Result<String> {
+    h.n.exec_admin(&AdminCommand { command: Some(c), ..Default::default() }).await
+}
+
+async fn merge(h: &Harness, keep: &str, drop: &[&str]) -> Result<String> {
+    let c = MergeProjects {
+        keep_project_id: keep.into(),
+        drop_project_ids: drop.iter().map(|d| d.to_string()).collect(),
+        ..Default::default()
+    };
+    admin(h, Command::MergeProjects(Box::new(c))).await
+}
+
+async fn listed_projects(n: &Machine) -> HashMap<String, ListedProject> {
+    let res = n.projects(&Principal::owner(), false).await.unwrap();
+    res.projects.into_iter().map(|p| (p.project_id.clone(), p)).collect()
+}
+
+/// `mergeHarness`: projects acme and acme-2 of one folder, acme-2 the
+/// older.
+fn merge_harness(extra: Vec<(&str, Arc<dyn aide_provider::Provider>)>) -> (Harness, tempfile::TempDir) {
+    let h = harness_with(Limits::default_limits(), extra);
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().to_string_lossy().into_owned();
+    for (id, path) in [("acme", format!("{path}/")), ("acme-2", path.clone())] {
+        h.n.st
+            .put_project(&Project { id: id.into(), path, default_base_ref: "HEAD".into(), ..Default::default() })
+            .unwrap();
+    }
+    h.n.st
+        .with_db(|db| db.execute("UPDATE projects SET created_at=created_at+10 WHERE project_id='acme'", []))
+        .unwrap();
+    (h, dir)
+}
+
+/// TestAddProjectSameFolder (工单 #297): a folder that is a project
+/// already, added again under another id and written another way, is not a
+/// second project: the one it is takes the new agent, and one open to all
+/// agents makes it so.
+#[tokio::test]
+async fn add_project_same_folder() {
+    let h = harness(Limits::default_limits());
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().to_string_lossy().into_owned();
+    let add = async |id: &str, path: String, agents: &[&str]| {
+        let c = AddProject {
+            project_id: id.into(),
+            path,
+            workspace: Workspace::WORKSPACE_IN_PLACE.into(),
+            agents: agents.iter().map(|a| a.to_string()).collect(),
+            ..Default::default()
+        };
+        admin(&h, Command::AddProject(Box::new(c))).await.unwrap()
+    };
+    add("work", path.clone(), &["claude"]).await;
+    let msg = add("work-2", format!("{path}/"), &["codex"]).await;
+    assert!(msg.contains("project work"), "added again: {msg:?}");
+    let ps = listed_projects(&h.n).await;
+    assert!(
+        !ps.contains_key("work-2") && ps["work"].agents == ["claude", "codex"] && ps["work"].duplicate_of.is_empty()
+    );
+    add("work-3", path.clone(), &[]).await;
+    let ps = listed_projects(&h.n).await;
+    assert!(!ps.contains_key("work-3") && ps["work"].agents.is_empty(), "open to all: {:?}", ps["work"]);
+    // Its own id again: as before, its settings as given.
+    add("work", path, &["claude"]).await;
+    assert_eq!(listed_projects(&h.n).await["work"].agents, ["claude"]);
+}
+
+/// TestMergeProjects (工单 #297): two projects of one folder are listed as
+/// duplicates of the older; merged, one is left with the agents of both,
+/// and the sessions, automations and agent defaults of the other are its.
+#[tokio::test]
+async fn merge_projects() {
+    let (h, _dir) = merge_harness(vec![("codex", Arc::new(aide_provider::fake::Provider))]);
+    let mut acme = h.n.st.project("acme").unwrap().unwrap();
+    acme.agents = vec!["codex".into()];
+    h.n.st.put_project(&acme).unwrap();
+    let mut acme2 = h.n.st.project("acme-2").unwrap().unwrap();
+    acme2.agents = vec!["codex".into(), "claude".into()];
+    h.n.st.put_project(&acme2).unwrap();
+    let other = tempfile::tempdir().unwrap();
+    h.n.st
+        .put_project(&Project {
+            id: "other".into(),
+            path: other.path().to_string_lossy().into_owned(),
+            default_base_ref: "HEAD".into(),
+            ..Default::default()
+        })
+        .unwrap();
+    let ps = listed_projects(&h.n).await;
+    assert_eq!(ps["acme"].duplicate_of, "acme-2");
+    assert!(
+        ps["acme-2"].duplicate_of.is_empty()
+            && ps["other"].duplicate_of.is_empty()
+            && ps["demo"].duplicate_of.is_empty()
+    );
+
+    let start = async |project: &str| {
+        let req = StartSessionRequest {
+            project_id: project.into(),
+            agent: "codex".into(),
+            prompt: "say one".into(),
+            ..Default::default()
+        };
+        let id = h.s().start(&h.p, &req).await.unwrap().session_id;
+        h.wait(&id, IDLE).await;
+        id
+    };
+    let a = start("acme").await;
+    let b = start("acme-2").await;
+    let d = AgentDefaults { agent: "codex".into(), project: "acme".into(), ..Default::default() };
+    admin(&h, Command::SetAgentDefaults(Box::new(d))).await.unwrap();
+    // An automation of acme (M3.5 saves them; here as it stores them).
+    let au = Automation {
+        automation_id: "au_1".into(),
+        name: "早报".into(),
+        project_id: "acme".into(),
+        ..Default::default()
+    };
+    h.n.st.set_proto("automations", &ListAutomationsResponse { automations: vec![au], ..Default::default() }).unwrap();
+
+    for bad in [&["acme-2", "other"][..], &["acme-2", "acme-2"], &["acme-2"], &["nosuch", "acme"]] {
+        assert!(merge(&h, bad[0], &bad[1..]).await.is_err(), "merged {bad:?}");
+    }
+    assert_eq!(merge(&h, "acme-2", &["nosuch"]).await.unwrap_err().code, ErrorCode::NotFound);
+    let msg = merge(&h, "acme-2", &["acme"]).await.unwrap();
+    assert!(msg.contains("merged into acme-2"), "{msg:?}");
+
+    let ps = listed_projects(&h.n).await;
+    assert!(!ps.contains_key("acme"));
+    assert_eq!(ps["acme-2"].agents, ["codex", "claude"]);
+    assert!(ps["acme-2"].duplicate_of.is_empty());
+    for id in [&a, &b] {
+        assert_eq!(h.s().get(&h.p, id).unwrap().project_id, "acme-2");
+        assert_eq!(h.n.st.session(id).unwrap().unwrap().project_id, "acme-2");
+    }
+    assert_eq!(h.n.default_project("codex"), "acme-2");
+    let mut l = ListAutomationsResponse::default();
+    h.n.st.get_proto("automations", &mut l).unwrap();
+    assert_eq!(l.automations[0].project_id, "acme-2");
+    // A session of the merged-away project goes on, in the one kept.
+    h.send(&a, "say two").await;
+    h.wait(&a, IDLE).await;
+    assert_eq!(h.n.st.session(&a).unwrap().unwrap().project_id, "acme-2");
+}
+
+/// TestStartInMergedProject (工单 #298): once merged, a project's id still
+/// starts sessions, in the project kept, which the client's grant must
+/// allow; the kept project lists the id merged into it.
+#[tokio::test]
+async fn start_in_merged_project() {
+    let (h, _dir) = merge_harness(Vec::new());
+    merge(&h, "acme-2", &["acme"]).await.unwrap();
+    assert_eq!(listed_projects(&h.n).await["acme-2"].merged_project_ids, ["acme"]);
+    let req = StartSessionRequest {
+        project_id: "acme".into(),
+        agent: "fake".into(),
+        prompt: "say one".into(),
+        ..Default::default()
+    };
+    let s = h.s().start(&h.p, &req).await.unwrap();
+    assert_eq!(s.project_id, "acme-2");
+    h.wait(&s.session_id, IDLE).await;
+    let g = aide_identity::pb::Grant {
+        grant_id: "g_old".into(),
+        client_id: "c_old".into(),
+        machine_ids: vec!["*".into()],
+        project_ids: vec!["acme".into()],
+        agents: vec!["*".into()],
+        ..Default::default()
+    };
+    let e = h.s().start(&Principal::client("c_old", g), &req).await.unwrap_err();
+    assert_eq!(e.code, ErrorCode::PermissionDenied, "a grant of the merged project alone");
+}
+
+/// TestStartOnItsWayWhenMerged (工单 #299): a start that read its
+/// project's id just before a merge finds the project kept.
+#[tokio::test]
+async fn start_on_its_way_when_merged() {
+    let (h, _dir) = merge_harness(Vec::new());
+    merge(&h, "acme-2", &["acme"]).await.unwrap();
+    assert_eq!(h.s().session_project("acme", "").unwrap().map(|p| p.id), Some("acme-2".into()));
+    assert!(h.s().session_project("nope", "").unwrap().is_none());
+}
+
+/// TestMergeWhileTurnsRun (工单 #298): a merge while turns run in both
+/// projects loses no turn; every session is the kept project's. (Its work
+/// counts' part needs the work queries, M2.6's machine side.)
+#[tokio::test]
+async fn merge_while_turns_run() {
+    let (h, _dir) = merge_harness(Vec::new());
+    let mut ids = Vec::new();
+    for i in 0..6 {
+        let req = StartSessionRequest {
+            project_id: ["acme", "acme-2"][i % 2].into(),
+            agent: "fake".into(),
+            prompt: "sleep 150ms\nsay one".into(),
+            ..Default::default()
+        };
+        ids.push(h.s().start(&h.p, &req).await.unwrap().session_id);
+    }
+    let more = async {
+        for id in &ids[..2] {
+            h.wait(id, IDLE).await;
+            h.send(id, "sleep 50ms\nsay two").await;
+        }
+    };
+    let (m, ()) = tokio::join!(merge(&h, "acme-2", &["acme"]), more);
+    m.unwrap();
+    let mut turns = 0;
+    for id in &ids {
+        let s = h.wait(id, IDLE).await;
+        turns += s.progress.turn_count;
+        assert_eq!(h.n.st.session(id).unwrap().unwrap().project_id, "acme-2");
+    }
+    assert_eq!(turns, 8);
+}
