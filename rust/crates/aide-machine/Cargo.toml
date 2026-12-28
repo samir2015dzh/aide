@@ -52,3 +52,7 @@ async-trait = "0.1.95"
 aide-provider = { path = "../aide-provider", features = ["fake"] }
 tempfile = "3.27.0"
 tokio = { version = "1", features = ["full"] }
+
+# M3.4: restart_and_rooms_test's restart runs a fake pi subprocess.
+[target.'cfg(unix)'.dev-dependencies]
+aide-provider = { path = "../aide-provider", features = ["pi"] }
