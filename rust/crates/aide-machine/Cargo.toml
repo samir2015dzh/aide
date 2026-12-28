@@ -14,21 +14,35 @@ aide-base = { path = "../aide-base" }
 aide-cli = { path = "../aide-cli" }
 base64 = "0.22"
 aide-identity = { path = "../aide-identity" }
+aide-local = { path = "../aide-local" }
 aide-peer = { path = "../aide-peer" }
 aide-proto = { path = "../aide-proto" }
+aide-proc = { path = "../aide-proc" }
 aide-provider = { path = "../aide-provider" }
 aide-session = { path = "../aide-session" }
 aide-sqlite = { path = "../aide-sqlite" }
 buffa.workspace = true
 buffa-types.workspace = true
+bytes = "1"
 connectrpc.workspace = true
 flate2 = "1"
+futures-util = "0.3"
+http = "1"
+http-body = "1"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["client", "server", "http1", "http2"] }
+hyper-util = { version = "0.1", features = ["tokio", "server", "http1", "http2", "server-auto"] }
 jiff = { version = "0.2", default-features = false, features = ["std", "tzdb-zoneinfo", "tzdb-concatenated"] }
 rand_core = { version = "0.6", features = ["getrandom"] }
 regex = "1"
 serde.workspace = true
 serde_json.workspace = true
-tokio = { version = "1", features = ["sync", "rt", "macros"] }
+tokio = { version = "1", features = ["sync", "rt", "macros", "time", "process", "io-util"] }
+tokio-util = { version = "0.7.20", features = ["rt"] }
+tower-service = "0.3.3"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [dev-dependencies]
 aide-provider = { path = "../aide-provider", features = ["fake"] }

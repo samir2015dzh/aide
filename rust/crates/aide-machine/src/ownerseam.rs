@@ -9,8 +9,9 @@
 
 use std::sync::Arc;
 
-use aide_identity::pb::Grant;
-use aide_session::LocalMachine;
+use aide_identity::pb::{Grant, RootChain, Signed};
+use aide_session::{BoxFuture, LocalMachine, MachineConfig, MachineEnd, MachineFiles, MachineHost};
+use tokio_util::sync::CancellationToken;
 
 use crate::machine::Machine;
 
@@ -55,6 +56,14 @@ impl LocalMachine for Local {
 
     // ---- M1.3 / O1.7: the local API's own (CheckAgents, GetDiagnostics) ----
 
+    fn check_agents(&self, on_purpose: bool) {
+        if on_purpose {
+            drop(self.n.check_agents_on_purpose());
+        } else {
+            drop(self.n.check_agents(true, std::time::Duration::ZERO));
+        }
+    }
+
     // ---- M1.5 / O1.3: machines, clients, grants, devices ----
 
     fn grants(&self) -> Vec<Grant> {
@@ -69,3 +78,92 @@ impl LocalMachine for Local {
 }
 
 // ---- M1.3: MachineHost and MachineFiles ----
+
+/// `MachineHost`: the machines this device opens, with what a host of
+/// them gives each (its log, coding agents, how it reaches the relay); the
+/// owner's Config sets the rest (MachineConfig).
+#[derive(Clone, Default)]
+pub struct Host {
+    pub base: crate::Config,
+}
+
+impl Host {
+    fn config(&self, cfg: &MachineConfig) -> crate::Config {
+        crate::Config { data_dir: cfg.data_dir.clone(), self_erase: cfg.self_erase, ..self.base.clone() }
+    }
+}
+
+/// `*machine.Machine` opened without running (`MachineFiles`): closed when
+/// dropped.
+struct Files(Arc<Machine>);
+
+impl Drop for Files {
+    fn drop(&mut self) {
+        self.0.close();
+    }
+}
+
+impl MachineFiles for Files {
+    fn machine_id(&self) -> String {
+        self.0.machine_id().to_string()
+    }
+
+    fn public_key_spki(&self) -> Vec<u8> {
+        self.0.public_key_spki()
+    }
+
+    fn paired(&self) -> bool {
+        self.0.paired()
+    }
+
+    fn owner_id(&self) -> String {
+        self.0.owner_id()
+    }
+
+    fn install(&self, owner_id: &str, relay_url: &str, chain: &RootChain, cert: &Signed) -> aide_session::Result<()> {
+        self.0.install(owner_id, relay_url, chain, cert)
+    }
+
+    fn set_name(&self, name: &str) -> aide_session::Result<()> {
+        self.0.set_name(name)
+    }
+
+    fn log_in<'a>(
+        &'a self,
+        relay_url: &'a str,
+        account: &'a str,
+        password: &'a str,
+        label: &'a str,
+    ) -> BoxFuture<'a, aide_session::Result<()>> {
+        Box::pin(async move { self.0.log_in(relay_url, account, password, label, &mut std::io::sink()).await })
+    }
+}
+
+impl MachineHost for Host {
+    fn open(&self, cfg: &MachineConfig) -> aide_session::Result<Box<dyn MachineFiles>> {
+        Ok(Box::new(Files(Machine::open(self.config(cfg))?)))
+    }
+
+    fn start(
+        &self,
+        cfg: &MachineConfig,
+        stop: CancellationToken,
+    ) -> aide_session::Result<(Arc<dyn LocalMachine>, BoxFuture<'static, MachineEnd>)> {
+        let n = Machine::open(self.config(cfg))?;
+        let local: Arc<dyn LocalMachine> = Arc::new(n.local());
+        let end = Box::pin(async move {
+            let r = n.run(stop.clone()).await;
+            n.close();
+            match r {
+                Ok(()) => MachineEnd::Stopped,
+                Err(e) if crate::text(&e) == crate::link::ERR_ERASED => MachineEnd::Erased,
+                Err(e) => MachineEnd::Failed(crate::go_text(&e)),
+            }
+        });
+        Ok((local, end))
+    }
+
+    fn retire(&self, cfg: &MachineConfig) -> aide_session::Result<()> {
+        crate::open::retire(self.config(cfg))
+    }
+}
