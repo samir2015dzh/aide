@@ -17,7 +17,26 @@ pub fn new(code: ErrorCode, key: &str, msg: impl Into<String>, args: &[(&str, &s
     for (k, v) in args {
         r.args.insert((*k).to_string(), (*v).to_string());
     }
-    ConnectError::new(code, msg).with_detail(ErrorDetail::from_message(DETAIL_TYPE, &r))
+    let mut d = ErrorDetail::from_message(DETAIL_TYPE, &r);
+    d.debug = Some(debug_json(&r));
+    ConnectError::new(code, msg).with_detail(d)
+}
+
+/// The detail as connect-go writes it beside its bytes, `debug`
+/// (`connectWireDetail.MarshalJSON`: its protojson). The apps read an
+/// error's key there, and a Go peer that reads the error keeps the JSON as
+/// it came, so it is the machine's to write.
+fn debug_json(r: &ErrorReason) -> serde_json::Value {
+    let mut m = serde_json::Map::new();
+    if !r.reason.is_empty() {
+        m.insert("reason".into(), r.reason.clone().into());
+    }
+    if !r.args.is_empty() {
+        let args: serde_json::Map<String, serde_json::Value> =
+            r.args.iter().map(|(k, v)| (k.clone(), v.clone().into())).collect();
+        m.insert("args".into(), args.into());
+    }
+    m.into()
 }
 
 /// The reason detail of e, if it has one (`reason.With`'s second value).
@@ -60,5 +79,17 @@ mod tests {
         assert_eq!(detail(&e).unwrap().args.get("machine").map(String::as_str), Some("work-pc"));
         assert_eq!(of(&ConnectError::new(ErrorCode::Internal, "x")), "");
         assert!(detail(&new(ErrorCode::Internal, "k", "m", &[])).unwrap().args.is_empty());
+    }
+
+    // The JSON of the error, as connect-go writes it: the detail's
+    // protojson in "debug", where the apps read the key.
+    #[test]
+    fn debug_carries_the_key() {
+        let e = new(ErrorCode::FailedPrecondition, "rollback_preview_stale", "m", &[]);
+        let j = serde_json::to_string(&e.details[0]).unwrap();
+        assert!(j.contains(r#""debug":{"reason":"rollback_preview_stale"}"#), "{j}");
+        let e = new(ErrorCode::Unavailable, "no_host_online", "m", &[("machine", "work-pc")]);
+        let j = serde_json::to_value(&e.details[0]).unwrap();
+        assert_eq!(j["debug"], serde_json::json!({"reason": "no_host_online", "args": {"machine": "work-pc"}}));
     }
 }
