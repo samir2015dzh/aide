@@ -55,3 +55,16 @@ TestRoomRoundTableE2E
 TestRoomWakesE2E
 TestShadowConversationAndZeroPlaintextRelay
 TestUnfinishedTurnReceipt
+#
+# owner seam (the owner's own device and the relay path)
+TestAndroidRollback
+TestContinueOn
+TestContinueOnRelayLost
+TestHeldForTheOwner
+TestMCPGateway
+TestMachineExec
+TestMachineOnlyMac
+TestMergeRepointsGrantsAndContacts
+TestOwnMacWithoutRelay
+TestUserJourney
+TestWorkspaceRequests
