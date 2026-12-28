@@ -6,8 +6,9 @@ use rand_core::{OsRng, RngCore};
 use sha2::{Digest, Sha256};
 use std::path::Path;
 
+use crate::Error;
 use crate::gox509::Pkcs8Key;
-use crate::{Error, gofile};
+use aide_base::gofile;
 
 /// A P-256 public key.
 pub type PublicKey = VerifyingKey;

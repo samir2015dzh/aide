@@ -103,6 +103,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "aide-local"
+version = "0.0.0"
+dependencies = [
+ "aide-base",
+ "bytes",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "libc",
+ "serde_json",
+ "tokio",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "aide-mcpgw"
 version = "0.1.0"
 dependencies = [
@@ -142,6 +157,7 @@ name = "aide-peer"
 version = "0.1.0"
 dependencies = [
  "aide-identity",
+ "aide-local",
  "aide-proto",
  "aide-yamux",
  "base64 0.22.1",

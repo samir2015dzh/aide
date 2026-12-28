@@ -107,6 +107,8 @@ fn dialer(w: &World, key: SoftwareKey) -> Dialer {
         credentials: Arc::new(move || c.clone()),
         connector: Connector::Network,
         pipeline: false,
+        local: None,
+        link: None,
     }
 }
 
@@ -215,6 +217,8 @@ async fn rust_machine(w: &World) -> RustMachine {
         credentials: Arc::new(move || c.clone()),
         connector: Connector::Network,
         pipeline: false,
+        local: None,
+        link: None,
     };
     let conn = d.dial().await.unwrap();
     let m = RustMachine { conn: conn.clone(), turn_away: Arc::default(), failed: Arc::default() };
@@ -327,4 +331,129 @@ async fn refusals_and_probes_as_go() {
     let rust = probe(dead.clone()).await.unwrap();
     assert!(go["err"].as_str().unwrap().contains("connection refused"), "{go}");
     assert!(rust.contains("onnection refused"), "{rust}");
+}
+
+/// Serves the machine end in io: the server's handshake as the Rust
+/// machine, then HTTP/2 answering "who path".
+async fn serve_machine_end<IO>(io: IO, key: SoftwareKey, creds: Credentials, trust: Arc<Trust>)
+where
+    IO: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
+{
+    let accept: aide_peer::e2e::Accept = Arc::new(|_: &aide_identity::Subject| Ok(()));
+    if let Ok((tls, who)) =
+        aide_peer::e2e::server_handshake(io, &key, &creds, &trust, accept, Duration::from_secs(15)).await
+    {
+        aide_peer::h2::serve_h2(tls, hyper::service::service_fn(echo_who(who.id))).await;
+    }
+}
+
+type Reply = Result<http::Response<http_body_util::Full<bytes::Bytes>>, std::convert::Infallible>;
+
+/// An HTTP service answering "who path".
+fn echo_who(
+    who: String,
+) -> impl Fn(http::Request<hyper::body::Incoming>) -> std::future::Ready<Reply> + Clone + Send + 'static {
+    move |r| {
+        let body = format!("{who} {}", r.uri().path());
+        std::future::ready(Ok(http::Response::new(http_body_util::Full::new(bytes::Bytes::from(body)))))
+    }
+}
+
+/// Go's TestLocalMachineNotHere, and a machine that is here: a client
+/// first looks for a machine on this computer (Dialer.local), and reaches
+/// one that is over its local socket, end to end, without the relay; one
+/// that is not is reached through the relay, which a client made without a
+/// connection dials only then.
+#[tokio::test(flavor = "multi_thread")]
+async fn machine_on_this_computer() {
+    let w = world();
+    let dir = std::env::temp_dir().join(format!("aide-peer-local-{}", std::process::id()));
+    let sock = dir.join("run").join("local.sock");
+    let ln = aide_local::listen(&sock).unwrap();
+    let (key, creds, t) = (w.rust_machine_key.clone(), w.rust_machine_creds.clone(), trust(&w));
+    tokio::spawn(async move {
+        while let Ok(c) = ln.accept().await {
+            tokio::spawn(serve_machine_end(c, key.clone(), creds.clone(), t.clone()));
+        }
+    });
+    let asked = Arc::new(Mutex::new(Vec::<String>::new()));
+    let mut d = dialer(&w, w.key.clone());
+    let (here, a, p) = (w.rust_machine_id.clone(), asked.clone(), sock.clone());
+    d.local = Some(Arc::new(move |id: &str| {
+        a.lock().unwrap().push(id.to_string());
+        let (ok, p) = (id == here, p.clone());
+        Box::pin(async move {
+            if !ok {
+                return Err(std::io::Error::from(std::io::ErrorKind::NotFound));
+            }
+            aide_local::dial(&p).await.map(|c| Box::new(c) as aide_peer::BoxIo)
+        })
+    }));
+    let c = Client::detached(d, trust(&w));
+    assert!(c.ping(Duration::from_secs(1)).await.is_err(), "a detached client answered a ping");
+
+    let m = c.machine(&w.rust_machine_id, Duration::from_secs(10)).await.unwrap();
+    assert_eq!(m.name, w.rust_machine_creds.machine_name);
+    let agent = aide_identity::client_id(&aide_identity::marshal_public_key(&aide_identity::Signer::public(&w.key)));
+    let (status, body) = m.http().get("/hello").await.unwrap();
+    assert_eq!((status.as_u16(), &body[..]), (200, format!("{agent} /hello").as_bytes()));
+    assert!(c.conn().is_none(), "the relay was dialed for a machine on this computer");
+
+    // The Go machine is not here: through the relay, dialed now.
+    let m = c.machine(&w.machine_id, Duration::from_secs(20)).await.unwrap();
+    assert_eq!(m.name, "m1");
+    assert_eq!(*asked.lock().unwrap(), [w.rust_machine_id.clone(), w.machine_id.clone()]);
+    c.ping(Duration::from_secs(5)).await.unwrap();
+    c.close();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Go's TestLink: a client with a link reaches the relay's control services
+/// and its machines through it, with no connection of its own, and holds a
+/// machine to the name the link says it presented. Once the link fails the
+/// client connects by itself, as one without.
+#[tokio::test(flavor = "multi_thread")]
+async fn link() {
+    let w = world();
+    let asked = Arc::new(Mutex::new(Vec::<String>::new()));
+    let fails = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let mut d = dialer(&w, w.key.clone());
+    let (a, f) = (asked.clone(), fails.clone());
+    d.link = Some(Arc::new(move |id: &str| {
+        a.lock().unwrap().push(id.to_string());
+        let (fail, id) = (f.load(std::sync::atomic::Ordering::SeqCst), id.to_string());
+        Box::pin(async move {
+            if fail {
+                return Err(std::io::Error::from(std::io::ErrorKind::BrokenPipe));
+            }
+            let (link_side, command_side) = tokio::io::duplex(1 << 16);
+            let who = if id.is_empty() { "the relay, through the link".to_string() } else { id };
+            tokio::spawn(aide_peer::h2::serve_h2(link_side, hyper::service::service_fn(echo_who(who))));
+            Ok((Box::new(command_side) as aide_peer::BoxIo, "box".to_string()))
+        })
+    }));
+    let c = Client::connect(d, trust(&w)).await.unwrap();
+    let ctl = c.control().await.unwrap();
+    assert!(c.linked());
+    let (_, body) = ctl.get("/whoami").await.unwrap();
+    assert_eq!(&body[..], b"the relay, through the link /whoami");
+    let m = c.machine("m_1", Duration::from_secs(5)).await.unwrap();
+    assert_eq!(m.name, "box");
+    let (_, body) = m.http().get("/models/list").await.unwrap();
+    assert_eq!(&body[..], b"m_1 /models/list");
+    let again = c.machine("m_1", Duration::from_secs(5)).await.unwrap();
+    assert!(again.http().same(m.http()), "the machine was reached anew");
+    c.control().await.unwrap();
+    assert_eq!(*asked.lock().unwrap(), ["", "m_1"], "the link: once for the relay and once for the machine");
+    assert!(c.conn().is_none(), "a client with a link has a connection of its own");
+
+    // The link fails: the client connects to the relay itself.
+    fails.store(true, std::sync::atomic::Ordering::SeqCst);
+    assert!(c.machine("m_2", Duration::from_secs(5)).await.is_err(), "reached a machine nobody has");
+    assert!(!c.linked(), "still linked after the link failed");
+    c.control().await.unwrap();
+    c.ping(Duration::from_secs(5)).await.unwrap();
+    let kept = c.machine("m_1", Duration::from_secs(5)).await.unwrap();
+    assert!(kept.http().same(m.http()), "the machine reached through the link was dropped");
+    c.close();
 }

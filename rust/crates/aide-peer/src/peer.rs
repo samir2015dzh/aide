@@ -1,12 +1,12 @@
 //! A client's connections (internal/peer): one to the relay, dialed again
 //! when it was lost, and an end-to-end tunnel to each machine it calls,
-//! kept for the next call. Machines are reached through the relay only.
-//!
-//! Not here yet (the Rust CLI will need them): Go's Dialer.Local (a machine
-//! on this computer over its local socket) and Dialer.Link (the CLI's link
-//! process).
+//! kept for the next call. Over the network a machine is reached through
+//! the relay only; the one other way is to a machine on this same computer,
+//! over its local socket or pipe (Dialer.local), and Dialer.link reaches
+//! the relay through a process on this computer.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
@@ -85,6 +85,12 @@ pub struct Client {
     st: Arc<Mutex<State>>,
     /// One relay dial at a time; the others wait for it and look again.
     dialing: Arc<tokio::sync::Mutex<()>>,
+    /// The relay and machines are reached through Dialer.link, with no
+    /// connection of the client's own (none until the link fails).
+    linked: Arc<AtomicBool>,
+    /// The control client through the link; its lock is held while the
+    /// link is asked for one.
+    link_control: Arc<tokio::sync::Mutex<Option<H2Client>>>,
 }
 
 impl Client {
@@ -102,12 +108,19 @@ impl Client {
                 generation: 0,
             })),
             dialing: Arc::new(tokio::sync::Mutex::new(())),
+            linked: Arc::new(AtomicBool::new(false)),
+            link_control: Arc::new(tokio::sync::Mutex::new(None)),
         }
     }
 
-    /// Dials the relay now.
+    /// Dials the relay now; with a link, nothing (the link has the
+    /// connection).
     pub async fn connect(d: Dialer, trust: Arc<Trust>) -> Result<Client, Error> {
         let c = Client::detached(d, trust);
+        if c.d.link.is_some() {
+            c.linked.store(true, Ordering::SeqCst);
+            return Ok(c);
+        }
         let conn = c.d.dial().await?;
         c.st.lock().unwrap().conn = Some(conn);
         Ok(c)
@@ -136,6 +149,40 @@ impl Client {
         if let Some(c) = st.conn.take() {
             c.close();
         }
+        if let Ok(lc) = self.link_control.try_lock()
+            && let Some(h) = lc.as_ref()
+        {
+            h.close();
+        }
+    }
+
+    /// Whether the client reaches the relay through Dialer.link (false
+    /// once the link failed, or without one).
+    pub fn linked(&self) -> bool {
+        self.linked.load(Ordering::SeqCst)
+    }
+
+    /// The control client through the link; None when the client connects
+    /// by itself (it has no link, or the link failed).
+    async fn control_by_link(&self) -> Option<H2Client> {
+        let link = self.d.link.as_ref()?;
+        let mut lc = self.link_control.lock().await;
+        if !self.linked() {
+            return None;
+        }
+        if let Some(h) = lc.as_ref().filter(|h| h.alive()) {
+            return Some(h.clone());
+        }
+        let r = tokio::time::timeout(Duration::from_secs(30), link("")).await;
+        let h = match r {
+            Ok(Ok((io, _))) => H2Client::new(io).await.ok(),
+            _ => None,
+        };
+        if h.is_none() {
+            self.linked.store(false, Ordering::SeqCst);
+        }
+        lc.clone_from(&h);
+        h
     }
 
     pub fn is_closed(&self) -> bool {
@@ -247,12 +294,18 @@ impl Client {
     }
 
     pub async fn control_within(&self, within: Duration) -> Result<H2Client, Error> {
+        if let Some(h) = self.control_by_link().await {
+            return Ok(h);
+        }
         let conn = self.relay(within).await?;
         conn.control().await
     }
 
     /// The control client on the current connection only, without dialing.
     pub async fn control_no_dial(&self) -> Result<H2Client, Error> {
+        if let Some(h) = self.control_by_link().await {
+            return Ok(h);
+        }
         match self.conn() {
             Some(c) if !c.is_closed() => c.control().await,
             _ => Err(Error::Closed),
@@ -330,8 +383,40 @@ impl Client {
         }
     }
 
+    /// machine_id on this computer, reached without the relay; None when it
+    /// is not here or refused the handshake (the relay's way then says why).
+    async fn machine_here(&self, machine_id: &str) -> Option<Machine> {
+        let local = self.d.local.as_ref()?;
+        let raw = local(machine_id).await.ok()?;
+        let creds = (self.d.credentials)();
+        let (tc, sub) =
+            client_handshake(raw, &self.d.key, &creds, &self.trust, machine_id, Duration::from_secs(20)).await.ok()?;
+        let h2 = H2Client::new(tc).await.ok()?;
+        Some(Machine { machine_id: machine_id.to_string(), name: sub.machine_name.clone(), h2 })
+    }
+
+    /// machine_id through the link; None when the client connects by
+    /// itself (and from now on, once the link failed).
+    async fn machine_by_link(&self, machine_id: &str) -> Option<Machine> {
+        let link = self.d.link.as_ref().filter(|_| self.linked())?;
+        if let Ok((io, name)) = link(machine_id).await
+            && let Ok(h2) = H2Client::new(io).await
+        {
+            return Some(Machine { machine_id: machine_id.to_string(), name, h2 });
+        }
+        self.linked.store(false, Ordering::SeqCst);
+        None
+    }
+
     async fn dial_machine(&self, machine_id: &str) -> Result<Machine, Error> {
         let generation = self.st.lock().unwrap().generation;
+        let mut here = self.machine_here(machine_id).await;
+        if here.is_none() {
+            here = self.machine_by_link(machine_id).await;
+        }
+        if let Some(m) = here {
+            return self.store_machine(machine_id, generation, None, m);
+        }
         let conn = self.relay(Duration::from_secs(30)).await?;
         let raw = conn.open_tunnel(machine_id).await?;
         let creds = (self.d.credentials)();
@@ -342,8 +427,21 @@ impl Client {
             };
         let h2 = H2Client::tunnel(tc).await?;
         let m = Machine { machine_id: machine_id.to_string(), name: sub.machine_name.clone(), h2 };
+        self.store_machine(machine_id, generation, Some(&conn), m)
+    }
+
+    /// Keeps m, made since reset `generation` (through conn, when through
+    /// the relay), unless the client closed, was reset or dialed the relay
+    /// again meanwhile; a live tunnel another call made first wins.
+    fn store_machine(
+        &self,
+        machine_id: &str,
+        generation: u64,
+        conn: Option<&RelayConn>,
+        m: Machine,
+    ) -> Result<Machine, Error> {
         let mut st = self.st.lock().unwrap();
-        let same_conn = st.conn.as_ref().is_some_and(|c| c.same(&conn));
+        let same_conn = conn.is_none_or(|conn| st.conn.as_ref().is_some_and(|c| c.same(conn)));
         if st.closed || st.generation != generation || !same_conn {
             m.close();
             if st.generation != generation {

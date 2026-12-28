@@ -24,4 +24,4 @@ pub mod ws;
 
 pub use error::Error;
 pub use peer::{Client, Machine};
-pub use relayconn::{Connector, Dialer, RelayConn};
+pub use relayconn::{BoxIo, Connector, Dialer, LinkDial, LocalDial, RelayConn};

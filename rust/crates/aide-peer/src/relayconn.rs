@@ -83,7 +83,28 @@ pub struct Dialer {
     /// Dial returns once Hello is sent, so the first calls go out with it;
     /// a refusal then fails them with the admission error.
     pub pipeline: bool,
+    /// Go's Dialer.Local: when set, connects to a machine on this computer
+    /// without the relay (the machine's own endpoint for its user's agents,
+    /// a local socket or pipe: never the network), failing when it is not
+    /// here. The end-to-end handshake runs on that connection as it does
+    /// through a tunnel; a machine that is not here, or refuses it, is
+    /// reached as without.
+    pub local: Option<LocalDial>,
+    /// Go's Dialer.Link: when set, reaches the relay's control services
+    /// (machine id "") or a machine through a process on this computer that
+    /// keeps the client's relay connection and its tunnels from one command
+    /// to the next (the CLI's link). The connection carries HTTP/2 to them,
+    /// with the name the machine presented in its handshake. Once it fails,
+    /// the client connects by itself, as without.
+    pub link: Option<LinkDial>,
 }
+
+/// Dialer.local: a connection to the machine of this id on this computer.
+pub type LocalDial = Arc<dyn Fn(&str) -> BoxFuture<'static, io::Result<BoxIo>> + Send + Sync>;
+
+/// Dialer.link: a connection to the relay ("") or the machine of this id,
+/// through the link, and the name that machine presented.
+pub type LinkDial = Arc<dyn Fn(&str) -> BoxFuture<'static, io::Result<(BoxIo, String)>> + Send + Sync>;
 
 /// How long the relay has to send an accepted stream's header.
 const ACCEPT_HEADER_WITHIN: Duration = Duration::from_secs(10);

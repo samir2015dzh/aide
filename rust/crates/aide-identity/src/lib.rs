@@ -6,7 +6,6 @@
 mod botdirections;
 mod category;
 mod error;
-mod gofile;
 pub mod gopem;
 mod goregexp;
 pub mod gox509;

@@ -1,14 +1,14 @@
-//! The file operations of Go's `os` that key files use (ReadFile,
-//! WriteFile, MkdirAll, Rename, filepath.Dir), with Go's errors: `op path:
-//! what the system said`, as Go writes it (lower case on Unix: Go's error
-//! strings are the C library's, so the first letter is all that differs).
-//! The errors keep their kind (NotFound and the like).
+//! The file operations of Go's `os` that key files and local sockets use
+//! (ReadFile, WriteFile, MkdirAll, Rename, filepath.Dir), with Go's errors:
+//! `op path: what the system said`, as Go writes it (lower case on Unix:
+//! Go's error strings are the C library's, so the first letter is all that
+//! differs). The errors keep their kind (NotFound and the like).
 
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
 /// What the system said, as Go's `syscall.Errno` says it.
-fn errno_text(e: &io::Error) -> String {
+pub fn errno_text(e: &io::Error) -> String {
     let s = e.to_string();
     let s = match (e.raw_os_error(), s.rfind(" (os error ")) {
         (Some(_), Some(i)) => s[..i].to_string(),
@@ -26,12 +26,12 @@ fn errno_text(e: &io::Error) -> String {
 }
 
 /// `os.PathError`.
-fn path_error(op: &str, path: &Path, e: io::Error) -> io::Error {
+pub fn path_error(op: &str, path: &Path, e: io::Error) -> io::Error {
     io::Error::new(e.kind(), format!("{op} {}: {}", path.to_string_lossy(), errno_text(&e)))
 }
 
 /// `os.ReadFile`.
-pub(crate) fn read_file(path: &Path) -> io::Result<Vec<u8>> {
+pub fn read_file(path: &Path) -> io::Result<Vec<u8>> {
     let mut f = std::fs::File::open(path).map_err(|e| path_error("open", path, e))?;
     let mut data = Vec::new();
     f.read_to_end(&mut data).map_err(|e| path_error("read", path, e))?;
@@ -40,7 +40,7 @@ pub(crate) fn read_file(path: &Path) -> io::Result<Vec<u8>> {
 
 /// `os.WriteFile` with perm (applied, under the umask, when it makes the
 /// file).
-pub(crate) fn write_file(path: &Path, data: &[u8], perm: u32) -> io::Result<()> {
+pub fn write_file(path: &Path, data: &[u8], perm: u32) -> io::Result<()> {
     let mut o = std::fs::OpenOptions::new();
     o.write(true).create(true).truncate(true);
     #[cfg(unix)]
@@ -59,7 +59,7 @@ fn is_sep(c: char) -> bool {
 }
 
 /// `filepath.Dir`.
-pub(crate) fn dir(path: &Path) -> PathBuf {
+pub fn dir(path: &Path) -> PathBuf {
     let s = path.to_string_lossy();
     if cfg!(windows) {
         return match path.parent() {
@@ -68,11 +68,11 @@ pub(crate) fn dir(path: &Path) -> PathBuf {
         };
     }
     let i = s.rfind(is_sep).map_or(0, |i| i + 1);
-    PathBuf::from(aide_base::gourl::clean_path(&s[..i]))
+    PathBuf::from(crate::gourl::clean_path(&s[..i]))
 }
 
 /// `os.MkdirAll`.
-pub(crate) fn mkdir_all(path: &Path, perm: u32) -> io::Result<()> {
+pub fn mkdir_all(path: &Path, perm: u32) -> io::Result<()> {
     if let Ok(m) = std::fs::metadata(path) {
         if m.is_dir() {
             return Ok(());
@@ -93,6 +93,7 @@ pub(crate) fn mkdir_all(path: &Path, perm: u32) -> io::Result<()> {
     if !parent.is_empty() {
         mkdir_all(Path::new(&parent), perm)?;
     }
+    #[cfg_attr(not(unix), allow(unused_mut))]
     let mut d = std::fs::DirBuilder::new();
     #[cfg(unix)]
     {
@@ -132,7 +133,7 @@ const fn libc_eexist() -> i32 {
 }
 
 /// `os.Rename` (Unix: a directory at new is not replaced by a file).
-pub(crate) fn rename(old: &Path, new: &Path) -> io::Result<()> {
+pub fn rename(old: &Path, new: &Path) -> io::Result<()> {
     let link = |e: io::Error| {
         io::Error::new(
             e.kind(),

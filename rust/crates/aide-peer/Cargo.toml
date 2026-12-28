@@ -32,5 +32,6 @@ time = "0.3"
 rand_core = { version = "0.6", features = ["getrandom"] }
 
 [dev-dependencies]
+aide-local = { path = "../aide-local" }
 base64 = "0.22"
 serde_json.workspace = true

@@ -5,12 +5,14 @@
 //! (`connaddr`), where Aide keeps its things (`paths`) and the locks on
 //! them (`flock`); with the parts of Go's standard library whose answers
 //! these depend on (`gourl`: net/url, `netip`: net/netip's ParseAddr,
-//! `goquote`: strconv.Quote, `unicode`: Go's Unicode tables).
+//! `goquote`: strconv.Quote, `unicode`: Go's Unicode tables, `gofile`:
+//! os's file operations with Go's errors).
 //! `tests/gobase.rs` checks them against Go.
 
 pub mod brandenv;
 pub mod connaddr;
 pub mod flock;
+pub mod gofile;
 pub mod goquote;
 pub mod gourl;
 pub mod legacy;
