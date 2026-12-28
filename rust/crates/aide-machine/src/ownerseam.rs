@@ -272,6 +272,23 @@ impl LocalMachine for Local {
         list_automation_runs => rpc_list_automation_runs: mach::ListAutomationRunsRequest => mach::ListAutomationRunsResponse;
     }
 
+    // M3.1: rooms (rooms.go, rooms_modes.go, roomresend.go).
+    owner_calls! {
+        list_rooms => rpc_list_rooms: mach::ListRoomsRequest => mach::ListRoomsResponse;
+        open_direct_room => rpc_open_direct_room: mach::OpenDirectRoomRequest => mach::Room;
+        list_room_messages => rpc_list_room_messages: mach::ListRoomMessagesRequest => mach::ListRoomMessagesResponse;
+        post_room_message => rpc_post_room_message: mach::PostRoomMessageRequest => mach::RoomMessage;
+        create_room => rpc_create_room: mach::CreateRoomRequest => mach::Room;
+        update_room => rpc_update_room: mach::UpdateRoomRequest => mach::Room;
+        stop_room => rpc_stop_room: mach::StopRoomRequest => mach::Room;
+        mark_room_seen => rpc_mark_room_seen: mach::MarkRoomSeenRequest => mach::Room;
+        delete_room => rpc_delete_room: mach::DeleteRoomRequest => mach::DeleteRoomResponse;
+        delete_room_message => rpc_delete_room_message: mach::DeleteRoomMessageRequest => mach::DeleteRoomMessageResponse;
+        pause_room => rpc_pause_room: mach::PauseRoomRequest => mach::Room;
+        resume_room => rpc_resume_room: mach::ResumeRoomRequest => mach::Room;
+        reveal_independent_round => rpc_reveal_independent_round: mach::RevealIndependentRoundRequest => mach::Room;
+    }
+
     // ---- M3.x / O1.5: machine features ----
 
     // M3.6: the owner's own machine's work counts, added up in process

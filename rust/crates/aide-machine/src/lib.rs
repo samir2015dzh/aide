@@ -50,7 +50,6 @@ pub use erase::{erase, erase_her, her_data, remove_except};
 mod pending_m22;
 mod pending_m24;
 mod pending_m26;
-mod pending_m31;
 // M1.1: the state slots of the wave-3 batches (`Machine`'s fields).
 mod m3_1_state;
 mod m3_2_state;
@@ -129,6 +128,14 @@ mod fork;
 mod inplacediff;
 mod rollbackplan;
 mod services_m33;
+// M3.1
+mod letters;
+mod roommove;
+mod roomresend;
+mod rooms;
+mod rooms_modes;
+mod roomwatch;
+mod services_m31;
 
 pub use checks::{AGENTS_FRESH, AGENTS_ONCE, Checked, wait_checked};
 pub use config::{
