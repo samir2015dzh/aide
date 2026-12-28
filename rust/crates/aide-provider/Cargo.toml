@@ -23,6 +23,8 @@ claude = ["npm", "dep:tempfile", "dep:aes-gcm", "dep:buffa-types", "dep:jiff", "
 # Codex (Go's provider/codex): `codex app-server`'s JSON-RPC, its
 # threads, its models and plan usage, and its accounts.
 codex = ["npm"]
+# The Agent Client Protocol's agents (Go's provider/acp).
+acp = ["serde_json/raw_value"]
 
 [dependencies]
 aide-base = { path = "../aide-base" }
