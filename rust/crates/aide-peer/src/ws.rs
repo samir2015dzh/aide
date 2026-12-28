@@ -25,11 +25,18 @@ pub struct WsIo<S> {
     buf: Bytes,
     /// Set once the peer sent a message past `MAX_MESSAGE`.
     pub too_big: Arc<AtomicBool>,
+    /// Set once the peer closed for one of ours past its limit (status 1009).
+    pub closed_too_big: Arc<AtomicBool>,
 }
 
 impl<S> WsIo<S> {
     pub fn new(ws: WebSocketStream<S>) -> Self {
-        WsIo { ws, buf: Bytes::new(), too_big: Arc::new(AtomicBool::new(false)) }
+        WsIo {
+            ws,
+            buf: Bytes::new(),
+            too_big: Arc::new(AtomicBool::new(false)),
+            closed_too_big: Arc::new(AtomicBool::new(false)),
+        }
     }
 }
 
@@ -54,7 +61,14 @@ impl<S: AsyncRead + AsyncWrite + Unpin> AsyncRead for WsIo<S> {
             match ready!(Pin::new(&mut this.ws).poll_next(cx)) {
                 None => return Poll::Ready(Ok(())),
                 Some(Ok(Message::Binary(b))) => this.buf = b,
-                Some(Ok(Message::Close(_))) => return Poll::Ready(Ok(())),
+                Some(Ok(Message::Close(f))) => {
+                    // The far end closed for a message past its limit: Go's
+                    // tooBig sees the status in the error.
+                    if f.is_some_and(|f| f.code == CloseCode::Size) {
+                        this.closed_too_big.store(true, Ordering::Relaxed);
+                    }
+                    return Poll::Ready(Ok(()));
+                }
                 Some(Ok(Message::Text(_))) => {
                     return Poll::Ready(Err(io::Error::new(
                         io::ErrorKind::InvalidData,

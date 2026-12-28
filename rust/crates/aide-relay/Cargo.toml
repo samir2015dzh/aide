@@ -11,6 +11,7 @@ publish.workspace = true
 aide-proto = { path = "../aide-proto" }
 aide-identity = { path = "../aide-identity" }
 aide-yamux = { path = "../aide-yamux" }
+aide-peer = { path = "../aide-peer" }
 buffa.workspace = true
 buffa-types.workspace = true
 connectrpc = { workspace = true, features = ["server"] }

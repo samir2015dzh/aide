@@ -7,9 +7,10 @@ Aide's components in Rust (工单 #320). They speak the same protocol as the Go 
 | `crates/aide-proto` | The messages and Connect services of `proto/` (buffa + connectrpc), generated at build time from `aide.binpb` |
 | `crates/aide-identity` | `pkg/identity`'s keys, signed envelopes, trust chain and sealing |
 | `crates/aide-yamux` | yamux as hashicorp/yamux speaks it (the relay's peers multiplex with it) |
-| `crates/aide-relay` | the relay: its connections so far (stage 2); its services come in stage 3 |
+| `crates/aide-peer` | the client side (`pkg/transport`'s dialing, `internal/peer`): the relay connection, tunnels to machines and the end-to-end TLS in them |
+| `crates/aide-relay` | the relay, with the Go relay's protocol, store and command line |
 
 - `make generate` rebuilds `crates/aide-proto/aide.binpb` from `proto/` (CI checks it is current); building needs neither buf nor protoc.
 - `make test-rust` runs what CI runs: `cargo fmt --check`, `clippy -D warnings`, `cargo test`.
 - Golden samples shared with the Go code are in `crates/aide-identity/tests/golden`: `go.json` is made by `go test ./pkg/identity -run TestRustGolden -update-rust-golden` and checked by the Rust tests; `rust.json` is made by `AIDE_UPDATE_GOLDEN=1 cargo test -p aide-identity --test golden` and checked by the Go tests. Each side verifies what the other signed and opens what the other sealed, and the error texts must match word for word, since the relay hands them to peers.
-- Tests that need the Go end build it from `tests/testdata` (Go leaves `testdata` out of `./...`): `aide-yamux` runs hashicorp/yamux against it; `aide-relay` dials it with `pkg/transport` as machines and agents do, first against the Go relay and then against the Rust one, on the same data directory.
+- Tests that need the Go end build it from `tests/testdata` (Go leaves `testdata` out of `./...`): `aide-yamux` runs hashicorp/yamux against it; `aide-relay` dials it with `pkg/transport` as machines and agents do, first against the Go relay and then against the Rust one, on the same data directory; `aide-peer` dials a Go relay and a Go machine it runs, as an agent with credentials the relay issued.
