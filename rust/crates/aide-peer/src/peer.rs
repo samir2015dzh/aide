@@ -77,6 +77,26 @@ struct State {
     generation: u64,
 }
 
+/// Ends a dial of `machine_id` that `Client::machine` started, when it is
+/// dropped: its `warming` entry goes (if still its own) and those waiting
+/// on it are told (`dialAndFinishWarm`'s defer).
+struct WarmDone<'a> {
+    st: &'a Mutex<State>,
+    machine_id: &'a str,
+    tx: watch::Sender<bool>,
+}
+
+impl Drop for WarmDone<'_> {
+    fn drop(&mut self) {
+        let mut st = self.st.lock().unwrap();
+        if st.warming.get(self.machine_id).is_some_and(|rx| rx.same_channel(&self.tx.subscribe())) {
+            st.warming.remove(self.machine_id);
+        }
+        drop(st);
+        let _ = self.tx.send(true);
+    }
+}
+
 /// A relay connection plus cached tunnels to machines. Clones share it.
 #[derive(Clone)]
 pub struct Client {
@@ -346,12 +366,16 @@ impl Client {
             };
             match next {
                 Next::Dial(tx) => {
+                    // Ended however the dial ends, a caller that gives up on
+                    // it (drops this future) included: others waiting on it
+                    // then dial again, as Go's deferred cleanup lets them.
+                    let _warm = WarmDone { st: &self.st, machine_id, tx };
                     let r = tokio::time::timeout_at(deadline, self.dial_machine(machine_id)).await;
-                    self.st.lock().unwrap().warming.remove(machine_id);
-                    let _ = tx.send(true);
                     return r.map_err(|_| Error::Timeout)?;
                 }
                 Next::Wait(mut rx) => {
+                    // Err inside: the dial ended without saying so; its entry
+                    // is gone too, so the next round dials.
                     if tokio::time::timeout_at(deadline, rx.wait_for(|done| *done)).await.is_err() {
                         return Err(Error::Timeout);
                     }
@@ -544,5 +568,48 @@ impl Client {
             }
         }
         errs
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::AtomicUsize;
+
+    use aide_identity::SoftwareKey;
+    use aide_identity::pb::Credentials;
+    use aide_proto::aide::relay::v1::Role;
+
+    use super::*;
+    use crate::relayconn::{BoxIo, Connector, LocalDial};
+
+    /// A dial of a machine whose caller gives up on it (drops it, as a
+    /// follow whose timer fired does) ends all the same: the next call dials
+    /// again, and ends by its own deadline, instead of waiting on the one
+    /// given up on for good (TestMachineBackAfterDeadLink).
+    #[tokio::test]
+    async fn a_dial_given_up_on_is_dialled_again() {
+        let dials = Arc::new(AtomicUsize::new(0));
+        let n = dials.clone();
+        let local: LocalDial = Arc::new(move |_: &str| {
+            n.fetch_add(1, Ordering::SeqCst);
+            Box::pin(std::future::pending::<std::io::Result<BoxIo>>())
+        });
+        let d = Dialer {
+            relay_url: "http://127.0.0.1:1".into(),
+            role: Role::ROLE_CLIENT,
+            key: SoftwareKey::generate(),
+            credentials: Arc::new(Credentials::default),
+            connector: Connector::Network,
+            pipeline: false,
+            local: Some(local),
+            link: None,
+        };
+        let c = Client::detached(d, Arc::new(Trust::new("o_test")));
+        let given_up = tokio::time::timeout(Duration::from_millis(50), c.machine("m_1", Duration::from_secs(10))).await;
+        assert!(given_up.is_err(), "the first dial should still be under way");
+        assert_eq!(dials.load(Ordering::SeqCst), 1);
+        let again = tokio::time::timeout(Duration::from_secs(5), c.machine("m_1", Duration::from_millis(200))).await;
+        assert!(matches!(again, Ok(Err(Error::Timeout))), "the next call should dial again and time out by itself");
+        assert_eq!(dials.load(Ordering::SeqCst), 2);
     }
 }
