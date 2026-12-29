@@ -4,8 +4,8 @@
 //! tracker samples the process table and remembers every descendant of
 //! each running agent (pid and start time, so a reused pid is never
 //! killed), to stop them when the agent ends. The process table is read on
-//! Linux; macOS's (proctable_darwin.go) is M6.2's, and elsewhere there is
-//! none: nothing is tracked. On Windows a session's job
+//! Linux and on macOS (proctable_darwin.go, in proctable_darwin.rs);
+//! elsewhere there is none: nothing is tracked. On Windows a session's job
 //! object holds all of its descendants (tree_windows.go, docs/windows.md
 //! §4.3), so nothing samples the process table there.
 
@@ -49,7 +49,7 @@ pub(crate) fn track(pid: i32) -> Arc<Tracked> {
         }
     }
     let t = Arc::new(Tracked { root: Mutex::new(root), known: Mutex::new(HashMap::new()) });
-    if !cfg!(target_os = "linux") || pid <= 0 {
+    if !cfg!(any(target_os = "linux", target_os = "macos")) || pid <= 0 {
         return t; // no process table here (Windows: the job holds them)
     }
     let mut tr = lock(&TRACKER);
@@ -226,7 +226,10 @@ pub(crate) fn proc_args(pid: i32) -> Vec<String> {
     }
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "macos")]
+pub(crate) use crate::proctable_darwin::proc_args;
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 pub(crate) fn proc_args(_pid: i32) -> Vec<String> {
     Vec::new()
 }
@@ -260,7 +263,10 @@ pub(crate) fn list_procs() -> Vec<ProcInfo> {
     ps
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "macos")]
+pub(crate) use crate::proctable_darwin::list_procs;
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 pub(crate) fn list_procs() -> Vec<ProcInfo> {
     Vec::new()
 }
@@ -277,7 +283,13 @@ impl ProcInfo {
         Some(std::time::UNIX_EPOCH + Duration::from_secs(boot) + Duration::from_millis(self.start as u64 * 10))
     }
 
-    #[cfg(not(target_os = "linux"))]
+    /// `startTime` on macOS: when p started, to the microsecond.
+    #[cfg(target_os = "macos")]
+    pub(crate) fn start_time(&self) -> Option<std::time::SystemTime> {
+        crate::proctable_darwin::start_time(self)
+    }
+
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     #[cfg_attr(windows, allow(dead_code))] // Windows' running apps read their own
     pub(crate) fn start_time(&self) -> Option<std::time::SystemTime> {
         None

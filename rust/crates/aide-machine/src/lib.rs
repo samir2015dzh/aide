@@ -273,3 +273,13 @@ mod services_m53;
 // used by customagents (M2.6).
 #[allow(dead_code)]
 mod agentsecrets;
+
+// M6.2: macOS: the user's processes, the names of apps, a custom agent's
+// secrets in the login keychain.
+#[cfg(target_os = "macos")]
+#[allow(dead_code)]
+mod agentsecrets_darwin;
+#[cfg(any(target_os = "macos", test))]
+mod appname_darwin;
+#[cfg(target_os = "macos")]
+mod health_darwin;
