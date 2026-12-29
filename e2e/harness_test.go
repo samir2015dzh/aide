@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -39,36 +40,88 @@ func repoRoot() string {
 
 // binaries builds aide-relay, aided and aide once per test run, or reuses
 // prebuilt binaries from AIDE_E2E_BIN_DIR when CI compiles them once upfront (#127).
+// AIDE_E2E_AIDED names a Rust aided to run in Go's place (e2e/rust-aided.txt
+// lists the tests it passes).
 func binaries(t *testing.T) string {
 	t.Helper()
 	buildOnce.Do(func() {
-		if pre := os.Getenv("AIDE_E2E_BIN_DIR"); pre != "" {
-			if _, err := os.Stat(filepath.Join(pre, "aide"+exe)); err != nil {
-				buildErr = fmt.Errorf("AIDE_E2E_BIN_DIR=%q: %w", pre, err)
-				return
-			}
-			binDir = pre
-			return
-		}
-		binDir, buildErr = os.MkdirTemp("", "aide-e2e-bin")
-		if buildErr != nil {
-			return
-		}
-		pkgs := []string{"./cmd/aide-relay", "./cmd/aided", "./cmd/aide", "./internal/provider/acp/fakeacp", "./internal/provider/claude/fakeclaude", "./bench/fakecodex"}
-		args := []string{"build", "-o", binDir + string(os.PathSeparator)}
-		if os.Getenv("AIDE_E2E_RACE") != "" {
-			args = append(args, "-race") // the binaries exit 66 on a data race
-		}
-		out, err := exec.Command("go", append(args, pkgs...)...).CombinedOutput()
-		if err != nil {
-			buildErr = fmt.Errorf("build e2e binaries: %v\n%s", err, out)
-			return
+		buildErr = buildBinaries()
+		// The Rust aided in the place of Go's (工单 #320 M1.7, opt-in).
+		if rs := os.Getenv("AIDE_E2E_AIDED"); rs != "" && buildErr == nil {
+			binDir, buildErr = withAided(binDir, rs)
 		}
 	})
 	if buildErr != nil {
 		t.Fatal(buildErr)
 	}
 	return binDir
+}
+
+// buildBinaries sets binDir: the prebuilt binaries of AIDE_E2E_BIN_DIR, or
+// those it builds.
+func buildBinaries() error {
+	if pre := os.Getenv("AIDE_E2E_BIN_DIR"); pre != "" {
+		if _, err := os.Stat(filepath.Join(pre, "aide"+exe)); err != nil {
+			return fmt.Errorf("AIDE_E2E_BIN_DIR=%q: %w", pre, err)
+		}
+		binDir = pre
+		return nil
+	}
+	var err error
+	if binDir, err = os.MkdirTemp("", "aide-e2e-bin"); err != nil {
+		return err
+	}
+	pkgs := []string{"./cmd/aide-relay", "./cmd/aided", "./cmd/aide", "./internal/provider/acp/fakeacp", "./internal/provider/claude/fakeclaude", "./bench/fakecodex"}
+	args := []string{"build", "-o", binDir + string(os.PathSeparator)}
+	if os.Getenv("AIDE_E2E_RACE") != "" {
+		args = append(args, "-race") // the binaries exit 66 on a data race
+	}
+	out, err := exec.Command("go", append(args, pkgs...)...).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("build e2e binaries: %v\n%s", err, out)
+	}
+	return nil
+}
+
+// withAided is a copy of the bin directory dir with its aided replaced by
+// the program at aided, the Rust aided (工单 #320 M1.7, opt-in): a link to
+// each of dir's programs, and to aided (a copy on Windows, where a link
+// needs rights a test hasn't).
+func withAided(dir, aided string) (string, error) {
+	if abs, err := filepath.Abs(aided); err == nil {
+		aided = abs
+	}
+	if _, err := os.Stat(aided); err != nil {
+		return "", fmt.Errorf("AIDE_E2E_AIDED=%q: %w", aided, err)
+	}
+	out, err := os.MkdirTemp("", "aide-e2e-bin-rust")
+	if err != nil {
+		return "", err
+	}
+	link := func(from, to string) error {
+		if runtime.GOOS != "windows" {
+			return os.Symlink(from, to)
+		}
+		b, err := os.ReadFile(from)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(to, b, 0o755)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return "", err
+	}
+	for _, e := range entries {
+		from := filepath.Join(dir, e.Name())
+		if e.Name() == "aided"+exe {
+			from = aided
+		}
+		if err := link(from, filepath.Join(out, e.Name())); err != nil {
+			return "", err
+		}
+	}
+	return out, nil
 }
 
 func init() {

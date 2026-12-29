@@ -1,0 +1,11 @@
+# The e2e tests that pass with the Rust aided (工单 #320): run them with
+# AIDE_E2E_AIDED=<path to the Rust aided> (it takes Go's aided's place in
+# the binaries' folder; the relay, aide and the fake agents stay as they
+# are; the relay can be either one). The list grows with each batch.
+#
+# M1.7
+TestAccountsOnOneDevice
+TestAgentsOnTheLoginShellsPath
+TestAidedStatusOnTheAppsDataFolder
+TestConfigExportApply
+TestEraseThisMachine
