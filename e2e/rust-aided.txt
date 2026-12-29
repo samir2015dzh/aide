@@ -88,3 +88,27 @@ TestQuotaWarmupDailyWithoutAReading
 #
 # M2.6 machine side
 TestRoster
+#
+# M5.3
+TestACPAgents
+TestACPSessionOptions
+TestBatch205_219_DSHMultiModelEffortsAndDefaultMode
+TestCompactionNotice
+TestDSHBridgeOutdatedAndInstallProject
+TestDSHBridgePlugin
+TestDSHBridgeSilent
+TestDSHModelsBeforeASession
+TestDSHNativeCLI
+TestDSHNativeSessionState
+TestDSHNativeSessions
+TestDSHPermissionPresets
+TestDSHSessionsInDesktopHost
+TestDSHSessionsInDesktopSidebar
+TestDSHSessionsTidied317
+TestDSHTakeoverByAgent
+TestDSHTwoWay
+TestDeepSeekFromDesktopApp
+TestDeepSeekParity
+TestSessionStartDefaults
+TestUnseenClearedByAgentAck285
+TestUnseenOpenedAfterRestart285

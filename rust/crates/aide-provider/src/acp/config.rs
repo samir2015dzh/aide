@@ -544,7 +544,7 @@ pub(crate) fn model_name(id: &str, name: &str) -> String {
 }
 
 /// dshnative's `NamedModel`.
-pub(crate) struct NamedModel {
+pub struct NamedModel {
     pub provider: String,
     pub id: String,
     pub name: String,
@@ -553,7 +553,7 @@ pub(crate) struct NamedModel {
 /// dshnative's `ModelNames`: each model as it reads, told apart by its
 /// route's first part, then its whole route, where two of a provider would
 /// read alike.
-pub(crate) fn model_names(ms: &[NamedModel]) -> Vec<String> {
+pub fn model_names(ms: &[NamedModel]) -> Vec<String> {
     let mut names: Vec<String> = ms.iter().map(|m| model_name(&m.id, &m.name)).collect();
     for whole in [false, true] {
         let mut seen: HashMap<String, usize> = HashMap::new();

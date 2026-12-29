@@ -89,6 +89,8 @@ impl Machine {
         tokio::spawn(self.clone().receipt_ack_watch(run.clone()));
         tokio::spawn(self.sessions.clone().janitor(run.clone()));
         tokio::spawn(self.clone().archive_watch(run.clone()));
+        // M5.3: the Aide plugin in DSH Desktop followed (dshmail.rs).
+        tokio::spawn(self.clone().serve_dsh(run.clone()));
         // M3.6: the work counted each quarter hour (work.go).
         tokio::spawn(self.sessions.clone().count_work(run.clone()));
         tokio::spawn(self.clone().serve_session_tools(run.clone()));

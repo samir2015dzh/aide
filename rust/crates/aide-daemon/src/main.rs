@@ -5,6 +5,7 @@
 
 mod cli;
 mod config;
+mod dshbridge;
 mod erase;
 mod localcall;
 mod logfile;
@@ -46,6 +47,12 @@ pub fn machine_dir(ctx: &Ctx) -> PathBuf {
 /// with a scripted fake, besides the ACP agents given a program (tests
 /// only; it can only be set locally).
 pub fn providers() -> Providers {
+    providers_with(None)
+}
+
+/// `providers`, DSH's with the machine's Native (M5.3: whether a DSH
+/// session runs in DSH Desktop).
+fn providers_with(native: Option<Arc<aide_machine::dshnative::DshNative>>) -> Providers {
     let path = aide_proc::shellenv::path();
     let mut ps: Providers = BTreeMap::new();
     ps.insert("claude".into(), Arc::new(aide_provider::claude::Provider::default()));
@@ -80,6 +87,11 @@ pub fn providers() -> Providers {
         if !b.is_empty() {
             let mut p = aide_provider::acp::Provider::new(a.clone(), &path);
             p.binary = b;
+            if a.name == "deepseek"
+                && let Some(h) = &native
+            {
+                p.native = Some(h.clone());
+            }
             ps.insert(a.name.clone(), Arc::new(p));
         }
     }
@@ -107,6 +119,7 @@ pub fn machine_config(ctx: &Ctx) -> Config {
             *dst = ctx.dur(flag);
         }
     }
+    let native = aide_machine::dshnative::DshNative::new();
     let mut workspace = ctx.str("workspace");
     if workspace.is_empty() {
         workspace = "git".into();
@@ -114,7 +127,8 @@ pub fn machine_config(ctx: &Ctx) -> Config {
     Config {
         data_dir: machine_dir(ctx),
         log: Some(logger(ctx.bool("verbose"))),
-        providers: providers(),
+        providers: providers_with(Some(native.clone())),
+        dsh_native: Some(native),
         limits: lim,
         workspace_mode: workspace,
         claude_usage: std::env::var("AIDE_NO_CLAUDE_USAGE").as_deref() != Ok("1"),
@@ -855,9 +869,7 @@ A computer that runs no coding agents can approve instead: aided device.",
         .persistent(Flag::bool("verbose", "debug logging").short('v'))
         .sub(erase::erase_command())
         .sub(erase::uninstall_command())
-        .sub(Cmd::new("dsh-bridge", "The Aide plugin in DSH Desktop, through which a DSH session you take over gets your messages").run(|_| {
-            Err(Fail::Msg("the DSH bridge is not in this aided yet (工单 #320 M5.3)".into()))
-        }))
+        .sub(dshbridge::dsh_bridge_command())
         .sub(run_command())
         .sub(login_command())
         .sub(
