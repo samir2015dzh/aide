@@ -95,7 +95,7 @@ impl Peer {
                 role: Role::ROLE_CLIENT,
                 key: a.l().key.clone(),
                 credentials: Arc::new(move || creds.lock().unwrap().clone().unwrap_or_default()),
-                connector: a.opts.connector.clone(),
+                connector: a.connector.clone(),
                 pipeline: true,
                 local: None,
                 link: None,

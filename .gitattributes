@@ -5,3 +5,5 @@ apps/android/app/src/test/resources/update/* -text
 # The Rust golden files and Unicode tables (工单 #320): pkg/identity compares them byte for byte.
 rust/crates/aide-base/src/unicode_tables.rs -text
 rust/crates/aide-identity/tests/golden/* -text
+# The completion scripts cobra makes for the Go aide, embedded in the Rust one (工单 #320).
+rust/crates/aide-cli/src/completion/* -text

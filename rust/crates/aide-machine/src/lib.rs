@@ -135,6 +135,7 @@ mod services_m31;
 // M3.2
 mod roomcheck;
 
+pub use aide_cli::public::{host_label, owner_gone};
 pub use checks::{AGENTS_FRESH, AGENTS_ONCE, Checked, wait_checked};
 pub use config::{
     CONFIG_VERSION, ConfigAgentDefaults, ConfigChange, ConfigCustomAgent, ConfigEnv, ConfigError, ConfigFile,
@@ -142,7 +143,7 @@ pub use config::{
 };
 pub use control::{Check, CheckAgent, CheckHer, Roots, control_request};
 pub use link::ERR_ERASED;
-pub use login::{host_label, owner_gone, relay_info};
+pub use login::relay_info;
 pub use machine::{Config, Log, Machine, Providers, stderr_log};
 pub use open::{clean_name, key_path, retire, sanitize_name};
 pub use ownerseam::{Host, Local};

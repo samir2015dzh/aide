@@ -56,7 +56,7 @@ fn varint(b: &[u8]) -> Option<(u64, usize)> {
 }
 
 pub(crate) async fn exec(a: &mut App, p: &Parsed) -> Result<()> {
-    let (mut command, workdir, timeout) = (p.str("command"), p.str("workdir"), p.duration("timeout"));
+    let (mut command, workdir, timeout) = (p.str("command"), p.str("workdir"), p.nanos("timeout"));
     if !command.is_empty() && p.args.len() > 1 {
         return Err(Failure::exit(EXIT_USAGE, "usage", "give the command with --command or after --, not both"));
     }
@@ -108,6 +108,16 @@ fn print_exec(a: &mut App, r: &MachineRef, command: &str, res: ExecResponse) -> 
     } else {
         None
     };
+    if a.text() {
+        a.print(&res.stdout);
+        a.prompt(&res.stderr);
+        for (what, cut) in [("stdout", res.stdout_truncated), ("stderr", res.stderr_truncated)] {
+            if cut {
+                a.note(format!("({what} cut at 1 MiB)"));
+            }
+        }
+        return err.map_or(Ok(()), Err);
+    }
     let ms = |ts: &buffa_types::google::protobuf::Timestamp| ts.seconds as i128 * 1_000_000_000 + ts.nanos as i128;
     let duration_ms = ((ms(&res.ended_at) - ms(&res.started_at)) / 1_000_000) as i64;
     let exec = obj! {

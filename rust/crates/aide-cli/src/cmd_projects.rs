@@ -5,13 +5,17 @@ use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use aide_peer::Client;
-use aide_proto::aide::machine::v1::{AgentStatus, GetInfoRequest, ListProjectsRequest, MachineStatus, Project};
+use aide_proto::aide::machine::v1::{
+    AgentStatus, ClaudeUsage, GetInfoRequest, ListProjectsRequest, MachineStatus, Project,
+};
 
 use crate::app::{App, MachineRef, ids, offline_json, offline_of, target_machines, warm_targets};
+use crate::cmd_session::fan_err;
 use crate::errors::Result;
 use crate::flags::Parsed;
 use crate::json::Json;
 use crate::obj;
+use crate::text::js;
 
 /// workspaceName: the CLI spelling of a project's workspace mode.
 pub(crate) fn workspace_name(w: i32) -> &'static str {
@@ -23,17 +27,44 @@ pub(crate) fn may_run(a: &App, ag: &AgentStatus) -> bool {
     ag.available && (ag.logged_in || ag.login_unconfirmed) && aide_identity::allows(&a.l().g.agents, &ag.name)
 }
 
-/// A machine error as Go's FanOut gives it.
-fn fan_err(e: connectrpc::ConnectError) -> aide_peer::Error {
-    aide_peer::Error::other(e.to_string())
-}
-
 /// A project this client can work in.
 pub(crate) struct Place {
     pub project: String,
     pub machine_id: String,
     pub project_id: String,
     pub json: Json,
+    /// How many sessions run on its machine, and how many may.
+    running: u32,
+    max: u32,
+}
+
+impl Place {
+    /// Its row of `project list`.
+    fn row(&self) -> String {
+        let v = &self.json;
+        let mut workspace = match js(v, "workspace") {
+            "in_place" => "in place".to_string(),
+            _ => format!("worktree from {}", js(v, "base")),
+        };
+        if let Some(Json::Uint(n @ 1..)) = v.get("active_sessions") {
+            workspace += &format!(" · {n} active");
+        }
+        let os = js(v, "platform").split('/').next().unwrap_or_default();
+        let agents: Vec<&str> =
+            v.get("agents").map(Json::items).unwrap_or_default().iter().map(|g| js(g, "name")).collect();
+        let state = match js(v, "state") {
+            "paused" => "paused by the owner".to_string(),
+            "full" => format!("full ({}/{} sessions)", self.running, self.max),
+            "no_agent" => "no coding agent this client may run".into(),
+            s => s.into(),
+        };
+        format!(
+            "{}\t{workspace}\t{os}\t{}\t{state}\t{}\n",
+            self.project,
+            or(&agents.join(", "), "-"),
+            js(v, "description")
+        )
+    }
 }
 
 /// listPlaces: the projects of the machines, each machine asked at once.
@@ -88,7 +119,14 @@ pub(crate) async fn list_places(a: &App, c: &Client, machines: &[MachineRef]) ->
                 "agents" => Json::Arr(agents.into_iter().map(|(n, v)| obj!{"name" => n, "version" => v}).collect()),
                 "state" => state,
             };
-            out.push(Place { project, machine_id: m.id.clone(), project_id: p.project_id.clone(), json });
+            out.push(Place {
+                project,
+                machine_id: m.id.clone(),
+                project_id: p.project_id.clone(),
+                json,
+                running: st.as_ref().map_or(0, |s| s.running_sessions),
+                max: st.as_ref().map_or(0, |s| s.max_sessions),
+            });
         }
     }
     (out, errs.into_iter().map(|(k, v)| (k, v.to_string())).collect())
@@ -115,6 +153,17 @@ pub(crate) async fn project_list(a: &mut App, p: &Parsed) -> Result<()> {
     .await;
     c.close();
     let (places, offline) = r?;
+    if a.text() {
+        if places.is_empty() && offline.is_empty() {
+            a.say("no projects this client can work in: ask the owner to add one, or to grant this client one, in the Aide app");
+            return Ok(());
+        }
+        let mut rows = "PROJECT\tWORKSPACE\tOS\tAGENTS\tSTATE\tDESCRIPTION\n".to_string();
+        rows.extend(places.iter().map(Place::row));
+        rows.extend(offline.iter().map(|m| format!("{}/*\t-\t-\t-\toffline\t{}\n", m.machine, m.text())));
+        a.table(&rows);
+        return Ok(());
+    }
     a.report(
         None,
         vec![
@@ -124,7 +173,7 @@ pub(crate) async fn project_list(a: &mut App, p: &Parsed) -> Result<()> {
     )
 }
 
-fn unix_ms(ts: &buffa_types::google::protobuf::Timestamp) -> i64 {
+pub(crate) fn unix_ms(ts: &buffa_types::google::protobuf::Timestamp) -> i64 {
     ts.seconds * 1000 + (ts.nanos as i64) / 1_000_000
 }
 
@@ -273,44 +322,75 @@ fn agent_json(ag: &AgentStatus, machine: &str, machine_id: &str) -> Json {
         o.push("model_catalogs", Json::Arr(cats));
     }
     if let Some(u) = ag.usage.as_option() {
-        let windows: Vec<Json> = u
-            .windows
-            .iter()
-            .map(|w| {
-                let mut o = obj! {"key" => &w.key, "utilization" => w.utilization};
-                if let Some(r) = w.resets_at.as_option() {
-                    let ms = unix_ms(r);
-                    if ms != 0 {
-                        o.push("resets_at_unix_ms", ms);
-                    }
-                }
-                o
-            })
-            .collect();
-        let mut uo = obj! {"windows" => Json::Arr(windows)};
-        if let Some(f) = u.fetched_at.as_option() {
-            let ms = unix_ms(f);
-            if ms != 0 {
-                uo.push("fetched_at_unix_ms", ms);
-            }
-        }
-        for (k, v) in [
-            ("unavailable", &u.unavailable),
-            ("renew", &u.renew),
-            ("detail", &u.detail),
-            ("source", &u.source),
-            ("plan", &u.plan),
-        ] {
-            if k == "unavailable" && u.stale {
-                uo.push("stale", true);
-            }
-            if !v.is_empty() {
-                uo.push(k, v);
-            }
-        }
-        o.push("usage", uo);
+        o.push("usage", usage_json(u));
     }
     o
+}
+
+/// usageFrom.
+pub(crate) fn usage_json(u: &ClaudeUsage) -> Json {
+    let windows: Vec<Json> = u
+        .windows
+        .iter()
+        .map(|w| {
+            let mut o = obj! {"key" => &w.key, "utilization" => w.utilization};
+            if let Some(r) = w.resets_at.as_option() {
+                let ms = unix_ms(r);
+                if ms != 0 {
+                    o.push("resets_at_unix_ms", ms);
+                }
+            }
+            o
+        })
+        .collect();
+    let mut uo = obj! {"windows" => Json::Arr(windows)};
+    if let Some(f) = u.fetched_at.as_option() {
+        let ms = unix_ms(f);
+        if ms != 0 {
+            uo.push("fetched_at_unix_ms", ms);
+        }
+    }
+    for (k, v) in [
+        ("unavailable", &u.unavailable),
+        ("renew", &u.renew),
+        ("detail", &u.detail),
+        ("source", &u.source),
+        ("plan", &u.plan),
+    ] {
+        if k == "unavailable" && u.stale {
+            uo.push("stale", true);
+        }
+        if !v.is_empty() {
+            uo.push(k, v);
+        }
+    }
+    uo
+}
+
+/// An agent's rows of `agent list`: itself, then its catalogs.
+fn agent_rows(ag: &Json) -> String {
+    let models = |v: &Json| -> String {
+        let ids: Vec<&str> = v.get("models").map(Json::items).unwrap_or_default().iter().map(|m| js(m, "id")).collect();
+        or(&ids.join(", "), "-").to_string()
+    };
+    let num = |v: &Json, k: &str| v.get(k).map(Json::compact).unwrap_or_default();
+    let default: Vec<&str> =
+        ["default_model", "default_effort", "default_mode"].iter().flat_map(|k| js(ag, k).split_whitespace()).collect();
+    let machine = js(ag, "machine");
+    let mut rows = format!("{}\t{machine}\t{}\t{}\n", js(ag, "agent"), or(&default.join(" "), "-"), models(ag));
+    for c in ag.get("model_catalogs").map(Json::items).unwrap_or_default() {
+        rows += &format!(
+            "  {}\t{machine}\t{}\t{} ({}; {}; observed={}; stale={})\n",
+            js(c, "scope"),
+            or(js(c, "default_model"), "unknown"),
+            models(c),
+            js(c, "state"),
+            js(c, "source"),
+            num(c, "observed_at_unix_ms"),
+            num(c, "stale"),
+        );
+    }
+    rows
 }
 
 pub(crate) async fn agent_list(a: &mut App, p: &Parsed) -> Result<()> {
@@ -350,5 +430,16 @@ pub(crate) async fn agent_list(a: &mut App, p: &Parsed) -> Result<()> {
     .await;
     c.close();
     let (agents, offline) = r?;
+    if a.text() {
+        if agents.is_empty() && offline.is_empty() {
+            a.say("no coding agent this client may run");
+            return Ok(());
+        }
+        let mut rows = "AGENT\tMACHINE\tDEFAULT\tMODELS\n".to_string();
+        rows.extend(agents.iter().map(agent_rows));
+        rows.extend(offline.iter().map(|m| format!("{}/*\t-\t-\toffline: {}\n", m.machine, m.text())));
+        a.table(&rows);
+        return Ok(());
+    }
     a.report(None, vec![("agents".into(), Json::Arr(agents)), ("offline".into(), offline_json(&offline))])
 }

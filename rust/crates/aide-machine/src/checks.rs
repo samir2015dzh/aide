@@ -55,20 +55,7 @@ pub(crate) fn timestamp(t: SystemTime) -> Timestamp {
     Timestamp { seconds, nanos, ..Default::default() }
 }
 
-/// `runtime.GOOS + "/" + runtime.GOARCH`.
-pub(crate) fn platform() -> String {
-    let os = match std::env::consts::OS {
-        "macos" => "darwin",
-        o => o,
-    };
-    let arch = match std::env::consts::ARCH {
-        "x86_64" => "amd64",
-        "aarch64" => "arm64",
-        "x86" => "386",
-        a => a,
-    };
-    format!("{os}/{arch}")
-}
+pub(crate) use aide_cli::public::platform;
 
 impl Machine {
     /// `discover`: what a check of the agent finds now. A check that starts

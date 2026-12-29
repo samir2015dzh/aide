@@ -8,7 +8,7 @@ use super::*;
 fn every_command_has_help() {
     let root = root_command();
     let mut missing = Vec::new();
-    cli::walk(&root, "", &mut |path, c| {
+    cobra::walk(&root, "", &mut |path, c| {
         if c.short.trim().is_empty() {
             missing.push(format!("{path:?} has no description"));
         }

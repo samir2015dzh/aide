@@ -6,54 +6,11 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 
-use aide_identity::pb::EraseOrder;
-use aide_proto::aide::relay::v1::{AckEraseRequest, GetInfoRequest};
-use buffa::MessageField;
+use aide_cli::public::{ack_erase, fetch_erase_order, owner_gone};
 
 use crate::audit::AuditRecord;
 use crate::{Config, Machine, Result, plain};
-
-/// `FetchEraseOrder`: whether owner_id erased everything, its order
-/// verified against trust (which takes the chain the order was signed
-/// under, if it extends the held one). None without an order, or with one
-/// that does not verify.
-pub(crate) async fn fetch_erase_order(
-    connector: &aide_peer::Connector,
-    relay_url: &str,
-    owner_id: &str,
-    trust: Option<&aide_identity::Trust>,
-) -> Option<EraseOrder> {
-    let trust = trust?;
-    let c = crate::login::public_client(connector, relay_url).ok()?;
-    let call = c.get_info(GetInfoRequest { owner_id: owner_id.into(), ..Default::default() });
-    let info = tokio::time::timeout(Duration::from_secs(10), call).await.ok()?.ok()?.into_owned();
-    let order = info.erase_order.as_option()?;
-    if let Some(rc) = info.root_chain.as_option() {
-        let _ = trust.accept_root_chain(rc);
-    }
-    trust.verify_erase_order(order).ok()
-}
-
-/// `AckErase`: tells the relay, with key, that subject is erasing for
-/// order erase_id.
-pub(crate) async fn ack_erase(
-    connector: &aide_peer::Connector,
-    relay_url: &str,
-    erase_id: &str,
-    subject: &str,
-    key: &aide_identity::SoftwareKey,
-) -> std::result::Result<(), String> {
-    let ack = aide_identity::sign_erase_ack(erase_id, subject, None, key).map_err(|e| e.to_string())?;
-    let c = crate::login::public_client(connector, relay_url).map_err(|e| crate::go_text(&e))?;
-    let call = c.ack_erase(AckEraseRequest { ack: MessageField::some(ack), ..Default::default() });
-    match tokio::time::timeout(Duration::from_secs(10), call).await {
-        Err(_) => Err("context deadline exceeded".into()),
-        Ok(Err(e)) => Err(e.to_string()),
-        Ok(Ok(_)) => Ok(()),
-    }
-}
 
 impl Machine {
     /// `checkErase`: a refused machine asking whether its owner erased
@@ -66,9 +23,13 @@ impl Machine {
             (c.relay_url.clone(), c.owner_id.clone(), c.trust.clone())
         };
         let connector = self.cfg.connector.clone().unwrap_or(aide_peer::Connector::Network);
-        let Some(order) = fetch_erase_order(&connector, &relay, &owner, trust.as_deref()).await else {
+        let order = match &trust {
+            Some(t) => fetch_erase_order(&connector, &relay, &owner, t).await,
+            None => None,
+        };
+        let Some(order) = order else {
             if !self.link.gone_said.load(std::sync::atomic::Ordering::SeqCst)
-                && crate::login::owner_gone(&connector, &relay, &owner).await
+                && owner_gone(&connector, &relay, &owner).await
             {
                 self.link.gone_said.store(true, std::sync::atomic::Ordering::SeqCst);
                 self.warn(
