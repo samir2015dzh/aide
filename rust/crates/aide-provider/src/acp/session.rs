@@ -29,15 +29,16 @@ use super::{
     go_quote, lock, resume_error,
 };
 use crate::{
-    AutoAllowSetter, Decision, Diagnosis, Done, DoneSignal, Error, Event, EventKind, EventSender, Events, Failure,
-    File, Gate, Input, ModeSetter, ModelSetter, Offers, PRESET_FULL_ACCESS, PRESET_READ_ONLY, PRESET_WORKSPACE_WRITE,
-    Proc, Question, QuestionItem, QuestionOption, Reply, SHOWN_AS_IMAGE, StartSpec, Started, Steerer, Titler,
-    ToolAction, Usage, err_mode_fixed, event_channel, fail, failure_of, keep_output,
+    AutoAllowSetter, Backgrounder, Decision, Diagnosis, Done, DoneSignal, Error, Event, EventKind, EventSender, Events,
+    Failure, File, Gate, Input, ModeSetter, ModelSetter, Offers, PRESET_FULL_ACCESS, PRESET_READ_ONLY,
+    PRESET_WORKSPACE_WRITE, Proc, Question, QuestionItem, QuestionOption, Reply, SHOWN_AS_IMAGE, StartSpec, Started,
+    Steerer, Titler, ToolAction, Usage, err_mode_fixed, event_channel, fail, failure_of, keep_output,
 };
 
-/// `wakeQuiet` (background.go): how long the agent must be quiet, between
-/// turns, before what it said by itself is shown.
-const WAKE_QUIET: Duration = Duration::from_secs(2);
+mod background;
+mod dsh;
+
+pub(crate) use background::Timing;
 
 /// `closeWait`: how long Close waits for session/close.
 const CLOSE_WAIT: Duration = Duration::from_secs(10);
@@ -230,6 +231,10 @@ struct State {
     forms: HashMap<String, Form>,
     /// Shows what the agent says by itself between turns once it pauses.
     wake: Option<JoinHandle<()>>,
+    /// Turns sent in this process, and the first one's request (DSH's,
+    /// sent again for a key not loaded yet).
+    sent: usize,
+    first_prompt: Option<Value>,
 }
 
 #[derive(Default)]
@@ -249,6 +254,23 @@ struct Inner {
     start_mode: String,
     /// The agent's mode is set as its process starts (DSH's presets).
     fixed_mode: bool,
+    /// The DSH Host in DSH Desktop runs it (Native); waking: the turn under
+    /// way is one begun there.
+    native: bool,
+    waking: AtomicBool,
+    /// DeepSeek Harness: its first turn is sent again once if it failed for
+    /// a key not loaded yet; its compactions are read from its log, in the
+    /// home env names. interrupted: set by Interrupt until the next Send,
+    /// and a stopped turn is not sent again; stop_mu orders the two.
+    dsh: bool,
+    env: Vec<String>,
+    interrupted: AtomicBool,
+    stop_mu: tokio::sync::Mutex<()>,
+    compact: Mutex<dsh::Compact>,
+    /// Calls running in the background (Antigravity's).
+    bg: Mutex<background::Bg>,
+    bg_running: AtomicBool,
+    timing: Timing,
     session_id: Mutex<String>,
     /// The agent takes image or audio content blocks; session/close.
     images: AtomicBool,
@@ -281,6 +303,10 @@ pub(crate) struct Opts {
     pub work_dir: String,
     pub start_mode: String,
     pub fixed_mode: bool,
+    pub native: bool,
+    pub dsh: bool,
+    pub env: Vec<String>,
+    pub timing: Timing,
 }
 
 /// A connection to an agent's process: the JSON-RPC and the session state.
@@ -298,6 +324,10 @@ impl Conn {
             work_dir: String::new(),
             start_mode: String::new(),
             fixed_mode: false,
+            native: false,
+            dsh: false,
+            env: Vec::new(),
+            timing: Timing::default(),
         })
     }
 
@@ -311,6 +341,16 @@ impl Conn {
             work_dir: o.work_dir,
             start_mode: o.start_mode,
             fixed_mode: o.fixed_mode,
+            native: o.native,
+            waking: AtomicBool::new(false),
+            dsh: o.dsh,
+            env: o.env,
+            interrupted: AtomicBool::new(false),
+            stop_mu: tokio::sync::Mutex::new(()),
+            compact: Mutex::new(dsh::Compact { since: unix_nanos() / 1_000_000, ..Default::default() }),
+            bg: Mutex::new(background::Bg::default()),
+            bg_running: AtomicBool::new(false),
+            timing: o.timing,
             session_id: Mutex::new(String::new()),
             images: AtomicBool::new(false),
             audio: AtomicBool::new(false),
@@ -343,6 +383,9 @@ impl Conn {
                 handler.handle_line(&line).await;
             }
             lock(&handler.st).perms.clear();
+            // Nothing follows its background tasks now: said before events
+            // close (the reader keeps reading them).
+            handler.end_background();
             handler.end_queue();
         });
         (Conn(inner), rx)
@@ -519,7 +562,8 @@ impl Inner {
             (None, "session/update") if !self.replaying.load(Ordering::SeqCst) => {
                 self.handle_update(raw(&m.params)).await;
             }
-            _ => {} // _aide/turn, DSH Desktop's, is M2.5's
+            (None, "_aide/turn") if self.native => self.host_turn(raw(&m.params)),
+            _ => {}
         }
     }
 
@@ -572,7 +616,6 @@ impl Inner {
         let Ok(p) = serde_json::from_slice::<P>(params) else { return };
         let Some(u) = p.update else { return };
         let Ok(head) = serde_json::from_str::<Head>(u.get()) else { return };
-        let _ = head.used; // DSH's compactions are M2.5's
         if !self.prompting.load(Ordering::SeqCst) {
             self.woke.store(unix_nanos(), Ordering::SeqCst);
         }
@@ -582,6 +625,9 @@ impl Inner {
                 // may know (工单 #287): kept for the turn's usage.
                 if head.size > 0 {
                     lock(&self.st).ctx_window = head.size;
+                }
+                if self.dsh {
+                    self.dsh_used(head.used);
                 }
             }
             "agent_thought_chunk" => self.mark_first_output(),
@@ -611,8 +657,9 @@ impl Inner {
                             w.abort();
                         }
                         let s = self.clone();
+                        let quiet = self.timing.wake_quiet;
                         st.wake = Some(tokio::spawn(async move {
-                            tokio::time::sleep(WAKE_QUIET).await;
+                            tokio::time::sleep(quiet).await;
                             s.flush();
                         }));
                     }
@@ -664,8 +711,9 @@ impl Inner {
                 if done {
                     self.result(&u);
                 }
-                // A call that went on in the background (Antigravity's)
-                // is M2.5's.
+                if u.status == "completed" {
+                    self.stopped(&tc);
+                }
             }
             _ => {} // config_option_update feeds Antigravity's catalogs (M2.6)
         }
@@ -821,7 +869,7 @@ impl Inner {
     }
 
     /// `result`: reports a call's result once.
-    fn result(&self, tc: &ToolCall) {
+    fn result(self: &Arc<Self>, tc: &ToolCall) {
         if !lock(&self.st).finished.insert(tc.tool_call_id.clone()) {
             return;
         }
@@ -835,6 +883,9 @@ impl Inner {
         }
         if out.is_empty() && !tc.raw_output.is_empty() && tc.raw_output != b"null" {
             out = raw_text(&tc.raw_output);
+        }
+        if tc.status == "completed" && self.launched(&tc.tool_call_id, &out) {
+            return;
         }
         if out.is_empty() {
             out = tc.status.clone();
@@ -1272,11 +1323,18 @@ impl Inner {
 
     async fn send(&self, input: Input) -> Result<(), Error> {
         self.flush(); // what the agent said by itself since its last turn
+        self.interrupted.store(false, Ordering::SeqCst);
         let params = {
             let mut st = lock(&self.st);
+            self.waking.store(false, Ordering::SeqCst);
             Inner::begin_turn(&mut st);
             self.prompting.store(true, Ordering::SeqCst);
-            json!({"sessionId": self.session_id(), "prompt": self.prompt(&input)})
+            let params = json!({"sessionId": self.session_id(), "prompt": self.prompt(&input)});
+            st.sent += 1;
+            if st.sent == 1 {
+                st.first_prompt = Some(params.clone());
+            }
+            params
         };
         let r = self.request("session/prompt", params, Pending::Prompt).await;
         if r.is_err() {
@@ -1286,6 +1344,10 @@ impl Inner {
     }
 
     async fn interrupt(&self) -> Result<(), Error> {
+        {
+            let _stop = self.stop_mu.lock().await;
+            self.interrupted.store(true, Ordering::SeqCst);
+        }
         self.cancel_pending_perms("interrupted", true).await;
         self.write(&json!({"jsonrpc": "2.0", "method": "session/cancel", "params": {"sessionId": self.session_id()}}))
             .await
@@ -1306,9 +1368,12 @@ impl Inner {
     }
 
     /// `turnDone`: session/prompt's response, which ends the turn.
-    fn turn_done(&self, r: RpcResult) {
+    fn turn_done(self: &Arc<Self>, r: RpcResult) {
         let end_at = Instant::now();
         self.prompting.store(false, Ordering::SeqCst);
+        if self.dsh {
+            self.dsh_turn_ended();
+        }
         #[derive(Deserialize, Default)]
         #[serde(default, rename_all = "camelCase")]
         struct UsageWire {
@@ -1367,11 +1432,15 @@ impl Inner {
         };
         let mut e = Event { kind: EventKind::TurnCompleted, text: last.clone(), ..Default::default() };
         if let Err(err) = r {
-            // A key DSH had not loaded yet sends the turn again (M2.5).
             e.is_error = true;
             e.text = err.to_string();
             let c = classified(&err, FailureKind::FAILURE_KIND_UNKNOWN);
             e.failure = Some(failure_of(&c, FailureKind::FAILURE_KIND_UNKNOWN));
+            if let Some(again) = self.key_not_loaded(e.failure.as_ref()) {
+                self.prompting.store(true, Ordering::SeqCst);
+                tokio::spawn(self.clone().retry_for_key(again, e)); // asks DSH: not on the reader
+                return;
+            }
             self.emit(e);
             return;
         }
@@ -1667,10 +1736,17 @@ impl crate::Session for AcpSession {
         self.conn.0.send(input).await
     }
 
-    /// `Steer`: not part of ACP: a session takes one prompt a turn (DSH
-    /// Desktop's native sessions, which take it, are M2.5's).
-    async fn steer(&self, _input: Input) -> Result<(), Error> {
-        Err(Error::new(format!("{} (ACP) takes input only between turns", self.conn.0.name)))
+    /// `Steer`: not part of ACP: a session takes one prompt a turn. The
+    /// DSH Host takes it into the turn under way.
+    async fn steer(&self, input: Input) -> Result<(), Error> {
+        let s = &self.conn.0;
+        if !s.native {
+            return Err(Error::new(format!("{} (ACP) takes input only between turns", s.name)));
+        }
+        s.call("_aide/steer", json!({"sessionId": s.session_id(), "prompt": s.prompt(&input)}))
+            .await
+            .map(|_| ())
+            .map_err(|e| e.error())
     }
 
     async fn answer(&self, question_id: &str, reply: Reply) -> Result<(), Error> {
@@ -1725,8 +1801,20 @@ impl crate::Session for AcpSession {
         Some(self)
     }
 
+    fn as_backgrounder(&self) -> Option<&dyn Backgrounder> {
+        Some(self)
+    }
+
     fn as_any(&self) -> &dyn std::any::Any {
         self
+    }
+}
+
+impl Backgrounder for AcpSession {
+    /// `Background`: a task the agent left running is still followed, or
+    /// it was at work by itself a moment ago.
+    fn background(&self) -> bool {
+        self.conn.0.background()
     }
 }
 
@@ -1770,18 +1858,25 @@ impl ModelSetter for AcpSession {
 }
 
 impl Steerer for AcpSession {
-    /// `CanSteer`: only a session DSH Desktop runs (M2.5).
+    /// `CanSteer`: only a session the DSH Host runs.
     fn can_steer(&self) -> bool {
-        false
+        self.conn.0.native
     }
 }
 
 #[async_trait]
 impl Titler for AcpSession {
-    /// `SetTitle`: renames the session in DSH Desktop (M2.5); another ACP
-    /// agent has no name for it to change.
-    async fn set_title(&self, _title: &str) -> Result<(), Error> {
-        Ok(())
+    /// `SetTitle`: renames the session in DSH Desktop; another ACP agent
+    /// has no name for it to change.
+    async fn set_title(&self, title: &str) -> Result<(), Error> {
+        let s = &self.conn.0;
+        if !s.native {
+            return Ok(());
+        }
+        s.call("_aide/set_title", json!({"sessionId": s.session_id(), "title": title}))
+            .await
+            .map(|_| ())
+            .map_err(|e| e.error())
     }
 }
 
@@ -1805,7 +1900,19 @@ mod tests;
 /// `Provider.Start`.
 pub(crate) async fn start(p: &Provider, mut spec: StartSpec) -> Result<Started, Error> {
     let name = p.agent.name.clone();
-    let (bin, pre, env) = p.command();
+    let native = match &p.native {
+        Some(n) => {
+            n.native(&spec).await.map_err(|e| fail(FailureKind::FAILURE_KIND_START_FAILED, format!("{name}: {e}")))?
+        }
+        None => None,
+    };
+    // DSH's own process: its preset and providers are set as it starts.
+    let own = p.agent.dsh_presets && native.is_none();
+    let (mut bin, pre, mut env) = p.command();
+    if let Some(n) = &native {
+        bin = n.command.first().cloned().unwrap_or_default();
+        env = Vec::new();
+    }
     if bin.is_empty() {
         return Err(Error::new(format!("{} not found", p.agent.command)));
     }
@@ -1816,12 +1923,73 @@ pub(crate) async fn start(p: &Provider, mut spec: StartSpec) -> Result<Started, 
         spec.env.extend(env);
         spec.env.extend(p.agent.env.iter().cloned());
     }
-    let args = p.args(&bin, &pre);
-    // DSH's presets and providers, chosen as its process starts, are M2.5's;
-    // Antigravity's live gate M2.6's.
+    let mut args = match &native {
+        Some(n) => n.command[1..].to_vec(),
+        None => p.args(&bin, &pre),
+    };
+    // DSH's configuration, as dsh composes it: read when its presets or the
+    // desktop profile's providers need it.
+    let (mut dump, mut dump_err, mut desktop) = (None, None, None);
+    if own {
+        desktop = super::dsh::dsh_desktop_providers(&spec.env);
+        if spec.resume_ref.is_empty() || desktop.is_some() {
+            let mut cmd = vec![bin.clone()];
+            cmd.extend(args.iter().cloned());
+            match super::dsh::dump_dsh(&spec.env, &cmd, None).await {
+                Ok(d) => dump = Some(d),
+                Err(e) => dump_err = Some(e),
+            }
+        }
+    }
+    // Read as the process starts, before it answers: removed once the
+    // start is done.
+    let mut overlays = Vec::new();
+    // The DSH desktop app's providers (工单 #129), for new and resumed
+    // sessions alike: a session resumed on one of their models needs them.
+    if let (Some(d), Some(desk)) = (&dump, &desktop)
+        && let Ok(Some((more, f))) = super::dsh::dsh_provider_args(d, desk, &spec.temp_dir)
+    {
+        overlays.push(f);
+        args.extend(more);
+    }
+    // DSH's presets: a new session's is chosen as its process starts.
+    let mut presets = None;
+    let mut start_mode = spec.mode.clone();
+    if own && spec.resume_ref.is_empty() {
+        let parsed = match (&dump, dump_err) {
+            (Some(d), _) => super::dsh::parse_dsh_presets(d, Some(&spec.env)).map_err(Error::new),
+            (None, Some(e)) => Err(e),
+            (None, None) => Ok(None),
+        };
+        match parsed {
+            Err(e) if !spec.mode.is_empty() => {
+                return Err(fail(
+                    FailureKind::FAILURE_KIND_START_FAILED,
+                    format!("{name}: mode {}: {e}", go_quote(&spec.mode)),
+                ));
+            }
+            Err(_) => {}
+            Ok(ps) => presets = ps,
+        }
+        if let Some(ps) = &presets {
+            // None chosen: its own default, named all the same (工单 #280: a
+            // session started with none exited as it started, where the same
+            // preset named ran).
+            if start_mode.is_empty() {
+                start_mode = ps.own.clone();
+            }
+            let (more, f) = super::dsh::dsh_preset_args(ps, &start_mode, &spec.temp_dir).map_err(|e| {
+                fail(FailureKind::FAILURE_KIND_INVALID_REQUEST, format!("{name}: mode {}: {e}", go_quote(&start_mode)))
+            })?;
+            overlays.push(f);
+            args.extend(more);
+            spec.mode.clear(); // not set over ACP
+        }
+    }
+    // Antigravity's live gate is M2.6's.
     let dir = if p.agent.dir.is_empty() { &spec.work_dir } else { &p.agent.dir };
-    let env = (!spec.env.is_empty()).then_some(spec.env.as_slice());
-    let proc = Proc::start(&bin, &args, dir, env)?;
+    let penv = (!spec.env.is_empty()).then_some(spec.env.as_slice());
+    let proc = Proc::start(&bin, &args, dir, penv)?;
     let mut guard = StopOnDrop(Some(proc.clone()));
     let (conn, events) = Conn::open_with(Opts {
         name: name.clone(),
@@ -1829,11 +1997,17 @@ pub(crate) async fn start(p: &Provider, mut spec: StartSpec) -> Result<Started, 
         gate: spec.gate.clone(),
         orig_gate: spec.gate.clone(),
         work_dir: spec.work_dir.clone(),
-        start_mode: spec.mode.clone(),
-        fixed_mode: p.agent.dsh_presets,
+        start_mode,
+        fixed_mode: own,
+        native: native.is_some(),
+        dsh: p.agent.dsh_presets,
+        env: spec.env.clone(),
+        timing: p.timing,
     });
     conn.0.set_auto_allow(&spec.acp_auto_allow);
-    match open(p, &conn, &mut spec).await {
+    let r = open(p, &conn, &mut spec, presets.as_ref(), native.as_ref()).await;
+    drop(overlays);
+    match r {
         Ok(()) => {
             guard.0 = None;
             Ok(Started { session: Arc::new(AcpSession { conn }), events })
@@ -1847,7 +2021,13 @@ pub(crate) async fn start(p: &Provider, mut spec: StartSpec) -> Result<Started, 
 }
 
 /// The handshake, the session and its first turn.
-async fn open(p: &Provider, conn: &Conn, spec: &mut StartSpec) -> Result<(), Error> {
+async fn open(
+    p: &Provider,
+    conn: &Conn,
+    spec: &mut StartSpec,
+    presets: Option<&super::dsh::DshPresets>,
+    native: Option<&super::Native>,
+) -> Result<(), Error> {
     let s = &conn.0;
     // No limit of its own: node-based agents can take a while to boot and
     // load their configuration, longer on a busy machine. Giving up the
@@ -1877,6 +2057,13 @@ async fn open(p: &Provider, conn: &Conn, spec: &mut StartSpec) -> Result<(), Err
         })
         .collect();
     let mut params = json!({"cwd": spec.work_dir, "mcpServers": servers});
+    if let Some(n) = native {
+        let mut aide = json!({"title": spec.title, "workspaceTitle": n.workspace_title});
+        if !spec.new_ref.is_empty() {
+            aide["sessionId"] = json!(super::dshnative::session_id(&spec.new_ref));
+        }
+        params["_meta"] = json!({"aide": aide});
+    }
     let set_id = |id: &str| *lock(&s.session_id) = id.to_string();
     let mut fork_native = false;
     let mut res = Vec::new();
@@ -1922,7 +2109,12 @@ async fn open(p: &Provider, conn: &Conn, spec: &mut StartSpec) -> Result<(), Err
     let mut cfg = SessionConfig::parse(&res);
     let mut offers = None;
     if spec.resume_ref.is_empty() {
-        offers = Some(cfg.offers());
+        let mut o = cfg.offers();
+        if let Some(ps) = presets {
+            o.modes = ps.modes.clone();
+            o.own.mode = ps.own.clone();
+        }
+        offers = Some(o);
     } else if p.agent.dsh_presets && cfg.option("mode").is_none() && cfg.modes.is_none() {
         spec.mode.clear(); // a resumed DSH session keeps its own preset
     }

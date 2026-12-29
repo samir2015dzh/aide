@@ -18,7 +18,7 @@ aide-local = { path = "../aide-local" }
 aide-peer = { path = "../aide-peer" }
 aide-proto = { path = "../aide-proto" }
 aide-proc = { path = "../aide-proc" }
-aide-provider = { path = "../aide-provider" }
+aide-provider = { path = "../aide-provider", features = ["acp"] }
 aide-session = { path = "../aide-session" }
 aide-sqlite = { path = "../aide-sqlite" }
 aide-sys = { path = "../aide-sys" }

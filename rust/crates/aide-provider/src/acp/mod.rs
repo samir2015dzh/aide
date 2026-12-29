@@ -13,18 +13,26 @@
 //! session/set_mode and session/set_model), with Discover by the
 //! handshake.
 //!
-//! Not here yet: background tasks, DeepSeek Harness's presets, providers,
-//! keys, compactions and DSH Desktop's native sessions (M2.5), and
-//! Antigravity's own ways (its live gate, model catalogs, sign-in state,
-//! plan usage), Kimi's models, desktop apps' CLIs, app versions, login and
-//! the ACP registry (M2.6).
+//! Its second part (M2.5): Antigravity's background tasks, DeepSeek
+//! Harness's permission presets, the DSH desktop app's providers, its models
+//! before its first session, its first turn sent again for a key not loaded
+//! yet, its compactions read from its log, DSH Desktop's native sessions
+//! (`_aide/turn`, `_aide/steer`, `_aide/set_title`) and its archived
+//! sessions, with what they read of DSH's home (`dshnative`).
+//!
+//! Not here yet: Antigravity's own ways (its live gate, model catalogs,
+//! sign-in state, plan usage), Kimi's models, desktop apps' CLIs, app
+//! versions, login, client names and the ACP registry (M2.6).
 
 mod autoallow;
 mod banner;
 mod classify;
 mod config;
+mod dsh;
+mod dshnative;
 mod handshake;
 mod session;
+mod yaml;
 
 pub mod agents;
 
@@ -43,7 +51,7 @@ pub use handshake::Greeting;
 pub use session::AcpSession;
 
 use crate::{
-    Capabilities, Check, ConversationRollbacker, Error, Home, Homed, Info, Problem, StartSpec, Started,
+    ArchiveReader, Capabilities, Check, ConversationRollbacker, Error, Home, Homed, Info, Problem, StartSpec, Started,
     app_without_cli, exists, fail, look_path, probe, probe_env, search_path,
 };
 
@@ -115,8 +123,46 @@ pub struct Provider {
     pub binary: String,
     /// The account's folder its checks and sessions run with (工单 #191).
     pub home: Home,
+    /// How a session of DSH's is to run in DSH Desktop itself (工单
+    /// #303); None, or answering None: by a process of its own.
+    pub native: Option<Arc<dyn NativeSessions>>,
     seen: Mutex<Seen>,
     greeted: Mutex<handshake::Kept>,
+    /// What DSH's sessions here offer, found before any (工单 #166).
+    probe: tokio::sync::Mutex<dsh::DshProbe>,
+    /// How background tasks are followed (tests make it quick).
+    pub(crate) timing: session::Timing,
+}
+
+/// `Native`: a session the DSH Host in DSH Desktop runs as its own:
+/// command speaks ACP on stdio for it (`aided dsh-bridge acp`), the agent
+/// behind it the Host. Beyond ACP it takes _aide/steer and _aide/set_title,
+/// and tells of turns begun in DSH Desktop (_aide/turn;
+/// docs/dsh-takeover.md §2.4).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Native {
+    pub command: Vec<String>,
+    /// Names the workspace DSH makes for the session's folder, when it has
+    /// none ("": DSH's own name for it).
+    pub workspace_title: String,
+}
+
+/// `Provider.Native`: how DSH's sessions run, the machine's to say (M5.3).
+#[async_trait]
+pub trait NativeSessions: Send + Sync {
+    /// How the session spec starts runs in DSH Desktop; None: by a process
+    /// of its own. An error fails the start.
+    async fn native(&self, spec: &StartSpec) -> Result<Option<Native>, Error>;
+
+    /// Whether a session would run in DSH Desktop at all (Go's ModesFixed
+    /// asks Native with an empty spec: neither None nor an error).
+    fn in_desktop(&self) -> bool;
+}
+
+impl std::fmt::Debug for dyn NativeSessions {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("NativeSessions")
+    }
 }
 
 /// What handshakes observed (工单 #110).
@@ -297,6 +343,12 @@ impl Provider {
         // ACP has no way to ask for the sign-in before a session: not
         // confirmed (工单 #112), never a guess.
         info.login_unconfirmed = true;
+        if self.agent.dsh_presets {
+            // With the agent's own environment, as its sessions have it (Go's
+            // takes the process's; DSH's definition adds none).
+            env_all.extend(self.agent.env.iter().cloned());
+            dsh::discover_dsh(self, &check, &bin, &pre, &env_all, &mut info).await;
+        }
         info
     }
 }
@@ -329,10 +381,18 @@ impl crate::Provider for Provider {
         s.caps.clone().map(|c| (c, s.proto_ver))
     }
 
-    /// `ModesFixed`: DSH's preset is chosen as its process starts and stays
-    /// (工单 #170).
+    /// `ModesFixed`: DSH's preset is chosen as its process starts and stays,
+    /// a resumed session's too (工单 #170); one DSH Desktop runs takes
+    /// another.
     fn modes_fixed(&self) -> bool {
-        self.agent.dsh_presets
+        match &self.native {
+            Some(n) if self.agent.dsh_presets => !n.in_desktop(),
+            _ => self.agent.dsh_presets,
+        }
+    }
+
+    fn as_archive_reader(&self) -> Option<&dyn ArchiveReader> {
+        Some(self)
     }
 
     fn as_rollbacker(&self) -> Option<&dyn ConversationRollbacker> {
@@ -355,6 +415,22 @@ impl ConversationRollbacker for Provider {
     /// told what was discarded; ACP needs no rewind of its own for that.
     fn can_rollback_conversation(&self) -> (bool, String) {
         (true, String::new())
+    }
+}
+
+impl ArchiveReader for Provider {
+    /// `Archived`: whether DSH Desktop's sidebar has each of these sessions
+    /// archived (工单 #67); None for another agent, or without DSH Desktop's
+    /// state. It only reads DSH's workspace file: archiving a session there
+    /// goes the other way through the Aide plugin in DSH Desktop (the
+    /// machine's), never by writing that file.
+    fn archived(&self, refs: &[String]) -> Option<std::collections::HashMap<String, bool>> {
+        if self.agent.name != "deepseek" {
+            return None;
+        }
+        let home = dshnative::home(&aide_proc::shellenv::environ()).ok()?;
+        let ids = dshnative::archived_state(&home)?;
+        Some(refs.iter().map(|r| (r.clone(), ids.get(r).copied().unwrap_or(false))).collect())
     }
 }
 
