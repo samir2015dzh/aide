@@ -6,7 +6,7 @@ use connectrpc::ErrorCode;
 use futures_util::future::BoxFuture;
 
 use crate::audit::AuditRecord;
-use crate::{Machine, Result, cerr, go_text};
+use crate::{Machine, Result, cerr};
 
 /// `Updater`: updates Aide itself on this machine (internal/update's
 /// Remote, which aided sets).
@@ -15,11 +15,11 @@ pub trait Updater: Send + Sync {
     fn status(&self) -> SelfUpdate;
     /// `Update`: looks for a newer release and installs it, now or, while
     /// busy() > 0 and not now, once busy() is 0; aided then restarts on it.
-    fn update<'a>(
-        &'a self,
+    fn update(
+        &self,
         now: bool,
-        busy: Box<dyn Fn() -> usize + Send + Sync + 'a>,
-    ) -> BoxFuture<'a, Result<UpdateMachineResponse>>;
+        busy: Box<dyn Fn() -> usize + Send + Sync>,
+    ) -> BoxFuture<'_, std::result::Result<UpdateMachineResponse, String>>;
 }
 
 impl Machine {
@@ -51,7 +51,7 @@ impl Machine {
         let r = u.update(now, Box::new(move || s.busy())).await;
         let (detail, r) = match r {
             Ok(res) => (format!("{} → {}: {} (busy {})", res.version, res.latest, res.outcome, res.busy), Ok(res)),
-            Err(e) => (go_text(&e), Err(cerr(ErrorCode::FailedPrecondition, go_text(&e)))),
+            Err(e) => (e.clone(), Err(cerr(ErrorCode::FailedPrecondition, e))),
         };
         self.audit_log(AuditRecord {
             kind: "machine".into(),

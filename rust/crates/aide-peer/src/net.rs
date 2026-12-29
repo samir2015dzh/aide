@@ -67,7 +67,7 @@ fn untrusted(e: io::Error) -> io::Error {
 /// A connection to host, TLS or not. Through a proxy both are tunnels
 /// (CONNECT): Go asks a proxy for a plain http URL whole instead, and a
 /// proxy that refuses to CONNECT there refuses this.
-pub(crate) async fn connect(tls: bool, host: &str, port: u16) -> io::Result<BoxIo> {
+pub async fn connect(tls: bool, host: &str, port: u16) -> io::Result<BoxIo> {
     let tcp = match aide_base::proxy::for_host(tls, host, port) {
         None => tcp(host, port).await?,
         Some(p) => {
