@@ -21,7 +21,7 @@ use std::time::{Duration, Instant};
 use aide_cli::cobra::{self, Args, Cmd, Ctx, Fail, Flag};
 use aide_machine::{Check, CheckAgent, Config, Machine, Providers, control_request};
 use aide_provider::Provider;
-use aide_sys::service;
+use aide_sys::{resident, service};
 use aide_update::Updates;
 use tokio_util::sync::CancellationToken;
 
@@ -352,6 +352,24 @@ fn spawn_helpers() -> usize {
     std::thread::available_parallelism().map(|n| n.get() / 2).unwrap_or(1).max(2)
 }
 
+/// `savePower`: power saving while nothing runs and no window looks
+/// (Windows, docs/resident.md §2), until what it returns is dropped.
+fn save_power(busy: impl Fn() -> usize + Send + Sync + 'static) -> impl Drop {
+    struct Saving(Arc<resident::Saver>, Option<std::thread::JoinHandle<()>>);
+    impl Drop for Saving {
+        fn drop(&mut self) {
+            self.0.stop();
+            let _ = self.1.take().map(|t| t.join());
+        }
+    }
+    resident::set_group_pids(Box::new(aide_provider::group_pids));
+    // No process of Her's to throttle with aided: Aide no longer has her.
+    let saver = resident::Saver::new(Arc::new(logfile::SysLog), Box::new(busy), Box::new(|| 0));
+    let s = saver.clone();
+    let t = std::thread::Builder::new().name("power".into()).spawn(move || s.run());
+    Saving(saver, t.ok())
+}
+
 fn run(ctx: &mut Ctx) -> Result<(), Fail> {
     let data = data_dir(ctx);
     let data_s = data.to_string_lossy().into_owned();
@@ -448,6 +466,8 @@ fn run(ctx: &mut Ctx) -> Result<(), Fail> {
         };
         let r = rt().block_on(async move {
             let o = aide_owner::Device::open(ocfg).map_err(|e| aide_machine::go_text(&e))?;
+            let device = o.clone();
+            let _saving = save_power(move || device.busy());
             let mut socket = ctx.str("socket");
             if socket.is_empty() {
                 socket = aide_base::paths::local_api(&data_s);
@@ -482,6 +502,8 @@ fn run(ctx: &mut Ctx) -> Result<(), Fail> {
     let r = rt().block_on(async {
         let (busy, link) = (n.clone(), n.clone());
         update::auto(&updates, supervised, &stop, move || busy.busy(), move || link.connected());
+        let device = n.clone();
+        let _saving = save_power(move || device.busy());
         let r = n.run(stop.clone()).await;
         n.shutdown().await;
         r
@@ -704,6 +726,9 @@ fn doctor(ctx: &mut Ctx) -> Result<(), Fail> {
         }
     }
     ok = service_line(&data, running) && ok;
+    if let Some(p) = c.power.as_ref().filter(|p| p.supported) {
+        println!("power        {}", aide_machine::power_line(p, &jiff::tz::TimeZone::system()));
+    }
     if running && c.connected {
         println!("relay        connected ({})", c.relay_url);
     } else if !c.relay_url.is_empty() {
@@ -739,6 +764,9 @@ fn status(ctx: &mut Ctx) -> Result<(), Fail> {
     println!("machine   {} · {paired} · Aide {}", c.machine_id, c.version);
     service_line(&data, running);
     println!("updates      {}", Updates::new(&data, aide_cli::VERSION, None).line());
+    if let Some(p) = c.power.as_ref().filter(|p| p.supported) {
+        println!("power        {}", aide_machine::power_line(p, &jiff::tz::TimeZone::system()));
+    }
     println!();
     rt().block_on(project::list(ctx))
 }
