@@ -287,7 +287,7 @@ impl Sessions {
                 ));
             }
             Err(Some(e)) => {
-                audit_log(AuditRecord {
+                self.audit_log(AuditRecord {
                     kind: "session.push".into(),
                     subject: p.id(),
                     session: id.into(),
@@ -306,7 +306,7 @@ impl Sessions {
                 ));
             }
         };
-        audit_log(AuditRecord {
+        self.audit_log(AuditRecord {
             kind: "session.push".into(),
             subject: p.id(),
             session: id.into(),

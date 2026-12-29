@@ -11,9 +11,9 @@ use aide_identity::pb::{Credentials, RevocationList, RootChain, Signed};
 use aide_identity::{SoftwareKey, Trust};
 use buffa::MessageField;
 
+use crate::audit::AuditRecord;
 use crate::grants::K_GRANTS;
 use crate::machine::{Config, Machine, STORE_NAME};
-use crate::pending_m17::{AuditRecord, audit_log};
 use crate::sessions::PrincipalKind;
 use crate::store::Store;
 use crate::{Result, plain};
@@ -108,6 +108,7 @@ impl Machine {
             aide_identity::machine_id(&aide_identity::marshal_public_key(&aide_identity::Signer::public(&key)));
         let n = Machine::build(cfg, st, key, machine_id);
         *n.lock.lock().unwrap() = Some(lock);
+        n.audit.open(&n.cfg.data_dir.join("audit"), Some(n.key.clone()))?;
         n.load_state()?;
         Ok(n.shared())
     }
@@ -244,7 +245,7 @@ impl Machine {
             c.refused = false;
             c.grants.clear();
         }
-        audit_log(AuditRecord { kind: "unpaired".into(), ..Default::default() });
+        self.audit_log(AuditRecord { kind: "unpaired".into(), ..Default::default() });
         Ok(())
     }
 
@@ -267,7 +268,7 @@ pub fn retire(cfg: Config) -> Result<()> {
     let old = n.machine_id.clone();
     let r = n.unpair();
     if r.is_ok() {
-        audit_log(AuditRecord {
+        n.audit_log(AuditRecord {
             kind: "retired".into(),
             subject: old.clone(),
             detail: "the machine key is replaced; this machine gets a new id".into(),

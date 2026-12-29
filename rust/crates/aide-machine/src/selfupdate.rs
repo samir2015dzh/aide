@@ -5,7 +5,7 @@ use aide_proto::aide::machine::v1::{SelfUpdate, UpdateMachineResponse};
 use connectrpc::ErrorCode;
 use futures_util::future::BoxFuture;
 
-use crate::pending_m17::{AuditRecord, audit_log};
+use crate::audit::AuditRecord;
 use crate::{Machine, Result, cerr, go_text};
 
 /// `Updater`: updates Aide itself on this machine (internal/update's
@@ -53,7 +53,7 @@ impl Machine {
             Ok(res) => (format!("{} → {}: {} (busy {})", res.version, res.latest, res.outcome, res.busy), Ok(res)),
             Err(e) => (go_text(&e), Err(cerr(ErrorCode::FailedPrecondition, go_text(&e)))),
         };
-        audit_log(AuditRecord {
+        self.audit_log(AuditRecord {
             kind: "machine".into(),
             subject: "owner".into(),
             action: "update".into(),

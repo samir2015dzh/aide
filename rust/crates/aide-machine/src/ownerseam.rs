@@ -13,7 +13,53 @@ use aide_identity::pb::{Grant, RootChain, Signed};
 use aide_session::{BoxFuture, LocalMachine, MachineConfig, MachineEnd, MachineFiles, MachineHost};
 use tokio_util::sync::CancellationToken;
 
+use aide_proto::aide::{machine::v1 as mach, session::v1 as sess};
+
 use crate::machine::Machine;
+use crate::services_m15::Sender;
+use crate::sessions::Principal;
+
+/// The owner's calls of the machine's services, in process: each the
+/// tunnel's handler of the same call, as the owner.
+macro_rules! owner_calls {
+    ($($name:ident => $rpc:ident: $req:ty => $res:ty;)*) => {
+        $(
+            fn $name(&self, req: $req) -> BoxFuture<'_, aide_session::Result<$res>> {
+                Box::pin(self.n.$rpc(Principal::owner(), req))
+            }
+        )*
+    };
+}
+
+/// A streaming call's handler run as the tunnel runs it, its messages
+/// handed to send until send fails or the handler ends.
+async fn forward<'a, T, F, Fut>(mut send: aide_session::Send<'a, T>, run: F) -> aide_session::Result<()>
+where
+    T: Send + 'static,
+    F: FnOnce(Sender<T>) -> Fut,
+    Fut: std::future::Future<Output = crate::Result<()>> + Send + 'static,
+{
+    let (tx, mut rx) = Sender::channel();
+    let task = tokio::spawn(run(tx));
+    let abort = task.abort_handle();
+    let r = loop {
+        match rx.recv().await {
+            Some(Ok(m)) => {
+                if let Err(e) = send(m) {
+                    break Err(e);
+                }
+            }
+            Some(Err(e)) => break Err(e),
+            None => break Ok(()),
+        }
+    };
+    abort.abort();
+    match (r, task.await) {
+        (Err(e), _) => Err(e),
+        (Ok(()), Ok(Err(e))) => Err(e),
+        _ => Ok(()),
+    }
+}
 
 /// `Local`: how the app on a Mac that is only a machine of its owner (not
 /// one of the owner's trusted devices) reaches this machine: in process,
@@ -70,7 +116,145 @@ impl LocalMachine for Local {
         self.n.grants()
     }
 
+    // ---- M1.7: what the owner's app asks of its own machine ----
+
+    fn connected(&self) -> bool {
+        self.n.connected()
+    }
+
+    fn relay_url(&self) -> String {
+        self.n.relay_url()
+    }
+
+    fn refused(&self) -> bool {
+        self.n.refused()
+    }
+
+    fn public_key_spki(&self) -> Vec<u8> {
+        self.n.public_key_spki()
+    }
+
+    fn adopt(&self, chain: &RootChain, cert: &Signed) -> aide_session::Result<()> {
+        self.n.adopt(chain, cert);
+        Ok(())
+    }
+
+    fn interrupt_active(&self) -> BoxFuture<'_, ()> {
+        Box::pin(async move {
+            use aide_proto::aide::session::v1::{InterruptSessionRequest, ListSessionsRequest, SessionStatus};
+            let Ok(list) = self.n.rpc_list_sessions(Principal::owner(), ListSessionsRequest::default()).await else {
+                return;
+            };
+            for s in list.sessions {
+                let st = s.status;
+                if st == SessionStatus::SESSION_STATUS_QUEUED
+                    || st == SessionStatus::SESSION_STATUS_PREPARING
+                    || st == SessionStatus::SESSION_STATUS_RUNNING
+                    || st == SessionStatus::SESSION_STATUS_WAITING_INPUT
+                {
+                    let req = InterruptSessionRequest { session_id: s.session_id.clone(), ..Default::default() };
+                    if let Err(e) = self.n.rpc_interrupt_session(Principal::owner(), req).await {
+                        self.n.warn(
+                            "interrupting a session before leaving",
+                            &[("session", s.session_id.clone()), ("err", crate::go_text(&e))],
+                        );
+                    }
+                }
+            }
+        })
+    }
+
+    fn leave_owner(&self) -> BoxFuture<'_, aide_session::Result<()>> {
+        Box::pin(self.n.leave_owner())
+    }
+
+    fn info(&self) -> aide_proto::aide::machine::v1::GetInfoResponse {
+        // What is known now, as GetInfo answers the owner without a recheck.
+        self.n.check_agents(false, crate::AGENTS_ONCE);
+        aide_proto::aide::machine::v1::GetInfoResponse {
+            machine_id: self.n.machine_id.clone(),
+            machine_name: self.n.name(),
+            status: buffa::MessageField::some(self.n.status_for(Some(&Principal::owner()))),
+            ..Default::default()
+        }
+    }
+
+    fn apply_settings(&self, cmd: aide_identity::pb::AdminCommand) -> BoxFuture<'_, aide_session::Result<String>> {
+        Box::pin(self.n.apply_local(cmd))
+    }
+
+    fn list_projects(
+        &self,
+    ) -> BoxFuture<'_, aide_session::Result<aide_proto::aide::machine::v1::ListProjectsResponse>> {
+        Box::pin(self.n.rpc_list_projects(Principal::owner(), Default::default()))
+    }
+
     // ---- M1.4–M1.6 / O1.4: replica, sessions, work ----
+
+    fn watch_sessions<'a>(
+        &'a self,
+        send: aide_session::Send<'a, aide_proto::aide::session::v1::WatchSessionsResponse>,
+    ) -> BoxFuture<'a, aide_session::Result<()>> {
+        let n = self.n.clone();
+        Box::pin(forward(send, move |tx| n.rpc_watch_sessions(Principal::owner(), Default::default(), tx)))
+    }
+
+    fn stream_events<'a>(
+        &'a self,
+        req: aide_proto::aide::session::v1::StreamEventsRequest,
+        send: aide_session::Send<'a, aide_proto::aide::session::v1::SessionEvent>,
+    ) -> BoxFuture<'a, aide_session::Result<()>> {
+        let n = self.n.clone();
+        Box::pin(forward(send, move |tx| n.rpc_stream_events(Principal::owner(), req, tx)))
+    }
+
+    fn read_tool_output<'a>(
+        &'a self,
+        req: aide_proto::aide::session::v1::ReadToolOutputRequest,
+        send: aide_session::Send<'a, aide_proto::aide::session::v1::ToolOutputChunk>,
+    ) -> BoxFuture<'a, aide_session::Result<()>> {
+        let n = self.n.clone();
+        Box::pin(forward(send, move |tx| n.rpc_read_tool_output(Principal::owner(), req, tx)))
+    }
+
+    owner_calls! {
+        list_sessions => rpc_list_sessions: sess::ListSessionsRequest => sess::ListSessionsResponse;
+        list_events => rpc_list_events: sess::ListEventsRequest => sess::ListEventsResponse;
+        start_session => rpc_start_session: sess::StartSessionRequest => sess::StartSessionResponse;
+        send_message => rpc_send_message: sess::SendMessageRequest => sess::SendMessageResponse;
+        interrupt_session => rpc_interrupt_session: sess::InterruptSessionRequest => sess::Session;
+        archive_session => rpc_archive_session: sess::ArchiveSessionRequest => sess::Session;
+        unarchive_session => rpc_unarchive_session: sess::UnarchiveSessionRequest => sess::Session;
+        delete_session => rpc_delete_session: sess::DeleteSessionRequest => sess::DeleteSessionResponse;
+        rename_session => rpc_rename_session: sess::RenameSessionRequest => sess::Session;
+        set_session_mode => rpc_set_session_mode: sess::SetSessionModeRequest => sess::Session;
+        set_session_model => rpc_set_session_model: sess::SetSessionModelRequest => sess::Session;
+        read_attachment => rpc_read_attachment: sess::ReadAttachmentRequest => sess::ReadAttachmentResponse;
+        rollback_session => rpc_rollback_session: sess::RollbackSessionRequest => sess::Session;
+        preview_rollback => rpc_preview_rollback: sess::PreviewRollbackRequest => sess::RollbackPreview;
+        fork_session => rpc_fork_session: sess::ForkSessionRequest => sess::Session;
+        list_checkpoints => rpc_list_checkpoints: sess::ListCheckpointsRequest => sess::ListCheckpointsResponse;
+        clear_checkpoints => rpc_clear_checkpoints: sess::ClearCheckpointsRequest => sess::ClearCheckpointsResponse;
+        mark_session_seen => rpc_mark_session_seen: sess::MarkSessionSeenRequest => sess::Session;
+        set_session_pinned => rpc_set_session_pinned: sess::SetSessionPinnedRequest => sess::Session;
+        set_interruption_dismissed => rpc_set_interruption_dismissed: sess::SetInterruptionDismissedRequest => sess::Session;
+        set_session_draft => rpc_set_session_draft: sess::SetSessionDraftRequest => sess::Session;
+        answer_question => rpc_answer_question: sess::AnswerQuestionRequest => sess::Session;
+        get_diff => rpc_get_diff: sess::GetDiffRequest => sess::GetDiffResponse;
+        get_session_insights => rpc_get_session_insights: sess::GetSessionInsightsRequest => sess::SessionInsights;
+        get_session_pull_request => rpc_get_session_pull_request: sess::GetSessionPullRequestRequest => sess::SessionPullRequest;
+        push_session => rpc_push_session: sess::PushSessionRequest => sess::PushSessionResponse;
+        set_session_auto_allow => rpc_set_session_auto_allow: sess::SetSessionAutoAllowRequest => sess::Session;
+        rescue_session => rpc_rescue_session: sess::RescueSessionRequest => sess::Session;
+        warm_session_cache => rpc_warm_session_cache: sess::WarmSessionCacheRequest => sess::Session;
+        set_session_auto_warmup => rpc_set_session_auto_warmup: sess::SetSessionAutoWarmupRequest => sess::Session;
+        get_session_stats => rpc_get_session_stats: sess::GetSessionStatsRequest => sess::AntigravitySessionStats;
+        list_hooks => rpc_list_hooks: mach::ListHooksRequest => mach::ListHooksResponse;
+        create_hook => rpc_create_hook: mach::CreateHookRequest => mach::HookSecret;
+        renew_hook_secret => rpc_renew_hook_secret: mach::HookRef => mach::HookSecret;
+        delete_hook => rpc_delete_hook: mach::HookRef => mach::DeleteHookResponse;
+        test_hook => rpc_test_hook: mach::HookRef => mach::TestHookResult;
+    }
 
     // ---- M3.x / O1.5: machine features ----
 
@@ -153,7 +337,7 @@ impl MachineHost for Host {
         let local: Arc<dyn LocalMachine> = Arc::new(n.local());
         let end = Box::pin(async move {
             let r = n.run(stop.clone()).await;
-            n.close();
+            n.shutdown().await;
             match r {
                 Ok(()) => MachineEnd::Stopped,
                 Err(e) if crate::text(&e) == crate::link::ERR_ERASED => MachineEnd::Erased,
@@ -165,5 +349,13 @@ impl MachineHost for Host {
 
     fn retire(&self, cfg: &MachineConfig) -> aide_session::Result<()> {
         crate::open::retire(self.config(cfg))
+    }
+
+    fn erase_her(&self, cfg: &MachineConfig) -> aide_session::Result<()> {
+        crate::erase::erase_her(self.config(cfg))
+    }
+
+    fn erase(&self, cfg: &MachineConfig, keep_dir: &std::path::Path) -> aide_session::Result<Vec<String>> {
+        crate::erase::erase(self.config(cfg), keep_dir)
     }
 }

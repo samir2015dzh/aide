@@ -17,9 +17,9 @@ use connectrpc::client::{ClientBody, ClientConfig, ClientTransport};
 use futures_util::future::BoxFuture;
 use http_body_util::BodyExt as _;
 
+use crate::audit::AuditRecord;
 use crate::checks::platform;
 use crate::open::{K_MACHINE_CERT, K_OWNER_ID, K_RELAY_URL, K_ROOT_CHAIN, sanitize_name};
-use crate::pending_m17::{AuditRecord, audit_log};
 use crate::{Error, Machine, Result, cerr, plain};
 
 /// The relay's public service, over HTTP/1 to its URL (Go's connect client
@@ -139,6 +139,18 @@ pub async fn owner_gone(connector: &aide_peer::Connector, relay_url: &str, owner
     }
 }
 
+/// The relay's GetInfo at relay_url, within ten seconds (`aided doctor`):
+/// its id, or what went wrong, as Go's error says it.
+pub async fn relay_info(connector: &aide_peer::Connector, relay_url: &str) -> std::result::Result<String, String> {
+    let c = public_client(connector, relay_url).map_err(|e| crate::go_text(&e))?;
+    let call = c.get_info(GetInfoRequest::default());
+    match tokio::time::timeout(Duration::from_secs(10), call).await {
+        Ok(Ok(info)) => Ok(info.into_owned().relay_id),
+        Ok(Err(e)) => Err(crate::go_text(&e)),
+        Err(_) => Err("deadline_exceeded: context deadline exceeded".into()),
+    }
+}
+
 /// `os.Hostname`.
 fn hostname() -> String {
     #[cfg(unix)]
@@ -252,7 +264,7 @@ impl Machine {
             c.trust = Some(std::sync::Arc::new(trust));
             c.machine_cert = Some(cert.clone());
         }
-        audit_log(AuditRecord { kind: "paired".into(), subject: owner_id.into(), ..Default::default() });
+        self.audit_log(AuditRecord { kind: "paired".into(), subject: owner_id.into(), ..Default::default() });
         Ok(())
     }
 }

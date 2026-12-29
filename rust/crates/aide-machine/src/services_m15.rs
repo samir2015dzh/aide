@@ -679,7 +679,7 @@ impl Machine {
         let cmd = match verified {
             Ok(c) => c,
             Err(e) => {
-                crate::pending_m17::audit_log(crate::pending_m17::AuditRecord {
+                self.audit_log(crate::audit::AuditRecord {
                     kind: "admin".into(),
                     decision: "deny".into(),
                     reason: e.clone(),
@@ -716,7 +716,7 @@ impl Machine {
                 | Command::MergeProjects(_),
             ) => {}
             _ => {
-                crate::pending_m17::audit_log(crate::pending_m17::AuditRecord {
+                self.audit_log(crate::audit::AuditRecord {
                     kind: "admin".into(),
                     decision: "deny".into(),
                     reason: "unsigned command that is not a setting".into(),

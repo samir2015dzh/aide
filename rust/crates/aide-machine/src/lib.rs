@@ -44,7 +44,9 @@ mod views;
 mod workcount;
 mod writer;
 // M1.1: the stand-ins later batches replace.
-mod pending_m17;
+mod audit;
+mod erase;
+pub use erase::{erase, erase_her, her_data, remove_except};
 mod pending_m22;
 mod pending_m24;
 mod pending_m26;
@@ -109,9 +111,9 @@ pub use config::{
     CONFIG_VERSION, ConfigAgentDefaults, ConfigChange, ConfigCustomAgent, ConfigEnv, ConfigError, ConfigFile,
     ConfigProject, ConfigResult,
 };
-pub use control::{Roots, control_request};
+pub use control::{Check, CheckAgent, CheckHer, Roots, control_request};
 pub use link::ERR_ERASED;
-pub use login::{host_label, owner_gone};
+pub use login::{host_label, owner_gone, relay_info};
 pub use machine::{Config, Log, Machine, Providers, stderr_log};
 pub use open::{clean_name, key_path, retire, sanitize_name};
 pub use ownerseam::{Host, Local};
