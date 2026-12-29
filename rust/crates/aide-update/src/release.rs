@@ -18,6 +18,9 @@ use crate::{Updates, semver};
 /// How long one file may take (client's Timeout).
 const TIMEOUT: Duration = Duration::from_secs(5 * 60);
 
+/// How long reaching the server may take (`http.DefaultTransport`).
+const DIAL: Duration = Duration::from_secs(30);
+
 /// `Release`: a signed release: its version and its files' hashes.
 #[derive(Clone, Debug)]
 pub struct Release {
@@ -102,7 +105,7 @@ async fn get(url: &str, limit: usize) -> Result<(StatusCode, Vec<u8>), String> {
         let authority = at.authority().ok_or("no Host in request URL")?.clone();
         let host = authority.host().trim_start_matches('[').trim_end_matches(']');
         let port = authority.port_u16().unwrap_or(if tls { 443 } else { 80 });
-        let io = aide_peer::net::connect(tls, host, port).await.map_err(|e| e.to_string())?;
+        let (io, proxy) = aide_net::for_request(tls, host, port, DIAL).await.map_err(|e| e.to_string())?;
         let (mut send, conn) =
             hyper::client::conn::http1::handshake(TokioIo::new(io)).await.map_err(|e| e.to_string())?;
         let conn = tokio::spawn(conn);
@@ -111,7 +114,13 @@ async fn get(url: &str, limit: usize) -> Result<(StatusCode, Vec<u8>), String> {
             Some(p) => format!("{}:{p}", authority.host()),
             None => authority.host().to_string(),
         };
-        let req = http::Request::get(at.path_and_query().map(|p| p.as_str()).unwrap_or("/"))
+        let path = at.path_and_query().map(|p| p.as_str()).unwrap_or("/");
+        // A proxy is asked the whole URL.
+        let mut req = http::Request::get(if proxy.is_some() { at.to_string() } else { path.into() });
+        if let Some(auth) = proxy.and_then(|p| p.auth()) {
+            req = req.header(header::PROXY_AUTHORIZATION, auth);
+        }
+        let req = req
             .header(header::HOST, host)
             .header(header::USER_AGENT, "aide")
             .body(Empty::<Bytes>::new())

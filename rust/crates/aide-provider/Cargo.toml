@@ -14,7 +14,7 @@ fake = []
 testkit = ["fake", "dep:tempfile"]
 # Asking npm's registry for an agent CLI's newest release (Go's
 # NPMLatest), with the HTTP client it needs.
-npm = ["dep:http-body-util", "dep:hyper", "dep:hyper-util", "dep:rustls", "dep:tokio-rustls", "dep:webpki-roots"]
+npm = ["dep:http-body-util", "dep:hyper", "dep:hyper-util", "dep:aide-net"]
 # Claude Code (Go's provider/claude): the stream-json protocol, its process
 # and its permission prompts; its plan usage (the token it signed in with,
 # the desktop app's OSCrypt-sealed cache), its models, archive and the
@@ -34,6 +34,7 @@ zcode = ["serde_json/raw_value"]
 
 [dependencies]
 aide-base = { path = "../aide-base" }
+aide-net = { path = "../aide-net", optional = true }
 aide-proc = { path = "../aide-proc" }
 aide-proto = { path = "../aide-proto" }
 aide-sys = { path = "../aide-sys" }
@@ -48,7 +49,6 @@ hyper-util = { version = "0.1", features = ["tokio"], optional = true }
 jiff = { version = "0.2", default-features = false, features = ["std"], optional = true }
 rand_core = { version = "0.6", features = ["getrandom"], optional = true }
 regex = "1"
-rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12", "logging"], optional = true }
 # DSH's session logs (zstd frames) and configuration (YAML), for acp.
 ruzstd = { version = "0.9.1", optional = true }
 serde.workspace = true
@@ -58,8 +58,6 @@ sha2 = { version = "0.10", optional = true }
 tempfile = { version = "3.27.0", optional = true }
 yaml-rust2 = { version = "0.10", optional = true }
 tokio = { version = "1.55.0", features = ["io-util", "macros", "net", "process", "rt", "sync", "time"] }
-tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs", "tls12", "logging"], optional = true }
-webpki-roots = { version = "1.0.12", optional = true }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

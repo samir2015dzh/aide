@@ -1,6 +1,5 @@
-//! What the environment says of the way out to the web, as Go's net/http
-//! and crypto/x509 read it: the proxy (`http.ProxyFromEnvironment`) and the
-//! system's root certificates.
+//! The proxy the environment names, as Go's net/http reads it
+//! (`http.ProxyFromEnvironment`).
 
 use std::net::IpAddr;
 
@@ -8,18 +7,51 @@ use base64::Engine;
 
 use crate::gourl::Url;
 
+/// How a proxy is spoken to.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Kind {
+    Http,
+    /// As Http, over TLS.
+    Https,
+    /// SOCKS 5, which looks names up itself ("socks5" as "socks5h").
+    Socks5,
+}
+
 /// A proxy the environment names.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Proxy {
+    pub kind: Kind,
     pub host: String,
     pub port: u16,
-    /// `Proxy-Authorization`, from the proxy URL's user.
-    pub auth: Option<String>,
+    /// The proxy URL's user and password.
+    pub user: Option<(String, String)>,
+}
+
+impl Proxy {
+    /// `Proxy-Authorization` for an HTTP proxy, from the URL's user.
+    pub fn auth(&self) -> Option<String> {
+        let (user, password) = self.user.as_ref()?;
+        Some(format!("Basic {}", base64::engine::general_purpose::STANDARD.encode(format!("{user}:{password}"))))
+    }
+
+    /// The proxy a variable's value names: a URL, or a host (and port)
+    /// alone, which is an http one.
+    pub fn parse(raw: &str) -> Option<Proxy> {
+        let p = Url::parse(&if raw.contains("://") { raw.into() } else { format!("http://{raw}") }).ok()?;
+        let (kind, port) = match p.scheme.as_str() {
+            "http" => (Kind::Http, 80),
+            "https" => (Kind::Https, 443),
+            "socks5" | "socks5h" => (Kind::Socks5, 1080),
+            _ => return None,
+        };
+        let user = p.user.as_ref().map(|u| (u.username.clone(), u.password.clone().unwrap_or_default()));
+        Some(Proxy { kind, host: p.hostname(), port: p.port().parse().unwrap_or(port), user })
+    }
 }
 
 /// `http.ProxyFromEnvironment`: HTTPS_PROXY for https, HTTP_PROXY for http
 /// (upper or lower case), unless NO_PROXY covers the host; never for this
-/// computer's own addresses. Only http:// proxies are used here.
+/// computer's own addresses.
 pub fn for_host(https: bool, host: &str, port: u16) -> Option<Proxy> {
     let env =
         |k: &str| [k.to_uppercase(), k.into()].iter().find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()));
@@ -31,15 +63,7 @@ pub fn for_host(https: bool, host: &str, port: u16) -> Option<Proxy> {
     if env("no_proxy").is_some_and(|no| excepted(&no, &host, port)) {
         return None;
     }
-    let p = Url::parse(&if raw.contains("://") { raw } else { format!("http://{raw}") }).ok()?;
-    if p.scheme != "http" {
-        return None;
-    }
-    let auth = p.user.as_ref().map(|u| {
-        let pair = format!("{}:{}", u.username, u.password.as_deref().unwrap_or_default());
-        format!("Basic {}", base64::engine::general_purpose::STANDARD.encode(pair))
-    });
-    Some(Proxy { host: p.hostname(), port: p.port().parse().unwrap_or(80), auth })
+    Proxy::parse(&raw)
 }
 
 /// Whether NO_PROXY covers host at port: "*", a name and its subdomains
@@ -87,26 +111,6 @@ fn within(ip: IpAddr, net: IpAddr, bits: u32) -> bool {
     }
 }
 
-/// The files the system's root certificates may be in, the first that has
-/// any being the one: `SSL_CERT_FILE`, or the bundles Go looks for on Linux
-/// and the BSDs.
-pub fn root_files() -> Vec<String> {
-    if let Some(f) = std::env::var("SSL_CERT_FILE").ok().filter(|f| !f.is_empty()) {
-        return vec![f];
-    }
-    [
-        "/etc/ssl/certs/ca-certificates.crt",
-        "/etc/pki/tls/certs/ca-bundle.crt",
-        "/etc/ssl/ca-bundle.pem",
-        "/etc/pki/tls/cacert.pem",
-        "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
-        "/etc/ssl/cert.pem",
-        "/usr/local/etc/ssl/cert.pem",
-    ]
-    .map(String::from)
-    .into()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -132,5 +136,23 @@ mod tests {
         ] {
             assert_eq!(excepted(list, host, port), want, "{list:?} {host}:{port}");
         }
+    }
+
+    #[test]
+    fn proxies() {
+        let p = |kind, host: &str, port, user: Option<(&str, &str)>| {
+            Some(Proxy { kind, host: host.into(), port, user: user.map(|(u, p)| (u.into(), p.into())) })
+        };
+        for (raw, want) in [
+            ("proxy.example:3128", p(Kind::Http, "proxy.example", 3128, None)),
+            ("http://a:b%20c@proxy.example", p(Kind::Http, "proxy.example", 80, Some(("a", "b c")))),
+            ("https://proxy.example", p(Kind::Https, "proxy.example", 443, None)),
+            ("socks5://a@[::1]", p(Kind::Socks5, "::1", 1080, Some(("a", "")))),
+            ("socks5h://proxy.example:9", p(Kind::Socks5, "proxy.example", 9, None)),
+            ("ftp://proxy.example", None),
+        ] {
+            assert_eq!(Proxy::parse(raw), want, "{raw}");
+        }
+        assert_eq!(Proxy::parse("http://a:b@x").unwrap().auth().as_deref(), Some("Basic YTpi"));
     }
 }

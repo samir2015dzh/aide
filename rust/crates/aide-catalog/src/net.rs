@@ -4,18 +4,14 @@
 //! names (`http.ProxyFromEnvironment`) and trusts the system's roots, with
 //! the body read as it arrives. Errors read as Go writes them.
 
-use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use aide_base::gourl::Url;
-use aide_base::proxy::Proxy;
 use bytes::Bytes;
 use http::{Request, StatusCode};
 use http_body_util::{BodyExt, Empty};
 use hyper::body::Incoming;
 use hyper_util::rt::TokioIo;
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
-use tokio::net::TcpStream;
 
 /// A redirect's check (`CheckRedirect`): the URL it goes to and how many
 /// requests came before it; an error stops it.
@@ -173,23 +169,8 @@ async fn once(url: &Url, g: &Get<'_>) -> Result<(Response, Option<String>), Stri
         "" => 80,
         p => p.parse().map_err(|_| format!("invalid port \":{p}\" after host"))?,
     };
-    let proxy = aide_base::proxy::for_host(https, &host, port);
-    let mut uri = url.request_uri();
-    let connect = async {
-        match &proxy {
-            None => dial(&host, port).await,
-            Some(p) => {
-                let tcp = dial(&p.host, p.port).await.map_err(|e| format!("proxyconnect tcp: {e}"))?;
-                if https { tunnel(tcp, &host, port, p).await } else { Ok(tcp) }
-            }
-        }
-    };
-    let tcp = tokio::time::timeout(g.connect_timeout, connect)
-        .await
-        .map_err(|_| format!("dial tcp {}: i/o timeout", host_port(&host, port)))??;
-    if proxy.is_some() && !https {
-        uri = url.string(); // a plain-http request to a proxy names the whole URL
-    }
+    let (io, proxy) = aide_net::for_request(https, &host, port, g.connect_timeout).await.map_err(|e| e.to_string())?;
+    let uri = if proxy.is_some() { url.string() } else { url.request_uri() }; // a proxy is asked the whole URL
     let mut req = Request::builder().method("GET").uri(uri);
     req = req.header(http::header::HOST, &url.host);
     let mut has_ua = false;
@@ -200,26 +181,11 @@ async fn once(url: &Url, g: &Get<'_>) -> Result<(Response, Option<String>), Stri
     if !has_ua {
         req = req.header(http::header::USER_AGENT, "Go-http-client/1.1");
     }
-    if let (Some(p), false) = (&proxy, https)
-        && let Some(auth) = &p.auth
-    {
-        req = req.header("Proxy-Authorization", auth);
+    if let Some(auth) = proxy.and_then(|p| p.auth()) {
+        req = req.header(http::header::PROXY_AUTHORIZATION, auth);
     }
     let req = req.body(Empty::<Bytes>::new()).map_err(|e| e.to_string())?;
-    let exchange = async {
-        if https {
-            let name = rustls::pki_types::ServerName::try_from(host.clone()).map_err(|e| e.to_string())?;
-            let tls =
-                tokio::time::timeout(g.connect_timeout, tokio_rustls::TlsConnector::from(tls()).connect(name, tcp))
-                    .await
-                    .map_err(|_| "net/http: TLS handshake timeout".to_string())?
-                    .map_err(|e| format!("tls: {e}"))?;
-            send(tls, req, g.header_timeout).await
-        } else {
-            send(tcp, req, g.header_timeout).await
-        }
-    };
-    let res = exchange.await?;
+    let res = send(io, req, g.header_timeout).await?;
     let location = res
         .headers()
         .get(http::header::LOCATION)
@@ -230,14 +196,11 @@ async fn once(url: &Url, g: &Get<'_>) -> Result<(Response, Option<String>), Stri
     Ok((Response { status, body: res.into_body() }, location))
 }
 
-async fn send<S>(
-    io: S,
+async fn send(
+    io: aide_net::BoxIo,
     req: Request<Empty<Bytes>>,
     header_timeout: Duration,
-) -> Result<http::Response<Incoming>, String>
-where
-    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
-{
+) -> Result<http::Response<Incoming>, String> {
     let (mut tx, conn) = hyper::client::conn::http1::handshake(TokioIo::new(io)).await.map_err(|e| e.to_string())?;
     tokio::spawn(async move {
         let _ = conn.await;
@@ -248,93 +211,6 @@ where
         Ok(Err(e)) => Err(e.to_string()),
         Ok(Ok(r)) => Ok(r),
     }
-}
-
-fn host_port(host: &str, port: u16) -> String {
-    if host.contains(':') { format!("[{host}]:{port}") } else { format!("{host}:{port}") }
-}
-
-/// Dials host:port, the first address that answers.
-async fn dial(host: &str, port: u16) -> Result<TcpStream, String> {
-    let addrs: Vec<std::net::SocketAddr> = match host.parse::<std::net::IpAddr>() {
-        Ok(ip) => vec![std::net::SocketAddr::new(ip, port)],
-        Err(_) => match tokio::net::lookup_host((host, port)).await {
-            Ok(a) => a.collect(),
-            Err(_) => return Err(format!("dial tcp: lookup {host}: no such host")),
-        },
-    };
-    let mut first = None;
-    for a in addrs {
-        match TcpStream::connect(a).await {
-            Ok(s) => return Ok(s),
-            Err(e) if e.kind() == std::io::ErrorKind::ConnectionRefused => {
-                first.get_or_insert(format!(
-                    "dial tcp {}: connect: connection refused",
-                    host_port(&a.ip().to_string(), port)
-                ));
-            }
-            Err(e) => {
-                first.get_or_insert(format!("dial tcp {}: connect: {e}", host_port(&a.ip().to_string(), port)));
-            }
-        }
-    }
-    Err(first.unwrap_or_else(|| format!("dial tcp: lookup {host}: no such host")))
-}
-
-/// CONNECT host:port through the proxy.
-async fn tunnel(mut tcp: TcpStream, host: &str, port: u16, p: &Proxy) -> Result<TcpStream, String> {
-    let target = host_port(host, port);
-    let mut req = format!("CONNECT {target} HTTP/1.1\r\nHost: {target}\r\nUser-Agent: Go-http-client/1.1\r\n");
-    if let Some(a) = &p.auth {
-        req.push_str(&format!("Proxy-Authorization: {a}\r\n"));
-    }
-    req.push_str("\r\n");
-    tcp.write_all(req.as_bytes()).await.map_err(|e| format!("proxyconnect tcp: {e}"))?;
-    let mut head = Vec::new();
-    let mut b = [0u8; 1];
-    while !head.ends_with(b"\r\n\r\n") {
-        if head.len() > 64 << 10 {
-            return Err("proxyconnect tcp: header too long".into());
-        }
-        let n = tcp.read(&mut b).await.map_err(|e| format!("proxyconnect tcp: {e}"))?;
-        if n == 0 {
-            return Err("proxyconnect tcp: unexpected EOF".into());
-        }
-        head.push(b[0]);
-    }
-    let line = String::from_utf8_lossy(&head);
-    let status = line.split_whitespace().nth(1).unwrap_or("");
-    if status != "200" {
-        let first = line.lines().next().unwrap_or("").to_string();
-        return Err(first.split_once(' ').map(|x| x.1.to_string()).unwrap_or(first));
-    }
-    Ok(tcp)
-}
-
-/// The roots: the system's, where they are files, and Mozilla's.
-fn tls() -> Arc<rustls::ClientConfig> {
-    static CFG: OnceLock<Arc<rustls::ClientConfig>> = OnceLock::new();
-    CFG.get_or_init(|| {
-        let mut roots = rustls::RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() };
-        for f in aide_base::proxy::root_files() {
-            use rustls::pki_types::{CertificateDer, pem::PemObject};
-            let Ok(certs) = CertificateDer::pem_file_iter(&f) else { continue };
-            let certs: Vec<_> = certs.flatten().collect();
-            if certs.is_empty() {
-                continue;
-            }
-            roots.add_parsable_certificates(certs);
-            break;
-        }
-        let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-        let cfg = rustls::ClientConfig::builder_with_provider(provider)
-            .with_safe_default_protocol_versions()
-            .expect("TLS versions")
-            .with_root_certificates(roots)
-            .with_no_client_auth();
-        Arc::new(cfg)
-    })
-    .clone()
 }
 
 #[cfg(test)]

@@ -1,4 +1,6 @@
 framework module "Aidecore" {
     header "Aidecore.h"
     export *
+    link framework "CoreFoundation"
+    link framework "Security"
 }
