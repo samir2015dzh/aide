@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
+use super::archive::extract_archive;
 use super::*;
 use crate::testserver::{Reply, Server};
 
@@ -474,4 +475,115 @@ fn agent_names() {
     assert_eq!(go_duration(Duration::from_secs(60)), "1m0s");
     assert_eq!(go_duration(Duration::from_millis(1500)), "1.5s");
     assert_eq!(go_duration(Duration::from_millis(100)), "100ms");
+}
+
+/// Hostile archives are refused as Go's extractArchive refuses them, and
+/// nothing lands outside the target: a "../" name, an absolute name, a
+/// symlink (zip) or link (tar) pointing out; setuid bits are dropped
+/// (Go keeps `Mode().Perm()`).
+#[test]
+fn hostile_archives() {
+    fn zip_with(add: impl FnOnce(&mut zip::ZipWriter<std::io::Cursor<Vec<u8>>>)) -> Vec<u8> {
+        let mut w = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        add(&mut w);
+        w.finish().unwrap().into_inner()
+    }
+    fn tar_with(name: &[u8], kind: tar::EntryType, link: Option<&str>) -> Vec<u8> {
+        let gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        let mut t = tar::Builder::new(gz);
+        let mut h = tar::Header::new_old();
+        h.as_old_mut().name[..name.len()].copy_from_slice(name);
+        h.set_entry_type(kind);
+        h.set_mode(0o755);
+        if let Some(l) = link {
+            h.set_link_name(l).unwrap();
+        }
+        let data: &[u8] = if kind == tar::EntryType::Regular { b"evil" } else { b"" };
+        h.set_size(data.len() as u64);
+        h.set_cksum();
+        t.append(&h, data).unwrap();
+        t.into_inner().unwrap().finish().unwrap()
+    }
+    let opts = zip::write::SimpleFileOptions::default;
+    let file = |name: &'static str| {
+        move |w: &mut zip::ZipWriter<std::io::Cursor<Vec<u8>>>| {
+            w.start_file(name, opts()).unwrap();
+            w.write_all(b"evil").unwrap();
+        }
+    };
+    let cases: Vec<(&str, Vec<u8>, &str, &str)> = vec![
+        ("zip ../", zip_with(file("../evil")), "a.zip", "archive entry \"../evil\" escapes target directory"),
+        (
+            "zip nested ../",
+            zip_with(file("a/../../evil")),
+            "a.zip",
+            "archive entry \"a/../../evil\" escapes target directory",
+        ),
+        ("zip absolute", zip_with(file("/tmp/evil")), "a.zip", "archive entry \"/tmp/evil\" escapes target directory"),
+        (
+            "zip symlink out",
+            zip_with(|w| w.add_symlink("bin/agent", "../../../etc/passwd", opts()).unwrap()),
+            "a.zip",
+            "archive contains disallowed symlink \"bin/agent\"",
+        ),
+        (
+            "tar ../",
+            tar_with(b"../evil", tar::EntryType::Regular, None),
+            "a.tar.gz",
+            "archive entry \"../evil\" escapes target directory",
+        ),
+        (
+            "tar absolute",
+            tar_with(b"/tmp/evil", tar::EntryType::Regular, None),
+            "a.tar.gz",
+            "archive entry \"/tmp/evil\" escapes target directory",
+        ),
+        (
+            "tar symlink out",
+            tar_with(b"agent", tar::EntryType::Symlink, Some("/etc/passwd")),
+            "a.tar.gz",
+            "archive contains disallowed link \"agent\"",
+        ),
+        (
+            "tar hard link",
+            tar_with(b"agent", tar::EntryType::Link, Some("../outside")),
+            "a.tar.gz",
+            "archive contains disallowed link \"agent\"",
+        ),
+    ];
+    for (what, bytes, url, want) in cases {
+        let t = tempfile::tempdir().unwrap();
+        let archive = t.path().join("archive");
+        std::fs::write(&archive, &bytes).unwrap();
+        let dst = t.path().join("x").join("out");
+        std::fs::create_dir_all(&dst).unwrap();
+        let err = extract_archive(&archive, &format!("/{url}"), "./agent", &dst).unwrap_err();
+        assert_eq!(err, want, "{what}");
+        // Sniffed (no extension in the URL) the same.
+        let err = extract_archive(&archive, "/download", "./agent", &dst).unwrap_err();
+        assert_eq!(err, want, "{what}, sniffed");
+        let mut left: Vec<_> = std::fs::read_dir(t.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
+        left.sort();
+        assert_eq!(left, ["archive", "x"], "{what}: something was written outside");
+        assert_eq!(std::fs::read_dir(t.path().join("x")).unwrap().count(), 1, "{what}");
+    }
+
+    // setuid, setgid and sticky bits are dropped; the permission bits kept.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let bytes = zip_with(|w| {
+            w.start_file("agent", opts().unix_permissions(0o6755)).unwrap();
+            w.write_all(b"x").unwrap();
+        });
+        let t = tempfile::tempdir().unwrap();
+        let archive = t.path().join("archive");
+        std::fs::write(&archive, &bytes).unwrap();
+        let dst = t.path().join("out");
+        std::fs::create_dir_all(&dst).unwrap();
+        extract_archive(&archive, "/a.zip", "./agent", &dst).unwrap();
+        let mode = std::fs::metadata(dst.join("agent")).unwrap().permissions().mode();
+        assert_eq!(mode & 0o7000, 0, "{mode:o}");
+        assert_eq!(mode & 0o700, 0o700, "{mode:o}");
+    }
 }

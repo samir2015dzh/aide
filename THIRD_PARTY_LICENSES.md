@@ -89,3 +89,9 @@ hours of the work counts in a time zone, **jiff** (Unlicense OR MIT).
 The phone core as a Rust library (`aide-mobile`, built into the Android and
 iPhone apps with `AIDE_CORE=rust`) adds, for its JNI methods, **jni-sys**
 (MIT OR Apache-2.0; its **jni-sys-macros**, the same, only builds it).
+
+The ACP registry's installs (`aide-catalog`) add, to unpack an agent's
+download: **zip** (MIT), **tar**, **flate2** and **bzip2-rs** (MIT OR
+Apache-2.0; bzip2-rs is a pure-Rust decoder, so no bzip2-licensed C code
+is built); DSH's session logs (`aide-provider`) are read with **ruzstd**
+(MIT).

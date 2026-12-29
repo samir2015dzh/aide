@@ -12,8 +12,8 @@ aide-base = { path = "../aide-base" }
 aide-provider = { path = "../aide-provider" }
 base64 = "0.22"
 bytes = "1"
-# Registry downloads: .tar.bz2 (pure Rust), .tar.gz and .zip.
-bzip2 = "0.6"
+# Registry downloads: .tar.bz2 (a pure-Rust decoder), .tar.gz and .zip.
+bzip2-rs = "0.1.2"
 flate2 = "1"
 http = "1"
 http-body-util = "0.1"
@@ -30,7 +30,7 @@ tempfile = "3.27.0"
 tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "rt", "sync", "time"] }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs", "tls12", "logging"] }
 webpki-roots = "1.0.12"
-zip = { version = "8", default-features = false, features = ["deflate-flate2"] }
+zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["full"] }

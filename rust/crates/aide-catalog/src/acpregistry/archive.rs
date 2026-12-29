@@ -59,7 +59,7 @@ fn gunzip(f: File) -> Result<Box<dyn Read>, String> {
 }
 
 fn bunzip2(f: File) -> Result<Box<dyn Read>, String> {
-    Ok(Box::new(bzip2::read::MultiBzDecoder::new(f)))
+    Ok(Box::new(bzip2_rs::DecoderReader::new(std::io::BufReader::new(f))))
 }
 
 /// `safeExtractPath`: where an entry goes under root, refused when it
@@ -108,6 +108,9 @@ fn copy_limited(r: &mut dyn Read, out: &mut File, total: &mut u64) -> Result<(),
     Ok(())
 }
 
+/// Entry by entry, each checked as Go checks it (never `ZipArchive::extract`,
+/// which would make the links Go refuses): no symlinks, no entry outside
+/// dst, and only the permission bits (no setuid, setgid or sticky).
 fn extract_zip(archive: &Path, dst: &Path) -> Result<(), String> {
     let f = File::open(archive).map_err(|e| e.to_string())?;
     let mut z = zip::ZipArchive::new(f).map_err(|e| format!("zip: {e}"))?;
@@ -117,9 +120,13 @@ fn extract_zip(archive: &Path, dst: &Path) -> Result<(), String> {
     let mut total = 0u64;
     for i in 0..z.len() {
         let mut f = z.by_index(i).map_err(|e| format!("zip: {e}"))?;
-        let name = f.name().to_string();
+        // Go's Name is the stored bytes.
+        let name = match f.name() {
+            Ok(n) => n.into_owned(),
+            Err(_) => String::from_utf8_lossy(f.name_raw()).into_owned(),
+        };
         let mode = f.unix_mode().unwrap_or(0);
-        if mode & 0o170000 == 0o120000 {
+        if mode & 0o170000 == 0o120000 || f.is_symlink() {
             return Err(format!("archive contains disallowed symlink {name:?}"));
         }
         let target = safe_extract_path(dst, &name)?;

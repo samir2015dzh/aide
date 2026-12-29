@@ -5,7 +5,7 @@ members = ["crates/aide-base", "crates/aide-sqlite", "crates/aide-local", "crate
 
 [workspace.package]
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.89"
 license = "Apache-2.0"
 publish = false
 
