@@ -367,8 +367,8 @@ class WorkflowContractsTest(unittest.TestCase):
         m = re.search(r"(?ms)^  push-go:\n.*?^      - id: tags\n.*?^        run: \|\n((?:^          [^\n]*\n)+)", text)
         self.assertIsNotNone(m, "push-go tags step missing in relay-image.yml")
         self.assertRegex(text, r"(?ms)^  push-go:\n    runs-on: ubuntu-latest\n    continue-on-error: true\n")
-        self.assertIn("file: deploy/relay/Dockerfile.go", text)
-        self.assertTrue((ROOT / "deploy" / "relay" / "Dockerfile.go").is_file())
+        self.assertIn("file: deploy/relay/Dockerfile.golang", text)
+        self.assertTrue((ROOT / "deploy" / "relay" / "Dockerfile.golang").is_file())
         script = "\n".join(line[10:] for line in m.group(1).splitlines()) + "\n"
 
         def run_tags(version: str):

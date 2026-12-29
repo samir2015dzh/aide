@@ -4,7 +4,7 @@
 #     ghcr.io/samir2015dzh/aide-relay
 # Without AIDE_RELAY_DOMAIN it serves plain HTTP on :8080, for a proxy
 # that serves HTTPS (then set AIDE_RELAY_PUBLIC_URL). In Rust (工单 #320,
-# rust/crates/aide-relay); Dockerfile.go is the Go one it replaces.
+# rust/crates/aide-relay); Dockerfile.golang is the Go one it replaces.
 # The volume a Go relay kept opens as it is, and the Go image opens it again
 # after (no migration either way). Built on the build platform for each
 # target (linux/amd64, linux/arm64): static musl binaries, cross-compiled

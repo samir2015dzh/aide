@@ -15,7 +15,7 @@ image has.
 ## Going back to the Go relay
 
 Each release also pushes the Go relay as
-`ghcr.io/samir2015dzh/aide-relay:v<version>-go` (`deploy/relay/Dockerfile.go`).
+`ghcr.io/samir2015dzh/aide-relay:v<version>-go` (`deploy/relay/Dockerfile.golang`).
 Start it on the same volume with the same settings:
 
 ```bash

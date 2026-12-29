@@ -69,7 +69,7 @@ jobs:
       # not first in relay-image (2026-11-20: apps/dsh-bridge).
       - name: relay image (Go's)
         if: needs.select.outputs.mode != 'docs'
-        run: docker build -f deploy/relay/Dockerfile.go .
+        run: docker build -f deploy/relay/Dockerfile.golang .
       - name: installer terminal interaction
         if: needs.select.outputs.mode != 'docs'
         run: python3 scripts/test_install.py
