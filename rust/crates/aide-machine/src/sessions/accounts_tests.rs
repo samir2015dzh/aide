@@ -82,11 +82,11 @@ impl Harness {
         Ok(self.n.change_agent_account(&req).await?.account.into_option().unwrap_or_default())
     }
 
-    async fn add_account(&self, agent: &str, label: &str) -> AgentAccount {
+    pub(super) async fn add_account(&self, agent: &str, label: &str) -> AgentAccount {
         self.change(agent, Change::Add(label.into())).await.unwrap()
     }
 
-    async fn select_account(&self, agent: &str, id: &str) {
+    pub(super) async fn select_account(&self, agent: &str, id: &str) {
         self.change(agent, Change::Select(id.into())).await.unwrap();
     }
 

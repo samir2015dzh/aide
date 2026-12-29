@@ -115,6 +115,7 @@ mod tests {
         assert_eq!(basic_session(&plain), plain);
     }
 
+    /// TestPreview.
     #[test]
     fn preview_cuts_at_lines_and_bytes() {
         assert_eq!(preview("a\nb\nc\nd"), "a\nb\nc");
@@ -125,8 +126,11 @@ mod tests {
         assert_eq!(p.len(), 512);
         let odd = format!("x{}", "é".repeat(400));
         assert_eq!(preview(&odd).len(), 511, "cut at a character's start");
+        let wide = "界".repeat(300); // 900 bytes, 3 a character
+        assert_eq!(preview(&format!("x\n{wide}")), format!("x\n{}", "界".repeat(170)));
     }
 
+    /// TestBasicViews, with `basic_session_drops_what_lists_leave_out`.
     #[test]
     fn basic_event_cuts_a_long_tool_result() {
         use aide_proto::aide::session::v1::__buffa::oneof::session_event::Kind;
@@ -145,6 +149,22 @@ mod tests {
         assert_eq!(r.summary, "line\nline\nline");
         assert!(r.preview);
         assert_eq!(r.size, long.len() as u64);
+
+        let result = |summary: String, size: u64| SessionEvent {
+            seq: 7,
+            kind: Some(Kind::ToolResult(Box::new(ToolResult {
+                call_id: "c".into(),
+                summary,
+                size,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+        let short = result("ok\n".into(), 0);
+        assert_eq!(basic_event(short.clone()), short, "a short result changed");
+        // A 3 MiB output's event holds 16 KiB.
+        let Some(Kind::ToolResult(r)) = basic_event(result("y".repeat(16 << 10), 3 << 20)).kind else { panic!("kind") };
+        assert_eq!((r.size, r.summary.len()), (3 << 20, 512), "an output kept beside its event");
     }
 
     #[test]
