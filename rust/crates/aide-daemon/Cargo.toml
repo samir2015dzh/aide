@@ -11,6 +11,11 @@ publish.workspace = true
 name = "aided"
 path = "src/main.rs"
 
+[features]
+# aidedw.exe: aided without a console window, which its service on Windows
+# runs (docs/windows.md §4.4).
+windowless = []
+
 [dependencies]
 aide-base = { path = "../aide-base" }
 aide-cli = { path = "../aide-cli" }

@@ -2,6 +2,7 @@
 //! execution machine (the machine role) and, behind the Aide app, the owner
 //! role, with the commands that set them up. The same flags, texts, exit
 //! codes and files as the Go aided.
+#![cfg_attr(feature = "windowless", windows_subsystem = "windows")]
 
 mod config;
 mod dshbridge;
@@ -449,7 +450,7 @@ fn run(ctx: &mut Ctx) -> Result<(), Fail> {
     };
     let debug = ctx.str("debug-addr");
     if !debug.is_empty() {
-        log("WARN", "debug server stopped", &[("err", "the Rust aided serves no /metrics or /debug/pprof yet".into())]);
+        log("WARN", "debug server stopped", &[("err", "the Rust aided serves no /metrics or /debug/pprof".into())]);
     }
     if ctx.bool("owner") {
         // The app's own machine updates with the app; one run by hand, by

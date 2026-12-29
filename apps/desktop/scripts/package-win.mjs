@@ -20,6 +20,7 @@
 //   VERSION                     version (default: package.json's); above 0.0.0, as 0.0.1-local for one's own build (windows-version.mjs)
 //   AIDE_ARCH                x64 (default) or arm64
 //   AIDE_DIST                where to put it all (default: dist/)
+//   AIDE_PREBUILT            a folder with the programs, instead of building them (programs.mjs)
 //   AIDE_RELEASE_URL         where the release's files are downloaded from, for the feed
 //   RELEASE_SIGNING_KEY_FILE    the release key (ECDSA P-256, PEM), to sign the feed
 //   AIDE_UPDATE_FEED         test builds only: where the app looks for updates (default: the latest GitHub release)
@@ -34,6 +35,7 @@ import { createWindowsInstaller } from "electron-winstaller";
 import { releaseCatalog } from "../src/shared/update.ts";
 import enNotes from "../src/locales/en/releases.json" with { type: "json" };
 import zhNotes from "../src/locales/zh-CN/releases.json" with { type: "json" };
+import { programs } from "./programs.mjs";
 import { windowsIcons } from "./windows-icons.mjs";
 import { installSplash } from "./windows-splash.mjs";
 import { windowsVersionProblem } from "./windows-version.mjs";
@@ -66,18 +68,9 @@ fs.writeFileSync(
   JSON.stringify({ name: "aide", productName: "Aide", version, main: "main/index.js", type: "module" }, null, 2),
 );
 
-step(`building aided, aidedw and aide (${arch})`);
+step(`${process.env.AIDE_PREBUILT ? "taking" : "building"} aided, aidedw and aide (${arch})`);
 const bin = path.join(tmp, "bin");
-// No build names a server: logging in asks for it (docs/accounts.md).
-const ldflags = `-s -w -X github.com/samir2015dzh/aide/internal/machine.Version=${version}`;
-const goEnv = { ...process.env, GOOS: "windows", GOARCH: arch === "x64" ? "amd64" : "arm64", CGO_ENABLED: "0" };
-for (const [name, cmd, flags] of [
-  ["aided.exe", "./cmd/aided", ldflags],
-  ["aidedw.exe", "./cmd/aided", `${ldflags} -H windowsgui`],
-  ["aide.exe", "./cmd/aide", ldflags],
-]) {
-  sh("go", ["build", "-trimpath", "-ldflags", flags, "-o", path.join(bin, name), cmd], { cwd: root, env: goEnv });
-}
+programs({ os: "windows", arch, version, out: bin });
 
 step("drawing the icons");
 const layout = path.join(dist, `Aide-windows-${arch}`);
