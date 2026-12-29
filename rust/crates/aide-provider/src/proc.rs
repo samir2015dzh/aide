@@ -406,8 +406,8 @@ impl Proc {
         let mut line = Vec::with_capacity(b.len() + 1);
         line.extend_from_slice(b);
         line.push(b'\n');
-        w.write_all(&line).await.map_err(|e| Error::new(format!("write |1: {}", aide_proc::gosys::error_text(&e))))?;
-        w.flush().await.map_err(Error::from)
+        w.write_all(&line).await.map_err(|e| write_error(&e))?;
+        w.flush().await.map_err(|e| write_error(&e))
     }
 
     /// `Lines`: calls f for every stdout line until the end. A line longer
@@ -546,6 +546,17 @@ fn exit_result(ws: aide_proc::spawn::WaitStatus) -> Result<(), Error> {
         Ok(()) => Ok(()),
         Err(e) => Err(Error::exit(e.to_string(), e.exit_code().unwrap_or(-1))),
     }
+}
+
+/// What a write to a program's stdin failed with. That its reader is gone is
+/// said in the same words on every system: Windows words it in the owner's
+/// language, and only its number (std's kind) is a reliable test (工单 #126).
+fn write_error(e: &io::Error) -> Error {
+    let text = match e.kind() {
+        io::ErrorKind::BrokenPipe => "broken pipe".into(),
+        _ => aide_proc::gosys::error_text(e),
+    };
+    Error::new(format!("write |1: {text}"))
 }
 
 /// What starting bin failed with, as os/exec says it.

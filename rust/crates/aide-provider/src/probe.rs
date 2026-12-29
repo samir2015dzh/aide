@@ -6,7 +6,6 @@ use std::time::Instant;
 
 use regex::Regex;
 
-
 /// `Problem`: why an agent is not available: not found, or found but
 /// unable to run, and why (Info::detail says what was printed).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
