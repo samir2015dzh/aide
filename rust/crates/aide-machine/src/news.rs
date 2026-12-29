@@ -29,13 +29,13 @@ use buffa::Enumeration as _;
 use buffa::{EnumValue, MessageField};
 use connectrpc::client::ClientConfig;
 
+use crate::Machine;
 use crate::audit::AuditRecord;
 use crate::checks::timestamp;
 use crate::receipts277::{news_recipients, turn_unfinished, unfinished_text};
 use crate::sessionmeta::{GoTime, ReceiptMeta, ReceiptTo};
 use crate::sessions::NoticeSession;
 use crate::sessions::is_receipt;
-use crate::{Machine, go_text};
 
 /// `receiptPR`: a session's pull request, by its id.
 pub(crate) type ReceiptPr =
@@ -95,6 +95,8 @@ pub(crate) enum SendError {
     NoInbox(String),
     /// `errNotConnected`.
     NotConnected,
+    /// The relay could not be reached, or did not answer in time.
+    Unreached(String),
     /// `boundaryError`: the owner's information boundary keeps it out.
     Boundary(String),
     Other(String),
@@ -110,7 +112,7 @@ impl std::fmt::Display for SendError {
                 f,
                 "refused: boundary ({cat}): the owner's information boundary keeps this out of messages to this recipient"
             ),
-            SendError::Other(s) => f.write_str(s),
+            SendError::Unreached(s) | SendError::Other(s) => f.write_str(s),
         }
     }
 }
@@ -189,7 +191,7 @@ impl Machine {
 
     /// `messageService`: the relay's MessageService on conn.
     pub(crate) async fn message_service(conn: &RelayConn) -> std::result::Result<MessageService, SendError> {
-        let h = conn.control().await.map_err(other)?;
+        let h = conn.control().await.map_err(|e| SendError::Unreached(e.to_string()))?;
         Ok(MessageServiceClient::new(h, ClientConfig::new("http://relay".parse().unwrap())))
     }
 
@@ -281,7 +283,8 @@ impl Machine {
 
     /// The contacts as the post office has them now, kept.
     async fn fetch_contacts(&self, ms: &MessageService) -> std::result::Result<(), SendError> {
-        let res = ms.contacts(ContactsRequest::default()).await.map_err(|e| other(go_text(&e)))?.into_owned();
+        let res =
+            ms.contacts(ContactsRequest::default()).await.map_err(|e| crate::rooms::send_error_of(&e))?.into_owned();
         self.m3_6.contacts.lock().unwrap().keep(&res);
         Ok(())
     }
@@ -391,11 +394,11 @@ impl Machine {
             ms.send(SendSealedRequest { message: MessageField::some(sm), ..Default::default() })
                 .await
                 .map(|_| ())
-                .map_err(|e| other(go_text(&e)))
+                .map_err(|e| crate::rooms::send_error_of(&e))
         };
         match tokio::time::timeout(Duration::from_secs(20), run).await {
             Ok(r) => r,
-            Err(_) => Err(other("context deadline exceeded")),
+            Err(_) => Err(SendError::Unreached("context deadline exceeded".into())),
         }
     }
 

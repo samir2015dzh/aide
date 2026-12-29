@@ -730,19 +730,18 @@ pub(crate) fn delivery_failure(name: &str, err: &SendError) -> String {
     match err {
         SendError::NoInbox(_) => format!("没送到 {name}：它那边的 Aide 还收不了消息（多半要更新）。更新后可以重发。"),
         SendError::NotContact(_) => format!("没送到 {name}：它已不在你的联系人里，重新连接它之后再发。"),
-        SendError::NotConnected => format!("没送到 {name}：这台机器现在连不上中继，连上后可以重发。"),
-        SendError::Other(s) if s.contains("deadline exceeded") => {
+        SendError::NotConnected | SendError::Unreached(_) => {
             format!("没送到 {name}：这台机器现在连不上中继，连上后可以重发。")
         }
         _ => format!("没送到 {name}：可以稍后重发；详细原因在这台机器的 Aide 日志里。"),
     }
 }
 
-/// A session's error as a send's: unavailable or out of time is the relay
+/// A call's error as a send's: unavailable or out of time is the relay
 /// not reached, as Go's deliveryFailure reads the connect code.
 pub(crate) fn send_error_of(e: &crate::Error) -> SendError {
     match e.code {
-        ErrorCode::Unavailable | ErrorCode::DeadlineExceeded => SendError::NotConnected,
+        ErrorCode::Unavailable | ErrorCode::DeadlineExceeded => SendError::Unreached(go_text(e)),
         _ => SendError::Other(go_text(e)),
     }
 }
