@@ -553,7 +553,7 @@ impl Machine {
     /// known here is checked on purpose with the others (one agent's check
     /// alone, with DSH's bridge and Claude's usage, comes with M2.6 and
     /// M4.2).
-    async fn check_single_agent_on_purpose(self: &Arc<Self>, agent: &str) -> Result<()> {
+    pub(crate) async fn check_single_agent_on_purpose(self: &Arc<Self>, agent: &str) -> Result<()> {
         if !agent.is_empty() && self.provider(agent).is_none() {
             return Err(cerr(
                 ErrorCode::InvalidArgument,

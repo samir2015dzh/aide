@@ -100,6 +100,8 @@ impl Machine {
         reqs: connectrpc::InboundStream<mv1::ContinueChunk>,
     ) -> Result<mv1::ReceiveContinueResponse> {
         owner_only(&p)?;
+        use futures_util::StreamExt as _;
+        let reqs = reqs.map(|r| r.map(|m| m.to_owned_message())).boxed();
         let s = self.sessions.receive_continue(&p, reqs).await?;
         Ok(mv1::ReceiveContinueResponse { session: MessageField::some(s), ..Default::default() })
     }

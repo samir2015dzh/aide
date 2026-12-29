@@ -106,7 +106,7 @@ pub use probe::{Problem, app_without_cli, exists, probe, probe_env, search_path}
 pub use proc::use_spawn_helpers;
 pub use proc::{
     Diagnosis, KEPT_OUTPUT, MAX_LINE, Proc, RunOutput, SpawnMode, dedup_env, keep_output, kill_group, look_path,
-    run_command, truncate,
+    run_command, run_command_until, truncate,
 };
 pub use runningapp::running_app;
 pub use tooltitle::{aide_mcp_tool_name, batch_tool_name, tool_title};

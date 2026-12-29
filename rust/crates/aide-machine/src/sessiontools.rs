@@ -4,9 +4,8 @@
 //! its session, and asks aided through it.
 //!
 //! What the tools reach of other batches: the owner's contacts and
-//! sending (news.go, M3.6) and a managed workspace's requests
-//! (workspacereq.go, M3.4) answer that they are not in this aided yet
-//! until those batches wire them here.
+//! sending (news.go, M3.6) answer that they are not in this aided yet
+//! until that batch wires them here.
 
 use std::collections::{BTreeMap, HashMap};
 use std::convert::Infallible;
@@ -94,6 +93,36 @@ pub(crate) struct ToolWhoAmI {
     pub(crate) allow_verify: bool,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub(crate) spill_dir: String,
+}
+
+/// A workspace request as Go's encoding/json writes the message
+/// (protoc-gen-go's `json:"name,omitempty"` tags): what the session's
+/// tools read.
+fn request_json(w: &aide_proto::aide::session::v1::WorkspaceRequest) -> serde_json::Value {
+    let mut m = serde_json::Map::new();
+    for (k, v) in [
+        ("request_id", &w.request_id),
+        ("kind", &w.kind),
+        ("status", &w.status),
+        ("from", &w.from),
+        ("from_name", &w.from_name),
+        ("item", &w.item),
+        ("version", &w.version),
+        ("source", &w.source),
+        ("repo", &w.repo),
+        ("purpose", &w.purpose),
+        ("scope", &w.scope),
+        ("rollback", &w.rollback),
+        ("note", &w.note),
+        ("coordinator", &w.coordinator),
+        ("provisioner", &w.provisioner),
+        ("message_id", &w.message_id),
+    ] {
+        if !v.is_empty() {
+            m.insert(k.into(), v.clone().into());
+        }
+    }
+    m.into()
 }
 
 /// `ToolTodo`.
@@ -268,9 +297,9 @@ impl Machine {
             "/whoami" => self.tool_who_am_i(&session).await,
             "/contacts" | "/send" => Err(plain("messages from sessions are not in this aided yet (工单 #320 M3.6)")),
             "/ignore/trace" => self.tool_ignore_trace(&session, &req),
-            "/workspace/request" | "/workspace/list" | "/workspace/confirm" => {
-                Err(plain("managed workspaces' requests are not in this aided yet (工单 #320 M3.4)"))
-            }
+            "/workspace/request" => self.tool_workspace_request(&session, &req).await,
+            "/workspace/list" => self.workspace_list(&session).map(|l| l.iter().map(request_json).collect()),
+            "/workspace/confirm" => self.tool_workspace_confirm(&session, &req).await,
             "/todos/list" => self.tool_todos_list(&session),
             _ => self.tool_todos_upsert(&session, &req),
         };
@@ -354,9 +383,9 @@ impl Machine {
             machine: self.name(),
             requester_id: r.created_by.clone(),
             requester: self.known_clients().get(&r.created_by).map(|c| c.label.clone()).unwrap_or_default(),
-            // Whether a managed workspace's requests go through Aide comes
-            // with M3.4 (sessionWorkspace).
-            channel: false,
+            // A managed workspace whose requests go through Aide: one with
+            // a coordinator to write to.
+            channel: self.session_workspace(session).is_ok_and(|w| !w.coordinator().is_empty()),
             agent: r.agent.clone(),
             work_dir,
             project_dir: proj_dir,
@@ -365,6 +394,38 @@ impl Machine {
             allow_verify,
             spill_dir: spill.to_string_lossy().into_owned(),
         })
+    }
+
+    /// `workspaceRequest`, sent as `sendMessage` sends: the request is kept
+    /// once it reached the post office.
+    async fn tool_workspace_request(&self, session: &str, req: &ToolRequest) -> ToolResult {
+        let n = self;
+        let ask = crate::workspacereq::ToolRequest {
+            kind: req.kind.clone(),
+            item: req.item.clone(),
+            version: req.version.clone(),
+            source: req.source.clone(),
+            repo: req.repo.clone(),
+            purpose: req.purpose.clone(),
+            scope: req.scope.clone(),
+            rollback: req.rollback.clone(),
+        };
+        let (w, mut m) = n.workspace_request_made(session, &ask)?;
+        if let Err(e) = n.send_message(&mut m).await {
+            return Err(crate::workspacereq::not_reached(&e.to_string()));
+        }
+        Ok(request_json(&n.workspace_request_sent(session, w)))
+    }
+
+    /// `workspaceConfirm`: confirmed whether or not the coordinator is
+    /// told now.
+    async fn tool_workspace_confirm(&self, session: &str, req: &ToolRequest) -> ToolResult {
+        let n = self;
+        let (w, mut m) = n.workspace_confirm_made(session, &req.request_id, &req.text)?;
+        if let Err(e) = n.send_message(&mut m).await {
+            n.confirm_not_told(&req.request_id, &e.to_string());
+        }
+        Ok(request_json(&n.workspace_request_sent(session, w)))
     }
 
     /// `toolIgnoreTrace`: an agent read a path its .antigravityignore

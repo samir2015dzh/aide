@@ -120,6 +120,22 @@ mod unix {
         }
     }
 
+    // RunCommandTo's ctx ending: the command is ended, and what it
+    // printed by then is kept.
+    #[tokio::test]
+    async fn run_command_until_keeps_output() {
+        let dir = tempfile::tempdir().unwrap();
+        let dir_s = dir.path().to_str().unwrap();
+        let started = std::time::Instant::now();
+        let args = s(&["-c", "echo started; sleep 30"]);
+        let until = tokio::time::sleep(Duration::from_millis(500));
+        let (o, ended) = run_command_until("sh", &args, dir_s, None, until).await;
+        assert!(ended && o.stdout == b"started\n", "{o:?}");
+        assert!(o.result.is_err() && started.elapsed() < Duration::from_secs(10));
+        let (o, ended) = run_command_until("sh", &s(&["-c", "echo done"]), dir_s, None, std::future::pending()).await;
+        assert!(!ended && o.stdout == b"done\n" && o.result.is_ok(), "{o:?}");
+    }
+
     #[tokio::test]
     async fn run_command_as_go() {
         let dir = tempfile::tempdir().unwrap();
@@ -129,7 +145,10 @@ mod unix {
                 let h = h.clone();
                 async move {
                     match h {
-                        Some(h) => run_spawned(h, bin, &args, &dir, env.as_deref()).await,
+                        Some(h) => {
+                            let ended = AtomicBool::new(false);
+                            run_spawned(h, bin, &args, &dir, env.as_deref(), std::future::pending(), &ended).await
+                        }
                         None => run_command(bin, &args, &dir, env.as_deref()).await,
                     }
                 }
