@@ -57,7 +57,11 @@ func TestLinuxUpdate(t *testing.T) {
 	ctx := context.Background()
 	releases := newTestReleases(t)
 	for _, v := range []string{"0.0.1", "0.0.2", "0.0.3"} {
-		releases.add(t, v, nil)
+		if os.Getenv("AIDE_E2E_AIDED") != "" {
+			releases.addRust(t, v, "")
+		} else {
+			releases.add(t, v, nil)
+		}
 	}
 	publish := releases.publish
 	publish("0.0.1")
@@ -320,6 +324,27 @@ func (r *testReleases) publish(v string) {
 func (r *testReleases) installCommand(args string) string {
 	return "curl -fsSL " + r.url + "/latest/download/install.sh | AIDE_DOWNLOAD_BASE=" + r.url + "/latest/download AIDE_ACCOUNT=" + testAccount +
 		" AIDE_PASSWORD='" + testPassword + "' sh -s -- " + args
+}
+
+// linuxProgram puts the program name for Linux at path: the Rust one
+// AIDE_E2E_AIDED or AIDE_E2E_CLI names (binaries), or Go's, built here.
+func linuxProgram(t *testing.T, name, path string) {
+	t.Helper()
+	if prog := os.Getenv(map[string]string{"aided": "AIDE_E2E_AIDED", "aide": "AIDE_E2E_CLI"}[name]); prog != "" {
+		raw, err := os.ReadFile(prog)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, raw, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	cmd := exec.Command("go", "build", "-o", path, "./cmd/"+name)
+	cmd.Env = append(os.Environ(), "GOOS=linux", "GOARCH="+runtime.GOARCH, "CGO_ENABLED=0")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
 }
 
 // startLinuxServer starts a fresh Ubuntu server with systemd running (its

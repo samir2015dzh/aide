@@ -31,11 +31,7 @@ func TestLinuxUninstall(t *testing.T) {
 	tmp := t.TempDir()
 	ctx := context.Background()
 	for _, c := range []string{"aided", "aide"} {
-		cmd := exec.Command("go", "build", "-o", filepath.Join(tmp, c), "./cmd/"+c)
-		cmd.Env = append(os.Environ(), "GOOS=linux", "GOARCH="+runtime.GOARCH, "CGO_ENABLED=0")
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("%v %s", err, out)
-		}
+		linuxProgram(t, c, filepath.Join(tmp, c))
 	}
 
 	port := freePort(t)
@@ -88,7 +84,7 @@ func TestLinuxUninstall(t *testing.T) {
 	// entry linked to a volume, the CLI's settings.
 	sh("mkdir -p /root/.local/bin /root/.local/share /volume1/@aide-0 /root/.config/aide && mv /root/aided /root/aide /root/.local/bin/ && " +
 		"ln -s /volume1/@aide-0 /root/.local/share/aide && echo '{}' > /root/.config/aide/state.json")
-	p := exec.Command("docker", "exec", name, "sh", "-lc", "loginctl enable-linger root && export USER=root LOGNAME=root && /root/.local/bin/aided pair "+address+" --name srv-u 2>&1")
+	p := exec.Command("docker", "exec", "-e", "AIDE_ACCOUNT="+testAccount, "-e", "AIDE_PASSWORD="+testPassword, name, "sh", "-lc", "loginctl enable-linger root && export USER=root LOGNAME=root && /root/.local/bin/aided pair "+address+" --name srv-u 2>&1")
 	var out syncBuffer
 	p.Stdout, p.Stderr = &out, &out
 	if err := p.Start(); err != nil {
@@ -118,7 +114,7 @@ func TestLinuxUninstall(t *testing.T) {
 	got := uninstall("")
 	for _, want := range []string{
 		"This removes Aide for root on this computer:",
-		"its machine “srv-u” (owner " + setup.OwnerId + "): unpaired, and gone from your devices",
+		"its machine “srv-u” (owner " + setup.OwnerId + "): logged out, and gone from your machines",
 		"the background service",
 		"its data: /root/.local/share/aide → /volume1/@aide-0",
 		"the agents' CLI key and settings: /root/.config/aide",
