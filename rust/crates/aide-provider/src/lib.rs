@@ -85,6 +85,9 @@ mod mcpclient;
 #[cfg(feature = "testkit")]
 pub mod conformance;
 
+#[cfg(feature = "acp")]
+pub mod acp;
+
 pub use accountread::{AccountReader, AccountReading};
 pub use attached::{ATTACHED_LIST, SHOWN_AS_IMAGE, attached_files};
 pub use error::Error;
