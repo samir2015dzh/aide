@@ -8,6 +8,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use aide_base::gourl::Url;
+use aide_base::proxy::Proxy;
 use bytes::Bytes;
 use http::{Request, StatusCode};
 use http_body_util::{BodyExt, Empty};
@@ -172,7 +173,7 @@ async fn once(url: &Url, g: &Get<'_>) -> Result<(Response, Option<String>), Stri
         "" => 80,
         p => p.parse().map_err(|_| format!("invalid port \":{p}\" after host"))?,
     };
-    let proxy = proxy_for(url, &host);
+    let proxy = aide_base::proxy::for_host(https, &host, port);
     let mut uri = url.request_uri();
     let connect = async {
         match &proxy {
@@ -280,84 +281,6 @@ async fn dial(host: &str, port: u16) -> Result<TcpStream, String> {
     Err(first.unwrap_or_else(|| format!("dial tcp: lookup {host}: no such host")))
 }
 
-/// A proxy the environment names.
-struct Proxy {
-    host: String,
-    port: u16,
-    /// `Proxy-Authorization`, from the proxy URL's user.
-    auth: Option<String>,
-}
-
-/// `http.ProxyFromEnvironment`: HTTPS_PROXY for https, HTTP_PROXY for http
-/// (upper or lower case), unless NO_PROXY covers the host; never for this
-/// computer's own addresses.
-fn proxy_for(url: &Url, host: &str) -> Option<Proxy> {
-    let env = |k: &str| {
-        std::env::var(k.to_ascii_uppercase())
-            .ok()
-            .filter(|v| !v.is_empty())
-            .or_else(|| std::env::var(k.to_ascii_lowercase()).ok().filter(|v| !v.is_empty()))
-    };
-    let raw = if url.scheme == "https" { env("https_proxy")? } else { env("http_proxy")? };
-    let lower = host.to_ascii_lowercase();
-    if lower == "localhost" || lower.ends_with(".localhost") {
-        return None;
-    }
-    if let Ok(ip) = lower.parse::<std::net::IpAddr>()
-        && ip.is_loopback()
-    {
-        return None;
-    }
-    if let Some(no) = env("no_proxy")
-        && no_proxy(&no, &lower, &url.port())
-    {
-        return None;
-    }
-    let with_scheme = if raw.contains("://") { raw.clone() } else { format!("http://{raw}") };
-    let p = Url::parse(&with_scheme).ok()?;
-    if p.scheme != "http" {
-        return None; // https and socks5 proxies are not used here
-    }
-    let port = p.port().parse().unwrap_or(80);
-    let auth = p.user.as_ref().map(|u| {
-        use base64::Engine;
-        let pair = format!("{}:{}", u.username, u.password.clone().unwrap_or_default());
-        format!("Basic {}", base64::engine::general_purpose::STANDARD.encode(pair))
-    });
-    Some(Proxy { host: p.hostname(), port, auth })
-}
-
-/// Whether NO_PROXY covers host (and port): "*", a name and its subdomains
-/// (".name" only the latter), or an address.
-fn no_proxy(list: &str, host: &str, port: &str) -> bool {
-    for raw in list.split(',') {
-        let e = raw.trim().to_ascii_lowercase();
-        if e.is_empty() {
-            continue;
-        }
-        if e == "*" {
-            return true;
-        }
-        let (name, eport) = match e.rsplit_once(':') {
-            Some((n, p)) if !n.contains(':') || n.ends_with(']') => {
-                (n.trim_matches(|c| c == '[' || c == ']').to_string(), p)
-            }
-            _ => (e.clone(), ""),
-        };
-        if !eport.is_empty() && eport != port {
-            continue;
-        }
-        if let Some(sub) = name.strip_prefix('.') {
-            if host.ends_with(&format!(".{sub}")) {
-                return true;
-            }
-        } else if host == name || host.ends_with(&format!(".{name}")) {
-            return true;
-        }
-    }
-    false
-}
-
 /// CONNECT host:port through the proxy.
 async fn tunnel(mut tcp: TcpStream, host: &str, port: u16, p: &Proxy) -> Result<TcpStream, String> {
     let target = host_port(host, port);
@@ -388,25 +311,12 @@ async fn tunnel(mut tcp: TcpStream, host: &str, port: u16, p: &Proxy) -> Result<
     Ok(tcp)
 }
 
-/// The roots: the system's (Go's `SSL_CERT_FILE`, or the first bundle of
-/// the ones Go looks for on Linux and the BSDs), and Mozilla's.
+/// The roots: the system's, where they are files, and Mozilla's.
 fn tls() -> Arc<rustls::ClientConfig> {
     static CFG: OnceLock<Arc<rustls::ClientConfig>> = OnceLock::new();
     CFG.get_or_init(|| {
         let mut roots = rustls::RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() };
-        let files = std::env::var("SSL_CERT_FILE").ok().filter(|f| !f.is_empty()).into_iter().chain(
-            [
-                "/etc/ssl/certs/ca-certificates.crt",
-                "/etc/pki/tls/certs/ca-bundle.crt",
-                "/etc/ssl/ca-bundle.pem",
-                "/etc/pki/tls/cacert.pem",
-                "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
-                "/etc/ssl/cert.pem",
-                "/usr/local/etc/ssl/cert.pem",
-            ]
-            .map(String::from),
-        );
-        for f in files {
+        for f in aide_base::proxy::root_files() {
             use rustls::pki_types::{CertificateDer, pem::PemObject};
             let Ok(certs) = CertificateDer::pem_file_iter(&f) else { continue };
             let certs: Vec<_> = certs.flatten().collect();
@@ -443,16 +353,5 @@ mod tests {
         ] {
             assert_eq!(resolve(&base, loc).unwrap().string(), want, "{loc}");
         }
-    }
-
-    #[test]
-    fn no_proxy_lists() {
-        assert!(no_proxy("*", "a.example", ""));
-        assert!(no_proxy("example.com", "example.com", ""));
-        assert!(no_proxy("example.com", "x.example.com", ""));
-        assert!(!no_proxy(".example.com", "example.com", ""));
-        assert!(no_proxy(".example.com", "x.example.com", ""));
-        assert!(!no_proxy("other.com, example.org:8080", "example.org", "443"));
-        assert!(no_proxy("example.org:443", "example.org", "443"));
     }
 }
