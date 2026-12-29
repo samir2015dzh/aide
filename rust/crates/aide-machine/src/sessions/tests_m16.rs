@@ -246,6 +246,11 @@ pub(crate) async fn wait_for(what: &str, mut ok: impl FnMut() -> bool) {
 }
 
 impl Harness {
+    /// `agentRunning`: the session's agent process is still kept.
+    fn agent_running(&self, id: &str) -> bool {
+        self.s().live(id).unwrap().mu.lock().unwrap().sess.is_some()
+    }
+
     fn s(&self) -> &Sessions {
         &self.n.sessions
     }
@@ -2185,3 +2190,8 @@ mod quota_tests;
 #[cfg(unix)]
 #[path = "accounts_tests.rs"]
 mod accounts_tests;
+
+// Signing coding agents in from Aide, and their tests and updates.
+#[cfg(unix)]
+#[path = "logins_tests.rs"]
+mod logins_tests;

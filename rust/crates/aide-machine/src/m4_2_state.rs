@@ -76,4 +76,7 @@ pub(crate) struct Acc {
     /// `releases`, `updating`.
     pub(crate) releases: HashMap<String, crate::agentupdate::ReleaseRead>,
     pub(crate) updating: HashSet<String>,
+    /// A test's own `updateTimeout`.
+    #[cfg(test)]
+    pub(crate) update_timeout: Option<std::time::Duration>,
 }

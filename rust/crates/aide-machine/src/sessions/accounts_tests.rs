@@ -28,7 +28,7 @@ const AGY: &str = "antigravity";
 const SETTINGS: &str = "antigravity-acp/settings.json";
 
 /// A shell script at a new path.
-fn script(dir: &Path, name: &str, text: &str) -> String {
+pub(super) fn script(dir: &Path, name: &str, text: &str) -> String {
     let bin = dir.join(name);
     std::fs::write(&bin, text).unwrap();
     std::fs::set_permissions(&bin, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
@@ -38,13 +38,13 @@ fn script(dir: &Path, name: &str, text: &str) -> String {
 /// `accountWorld`: a machine with Antigravity's server (the scripted agent)
 /// keeping its sign-in where GEMINI_HOME says, as the real one does; home
 /// is its normal folder, where it is signed out.
-struct World {
-    h: Harness,
-    _dir: tempfile::TempDir,
-    home: String,
+pub(super) struct World {
+    pub(super) h: Harness,
+    pub(super) _dir: tempfile::TempDir,
+    pub(super) home: String,
 }
 
-fn account_world(more: &str) -> World {
+pub(super) fn account_world(more: &str) -> World {
     let dir = tempfile::tempdir().unwrap();
     let home = dir.path().join("home");
     keep_sign_in(&home, "");
@@ -71,7 +71,7 @@ fn account_world(more: &str) -> World {
 }
 
 /// The sign-in the server keeps in its folder ("" signed out).
-fn keep_sign_in(home: &Path, method: &str) {
+pub(super) fn keep_sign_in(home: &Path, method: &str) {
     std::fs::create_dir_all(home.join("antigravity-acp")).unwrap();
     std::fs::write(home.join(SETTINGS), format!(r#"{{"auth":{{"type":"{method}"}}}}"#)).unwrap();
 }
@@ -95,12 +95,12 @@ impl Harness {
     }
 
     /// agent's row, as the owner sees it now.
-    fn agent_row(&self, agent: &str) -> AgentStatus {
+    pub(super) fn agent_row(&self, agent: &str) -> AgentStatus {
         self.n.status().agents.into_iter().find(|a| a.name == agent).unwrap_or_default()
     }
 
     /// `agentStatus`: agent's row, once its check under way ended.
-    async fn agent_status(&self, agent: &str) -> AgentStatus {
+    pub(super) async fn agent_status(&self, agent: &str) -> AgentStatus {
         let mut a = AgentStatus::default();
         wait_for(&format!("{agent}'s check"), || {
             a = self.agent_row(agent);
@@ -120,11 +120,6 @@ impl Harness {
             ..Default::default()
         };
         self.s().start(&self.p, &req).await.unwrap().session_id
-    }
-
-    /// `agentRunning`: the session's agent process is still kept.
-    fn agent_running(&self, id: &str) -> bool {
-        self.s().live(id).unwrap().mu.lock().unwrap().sess.is_some()
     }
 
     /// What the agent said last, once the session is idle.
