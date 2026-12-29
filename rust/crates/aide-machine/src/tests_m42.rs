@@ -776,3 +776,75 @@ async fn antigravity_checked_usage() {
     assert_eq!(labels, ["Gemini Models", "Claude and GPT models"]);
     n.close();
 }
+
+/// A usage check that fails is said with when it was tried, and keeps the
+/// last reading as a stale one; a check of one agent asks it alone; what a
+/// session used has Claude's read again from this computer's cache, never
+/// the endpoint, and once for many.
+/// TestUsageFailureRetentionEventRefreshAndTargetedCheck.
+#[tokio::test]
+async fn usage_failure_retention_event_refresh_and_targeted_check() {
+    let agy = AskingAgent::new("antigravity", "Pro", vec![win("five_hour", 22.0)]);
+    let codex = AskingAgent::new("codex", "Plus", vec![win("seven_day", 15.0)]);
+    let claude = aide_provider::claude::Provider { binary: "/nonexistent/claude".into(), ..Default::default() };
+    let mut p = Providers::new();
+    p.insert("antigravity".into(), agy.clone());
+    p.insert("codex".into(), codex.clone());
+    p.insert("claude".into(), Arc::new(claude));
+    let (_dir, n) = test_machine_with(p);
+    let read =
+        |u| Usage { windows: vec![win("five_hour", u)], fetched_at: Some(SystemTime::now()), ..Default::default() };
+    let api = Arc::new(FakeUsage::default());
+    *api.out.lock().unwrap() = vec![read(99.0)];
+    let cache = Arc::new(FakeCache::default());
+    *cache.out.lock().unwrap() = read(33.0);
+    *n.m4_2.sources.lock().unwrap() =
+        Sources { src: Some(api.clone()), cache: Some(cache.clone()), ..Default::default() };
+    n.acc().usage_at = Some(SystemTime::now()); // no periodic read from the status
+
+    let kept = || n.acc().agent_usage.get("antigravity").cloned().expect("nothing kept");
+    let failed =
+        |detail: &str| PlanUsage { unavailable: USAGE_FAILED.into(), detail: detail.into(), ..Default::default() };
+    checked(&n, "antigravity", failed("handshake timeout"));
+    let u = kept();
+    assert!(
+        u.unavailable == "failed" && u.detail == "handshake timeout" && u.last_attempt_at.is_set(),
+        "a failure with nothing before it: {u:?}"
+    );
+
+    let req = aide_proto::aide::machine::v1::GetInfoRequest {
+        recheck: true,
+        agent: "antigravity".into(),
+        ..Default::default()
+    };
+    let info = n.rpc_get_info(crate::sessions::Principal::owner(), req).await.unwrap();
+    assert!(codex.asked.lock().unwrap().is_empty(), "the check of one agent asked another");
+    let u = info.status.agents.iter().find(|a| a.name == "antigravity").expect("no row").usage.clone();
+    assert!(
+        u.is_set()
+            && !u.stale
+            && u.windows.len() == 1
+            && u.windows[0].utilization == 22.0
+            && u.last_attempt_at.is_set(),
+        "the agent checked: {u:?}"
+    );
+
+    checked(&n, "antigravity", failed("transient 503"));
+    let u = kept();
+    assert!(
+        u.stale
+            && u.windows.len() == 1
+            && u.windows[0].utilization == 22.0
+            && u.detail == "transient 503"
+            && u.last_attempt_at.is_set(),
+        "a failure after a reading: {u:?}"
+    );
+
+    n.note_session_usage_activity("s_claude_1", "claude", 30_000, true);
+    n.note_session_usage_activity("s_claude_1", "claude", 60_000, true); // one read for both
+    assert_eq!(n.acc().event_usage_timers.len(), 1);
+    wait_for("Claude's usage from the cache", || n.acc().usage.is_some()).await;
+    let u = n.acc().usage.clone().unwrap();
+    assert!(u.source == "claude_code_cache" && u.windows[0].utilization == 33.0, "{u:?}");
+    assert_eq!(*api.calls.lock().unwrap(), 0, "the endpoint was asked");
+}

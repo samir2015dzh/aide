@@ -998,3 +998,138 @@ async fn forged_hook_event_refused() {
     let sm = SealedMessage { message_id: "msg_01real".into(), sender: "hook:hk_1".into(), ..Default::default() };
     assert_eq!(h.n.take_hook_event(&sm, &ev).await, "refused");
 }
+
+/// An automation's runs are listed newest first with what came of each:
+/// the ones missed while aided did not run (once, with how many), one that
+/// succeeded, one that failed, one at work and one skipped; what the owner
+/// says later in a run's session changes nothing, a session deleted is said
+/// gone, and the history goes with the automation.
+/// TestAutomationRunHistory.
+#[tokio::test]
+async fn automation_run_history() {
+    let (h, clock, sh) = auto_harness();
+    let hourly = sched(SchedKind::KIND_HOURLY, 0, 15, 0);
+    let a = h.enable(h.must_save(new_automation("hourly", "say hi", Some(hourly))).await).await;
+    let id = &a.automation_id;
+    let on = |hh, mm| at(&sh, 2026, 11, 30, hh, mm);
+    let tick = async |hh, mm| {
+        clock.set(on(hh, mm));
+        h.n.automation_tick(clock.get()).await;
+        h.automation(id).last_session_id.clone()
+    };
+    let prompt = async |text: &str| {
+        let mut a = h.automation(id);
+        a.prompt = text.into();
+        h.must_save(a).await;
+    };
+    // 08:15, 09:15, 10:15 and 11:15 went by while aided was not running.
+    tick(11, 40).await;
+    let ok = tick(12, 15).await;
+    h.wait(&ok, IDLE).await;
+    prompt("fail no luck").await;
+    let failed = tick(13, 15).await;
+    h.wait(&failed, IDLE).await;
+    prompt("sleep 1m").await;
+    let slow = tick(14, 15).await;
+    h.wait(&slow, RUNNING).await;
+    tick(15, 15).await; // while the slow one is at work
+
+    let runs = || h.n.automation_runs(id).unwrap().runs;
+    wait_for("the ended runs' ends", || {
+        runs().iter().all(|r| {
+            r.session_id.is_empty()
+                || r.session_id == slow
+                || r.ended_at.is_set()
+                || r.outcome != Outcome::OUTCOME_STARTED
+        })
+    })
+    .await;
+    let rs = runs();
+    assert_eq!(rs.len(), 5, "{rs:?}");
+    let (skipped, running, bad, good, missed) = (&rs[0], &rs[1], &rs[2], &rs[3], &rs[4]);
+    assert!(
+        missed.outcome == Outcome::OUTCOME_MISSED
+            && missed.missed_count == 4
+            && missed.scheduled_for.as_option().map(as_time) == Some(on(8, 15))
+            && !missed.error.is_empty(),
+        "missed: {missed:?}"
+    );
+    let unsaid = FailureKind::FAILURE_KIND_UNSPECIFIED;
+    assert!(
+        good.outcome == Outcome::OUTCOME_STARTED
+            && good.session_id == ok
+            && good.scheduled_for.as_option().map(as_time) == Some(on(12, 15))
+            && good.ended_at.is_set()
+            && good.failure == unsaid,
+        "succeeded: {good:?}"
+    );
+    assert!(bad.session_id == failed && bad.ended_at.is_set() && bad.failure != unsaid, "failed: {bad:?}");
+    assert!(running.session_id == slow && running.ended_at.is_unset(), "running: {running:?}");
+    assert!(
+        skipped.outcome == Outcome::OUTCOME_SKIPPED
+            && skipped.session_id == slow
+            && skipped.scheduled_for.as_option().map(as_time) == Some(on(15, 15)),
+        "skipped: {skipped:?}"
+    );
+
+    let turns = h.s().get(&h.p, &ok).unwrap().progress.turn_count;
+    h.send(&ok, "fail later").await;
+    wait_for("the later turn", || {
+        let s = h.s().get(&h.p, &ok).unwrap();
+        s.status == IDLE && s.progress.turn_count > turns
+    })
+    .await;
+    assert_eq!(runs()[3].failure, unsaid, "a later turn changed the run");
+    h.s().interrupt_session(&h.p, &slow).unwrap();
+    h.wait(&slow, IDLE).await;
+
+    h.s().archive(&h.p, &ok).await.unwrap();
+    h.s().delete(&h.p, &ok).await.unwrap();
+    let rs = runs();
+    assert!(rs[3].session_gone, "a deleted session: {:?}", rs[3]);
+    assert!(!rs[2].session_gone, "a kept session reads as gone: {:?}", rs[2]);
+
+    h.n.delete_automation(id).unwrap();
+    assert_eq!(h.n.automation_runs(id).expect_err("runs of a deleted automation").code, ErrorCode::NotFound);
+    assert!(h.n.load_runs(id).unwrap().is_empty(), "history kept");
+}
+
+/// 200 runs at most, and none older than 90 days. TestTrimRuns.
+#[test]
+fn trim_runs_kept() {
+    use crate::automationruns::{AUTOMATION_RUNS_KEPT, trim_runs};
+    let now = utc(2026, 12, 11, 0, 0);
+    let runs = |n: u32, every: u64| -> Vec<aide_proto::aide::machine::v1::AutomationRun> {
+        let one = |i: u32| aide_proto::aide::machine::v1::AutomationRun {
+            at: MessageField::some(crate::checks::timestamp(now - i * Duration::from_secs(every))),
+            ..Default::default()
+        };
+        (0..n).map(one).collect()
+    };
+    assert_eq!(trim_runs(runs(300, 3600), now).len(), AUTOMATION_RUNS_KEPT, "of 300 hourly runs");
+    assert_eq!(trim_runs(runs(100, 24 * 3600), now).len(), 91, "of 100 daily runs: 90 days");
+}
+
+/// 工单 #265: a one-time automation is kept as it was saved, deferring its
+/// run while offline included, and its next run is its own time.
+/// TestScheduledOnceAndOfflineDeferral.
+#[tokio::test]
+async fn scheduled_once_and_offline_deferral() {
+    let h = harness(Limits::default());
+    let once = |t: SystemTime| AutomationSchedule {
+        kind: SchedKind::KIND_ONCE.into(),
+        run_at: MessageField::some(crate::checks::timestamp(t)),
+        ..Default::default()
+    };
+    let past = SystemTime::now() - Duration::from_secs(120);
+    let a = Automation {
+        enabled: true,
+        defer_when_offline: true,
+        ..new_automation("One-shot deferred check", "run deferred check", Some(once(past)))
+    };
+    let saved = h.must_save(a).await;
+    assert!(saved.schedule.kind == SchedKind::KIND_ONCE && saved.defer_when_offline, "{saved:?}");
+    let soon = SystemTime::UNIX_EPOCH
+        + Duration::from_secs(SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_secs() + 900);
+    assert_eq!(next_automation_run(&once(soon), SystemTime::now(), &TimeZone::UTC), Some(soon));
+}

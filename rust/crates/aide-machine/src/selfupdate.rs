@@ -63,3 +63,85 @@ impl Machine {
         r
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use aide_proto::aide::machine::v1::UpdateMachineRequest;
+
+    use super::*;
+    use crate::sessions::Principal;
+
+    /// An updater that takes note of what it was asked; why says it can't.
+    #[derive(Default)]
+    struct FakeUpdater {
+        why: Mutex<String>,
+        asked: Mutex<Option<(bool, usize)>>,
+    }
+
+    impl Updater for FakeUpdater {
+        fn status(&self) -> SelfUpdate {
+            SelfUpdate {
+                available: "0.2.0".into(),
+                unsupported: self.why.lock().unwrap().clone(),
+                ..Default::default()
+            }
+        }
+        fn update(
+            &self,
+            now: bool,
+            busy: Box<dyn Fn() -> usize + Send + Sync>,
+        ) -> BoxFuture<'_, std::result::Result<UpdateMachineResponse, String>> {
+            *self.asked.lock().unwrap() = Some((now, busy()));
+            Box::pin(async { Ok(UpdateMachineResponse { outcome: "updating".into(), ..Default::default() }) })
+        }
+    }
+
+    fn machine(updater: Option<Arc<dyn Updater>>) -> (tempfile::TempDir, Arc<Machine>) {
+        let dir = tempfile::tempdir().unwrap();
+        let n = Machine::open_for_test(crate::Config {
+            data_dir: dir.path().to_path_buf(),
+            log: Some(Arc::new(|_, _, _| {})),
+            updater,
+            ..Default::default()
+        })
+        .unwrap()
+        .shared();
+        (dir, n)
+    }
+
+    /// TestUpdateMachine (工单 #250): the owner's device updates Aide on a
+    /// machine: its status says whether it can and what is out (to the owner
+    /// only), the update gets the sessions a restart would stop, and where
+    /// it can't, it says why. A client may not.
+    #[tokio::test]
+    async fn update_machine() {
+        let ask = async |n: &Arc<Machine>, p: Principal, now: bool| {
+            n.rpc_update_machine(p, UpdateMachineRequest { now, ..Default::default() }).await
+        };
+        let client = || Principal::client("c_1", Default::default());
+        let refused = |r: Result<UpdateMachineResponse>, code: ErrorCode, says: &str| {
+            let e = r.expect_err("updated");
+            assert!(e.code == code && crate::text(&e).contains(says), "{e:?}");
+        };
+
+        // No updater (nothing set): by hand.
+        let (_dir, n) = machine(None);
+        assert_eq!(n.status().self_update.unsupported, "manual");
+        refused(ask(&n, Principal::owner(), false).await, ErrorCode::FailedPrecondition, "aided update");
+        n.close();
+
+        let f = Arc::new(FakeUpdater::default());
+        let (_dir, n) = machine(Some(f.clone()));
+        let st = n.status_for(Some(&Principal::owner())).self_update;
+        assert!(st.is_set() && st.unsupported.is_empty() && st.available == "0.2.0", "the owner's status: {st:?}");
+        assert!(n.status_for(Some(&client())).self_update.is_unset(), "a client's status");
+        assert_eq!(ask(&n, Principal::owner(), true).await.unwrap().outcome, "updating");
+        assert_eq!(*f.asked.lock().unwrap(), Some((true, n.sessions.busy())), "now, busy");
+        refused(ask(&n, client(), false).await, ErrorCode::PermissionDenied, "");
+        *f.why.lock().unwrap() = "app".into();
+        refused(ask(&n, Principal::owner(), false).await, ErrorCode::FailedPrecondition, "Aide app");
+        n.close();
+    }
+}

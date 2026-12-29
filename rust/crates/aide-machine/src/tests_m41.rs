@@ -5,7 +5,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 use aide_proto::aide::machine::v1::{
-    AgentModel, AgentStatus, ClaudeUsage, QuotaRecoveryPolicy, QuotaWarmup, SetQuotaRecoveryPolicyRequest, UsageWindow,
+    AgentModel, AgentStatus, ClaudeUsage, GetQuotaRecoveryPolicyRequest, QuotaRecoveryPolicy, QuotaWarmup,
+    SetQuotaRecoveryPolicyRequest, UsageWindow,
 };
 use aide_proto::aide::session::v1::{Failure, FailureKind, ResetSource};
 use buffa::MessageField;
@@ -161,10 +162,22 @@ fn forecast() {
 }
 
 // The owner's recovery policy: kept per agent, off by default, a switch of
-// accounts only with its risk acknowledged.
+// accounts only with its risk acknowledged; a window with what it used says
+// how fast, and when it is used up.
+// TestQuotaRecoveryPolicyDefaultsAndRiskGate.
 #[tokio::test]
 async fn recovery_policy() {
     let (_d, n) = test_machine();
+    let req = GetQuotaRecoveryPolicyRequest { agent: "claude".into(), ..Default::default() };
+    let got = n.get_quota_recovery_policy(&req).policies;
+    assert!(got.len() == 1 && !got[0].auto_switch_account, "{got:?}");
+    let now = SystemTime::now();
+    let u = ClaudeUsage { windows: vec![win("five_hour", "5h", Some(now + h(2)), 60.0)], ..Default::default() };
+    let w = n.observe_and_annotate_usage("claude", "default", &u, now).windows.remove(0);
+    assert!(
+        w.burn_rate_per_hour > 0.0 && w.estimated_exhaustion_at.is_set() && !w.pace_status.is_empty(),
+        "no burn rate or forecast: {w:?}"
+    );
     let p = n.quota_recovery_policy("codex");
     assert!(p.agent == "codex" && !p.auto_resume_on_reset && !p.auto_switch_account);
     let set =
@@ -541,10 +554,10 @@ async fn quota_warmup_antigravity_groups() {
     let w = Warm::new();
     w.set("antigravity", true, true, &[]);
     let info = found(&[
-        ("gemini-3.5-pro", 2.0, &[]),
-        ("gemini-3.5-flash", 0.3, &["low", "high"]),
-        ("claude-sonnet-5-5", 3.0, &[]),
-        ("claude-haiku-5-5", 1.0, &[]),
+        ("gemini-large", 2.0, &[]),
+        ("gemini-flash", 0.3, &["low", "high"]),
+        ("claude-large", 3.0, &[]),
+        ("claude-mini", 1.0, &[]),
         ("gpt-6-mini", 0.0, &[]),
     ]);
     w.n.mu.lock().unwrap().infos.insert("antigravity".into(), info);
@@ -561,7 +574,7 @@ async fn quota_warmup_antigravity_groups() {
     w.tick(reset + m(1)).await;
     let mut got = w.calls.lock().unwrap().clone();
     got.sort();
-    let want = [call("antigravity", "claude-haiku-5-5", ""), call("antigravity", "gemini-3.5-flash", "low")];
+    let want = [call("antigravity", "claude-mini", ""), call("antigravity", "gemini-flash", "low")];
     assert_eq!(got, want, "one per group of models, each its cheapest");
     let mut windows: Vec<String> =
         w.status("antigravity").records.iter().flat_map(|r| r.windows.iter().map(|x| x.to_string())).collect();
@@ -610,7 +623,7 @@ async fn quota_warmup_daily_without_a_fresh_reading() {
 #[tokio::test]
 async fn quota_warmup_daily_by_the_last_groups() {
     let w = Warm::new();
-    let info = found(&[("gemini-3.5-flash", 0.3, &[]), ("claude-haiku-5-5", 1.0, &[])]);
+    let info = found(&[("gemini-flash", 0.3, &[]), ("claude-mini", 1.0, &[])]);
     w.n.mu.lock().unwrap().infos.insert("antigravity".into(), info);
     w.set("antigravity", true, false, &["09:00"]);
     w.tick(at("2026-12-01T09:00:30Z")).await;
@@ -626,7 +639,7 @@ async fn quota_warmup_daily_by_the_last_groups() {
     w.tick(at("2026-12-02T09:00:30Z")).await;
     let mut got: Vec<String> = w.calls.lock().unwrap()[1..].iter().map(|c| c.1.clone()).collect();
     got.sort();
-    assert_eq!(got, ["claude-haiku-5-5", "gemini-3.5-flash"], "one per group of the last reading");
+    assert_eq!(got, ["claude-mini", "gemini-flash"], "one per group of the last reading");
 }
 
 /// `rereadAgent`: an agent whose check says what info says, counting the

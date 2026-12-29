@@ -342,6 +342,7 @@ mod tests {
         assert!(pc.limit == 0 || pc.used <= pc.limit * 2, "more processes than the limit allows: {pc:?}");
     }
 
+    /// TestNearLimit.
     #[test]
     fn near_limit_cases() {
         for (used, limit, near) in [(2669, 2666, true), (2400, 2666, true), (2300, 2666, false), (5, 0, false)] {

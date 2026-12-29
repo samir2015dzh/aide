@@ -49,7 +49,7 @@ pub(crate) fn test_repo_at(dir: &Path, extra: &[&str]) -> String {
 }
 
 /// `testRepo` in a new temporary folder (kept with the returned guard).
-fn test_repo(extra: &[&str]) -> (tempfile::TempDir, String) {
+pub(crate) fn test_repo(extra: &[&str]) -> (tempfile::TempDir, String) {
     let t = tempfile::tempdir().unwrap();
     let r = test_repo_at(&t.path().join("repo"), extra);
     (t, r)

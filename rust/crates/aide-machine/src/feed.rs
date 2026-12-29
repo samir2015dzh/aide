@@ -351,6 +351,9 @@ mod tests {
         assert_eq!(c.since(1).unwrap(), (vec![], vec!["p_1".to_string()], 2));
     }
 
+    /// TestChangeLogBounded: at most CHANGE_LOG_KEPT entries are kept, a
+    /// watcher from before what went starts again, one after it misses
+    /// nothing.
     #[test]
     fn prune_raises_the_floor() {
         let c = ChangeLog::new();
@@ -364,5 +367,17 @@ mod tests {
         let (sessions, _, now) = c.since(floor).unwrap();
         assert_eq!(now, CHANGE_LOG_KEPT as u64 + 1);
         assert_eq!(sessions.len() as u64, now - floor);
+        for i in 0..2 * CHANGE_LOG_KEPT {
+            c.session(&format!("t_{i}"));
+        }
+        let kept = {
+            let m = c.mu.lock().unwrap();
+            m.sessions.len() + m.projects.len()
+        };
+        assert!(kept <= CHANGE_LOG_KEPT, "{kept} entries kept");
+        let at = c.at();
+        assert_eq!(c.resume(&c.token(at)), Some(at), "a current token");
+        c.session("late");
+        assert_eq!(c.since(at).unwrap(), (vec!["late".to_string()], vec![], at + 1));
     }
 }

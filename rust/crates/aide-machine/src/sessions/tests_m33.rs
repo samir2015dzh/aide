@@ -1722,3 +1722,16 @@ mod turnback_tests;
 
 #[path = "kept_tests.rs"]
 mod kept_tests;
+
+/// Antigravity's sessions.
+#[path = "antigravity_tests.rs"]
+mod antigravity_tests;
+
+/// Who may drive a session, and what it runs with.
+#[cfg(unix)]
+#[path = "drive_tests.rs"]
+mod drive_tests;
+
+/// What a machine holds to.
+#[path = "guards_tests.rs"]
+mod guards_tests;

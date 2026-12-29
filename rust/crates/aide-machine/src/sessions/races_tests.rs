@@ -516,9 +516,15 @@ async fn diff_stat_stores_no_older_row() {
     wait_for("the turn's own refresh", || !l.mu.lock().unwrap().stat_running).await;
     h.synced().await;
     let emitted = Arc::new(AtomicBool::new(false));
+    // The refresh runs on threads of its own: the test's may be held by
+    // the janitor, waiting for the sessions the test holds.
+    let own = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
     let emit = {
         let held = h.s().mu.lock().unwrap(); // the refresh is held before it stores: it looks for the live session
-        h.s().refresh_diff_stat(&l);
+        {
+            let _in = own.enter();
+            h.s().refresh_diff_stat(&l);
+        }
         block_until("the refresh to take its copy", || !l.mu.lock().unwrap().stat_running);
         l.mu.lock().unwrap().row.title = "newer".into();
         let (s, l2, done) = (h.n.sessions.clone(), l.clone(), emitted.clone());
@@ -538,6 +544,7 @@ async fn diff_stat_stores_no_older_row() {
     tokio::time::sleep(Duration::from_millis(50)).await; // a refresh that stored late
     h.synced().await;
     assert_eq!(h.n.st.session(&id).unwrap().unwrap().title, "newer");
+    own.shutdown_background();
 }
 
 /// The interrupt a hook sends session id, waiting until it ended the turn.

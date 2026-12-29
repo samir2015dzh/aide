@@ -184,12 +184,18 @@ fn os_environ() -> Vec<String> {
     std::env::vars_os().map(|(k, v)| format!("{}={}", k.to_string_lossy(), v.to_string_lossy())).collect()
 }
 
+/// More environment for a test's git (Go's tests set the process's).
+#[cfg(test)]
+pub(crate) static GIT_ENV_FOR_TEST: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
 /// `gitEnviron`: env, the context's, and git asking nobody anything nor
 /// taking optional locks (a status beside a running commit).
 fn git_environ(ctx: &Ctx, mut env: Vec<String>) -> Vec<String> {
     env.extend(ctx.env.iter().cloned());
     env.push("GIT_TERMINAL_PROMPT=0".into());
     env.push("GIT_OPTIONAL_LOCKS=0".into());
+    #[cfg(test)]
+    env.extend(GIT_ENV_FOR_TEST.lock().unwrap().iter().cloned());
     env
 }
 
