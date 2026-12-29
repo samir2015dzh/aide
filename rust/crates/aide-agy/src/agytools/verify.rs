@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use super::search::go_string;
+use super::slim::MAX_SPILL_BYTES;
 
 /// provider's `drainGrace`: how long the output may take to end after the
 /// command exited (a descendant can hold the pipe open for good).
@@ -22,6 +23,9 @@ pub(crate) struct HeadTail {
     tail: Vec<u8>,
     dropped: usize,
 }
+
+/// `verifyKeep`.
+pub(crate) const VERIFY_KEEP: usize = MAX_SPILL_BYTES / 2;
 
 impl HeadTail {
     pub(crate) fn new(keep: usize) -> HeadTail {
@@ -48,7 +52,6 @@ impl HeadTail {
     }
 }
 
-#[allow(dead_code)] // apply_edits' and quick_outline's (M5.1b)
 pub(crate) struct Run {
     /// What it printed, as Go's string of the bytes reaches the answers.
     pub(crate) output: String,
@@ -184,6 +187,34 @@ pub(crate) fn run_combined(
     run
 }
 
+/// `runVerifyShell`: the command in sh (Windows: cmd.exe as given, so its
+/// quotes reach cmd unescaped), in its own process group.
+pub(crate) fn run_verify_shell(work_root: &str, command: &str, env: &[(String, String)], timeout: Duration) -> Run {
+    #[cfg(not(windows))]
+    let cmd = {
+        let mut c = Command::new("sh");
+        c.args(["-c", command]);
+        c
+    };
+    #[cfg(windows)]
+    let cmd = {
+        use std::os::windows::process::CommandExt;
+        if command.contains('\0') {
+            return Run {
+                output: String::new(),
+                err: Some("verify command contains NUL byte".into()),
+                exit_code: 1,
+                timed_out: false,
+            };
+        }
+        let exe = std::env::var("COMSPEC").ok().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "cmd.exe".into());
+        let mut c = Command::new(exe);
+        c.raw_arg(format!("/d /s /c \"{command}\""));
+        c
+    };
+    run_combined_keep(cmd, env, work_root, timeout, true, VERIFY_KEEP)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -212,20 +243,12 @@ mod tests {
             false,
         );
         assert_eq!((r.output.as_str(), r.err.as_deref(), r.exit_code), ("out\nerr\n", Some("exit status 3"), 3));
-        let r = run_combined(
-            "sh",
-            &["-c".into(), "echo start; sleep 30".into()],
-            ".",
-            &env,
-            Duration::from_millis(300),
-            true,
-        );
+        let r = run_verify_shell(".", "echo start; sleep 30", &env, Duration::from_millis(300));
         assert!(r.timed_out && r.err.as_deref() == Some("signal: killed") && r.exit_code == -1, "{:?}", r.err);
         assert_eq!(r.output, "start\n");
         // Exits at once, but a child it left keeps the pipe for 5 s.
         let t = Instant::now();
-        let r =
-            run_combined("sh", &["-c".into(), "sleep 5 & echo done".into()], ".", &env, Duration::from_secs(20), true);
+        let r = run_verify_shell(".", "sleep 5 & echo done", &env, Duration::from_secs(20));
         assert!(!r.timed_out && r.err.is_none() && r.output == "done\n", "{:?} {:?}", r.err, r.output);
         assert!(t.elapsed() < Duration::from_secs(10));
         let r = run_combined("no-such-binary-aide", &[], ".", &env, Duration::from_secs(5), false);

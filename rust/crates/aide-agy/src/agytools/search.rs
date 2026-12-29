@@ -1146,7 +1146,6 @@ pub(crate) fn resolve_work_root(work_dir: &str) -> Result<String, String> {
     Ok(if clean.is_empty() { abs } else { clean })
 }
 
-#[allow(dead_code)] // apply_edits' and quick_outline's (M5.1b)
 pub(crate) fn canonicalize_target_ancestors(abs: &str) -> String {
     aide_provider::resolve_path("", abs).unwrap_or_else(|| gopath::clean(abs))
 }
