@@ -537,8 +537,6 @@ jobs:
             ${{ runner.temp }}/machine-*.log
             ${{ runner.temp }}/machine-ledger.txt
           retention-days: 7
-      - name: install.ps1
-        run: go test ./e2e -run '^TestWindowsInstall$' -count=1 -v
   # aided, aidedw and aide in Rust (工单 #320) for the Windows jobs below, as a
   # release has them.
   windows-programs:
@@ -564,6 +562,15 @@ jobs:
           name: windows-programs
           path: programs/
           retention-days: 1
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: install.ps1
+        shell: bash
+        env:
+          AIDE_E2E_AIDED: ${{ github.workspace }}\programs\aided-windows-amd64.exe
+          AIDE_E2E_CLI: ${{ github.workspace }}\programs\aide-windows-amd64.exe
+        run: go test ./e2e -run '^TestWindowsInstall$' -count=1 -v
   # The end-to-end suite on Windows, sharded like Linux e2e (work order #125;
   # TestDesktop is owned by windows-desktop-e2e so it is excluded here to prevent
   # duplicate execution). Its failures do not fail the run yet.
@@ -736,7 +743,7 @@ jobs:
         with:
           path: |
             dist/older-cache
-          key: win-update-older-0.0.1-v2-${{ hashFiles('apps/desktop/scripts/package-win.mjs', 'apps/desktop/scripts/windows-*.mjs', 'apps/desktop/src/main/updater.ts', 'apps/desktop/src/main/platform/win.ts', 'apps/desktop/package.json', 'go.sum') }}
+          key: win-update-older-0.0.1-v3-${{ hashFiles('apps/desktop/scripts/package-win.mjs', 'apps/desktop/scripts/windows-*.mjs', 'apps/desktop/src/main/updater.ts', 'apps/desktop/src/main/platform/win.ts', 'apps/desktop/package.json', 'apps/desktop/scripts/programs.mjs', 'scripts/build-programs.sh', 'rust/Cargo.lock') }}
       # Two builds, the older updating to the newer from a feed signed with a key of the test's. Their
       # programs are built here, each with its version (Git's bash runs scripts/build-programs.sh).
       - name: update between two builds

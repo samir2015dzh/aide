@@ -87,6 +87,16 @@ jobs:
           pattern: programs-*
           merge-multiple: true
           path: programs
+      # The relay stays Go's, its binary as its image (relay-image.yml), until
+      # the Rust one has been tried for a while (docs/rust-relay.md).
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: the relay, Go's
+        run: |
+          for arch in amd64 arm64; do
+            GOOS=linux GOARCH=$arch CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X github.com/samir2015dzh/aide/internal/machine.Version=${TAG#v}" -o "programs/aide-relay-linux-$arch" ./cmd/aide-relay
+          done
       - name: sign
         env:
           RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
