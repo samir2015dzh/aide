@@ -2176,3 +2176,12 @@ mod restarted_tests;
 #[path = "dsh_tests.rs"]
 mod dsh_tests;
 pub(crate) use dsh_tests::{dsh_home_is, start_fake_bridge};
+
+// The quota's reset and what waits for it.
+#[path = "quota_tests.rs"]
+mod quota_tests;
+
+// Coding agents' accounts and their plan usage.
+#[cfg(unix)]
+#[path = "accounts_tests.rs"]
+mod accounts_tests;
