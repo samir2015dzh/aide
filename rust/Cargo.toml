@@ -1,11 +1,11 @@
 # Aide's Rust components (工单 #320): aide-relay first, protocol unchanged.
 [workspace]
 resolver = "3"
-members = ["crates/aide-base", "crates/aide-sqlite", "crates/aide-local", "crates/aide-sys", "crates/aide-proc", "crates/aide-proto", "crates/aide-identity", "crates/aide-yamux", "crates/aide-peer", "crates/aide-cli", "crates/aide-mcpgw", "crates/aide-owner", "crates/aide-mobile", "crates/aide-relay", "crates/aide-session", "crates/aide-machine", "crates/aide-provider"]
+members = ["crates/aide-base", "crates/aide-sqlite", "crates/aide-local", "crates/aide-sys", "crates/aide-proc", "crates/aide-proto", "crates/aide-identity", "crates/aide-yamux", "crates/aide-peer", "crates/aide-cli", "crates/aide-mcpgw", "crates/aide-owner", "crates/aide-mobile", "crates/aide-relay", "crates/aide-session", "crates/aide-machine", "crates/aide-provider", "crates/aide-catalog"]
 
 [workspace.package]
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.89"
 license = "Apache-2.0"
 publish = false
 
