@@ -73,8 +73,6 @@ mod ops;
 mod revoke;
 mod selfupdate;
 mod services_m13;
-// M1.3: the stand-ins later batches replace.
-mod pending_m35;
 // M1.4
 mod background;
 mod chains;
@@ -217,3 +215,12 @@ mod work;
 #[cfg(test)]
 #[path = "../tests/gostore.rs"]
 mod gostore;
+
+// M3.5: automations, hooks, questions, notices, auto-allow.
+mod autoallow;
+mod automationruns;
+mod automations;
+mod hooks;
+mod notify;
+mod questions;
+mod services_m35;

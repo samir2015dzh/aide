@@ -7,7 +7,7 @@
 //!
 //! Also autoallow.go's start scope (`resolveStartAutoAllow`) and the
 //! project's (`ProjectAutoAllow`), which a start reads; the rest of
-//! autoallow.go comes with M3.5.
+//! autoallow.go's call is autoallow.rs's.
 
 use std::collections::BTreeMap;
 use std::time::SystemTime;

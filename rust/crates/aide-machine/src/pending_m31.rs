@@ -1,11 +1,35 @@
 //! Stand-in for what M3.1 (rooms I) ports: `moveRooms`, which gives an
-//! agent that connected again its rooms back (工单 #234).
+//! agent that connected again its rooms back (工单 #234), and the rooms the
+//! hooks (M3.5) put their events in.
 
 use crate::machine::Machine;
 
 impl Machine {
     /// `moveRooms`.
     pub(crate) fn move_rooms(&self) {}
+
+    /// `roomBook().get` as the hooks (M3.5) read it: the name of a room
+    /// this machine hosts, and whether it is a shadow conversation. No
+    /// room is hosted here before M3.1.
+    pub(crate) fn hook_room(&self, id: &str) -> crate::Result<(String, bool)> {
+        Err(no_room(id))
+    }
+
+    /// `postRoomMessage` of a hook's event (hooks.go's hookPost): the id
+    /// of the room's message it became.
+    pub(crate) async fn post_hook_message(
+        &self,
+        req: mv1::PostRoomMessageRequest,
+        _hook_name: &str,
+        _ev: mv1::RoomHookEvent,
+    ) -> crate::Result<String> {
+        Err(no_room(&req.room_id))
+    }
+}
+
+/// `roomBook.get`'s refusal.
+fn no_room(id: &str) -> crate::Error {
+    crate::sessions::reason(connectrpc::ErrorCode::NotFound, "room_not_found", format!("no room {id} here"), &[])
 }
 
 #[allow(unused_imports)]

@@ -93,6 +93,8 @@ impl Machine {
         tokio::spawn(self.sessions.clone().count_work(run.clone()));
         tokio::spawn(self.clone().serve_session_tools(run.clone()));
         tokio::spawn(self.clone().serve_held(run.clone()));
+        // M3.5: the automations' scheduler (machine.go).
+        tokio::spawn(self.clone().automation_loop(run.clone()));
         self.info(
             "aided machine running",
             &[("machine", self.machine_id.clone()), ("name", self.name()), ("relay", self.relay_url())],
@@ -181,6 +183,8 @@ impl Machine {
         // M3.6: the connection is the machine's while it lasts; the news
         // that waited goes, and the inbox is registered (link.go).
         let news = self.news_connected(&conn);
+        // M3.5: the notices that waited for a connection (link.go).
+        tokio::spawn(self.clone().send_waiting_notices(conn.clone()));
         loop {
             let r = tokio::select! {
                 _ = lctx.cancelled() => break,
@@ -223,7 +227,7 @@ impl Machine {
         Err(err)
     }
 
-    async fn control(conn: &RelayConn) -> Result<MachineControlServiceClient<aide_peer::h2::H2Client>> {
+    pub(crate) async fn control(conn: &RelayConn) -> Result<MachineControlServiceClient<aide_peer::h2::H2Client>> {
         let h = conn.control().await.map_err(|e| plain(e.to_string()))?;
         Ok(MachineControlServiceClient::new(h, ClientConfig::new("http://relay".parse().unwrap())))
     }

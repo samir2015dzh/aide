@@ -263,6 +263,15 @@ impl LocalMachine for Local {
         test_hook => rpc_test_hook: mach::HookRef => mach::TestHookResult;
     }
 
+    // M3.5: automations (automations.go, automationruns.go).
+    owner_calls! {
+        list_automations => rpc_list_automations: mach::ListAutomationsRequest => mach::ListAutomationsResponse;
+        save_automation => rpc_save_automation: mach::SaveAutomationRequest => mach::SaveAutomationResponse;
+        delete_automation => rpc_delete_automation: mach::DeleteAutomationRequest => mach::DeleteAutomationResponse;
+        run_automation => rpc_run_automation: mach::RunAutomationRequest => mach::RunAutomationResponse;
+        list_automation_runs => rpc_list_automation_runs: mach::ListAutomationRunsRequest => mach::ListAutomationRunsResponse;
+    }
+
     // ---- M3.x / O1.5: machine features ----
 
     // M3.6: the owner's own machine's work counts, added up in process
