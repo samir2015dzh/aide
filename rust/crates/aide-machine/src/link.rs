@@ -88,6 +88,8 @@ impl Machine {
         tokio::spawn(self.clone().receipt_ack_watch(run.clone()));
         tokio::spawn(self.sessions.clone().janitor(run.clone()));
         tokio::spawn(self.clone().archive_watch(run.clone()));
+        // M3.6: the work counted each quarter hour (work.go).
+        tokio::spawn(self.sessions.clone().count_work(run.clone()));
         self.info(
             "aided machine running",
             &[("machine", self.machine_id.clone()), ("name", self.name()), ("relay", self.relay_url())],
@@ -173,6 +175,9 @@ impl Machine {
         let lctx = ctx.child_token();
         tokio::spawn(self.clone().watch_updates(lctx.clone(), conn.clone()));
         tokio::spawn(self.clone().report_status(lctx.clone(), conn.clone()));
+        // M3.6: the connection is the machine's while it lasts; the news
+        // that waited goes, and the inbox is registered (link.go).
+        let news = self.news_connected(&conn);
         loop {
             let r = tokio::select! {
                 _ = lctx.cancelled() => break,
@@ -186,6 +191,7 @@ impl Machine {
             tokio::spawn(self.clone().serve_tunnel(lctx.clone(), st, String::new()));
         }
         lctx.cancel();
+        self.news_disconnected(news);
         conn.close();
     }
 
