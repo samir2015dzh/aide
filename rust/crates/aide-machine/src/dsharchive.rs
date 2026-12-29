@@ -10,7 +10,7 @@ use crate::Machine;
 use crate::dshattach::{DSH_ATTACH_RETRY, DshAttacher, later_than};
 use crate::dshbridge::{Bridge, BridgeErr};
 
-const DSH_ARCHIVE_PREFIX: &str = "dsh-archive/";
+pub(crate) const DSH_ARCHIVE_PREFIX: &str = "dsh-archive/";
 
 /// `dshArchiveKey`.
 pub(crate) fn dsh_archive_key(r#ref: &str) -> String {

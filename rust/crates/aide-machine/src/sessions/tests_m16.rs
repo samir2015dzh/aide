@@ -2171,3 +2171,8 @@ mod races_tests;
 // What waits as aided restarts.
 #[path = "restarted_tests.rs"]
 mod restarted_tests;
+
+// DSH's own sessions, through a stand-in for its plugin.
+#[path = "dsh_tests.rs"]
+mod dsh_tests;
+pub(crate) use dsh_tests::{dsh_home_is, start_fake_bridge};

@@ -22,7 +22,7 @@ use crate::store::SessionRow;
 
 /// `dshArchiveAfter`: how long after the asker acknowledged the receipt a
 /// read-back DSH session waits to be archived.
-const DSH_ARCHIVE_AFTER: Duration = Duration::from_secs(10 * 60);
+pub(crate) const DSH_ARCHIVE_AFTER: Duration = Duration::from_secs(10 * 60);
 
 fn archive_after() -> Duration {
     std::env::var("AIDE_DSH_ARCHIVE_AFTER")
@@ -32,7 +32,7 @@ fn archive_after() -> Duration {
 }
 
 /// `newsResultChars` (news.go).
-const NEWS_RESULT_CHARS: usize = 2000;
+pub(crate) const NEWS_RESULT_CHARS: usize = 2000;
 
 /// `dshDispatched`: r is a DSH session an agent dispatched.
 pub(crate) fn dsh_dispatched(r: &SessionRow) -> bool {
@@ -63,7 +63,7 @@ fn read_by(r: Option<&ResultRead>, inbox: &str, turn: u32, next: &HashMap<String
 /// may never get a message; `dshShellsNoted`: the sessions made before were
 /// noted too.
 pub(crate) const DSH_SHELL_PREFIX: &str = "dsh-shell/";
-const DSH_SHELLS_NOTED: &str = "dsh-shells-noted";
+pub(crate) const DSH_SHELLS_NOTED: &str = "dsh-shells-noted";
 /// `dshShellStart`: how long a new one may take to get its first message.
 const DSH_SHELL_START: Duration = Duration::from_secs(10 * 60);
 /// `dshShellsAtOnce`: at most this many asked of the plugin each round.
