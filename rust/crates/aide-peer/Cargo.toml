@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+aide-base = { path = "../aide-base" }
 aide-proto = { path = "../aide-proto" }
 aide-identity = { path = "../aide-identity" }
 aide-yamux = { path = "../aide-yamux" }

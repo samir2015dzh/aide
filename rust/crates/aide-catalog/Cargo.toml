@@ -10,7 +10,6 @@ description = "The official ACP Registry's agents and the open model catalog (Go
 [dependencies]
 aide-base = { path = "../aide-base" }
 aide-provider = { path = "../aide-provider" }
-base64 = "0.22"
 bytes = "1"
 # Registry downloads: .tar.bz2 (a pure-Rust decoder), .tar.gz and .zip.
 bzip2-rs = "0.1.2"
@@ -33,4 +32,5 @@ webpki-roots = "1.0.12"
 zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2"] }
 
 [dev-dependencies]
+base64 = "0.22"
 tokio = { version = "1", features = ["full"] }

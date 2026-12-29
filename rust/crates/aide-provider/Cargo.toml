@@ -14,12 +14,12 @@ fake = []
 testkit = ["fake", "dep:tempfile"]
 # Asking npm's registry for an agent CLI's newest release (Go's
 # NPMLatest), with the HTTP client it needs.
-npm = ["dep:base64", "dep:http-body-util", "dep:hyper", "dep:hyper-util", "dep:rustls", "dep:tokio-rustls", "dep:webpki-roots"]
+npm = ["dep:http-body-util", "dep:hyper", "dep:hyper-util", "dep:rustls", "dep:tokio-rustls", "dep:webpki-roots"]
 # Claude Code (Go's provider/claude): the stream-json protocol, its process
 # and its permission prompts; its plan usage (the token it signed in with,
 # the desktop app's OSCrypt-sealed cache), its models, archive and the
 # sessions the desktop app lists.
-claude = ["npm", "dep:tempfile", "dep:aes-gcm", "dep:buffa-types", "dep:jiff", "dep:rand_core", "serde_json/raw_value"]
+claude = ["npm", "dep:base64", "dep:tempfile", "dep:aes-gcm", "dep:buffa-types", "dep:jiff", "dep:rand_core", "serde_json/raw_value"]
 # Codex (Go's provider/codex): `codex app-server`'s JSON-RPC, its
 # threads, its models and plan usage, and its accounts.
 codex = ["npm"]
