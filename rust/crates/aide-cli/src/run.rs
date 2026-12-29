@@ -7,7 +7,10 @@ use crate::cobra::{self, Cmd, Refusal, Step};
 use crate::errors::{EXIT_GENERIC, EXIT_OK, EXIT_USAGE, Failure, Result, canceled};
 use crate::flags::{self, Parsed, usage};
 use crate::json::Json;
-use crate::{cmd_auth, cmd_login, cmd_machine, cmd_message, cmd_projects, cmd_roster, cmd_session, lang, link};
+use crate::{
+    cmd_auth, cmd_hook, cmd_login, cmd_machine, cmd_message, cmd_projects, cmd_roster, cmd_session, cmd_wake, cmd_work,
+    lang, link,
+};
 
 /// Runs one command (args without "aide", e.g. "session", "get", "s_..."),
 /// for opts.identity, with JSON output: the command's document and its exit
@@ -171,7 +174,11 @@ async fn command(a: &mut App, p: &Parsed) -> Result<()> {
         ["message", "ack"] => Box::pin(cmd_message::ack(a, p)).await,
         ["message", "status"] => Box::pin(cmd_message::status(a, p)).await,
         ["message", "contacts"] => Box::pin(cmd_message::contacts(a, p)).await,
+        ["message", "wake"] => Box::pin(cmd_wake::wake(a, p)).await,
+        ["message", "hook"] => Box::pin(cmd_hook::hook(a, p)).await,
+        ["message", "watch"] => Box::pin(cmd_hook::watch(a, p)).await,
         ["roster"] => Box::pin(cmd_roster::roster(a, p)).await,
+        ["work"] => Box::pin(cmd_work::work(a, p)).await,
         ["link"] => Box::pin(link::run(a, p.dur("idle"))).await,
         ["completion", shell] => {
             a.print(completion(shell, !p.bool("no-descriptions")));
