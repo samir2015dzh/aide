@@ -2,10 +2,14 @@
   "0.2.42": {
     "improvements": [
       "Aide's server, background program and command line, and the core of the iPhone and Android apps, are rewritten in Rust. They do what they did before, with the same data and settings: nothing to set up again. If something behaves differently from 0.2.41, please report it.",
-      "Works with DSH 0.4 (update the Aide plugin in DSH to 0.9.1).",
+      "Works with DSH 0.4 (update the Aide plugin in DSH to 0.10.0).",
+      "In a DSH session you have taken over, a message sent while a task runs can go into it or wait its turn. Messages not taken up yet are shown, and you can edit, send now or delete them. This needs plugin 0.10.0 too.",
       "On your own server: update it as usual, on the same data. With its own domain it asks for a new certificate the first time, so port 443 must be reachable from the internet. To go back, use the image ending in -go."
     ],
     "fixes": [
+      "After updating to DSH 0.4, the contents of DSH's own sessions can be read again.",
+      "Stopping a DSH session you have taken over no longer clears the messages waiting in it (needs plugin 0.10.0).",
+      "On Android, a DSH session you have taken over keeps updating while it is open.",
       "Opening a session that has just finished no longer misses its last few messages when the computer is busy.",
       "Messages that reach a room at the same moment are now always taken in the same order."
     ]
