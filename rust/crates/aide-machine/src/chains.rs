@@ -95,6 +95,16 @@ impl Machine {
     }
 }
 
+impl Chains {
+    /// forgetSession's part (sessiontools.rs): the chain session last took
+    /// and the messages its turn took; a new turn starts afresh.
+    pub(crate) fn forget(&self, session: &str) {
+        let mut c = self.mu.lock().unwrap();
+        c.last.remove(session);
+        c.handed.remove(session);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use aide_proto::aide::inbox::v1::Address;

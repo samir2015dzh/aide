@@ -179,8 +179,15 @@ impl LocalMachine for Local {
         }
     }
 
-    fn apply_settings(&self, cmd: aide_identity::pb::AdminCommand) -> BoxFuture<'_, aide_session::Result<String>> {
-        Box::pin(self.n.apply_local(cmd))
+    fn apply_settings(&self, mut cmd: aide_identity::pb::AdminCommand) -> BoxFuture<'_, aide_session::Result<String>> {
+        // `Local.ApplySettings`: a setting as the owner's devices send it
+        // (MergeProjects among them, M3.7), not the local user's commands.
+        cmd.owner_id = self.n.owner_id();
+        cmd.target_machine_id = self.n.machine_id.clone();
+        cmd.command_id = aide_identity::random_code(16);
+        let expires = std::time::SystemTime::now() + std::time::Duration::from_secs(300);
+        cmd.expires_at = buffa::MessageField::some(buffa_types::google::protobuf::Timestamp::from(expires));
+        Box::pin(async move { self.n.apply_settings(&cmd).await })
     }
 
     fn list_projects(

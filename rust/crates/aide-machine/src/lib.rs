@@ -86,7 +86,6 @@ mod sessionmeta;
 mod sessions;
 // M1.4: the stand-ins later batches replace.
 mod pending_m32;
-mod pending_m37;
 mod pending_m41;
 mod pending_m42;
 mod pending_m51;
@@ -113,6 +112,19 @@ mod restart;
 mod services_m34;
 mod workspace;
 mod workspacereq;
+// M3.7
+mod clisessions;
+mod held;
+mod herlegacy;
+mod ignore;
+mod miniassistant;
+mod projectmerge;
+mod resources;
+mod services_m37;
+mod sessionlist;
+mod sessiontools;
+mod setup;
+mod todos;
 
 pub use checks::{AGENTS_FRESH, AGENTS_ONCE, Checked, wait_checked};
 pub use config::{
