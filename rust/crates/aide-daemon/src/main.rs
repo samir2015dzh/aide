@@ -347,6 +347,7 @@ fn erase_machine(data_dir: &Path, cfg: &Config) -> Result<(), Fail> {
 }
 
 /// `spawnHelpers`: how many spawn helper processes run.
+#[cfg(unix)]
 fn spawn_helpers() -> usize {
     std::thread::available_parallelism().map(|n| n.get() / 2).unwrap_or(1).max(2)
 }

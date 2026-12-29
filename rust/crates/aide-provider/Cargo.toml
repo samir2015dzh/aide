@@ -19,7 +19,7 @@ npm = ["dep:base64", "dep:http-body-util", "dep:hyper", "dep:hyper-util", "dep:r
 # and its permission prompts; its plan usage (the token it signed in with,
 # the desktop app's OSCrypt-sealed cache), its models, archive and the
 # sessions the desktop app lists.
-claude = ["npm", "dep:tempfile", "dep:aes-gcm", "dep:buffa-types", "dep:jiff", "dep:rand_core", "dep:windows-sys", "serde_json/raw_value"]
+claude = ["npm", "dep:tempfile", "dep:aes-gcm", "dep:buffa-types", "dep:jiff", "dep:rand_core", "serde_json/raw_value"]
 # Codex (Go's provider/codex): `codex app-server`'s JSON-RPC, its
 # threads, its models and plan usage, and its accounts.
 codex = ["npm"]
@@ -65,7 +65,20 @@ webpki-roots = { version = "1.0.12", optional = true }
 libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography"], optional = true }
+# Always on Windows (工单 #320 M6.1: job objects, the registry, the
+# process list); claude's DPAPI needs Win32_Security_Cryptography.
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Cryptography",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_Environment",
+    "Win32_System_JobObjects",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+] }
 
 [dev-dependencies]
 # The crate's own tests run with the test kit (the fake and the

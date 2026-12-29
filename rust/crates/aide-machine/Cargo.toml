@@ -63,3 +63,7 @@ aide-provider = { path = "../aide-provider", features = ["pi"] }
 # (always on: a target table only so this stays an append).
 [target.'cfg(all())'.dependencies]
 aide-provider = { path = "../aide-provider", features = ["claude"] }
+
+# M6.1: Windows' disk space and DPAPI.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_Storage_FileSystem"] }

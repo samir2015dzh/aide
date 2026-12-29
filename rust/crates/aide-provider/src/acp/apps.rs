@@ -43,9 +43,9 @@ impl Provider {
     }
 
     /// `command`'s desktop apps: the first app of the agent's whose
-    /// executable and CLI script are there, run as Node on the script.
-    /// Where Windows itself says an app is installed (WindowsAppDirs) is
-    /// M6's.
+    /// executable and CLI script are there, run as Node on the script;
+    /// then one where Windows itself says it is installed, with any of
+    /// its program names.
     pub(super) fn app_command(&self) -> Option<(String, Vec<String>, Vec<String>)> {
         let dirs = self.app_dirs();
         for a in &self.agent.apps {
@@ -55,7 +55,56 @@ impl Provider {
                 }
             }
         }
+        for a in &self.agent.apps {
+            if a.windows.exes.is_empty() || !self.binary.is_empty() {
+                continue;
+            }
+            for app in self.windows_app_dirs(&a.windows) {
+                let script = app_script(&app, &a.script);
+                if script.is_empty() {
+                    continue;
+                }
+                for name in &a.windows.exes {
+                    let exe = look_path("", "", &[aide_base::paths::join(&[&app, name])]);
+                    if !exe.is_empty() {
+                        return Some((exe, vec![script], vec![RUN_AS_NODE.to_string()]));
+                    }
+                }
+            }
+        }
         None
+    }
+
+    /// `windowsAppDirs`: where Windows says app is installed (tests say
+    /// their own).
+    fn windows_app_dirs(&self, app: &crate::WindowsApp) -> Vec<String> {
+        match &self.windows_dirs {
+            Some(dirs) => dirs.clone(),
+            None => crate::windows_app_dirs(app),
+        }
+    }
+
+    /// `windowsAppWithoutCLI`: an app of the agent's that Windows says is
+    /// installed, though its CLI is not found in it ("DeepSeek Harness
+    /// (D:\DSH)"): the guide then says the app is there and what is
+    /// missing, not that nothing was found. "" for none.
+    pub(super) fn windows_app_without_cli(&self) -> String {
+        if !self.binary.is_empty() {
+            return String::new();
+        }
+        for a in &self.agent.apps {
+            if a.windows.exes.is_empty() {
+                continue;
+            }
+            for dir in self.windows_app_dirs(&a.windows) {
+                for name in &a.windows.exes {
+                    if !look_path("", "", &[aide_base::paths::join(&[&dir, name])]).is_empty() {
+                        return format!("{} ({dir})", a.bundle);
+                    }
+                }
+            }
+        }
+        String::new()
     }
 }
 

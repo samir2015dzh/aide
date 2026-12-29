@@ -4,8 +4,10 @@
 //! tracker samples the process table and remembers every descendant of
 //! each running agent (pid and start time, so a reused pid is never
 //! killed), to stop them when the agent ends. The process table is read on
-//! Linux; macOS's (proctable_darwin.go) is M6's, and elsewhere there is
-//! none: nothing is tracked.
+//! Linux; macOS's (proctable_darwin.go) is M6.2's, and elsewhere there is
+//! none: nothing is tracked. On Windows a session's job
+//! object holds all of its descendants (tree_windows.go, docs/windows.md
+//! §4.3), so nothing samples the process table there.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -48,7 +50,7 @@ pub(crate) fn track(pid: i32) -> Arc<Tracked> {
     }
     let t = Arc::new(Tracked { root: Mutex::new(root), known: Mutex::new(HashMap::new()) });
     if !cfg!(target_os = "linux") || pid <= 0 {
-        return t; // no process table here
+        return t; // no process table here (Windows: the job holds them)
     }
     let mut tr = lock(&TRACKER);
     tr.roots.push(t.clone());
@@ -207,7 +209,8 @@ pub fn kill_tree(pgid: i32, start: i64) {
     t.stop();
 }
 
-/// `KillTree` on Windows: M6 (job objects).
+/// `KillTree` on Windows has nothing to do: when a daemon exits, its jobs
+/// end their processes (tree_windows.go).
 #[cfg(not(unix))]
 pub fn kill_tree(_pgid: i32, _start: i64) {}
 
@@ -275,6 +278,7 @@ impl ProcInfo {
     }
 
     #[cfg(not(target_os = "linux"))]
+    #[cfg_attr(windows, allow(dead_code))] // Windows' running apps read their own
     pub(crate) fn start_time(&self) -> Option<std::time::SystemTime> {
         None
     }

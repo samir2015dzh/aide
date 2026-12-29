@@ -1,8 +1,8 @@
 //! `proc.go` and `proc_unix.go`: an agent's process in a process group of
 //! its own, its output read line by line, and what is left of it killed
-//! when it ends; and commands run to completion. Windows' job objects and
-//! npm shims (proc_windows.go, shim_windows.go) are M6's: on Windows a
-//! process is ended here with its tree by taskkill.
+//! when it ends; and commands run to completion. On Windows the group is
+//! a job object (proc_windows.go, in proc_windows.rs) and npm's and
+//! Volta's shims give way to what they start (shim_windows.go, shim.rs).
 
 use std::io;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
@@ -141,6 +141,8 @@ impl Proc {
         env: Option<&[String]>,
         mode: SpawnMode,
     ) -> Result<Proc, Error> {
+        let (bin, args) = startable(bin, args)?;
+        let (bin, args) = (bin.as_str(), args.as_slice());
         match mode {
             SpawnMode::Exec => Proc::start_exec(bin, args, dir, env),
             #[cfg(unix)]
@@ -204,6 +206,17 @@ impl Proc {
                 None
             }
         });
+        if let Err(e) = join_group(pid) {
+            let _ = child.start_kill();
+            tokio::spawn(async move {
+                let _ = child.wait().await;
+                release_group(pid);
+            });
+            if let Some(g) = guard {
+                let _ = g.end();
+            }
+            return Err(e);
+        }
         let stdin = child.stdin.take().expect("piped stdin");
         let stdout = child.stdout.take().expect("piped stdout");
         let mut stderr = child.stderr.take().expect("piped stderr");
@@ -684,14 +697,15 @@ pub fn keep_output(s: &str) -> (String, bool) {
 /// `LookPath`: bin on path, then in the extra locations; "" when none.
 pub fn look_path(bin: &str, path: &str, extra: &[String]) -> String {
     for dir in split_list(path) {
-        let p = aide_base::paths::join(&[&dir, bin]);
-        if executable(&p) {
+        let p = executable_path(&aide_base::paths::join(&[&dir, bin]));
+        if !p.is_empty() {
             return p;
         }
     }
     for p in extra {
-        if executable(p) {
-            return p.clone();
+        let p = executable_path(p);
+        if !p.is_empty() {
+            return p;
         }
     }
     String::new()
@@ -708,16 +722,41 @@ fn split_list(path: &str) -> Vec<String> {
 
 /// `executable`: p is a file that may be run.
 pub(crate) fn executable(p: &str) -> bool {
+    !executable_path(p).is_empty()
+}
+
+/// Go's `executable`: the program p names, "" for none: p, a file that
+/// may be run; on Windows p itself when it ends in .exe, .com or .cmd,
+/// else p.exe, else p.cmd (shim_windows.go).
+#[cfg(unix)]
+fn executable_path(p: &str) -> String {
+    use std::os::unix::fs::PermissionsExt;
     match std::fs::metadata(p) {
-        #[cfg(unix)]
-        Ok(st) => {
-            use std::os::unix::fs::PermissionsExt;
-            !st.is_dir() && st.permissions().mode() & 0o111 != 0
-        }
-        #[cfg(not(unix))]
-        Ok(st) => !st.is_dir(),
-        Err(_) => false,
+        Ok(st) if !st.is_dir() && st.permissions().mode() & 0o111 != 0 => p.to_string(),
+        _ => String::new(),
     }
+}
+
+#[cfg(windows)]
+fn executable_path(p: &str) -> String {
+    crate::shim::executable(p)
+}
+
+#[cfg(not(any(unix, windows)))]
+fn executable_path(p: &str) -> String {
+    if std::fs::metadata(p).is_ok_and(|st| !st.is_dir()) { p.to_string() } else { String::new() }
+}
+
+/// `startable`: what runs bin with args: bin itself, but on Windows npm's
+/// and Volta's shims give way to what they start (shim_windows.go).
+#[cfg(not(windows))]
+pub fn startable(bin: &str, args: &[String]) -> Result<(String, Vec<String>), Error> {
+    Ok((bin.to_string(), args.to_vec()))
+}
+
+#[cfg(windows)]
+pub fn startable(bin: &str, args: &[String]) -> Result<(String, Vec<String>), Error> {
+    crate::shim::startable(bin, args)
 }
 
 /// `fileExists`.
@@ -743,10 +782,36 @@ fn set_group(cmd: &mut tokio::process::Command) {
     cmd.process_group(0);
 }
 
+/// `setGroup` on Windows: started suspended, to join its job
+/// (proc_windows.rs).
 #[cfg(windows)]
 fn set_group(cmd: &mut tokio::process::Command) {
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    cmd.creation_flags(CREATE_NO_WINDOW);
+    crate::proc_windows::set_group(cmd);
+}
+
+/// `joinGroup`: nothing to do on Unix, where the group exists from the
+/// start; on Windows the suspended child joins a job of its own, then
+/// runs.
+#[cfg(unix)]
+fn join_group(_pid: i32) -> Result<(), Error> {
+    Ok(())
+}
+
+#[cfg(windows)]
+fn join_group(pid: i32) -> Result<(), Error> {
+    crate::proc_windows::join_group(pid)
+}
+
+/// `GroupPids`: the processes now in the job of the tree whose first
+/// process is pgid, for Windows' power saving; none on Unix.
+#[cfg(not(windows))]
+pub fn group_pids(_pgid: i32) -> Vec<i32> {
+    Vec::new()
+}
+
+#[cfg(windows)]
+pub fn group_pids(pgid: i32) -> Vec<i32> {
+    crate::proc_windows::group_pids(pgid)
 }
 
 /// `killGroup`: kills a process group now.
@@ -758,22 +823,23 @@ pub(crate) fn kill_group_now(pgid: i32) {
     }
 }
 
-/// `killGroup` on Windows until M6's job objects: the process and its
-/// tree, by taskkill.
+/// `killGroup` on Windows: the whole job now (proc_windows.rs).
 #[cfg(windows)]
 pub(crate) fn kill_group_now(pid: i32) {
-    if pid > 0 {
-        let _ = std::process::Command::new("taskkill")
-            .args(["/T", "/F", "/PID", &pid.to_string()])
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .status();
-    }
+    crate::proc_windows::kill_group(pid);
 }
 
 /// `releaseGroup`: nothing to free on Unix (a group ends with its
-/// members); Windows' job objects are M6's.
+/// members).
+#[cfg(unix)]
 fn release_group(_pgid: i32) {}
+
+/// `releaseGroup` on Windows: what is left of the tree ended, its job
+/// forgotten.
+#[cfg(windows)]
+fn release_group(pgid: i32) {
+    crate::proc_windows::release_group(pgid);
+}
 
 /// `KillGroup`: terminates a process group (also orphans after a daemon
 /// restart): SIGTERM, up to 5 s for it to go, then SIGKILL three times.
@@ -797,6 +863,9 @@ pub fn kill_group(pgid: i32) {
     }
 }
 
+/// `KillGroup` on Windows: ends a process tree this daemon started. Stop
+/// has closed the agent's stdin and waited already; Windows has no
+/// gentler signal to send.
 #[cfg(windows)]
 pub fn kill_group(pid: i32) {
     kill_group_now(pid);
@@ -810,7 +879,9 @@ pub struct RunOutput {
     pub result: Result<(), Error>,
 }
 
-/// Kills a command's group when its run is given up (ctx done).
+/// Kills a command's group when its run is given up (ctx done), and
+/// releases the group once the run is over either way (`releaseGroup`
+/// after Wait).
 struct KillOnDrop {
     pid: i32,
     armed: Arc<AtomicBool>,
@@ -821,6 +892,7 @@ impl Drop for KillOnDrop {
         if self.armed.load(Ordering::SeqCst) {
             kill_group_now(self.pid);
         }
+        release_group(self.pid);
     }
 }
 
@@ -845,6 +917,11 @@ pub async fn run_command_until(
     until: impl std::future::Future<Output = ()> + Send,
 ) -> (RunOutput, bool) {
     let ended = AtomicBool::new(false);
+    let (bin, args) = match startable(bin, args) {
+        Ok(b) => b,
+        Err(e) => return (RunOutput { stdout: Vec::new(), stderr: Vec::new(), result: Err(e) }, false),
+    };
+    let (bin, args) = (bin.as_str(), args.as_slice());
     #[cfg(unix)]
     if let Some(h) = next_helper() {
         let out = run_spawned(h, bin, args, dir, env, until, &ended).await;
@@ -895,6 +972,11 @@ async fn run_exec(
         Err(e) => return fail(start_error(bin, &e)),
     };
     let pid = child.id().map(|p| p as i32).unwrap_or(0);
+    if let Err(e) = join_group(pid) {
+        let _ = child.kill().await;
+        release_group(pid);
+        return fail(e);
+    }
     let armed = Arc::new(AtomicBool::new(true));
     let _kill = KillOnDrop { pid, armed: armed.clone() };
     let out = child.stdout.take().expect("piped stdout");

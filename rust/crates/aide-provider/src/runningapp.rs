@@ -1,7 +1,8 @@
 //! `runningapp.go` and `runningapp_unix.go`: whether a coding agent's
-//! desktop app runs now. Windows' (runningapp_windows.go) is M6's: there it
-//! is never known here.
+//! desktop app runs now. Windows' (runningapp_windows.go) is in
+//! runningapp_windows.rs.
 
+#[cfg(not(windows))]
 use std::time::SystemTime;
 
 /// `isAppItself`: args (a process's, its program first) are the desktop
@@ -43,6 +44,7 @@ fn eq_fold(a: &str, b: &str) -> bool {
 /// it doesn't run. known is false where that can't be told: only a Mac's
 /// and Windows' apps go by a name known for sure, so elsewhere one not
 /// found may run under another.
+#[cfg(not(windows))]
 pub fn running_app(names: &[&str]) -> (Option<SystemTime>, bool) {
     let mut started: Option<SystemTime> = None;
     for p in crate::tree::list_procs() {
@@ -57,6 +59,9 @@ pub fn running_app(names: &[&str]) -> (Option<SystemTime>, bool) {
     }
     (started, started.is_some() || cfg!(target_os = "macos"))
 }
+
+#[cfg(windows)]
+pub use crate::runningapp_windows::running_app;
 
 #[cfg(test)]
 mod tests;

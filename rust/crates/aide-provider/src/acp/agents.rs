@@ -68,13 +68,18 @@ pub static AGENTS: LazyLock<Vec<Agent>> = LazyLock::new(|| {
                     bundle: "DSH Desktop.app".into(),
                     exec: "Contents/MacOS/DSH Desktop".into(),
                     script: "Contents/Resources/app.asar.unpacked/lib/desktop-cli.js".into(),
+                    ..Default::default()
                 },
-                // Windows also finds it where its installer says (Names
-                // "DeepSeek Harness", "DSH Desktop"; M6).
+                // Windows also finds it where its installer says.
                 App {
                     bundle: "DeepSeek Harness".into(),
                     exec: "DeepSeek Harness.exe".into(),
                     script: "resources/app.asar/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js".into(),
+                    windows: crate::WindowsApp {
+                        names: s(&["DeepSeek Harness", "DSH Desktop"]),
+                        exes: s(&["DeepSeek Harness.exe", "DSH Desktop.exe"]),
+                        guids: s(&["1bf39983-50d0-5fe0-9ef4-cece76f67c5e"]), // com.deepseek.dsh
+                    },
                 },
             ],
             ..agent("deepseek", "dsh", &["--profile", "acp"])
