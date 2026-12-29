@@ -98,3 +98,8 @@ is built); DSH's session logs (`aide-provider`) are read with **ruzstd**
 
 The machine's configuration file (`aide-machine`, `aided config`) is read and
 written with **yaml-rust2** (MIT OR Apache-2.0).
+
+The `aide` command line (`aide-cli`) carries the shell completion scripts that
+**spf13/cobra** (Apache-2.0) — https://github.com/spf13/cobra — generates for
+it (`rust/crates/aide-cli/src/completion/`), and words its help and errors as
+cobra does.

@@ -64,11 +64,8 @@ impl ClientTransport for PublicTransport {
         Box::pin(async move {
             let url = req.uri().to_string();
             let authority = req.uri().authority().map(|a| a.to_string()).unwrap_or_default();
-            // Go's net/http: `Post "url": err`.
-            let fail = |e: String| Error::new(ErrorCode::Unavailable, format!("Post \"{url}\": {e}"));
-            let io = aide_peer::relayconn::connect_io(&connector, &url)
-                .await
-                .map_err(|e| fail(dial_text(&authority, &url, &e)))?;
+            let fail = |e: String| Error::new(ErrorCode::Unavailable, e);
+            let io = aide_peer::relayconn::connect_io(&connector, &url).await.map_err(|e| fail(e.to_string()))?;
             let (mut send, conn) = hyper::client::conn::http1::handshake(hyper_util::rt::TokioIo::new(io))
                 .await
                 .map_err(|e| fail(e.to_string()))?;
@@ -118,22 +115,6 @@ fn not_connect<B>(res: &http::Response<B>) -> Option<Error> {
         _ => ErrorCode::Unknown,
     };
     Some(Error::new(code, format!("{} {reason}", st.as_u16())))
-}
-
-/// Go's words for a failed dial (`dial tcp host:port: connect: connection
-/// refused`), where the io error says no more.
-fn dial_text(authority: &str, url: &str, e: &std::io::Error) -> String {
-    let tls = url.starts_with("https://");
-    let addr = if authority.rsplit_once(':').is_some_and(|(_, p)| p.parse::<u16>().is_ok()) && !authority.ends_with(']')
-    {
-        authority.to_string()
-    } else {
-        format!("{authority}:{}", if tls { 443 } else { 80 })
-    };
-    match e.kind() {
-        std::io::ErrorKind::ConnectionRefused => format!("dial tcp {addr}: connect: connection refused"),
-        _ => e.to_string(),
-    }
 }
 
 /// `LogInTo`: logs j in to the server public is of with the account and

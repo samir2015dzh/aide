@@ -721,6 +721,7 @@ fn split_list(path: &str) -> Vec<String> {
 }
 
 /// `executable`: p is a file that may be run.
+#[cfg(feature = "claude")]
 pub(crate) fn executable(p: &str) -> bool {
     !executable_path(p).is_empty()
 }
