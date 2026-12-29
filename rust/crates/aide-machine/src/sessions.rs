@@ -38,9 +38,11 @@
 //! - The counts per status are atomics, as Go's.
 //!
 //! M1.5's part (turns stopped, archive, rollback's entry points, what the
-//! owner has seen, the event stream, dispatch) is in the files of
-//! `sessions/`. Stand-ins for what later batches port are in `pending_m16.rs` (emit, statuses, storing rows, the event
-//! loop's parts) and the files of the other batches named after them.
+//! owner has seen, the event stream, dispatch) and M1.6's (a turn's events
+//! and statuses, the rows stored in order with them, its start, its event
+//! loop and its end, the janitor) are in the files of `sessions/`.
+//! Stand-ins for what later batches port are in the files named after
+//! them (`pending_m33.rs`, ...).
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
@@ -330,7 +332,8 @@ pub(crate) struct LiveState {
     /// let go while that work goes on ("idle", "released"; 工单 #276).
     pub(crate) bg_proc: Option<Arc<dyn aide_provider::Session>>,
     pub(crate) bg_stop: String,
-    /// The reply the agent is still writing (M1.6's drafts).
+    /// `draftShown`: what the subscribers have been sent of the reply the
+    /// agent is still writing (Stream starts a stream with it).
     pub(crate) draft: String,
     pub(crate) last_user_at: SystemTime,
     /// `subs` and `followers`: the streams following the session's events
@@ -347,7 +350,37 @@ pub(crate) struct LiveState {
     /// and the repository it is of (a rollback sets them).
     pub(crate) last_commit: String,
     pub(crate) repo: String,
+    /// The reply the agent is still writing (its drafts, M1.6): reply is
+    /// all of it so far, reply_queued how much of it went to the writer
+    /// (0: send it whole next), draft_timer that a send is due.
+    pub(crate) reply: String,
+    pub(crate) reply_queued: usize,
+    pub(crate) draft_timer: bool,
+    /// Why the start being prepared was cut short (the watchdog, closing):
+    /// Go's context cause.
+    pub(crate) prep_cause: Option<Failure>,
+    /// When the start being prepared began, and when its agent's process
+    /// started (a network retry's budget, 工单 #182).
+    pub(crate) prep_started: SystemTime,
+    pub(crate) proc_started: Option<SystemTime>,
+    /// When last_err came.
+    pub(crate) last_err_at: SystemTime,
+    /// The turn made a call that may have changed files: its end takes a
+    /// snapshot.
+    pub(crate) may_have_edits: bool,
+    /// The pictures the agent's messages showed this turn (shown.rs).
+    pub(crate) shown: Vec<String>,
+    /// The cumulative diff stat is being computed, and asked for again.
+    pub(crate) stat_running: bool,
+    pub(crate) stat_pending: bool,
+    /// Which retry wait is current (retry_later's timer checks it).
+    pub(crate) retry_epoch: u64,
+    /// warming, as the gate reads it (gate.rs): M4.1 sets both.
+    pub(crate) warm_flag: Arc<AtomicBool>,
 }
+
+/// `janitorEvery`: how often the janitor looks at the sessions.
+pub(crate) const JANITOR_EVERY: Duration = Duration::from_secs(10);
 
 /// A stream following a session's events (Stream): it is sent each event
 /// once stored; one that falls behind is let go (its sender dropped), and
@@ -417,6 +450,19 @@ impl LiveState {
             held_memory: false,
             last_commit: String::new(),
             repo: String::new(),
+            reply: String::new(),
+            reply_queued: 0,
+            draft_timer: false,
+            prep_cause: None,
+            prep_started: now,
+            proc_started: None,
+            last_err_at: now,
+            may_have_edits: false,
+            shown: Vec::new(),
+            stat_running: false,
+            stat_pending: false,
+            retry_epoch: 0,
+            warm_flag: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -529,6 +575,13 @@ pub(crate) struct Sessions {
     pub(crate) preparing_hook: Mutex<Option<PreparingHook>>,
     /// The next stream's number (Sub).
     pub(crate) next_sub: std::sync::atomic::AtomicU64,
+    /// Whether dispatch starts the sessions it claims (prepare): always,
+    /// but in M1.4's and M1.5's tests, which look at queued sessions.
+    pub(crate) prepares: AtomicBool,
+    /// `prepWG`: the starts being prepared, which closing waits for.
+    pub(crate) preparing: tokio_util::task::TaskTracker,
+    /// `janitorEvery`: how often the janitor looks at the sessions.
+    pub(crate) janitor_every: Mutex<Duration>,
 }
 
 /// `memoryLow`'s func.
@@ -754,6 +807,9 @@ impl Sessions {
                 memory_low: Mutex::new(Some(Arc::new(aide_sys::resident::memory_low))),
                 preparing_hook: Mutex::new(None),
                 next_sub: Default::default(),
+                prepares: AtomicBool::new(true),
+                preparing: tokio_util::task::TaskTracker::new(),
+                janitor_every: Mutex::new(JANITOR_EVERY),
             }
         })
     }
@@ -1283,7 +1339,7 @@ impl Sessions {
             &req.skills,
             &req.mcp_servers,
         )?;
-        let outputs = crate::pending_m16::expected_outputs(&req.expected_outputs)?;
+        let outputs = crate::outputs::expected_outputs(&req.expected_outputs)?;
         if req.prompt.trim().is_empty() && req.attachments.is_empty() {
             return Err(cerr(ErrorCode::InvalidArgument, "prompt is empty"));
         }
@@ -1427,7 +1483,7 @@ impl Sessions {
             detail: format!("prompt_sha={}{}", crate::pending_m17::sha(&req.prompt), files_detail(&prompt_files)),
             ..Default::default()
         });
-        crate::pending_m16::audit_plugin_command(p, &id, &req.prompt);
+        self.audit_plugin_command(p, &id, &req.prompt);
         // The QUEUED status event carries the row; wait for it (and the
         // idempotency key) to commit so a started session survives a crash.
         // Not the row's status: once live, dispatch may already be moving
@@ -1587,12 +1643,12 @@ impl Sessions {
     pub(crate) fn get(&self, p: &Principal, id: &str) -> Result<Session> {
         let (l, r) = self.find(p, id, false)?;
         let Some(l) = l else {
-            return Ok(crate::pending_m16::owners_only(p, self.to_proto(&r)));
+            return Ok(crate::drafts::owners_only(p, self.to_proto(&r)));
         };
         // The live row, changed by the session's tasks.
         let sess = {
             let _st = l.mu.lock().unwrap();
-            crate::pending_m16::owners_only(p, self.to_proto(&r))
+            crate::drafts::owners_only(p, self.to_proto(&r))
         };
         crate::pending_m53::note_result_read(self, p, &sess);
         Ok(sess)
@@ -1606,7 +1662,7 @@ impl Sessions {
         req: &ListSessionsRequest,
     ) -> Result<(Vec<Session>, Option<aide_proto::aide::session::v1::SessionCursor>)> {
         let (mut list, next) = self.list_rows(p, req)?;
-        list = list.into_iter().map(|s| crate::pending_m16::owners_only(p, s)).collect();
+        list = list.into_iter().map(|s| crate::drafts::owners_only(p, s)).collect();
         if req.view == aide_proto::aide::session::v1::SessionView::SESSION_VIEW_BASIC {
             list = aide_session::machineviews::basic_sessions(&list);
         }
@@ -1790,7 +1846,7 @@ impl Sessions {
             detail: format!("message_sha={}{}", crate::pending_m17::sha(text), files_detail(&files)),
             ..Default::default()
         });
-        crate::pending_m16::audit_plugin_command(p, id, text);
+        self.audit_plugin_command(p, id, text);
         let st = l.mu.lock().unwrap();
         Ok(self.to_proto(&st.row))
     }
@@ -1976,7 +2032,7 @@ impl Sessions {
                     if st.retry_timer.is_some() && !st.finishing {
                         // Waiting to retry after a rate limit: now, with m.
                         m.route = MessageRoute::MESSAGE_ROUTE_STEERED.into();
-                        crate::pending_m16::start_retry(self, l, st, m.clone(), ordered.take());
+                        self.start_retry(l, st, m.clone(), ordered.take());
                         return Step::Done("joined");
                     }
                     if let Some(ps) = st.sess.clone()
@@ -2343,7 +2399,7 @@ impl Sessions {
                         FailureKind::FAILURE_KIND_AGENT_CRASHED,
                         format!("could not send the message: {e}"),
                     );
-                    crate::pending_m16::interrupt_turn(&s, &l, &ps, f);
+                    s.interrupt_turn(&l, &ps, f);
                     Err(plain(e.to_string()))
                 }
             }
@@ -2449,6 +2505,11 @@ mod control;
 mod dispatch;
 mod rollback;
 mod stream;
+// M1.6
+mod emit;
+pub(crate) use emit::NoticeSession;
+mod janitor;
+mod turns;
 
 #[cfg(test)]
 #[path = "sessions/tests.rs"]

@@ -45,6 +45,12 @@ pub(crate) fn resolve_saved_agent_recipe(
 /// gone (archived or deleted) is let go (M3.7).
 pub(crate) fn forget_session(_n: &crate::Machine, _id: &str) {}
 
+/// `mcpServers` (sessiontools.go): the MCP servers the machine gives a
+/// session's agent (its own tools); none before M3.7.
+pub(crate) fn mcp_servers(_n: &crate::Machine, _id: &str) -> Vec<aide_provider::McpServer> {
+    Vec::new()
+}
+
 #[allow(unused_imports)]
 use aide_proto::aide::{machine::v1 as mv1, session::v1 as sv1};
 

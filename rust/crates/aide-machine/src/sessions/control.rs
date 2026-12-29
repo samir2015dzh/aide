@@ -122,7 +122,7 @@ impl Sessions {
         let status = st.row.status;
         if status == RUNNING || status == WAITING_INPUT {
             drop(st);
-            crate::pending_m16::stop_turn(self, l, None, f, IDLE);
+            self.stop_turn(l, None, f, IDLE);
         } else if status == QUEUED {
             // Not started: it never runs.
             let restarted = st.restarting;
@@ -136,7 +136,7 @@ impl Sessions {
             self.save_unsent(&mut st, &l.id);
             drop(st);
             self.drop_queued_messages(&l.id, &dropped);
-            crate::pending_m16::stopped(self, l, f, restarted);
+            self.stopped(l, f, restarted);
         } else if status == PREPARING {
             // Its prepare stops it.
             if let Some(c) = &st.prep_cancel {

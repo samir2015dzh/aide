@@ -84,6 +84,7 @@ impl Machine {
         tokio::spawn(self.clone().serve_control(run.clone()));
         tokio::spawn(self.clone().serve_local(run.clone()));
         tokio::spawn(self.clone().receipt_ack_watch(run.clone()));
+        tokio::spawn(self.sessions.clone().janitor(run.clone()));
         self.info(
             "aided machine running",
             &[("machine", self.machine_id.clone()), ("name", self.name()), ("relay", self.relay_url())],

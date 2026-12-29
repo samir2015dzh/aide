@@ -147,6 +147,50 @@ pub(crate) async fn remote_branch(r: &crate::repo::GithubRepo, branch: &str) -> 
 // use it. Before M3.4 no worktree is made (prepare makes it), so these say
 // so where one would be read or changed, and leave it as it is.
 
+/// `ws.Create` (M3.4): session id's worktree, made from base_ref: the
+/// commit it starts at and its branch. Before M3.4 it is a plain folder,
+/// as with WorkspaceMode "none": no commit, no branch, and no snapshots
+/// (SNAPSHOTS).
+pub(crate) async fn ws_create(
+    s: &crate::sessions::Sessions,
+    _repo: &str,
+    _base_ref: &str,
+    id: &str,
+) -> crate::Result<(String, String)> {
+    std::fs::create_dir_all(s.ws_path(id)).map_err(crate::plain)?;
+    Ok((String::new(), String::new()))
+}
+
+/// `ws.CleanupStale` (M3.4): what an earlier start of session id that was
+/// interrupted before its branch was stored left behind.
+pub(crate) async fn ws_cleanup_stale(_repo: &str, _id: &str) {}
+
+/// `fetchRepo` and `syncClone` (M3.4, 工单 #208): a project of a GitHub
+/// repository fetched before a worktree is made from it.
+pub(crate) async fn fetch_repo(
+    _s: &crate::sessions::Sessions,
+    _l: &std::sync::Arc<crate::sessions::Live>,
+    _repo: &str,
+) -> crate::Result<()> {
+    Ok(())
+}
+
+/// `workspacePrompt` (workspacereq.go, M3.4): what the agent is told of
+/// the project's workspace (its requirements file); "" before M3.4.
+pub(crate) fn workspace_prompt(_repo: &str) -> String {
+    String::new()
+}
+
+/// Whether a turn's end takes a snapshot of its worktree (ws.Snapshot):
+/// not before M3.4, whose worktrees are folders without git.
+pub(crate) const SNAPSHOTS: bool = false;
+
+/// `ws.Snapshot` (M3.4): the worktree of session id committed at the end
+/// of turn: its commit, and the turn's diff stat.
+pub(crate) async fn ws_snapshot(_repo: &str, _id: &str, _turn: u32) -> crate::Result<(String, sv1::DiffStat)> {
+    Err(unported("a worktree's snapshot"))
+}
+
 #[allow(unused_imports)]
 use aide_proto::aide::{machine::v1 as mv1, session::v1 as sv1};
 
