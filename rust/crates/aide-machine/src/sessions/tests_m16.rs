@@ -1494,8 +1494,8 @@ async fn active_sessions_count_turns_in_progress() {
 /// TestRestartKeepsSessionsLater (工单 #285 ②): read back after a restart,
 /// a session is no earlier a state than the one the owner's devices held
 /// before it, events after its last stored row included; so what the
-/// owner then sees of it is taken by them. (sessionstate's verdicts come
-/// with its port; here what they rest on: the turns seen.)
+/// owner then sees of it is taken by them. (sessionstate is
+/// the clients'; here what its verdicts rest on: the turns seen.)
 #[tokio::test]
 async fn restart_keeps_sessions_later() {
     fn later_or_same(a: &Session, b: &Session) -> bool {
@@ -2185,6 +2185,10 @@ pub(crate) use dsh_tests::{dsh_home_is, start_fake_bridge};
 // The quota's reset and what waits for it.
 #[path = "quota_tests.rs"]
 mod quota_tests;
+
+// What sessions run with: models, efforts, modes and defaults.
+#[path = "settings_tests.rs"]
+mod settings_tests;
 
 // Coding agents' accounts and their plan usage.
 #[cfg(unix)]

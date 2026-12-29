@@ -4,10 +4,9 @@
 //! as a worktree project, and fetches it again for each session started
 //! there.
 //!
-//! M1.1 has the names (parsing, the project and clone a repository is kept
-//! as, the pull request page); the git work (remoteBranch, syncClone,
-//! fetchRepo, Push) comes with the workspace's git helper, in M3.4 and
-//! M1.5.
+//! Here are the names (parsing, the project and clone a repository is kept
+//! as, the pull request page); the git work is with the workspace's git
+//! helper.
 
 use std::sync::LazyLock;
 
@@ -150,6 +149,7 @@ mod tests {
         GithubRepo { owner: owner.into(), name: name.into(), url: url.into() }
     }
 
+    /// TestParseGitHubRepo.
     #[test]
     fn parse_github_repos() {
         for (input, want) in [
