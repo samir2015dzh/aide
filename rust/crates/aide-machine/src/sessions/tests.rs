@@ -425,6 +425,9 @@ fn messages_are_kept_as_go_keeps_them() {
     assert_eq!(serde_json::from_slice::<StartNotes>(br#"{"fork_ref":"r1","notice":"told \u003cx\u003e"}"#).unwrap(), n);
 }
 
+/// TestUnavailableWindowsClaudeApp among them: the Claude app without the
+/// Claude Code it fetches says what to do on Windows, and that only the app
+/// is there on macOS.
 #[test]
 fn small_helpers() {
     let u = new_ulid();
@@ -438,7 +441,12 @@ fn small_helpers() {
     ));
     assert!(continuity_notice("x", true).contains("still in this directory"));
     let i = Info { problem: Problem::AppWithoutCli, detail: CLAUDE_WINDOWS_APP.into(), ..Default::default() };
-    assert!(unavailable("claude", &i).starts_with("claude is not on this machine yet"));
+    let why = unavailable("claude", &i);
+    assert!(why.starts_with("claude is not on this machine yet"), "{why}");
+    assert!(why.contains("open the Claude app's Code page once"), "{why}");
+    let i = Info { problem: Problem::AppWithoutCli, detail: "Claude.app".into(), ..Default::default() };
+    let why = unavailable("claude", &i);
+    assert!(why.contains("(only Claude.app is)"), "macOS: {why}");
     assert_eq!(unavailable("codex", &Info::default()), "codex is not installed on this machine");
     assert!(turn_busy(QUEUED.into()) && turn_busy(WAITING_INPUT.into()) && !turn_busy(IDLE.into()));
     assert!(is_terminal(ARCHIVED.into()) && !is_terminal(CRASHED.into()));

@@ -763,7 +763,7 @@ async fn watch_resumes() {
     );
 }
 
-/// `TestWorkCounted`, its pulls: the sessions as they ran are counted, the
+/// `TestWorkCounted`, its pulls (its counts: kept_tests' work_counted): the sessions as they ran are counted, the
 /// machine's Watch says where the counts are, the owner pulls them and
 /// another agent pulls none.
 #[tokio::test(flavor = "multi_thread")]

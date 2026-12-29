@@ -370,3 +370,7 @@ impl Machine {
         st
     }
 }
+
+#[cfg(test)]
+#[path = "checks_tests.rs"]
+mod tests;

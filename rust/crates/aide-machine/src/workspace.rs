@@ -131,10 +131,17 @@ impl From<GitErr> for Error {
 
 /// `gitSem`: bounds concurrent git processes: beyond the core count they
 /// only thrash the CPU and slow the daemon's own calls.
-static GIT_SEM: LazyLock<tokio::sync::Semaphore> = LazyLock::new(|| {
-    let n = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2);
-    tokio::sync::Semaphore::new(n.max(2))
-});
+static GIT_SEM: LazyLock<tokio::sync::Semaphore> = LazyLock::new(|| tokio::sync::Semaphore::new(git_slots()));
+
+fn git_slots() -> usize {
+    std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).max(2)
+}
+
+/// Every git process slot, taken until dropped (a test's own).
+#[cfg(test)]
+pub(crate) async fn all_git_slots() -> tokio::sync::SemaphorePermit<'static> {
+    GIT_SEM.acquire_many(git_slots() as u32).await.unwrap()
+}
 
 /// `gitBin`: git in its exec path, saving the wrapper some systems put on
 /// PATH; "git" when there is none.
