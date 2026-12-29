@@ -48,7 +48,7 @@ impl Sessions {
         self.controlled_for(&l, p, &r, "interrupt");
         let detail = if self.release_idle(&l) { "idle agent process let go" } else { "" };
         crate::pending_m42::burn_ack(id);
-        audit_log(AuditRecord {
+        self.audit_log(AuditRecord {
             kind: "session.interrupt".into(),
             subject: p.id(),
             session: id.into(),
@@ -242,7 +242,7 @@ impl Sessions {
         }
         crate::pending_m42::burn_ack(id);
         self.sync(WriteOp::default()).await?;
-        audit_log(AuditRecord {
+        self.audit_log(AuditRecord {
             kind: "session.archive".into(),
             subject: p.id(),
             session: id.into(),
@@ -353,7 +353,7 @@ impl Sessions {
         }
         self.count(status, 1);
         self.status_changed(&l, IDLE, &format!("unarchived by {}", p.id()));
-        audit_log(AuditRecord {
+        self.audit_log(AuditRecord {
             kind: "session.unarchive".into(),
             subject: p.id(),
             session: id.into(),
@@ -456,7 +456,7 @@ impl Sessions {
         if let Some(n) = self.machine() {
             crate::pending_m37::forget_session(&n, id);
         }
-        audit_log(AuditRecord {
+        self.audit_log(AuditRecord {
             kind: "session.delete".into(),
             subject: p.id(),
             session: id.into(),
@@ -517,7 +517,7 @@ impl Sessions {
         {
             self.warn("renaming in the agent's apps", &[("session", id.into()), ("err", e.to_string())]);
         }
-        audit_log(AuditRecord {
+        self.audit_log(AuditRecord {
             kind: "session.rename".into(),
             subject: p.id(),
             session: id.into(),
@@ -587,7 +587,7 @@ impl Sessions {
             .await;
         res?;
         let Some(row) = row.filter(|_| live) else { return Err(read_only(id)) };
-        audit_log(AuditRecord {
+        self.audit_log(AuditRecord {
             kind: "session.mode".into(),
             subject: p.id(),
             session: id.into(),
@@ -678,7 +678,7 @@ impl Sessions {
             .await;
         res?;
         let Some(row) = row.filter(|_| live) else { return Err(read_only(id)) };
-        audit_log(AuditRecord {
+        self.audit_log(AuditRecord {
             kind: "session.model".into(),
             subject: p.id(),
             session: id.into(),

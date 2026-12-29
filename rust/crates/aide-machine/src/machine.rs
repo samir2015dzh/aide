@@ -167,6 +167,8 @@ pub struct Machine {
     pub(crate) key: SoftwareKey,
     /// `lock`: the data folder, this process's while the machine is open.
     pub(crate) lock: Mutex<Option<aide_base::flock::Lock>>,
+    /// `audit`: the audit log (audit.rs), opened by `Open`.
+    pub(crate) audit: Arc<crate::audit::Audit>,
     /// The link's own: the status kick, the stop and the tunnel ids.
     pub(crate) link: crate::link::Link,
 
@@ -215,6 +217,7 @@ impl Machine {
             m4_2: Default::default(),
             key,
             lock: Mutex::new(None),
+            audit: Default::default(),
             link: Default::default(),
             sessions,
             chains: Default::default(),
@@ -256,6 +259,7 @@ impl Machine {
         self.link.stop.cancel();
         self.sessions.detach_processes();
         self.sessions.close();
+        self.audit.close();
         self.st.close();
         self.lock.lock().unwrap().take();
     }
