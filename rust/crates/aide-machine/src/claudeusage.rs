@@ -137,10 +137,7 @@ pub(crate) const EVENT_USAGE_COOLDOWN: Duration = Duration::from_secs(60);
 pub(crate) const EVENT_USAGE_SETTLE_DELAY: Duration = Duration::from_secs(2);
 const EVENT_USAGE_TOKEN_DELTA: u64 = 25_000;
 
-/// Go's zero time (0001-01-01T00:00:00Z).
-pub(crate) fn go_zero_time() -> SystemTime {
-    SystemTime::UNIX_EPOCH - Duration::from_secs(62_135_596_800)
-}
+pub(crate) use aide_base::unixtime::go_zero as go_zero_time;
 
 /// How long ago t was (Go's time.Since of a zero time: forever).
 fn since(t: Option<SystemTime>) -> Duration {

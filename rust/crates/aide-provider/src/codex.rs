@@ -31,7 +31,7 @@ mod tests;
 
 use std::any::Any;
 use std::sync::LazyLock;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime};
 
 use aide_proto::aide::identity::v1::AgentSpeed;
 use aide_proto::aide::session::v1::FailureKind;
@@ -317,7 +317,7 @@ pub(crate) async fn usage_from(c: &mut dyn Call) -> PlanUsage {
         u.windows.push(UsageWindow {
             key: window_key(mins),
             utilization: used,
-            resets_at: (resets > 0).then(|| UNIX_EPOCH + Duration::from_secs(resets as u64)),
+            resets_at: (resets > 0).then(|| aide_base::unixtime::from_unix(resets, 0)),
             ..Default::default()
         });
     }

@@ -376,7 +376,7 @@ fn parse_reset(s: &str) -> Option<SystemTime> {
         return None;
     }
     let secs = days_from_civil(year, month, day) * 86_400 + hour * 3_600 + min * 60;
-    u64::try_from(secs).ok().map(|s| SystemTime::UNIX_EPOCH + Duration::from_secs(s))
+    (secs >= 0).then(|| aide_base::unixtime::from_unix(secs, 0))
 }
 
 /// Days since 1970-01-01 of a proleptic Gregorian date.

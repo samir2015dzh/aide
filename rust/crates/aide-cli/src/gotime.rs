@@ -1,28 +1,10 @@
 //! Times as the Go CLI writes them.
 
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime};
 
 use buffa_types::google::protobuf::Timestamp;
 
-/// Seconds and nanoseconds since the epoch (negative before it).
-pub(crate) fn unix(t: SystemTime) -> (i64, u32) {
-    match t.duration_since(UNIX_EPOCH) {
-        Ok(d) => (d.as_secs() as i64, d.subsec_nanos()),
-        Err(e) => {
-            let d = e.duration();
-            let (s, n) = (d.as_secs() as i64, d.subsec_nanos());
-            if n == 0 { (-s, 0) } else { (-s - 1, 1_000_000_000 - n) }
-        }
-    }
-}
-
-pub(crate) fn from_unix(secs: i64, nanos: u32) -> SystemTime {
-    if secs >= 0 {
-        UNIX_EPOCH + Duration::new(secs as u64, nanos)
-    } else {
-        UNIX_EPOCH - Duration::from_secs(secs.unsigned_abs()) + Duration::from_nanos(nanos as u64)
-    }
-}
+pub(crate) use aide_base::unixtime::{from_unix, to_unix as unix};
 
 /// ts.AsTime().
 pub(crate) fn of_ts(ts: &Timestamp) -> SystemTime {

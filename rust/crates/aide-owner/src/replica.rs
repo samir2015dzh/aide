@@ -345,25 +345,13 @@ pub(crate) fn held() -> bool {
 
 /// A Timestamp's time.
 pub(crate) fn time_of(t: &Timestamp) -> SystemTime {
-    if t.seconds >= 0 {
-        SystemTime::UNIX_EPOCH + Duration::new(t.seconds as u64, t.nanos.max(0) as u32)
-    } else {
-        SystemTime::UNIX_EPOCH - Duration::from_secs(t.seconds.unsigned_abs())
-            + Duration::from_nanos(t.nanos.max(0) as u64)
-    }
+    aide_base::unixtime::from_unix(t.seconds, t.nanos.max(0) as u32)
 }
 
 /// A time as a Timestamp.
 pub(crate) fn ts_of(t: SystemTime) -> Timestamp {
-    let (seconds, nanos) = match t.duration_since(SystemTime::UNIX_EPOCH) {
-        Ok(d) => (d.as_secs() as i64, d.subsec_nanos() as i32),
-        Err(e) => {
-            let d = e.duration();
-            let (s, n) = (d.as_secs() as i64, d.subsec_nanos() as i32);
-            if n == 0 { (-s, 0) } else { (-s - 1, 1_000_000_000 - n) }
-        }
-    };
-    Timestamp { seconds, nanos, ..Default::default() }
+    let (seconds, nanos) = aide_base::unixtime::to_unix(t);
+    Timestamp { seconds, nanos: nanos as i32, ..Default::default() }
 }
 
 /// Go's `context.Canceled` as a call's error.

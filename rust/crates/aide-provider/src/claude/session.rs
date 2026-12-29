@@ -518,8 +518,7 @@ impl Inner {
                 // what claude-agent-acp's -32003 says of a used-up quota
                 // (工单 #292).
                 if l.rate_limit.status == "rejected" && l.rate_limit.resets_at > 0 {
-                    lock(&self.st).quota_reset =
-                        Some(SystemTime::UNIX_EPOCH + Duration::from_secs(l.rate_limit.resets_at as u64));
+                    lock(&self.st).quota_reset = Some(aide_base::unixtime::from_unix(l.rate_limit.resets_at, 0));
                 }
             }
             "result" => self.result(&l),
