@@ -44,7 +44,7 @@ fn machine_dirs_current_profile_second() {
 /// and every agent is there otherwise.
 #[test]
 fn providers_of_every_agent() {
-    let ps = providers();
+    let ps = providers(None, logger(false));
     for name in ["claude", "codex", "pi", "omp", "zcode"] {
         assert!(ps.contains_key(name), "{name}");
     }

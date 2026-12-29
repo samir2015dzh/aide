@@ -113,7 +113,7 @@ impl Machine {
         n.load_state()?;
         if n.cfg.claude_usage {
             // M4.2: the plan usage, read in the background (claudeusage.rs).
-            *n.m4_2.sources.lock().unwrap() = crate::claudeusage::Sources::real();
+            *n.m4_2.sources.lock().unwrap() = crate::claudeusage::Sources::real(n.log.clone());
             n.load_usage_sources();
         }
         let n = n.shared();

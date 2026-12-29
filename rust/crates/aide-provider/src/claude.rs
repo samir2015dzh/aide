@@ -92,17 +92,10 @@ pub const WINDOWS_APP: &str = "Claude";
 /// given to begin its turn before Aide begins one (Go's `wakeGrace`).
 pub const WAKE_GRACE: Duration = Duration::from_secs(10);
 
-/// How much a line logged beside the session matters (Go's slog levels).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Level {
-    Debug,
-    Info,
-    Warn,
-}
-
 /// Where what happens beside the session goes (Go's `Log *slog.Logger`):
-/// a level and the line, its attributes as `key=value` after the message.
-pub type Log = Arc<dyn Fn(Level, &str) + Send + Sync>;
+/// slog's level name, the message and its attributes, as the machine's log
+/// takes them.
+pub type Log = Arc<dyn Fn(&str, &str, &[(&str, String)]) + Send + Sync>;
 
 /// `Provider`: Claude Code on this machine.
 #[derive(Default)]
@@ -200,9 +193,10 @@ impl Provider {
 /// Where lines go without a [`Log`] (Go's slog default): Info and Warn to
 /// stderr, Debug nowhere.
 fn stderr_log() -> Log {
-    Arc::new(|lvl, line| {
-        if lvl != Level::Debug {
-            eprintln!("{} {line}", if lvl == Level::Warn { "WARN" } else { "INFO" });
+    Arc::new(|level, msg, attrs| {
+        if level != "DEBUG" {
+            let attrs: String = attrs.iter().map(|(k, v)| format!(" {k}={v}")).collect();
+            eprintln!("{level} {msg}{attrs}");
         }
     })
 }

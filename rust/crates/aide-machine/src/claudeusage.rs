@@ -105,12 +105,12 @@ pub(crate) struct Sources {
 }
 
 impl Sources {
-    /// The real ones (Config::claude_usage).
-    pub(crate) fn real() -> Sources {
+    /// The real ones (Config::claude_usage), which log to log.
+    pub(crate) fn real(log: crate::Log) -> Sources {
         Sources {
             src: Some(Arc::new({
                 let mut r = UsageReader::default();
-                r.auto_renew = true;
+                (r.auto_renew, r.log) = (true, Some(log));
                 r
             })),
             cli: Some(Arc::new(CliUsage::default())),
