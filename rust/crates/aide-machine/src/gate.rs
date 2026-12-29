@@ -8,11 +8,16 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use aide_provider::{Decision, Gate, ToolAction};
 
-use crate::pending_m17::{AuditRecord, audit_log};
+use crate::audit::{Audit, AuditRecord};
 
 /// `Sessions.gate`: the gate of session id, started by by; warming is the
 /// live session's cache warmup flag.
-pub(crate) fn gate(id: String, by: String, warming: Arc<AtomicBool>) -> Gate {
+pub(crate) fn gate(id: String, by: String, warming: Arc<AtomicBool>, audit: Option<Arc<Audit>>) -> Gate {
+    let audit_log = move |r: AuditRecord| {
+        if let Some(a) = &audit {
+            a.log(r);
+        }
+    };
     Gate::new(move |a: &ToolAction| {
         let action = format!("{} {}: {}", a.kind, a.name, a.summary);
         if warming.load(Ordering::SeqCst) {
@@ -46,7 +51,7 @@ mod tests {
     #[tokio::test]
     async fn warmup_denies() {
         let warming = Arc::new(AtomicBool::new(false));
-        let g = gate("s1".into(), "c1".into(), warming.clone());
+        let g = gate("s1".into(), "c1".into(), warming.clone(), None);
         let a = ToolAction {
             kind: aide_provider::ToolKind::Read,
             name: "Read".into(),

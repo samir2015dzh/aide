@@ -62,9 +62,9 @@ use buffa::{EnumValue, Message as _, MessageField};
 use connectrpc::ErrorCode;
 use serde::{Deserialize, Serialize};
 
+use crate::audit::AuditRecord;
 use crate::machine::{Log, Machine};
 use crate::message::{Message, check_attachments, files_detail, new_message};
-use crate::pending_m17::{AuditRecord, audit_log};
 use crate::sessionmeta::{SessionMeta, bytes_list, go_marshal, nullable};
 use crate::store::{SessionRow, Store, asked_key, fyi_key, start_notes_key, unsent_key};
 use crate::writer::{IdemKey, WriteOp, Writer, clone_row};
@@ -1474,13 +1474,13 @@ impl Sessions {
             mu: Mutex::new(st),
         });
         self.mu.lock().unwrap().insert(id.clone(), l.clone());
-        audit_log(AuditRecord {
+        self.audit_log(AuditRecord {
             kind: "session.start".into(),
             subject: p.id(),
             session: id.clone(),
             action: format!("{} {}", req.agent, req.project_id),
             decision: "allow".into(),
-            detail: format!("prompt_sha={}{}", crate::pending_m17::sha(&req.prompt), files_detail(&prompt_files)),
+            detail: format!("prompt_sha={}{}", crate::audit::sha(&req.prompt), files_detail(&prompt_files)),
             ..Default::default()
         });
         self.audit_plugin_command(p, &id, &req.prompt);
@@ -1811,7 +1811,7 @@ impl Sessions {
                 self.to_proto(&st.row)
             };
             self.store_row(&l, false);
-            audit_log(AuditRecord {
+            self.audit_log(AuditRecord {
                 kind: "session.forward".into(),
                 subject: p.id(),
                 session: id.clone(),
@@ -1838,12 +1838,12 @@ impl Sessions {
             }
             return Err(e);
         }
-        audit_log(AuditRecord {
+        self.audit_log(AuditRecord {
             kind: "session.send".into(),
             subject: p.id(),
             session: id.clone(),
             decision: "allow".into(),
-            detail: format!("message_sha={}{}", crate::pending_m17::sha(text), files_detail(&files)),
+            detail: format!("message_sha={}{}", crate::audit::sha(text), files_detail(&files)),
             ..Default::default()
         });
         self.audit_plugin_command(p, id, text);
@@ -2135,7 +2135,7 @@ impl Sessions {
         rec.attachments = files.clone();
         let detail = format!("message={} delivered={delivered}{}", rec.message_id, files_detail(&files));
         self.emit(&l, event(Kind::MessageReceived(Box::new(rec))));
-        audit_log(AuditRecord {
+        self.audit_log(AuditRecord {
             kind: "session.message".into(),
             subject: p.id(),
             session: id.into(),

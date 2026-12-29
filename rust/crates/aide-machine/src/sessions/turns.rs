@@ -229,7 +229,12 @@ impl Sessions {
                 title: st.row.title.clone(),
                 auto_title: st.row.meta.title_by.is_empty(),
                 env,
-                gate: Some(crate::gate::gate(id.clone(), st.row.created_by.clone(), st.warm_flag.clone())),
+                gate: Some(crate::gate::gate(
+                    id.clone(),
+                    st.row.created_by.clone(),
+                    st.warm_flag.clone(),
+                    self.machine().map(|n| n.audit.clone()),
+                )),
                 ..Default::default()
             };
             if let Some(n) = &n {
@@ -726,7 +731,7 @@ impl Sessions {
                 }
                 if !e.mode.is_empty() && e.mode != from {
                     let was = if from.is_empty() { "default" } else { &from };
-                    audit_log(AuditRecord {
+                    self.audit_log(AuditRecord {
                         kind: "session.mode".into(),
                         subject: row.agent.clone(),
                         session: row.id.clone(),
@@ -890,7 +895,7 @@ impl Sessions {
         if !live || t.from == row.title {
             return;
         }
-        audit_log(AuditRecord {
+        self.audit_log(AuditRecord {
             kind: "session.rename".into(),
             subject: row.agent.clone(),
             session: row.id.clone(),
@@ -1610,7 +1615,7 @@ impl Sessions {
     /// with who sent it and the command line.
     pub(crate) fn audit_plugin_command(&self, p: &Principal, id: &str, text: &str) {
         let Some(cmd) = plugin_command(text) else { return };
-        audit_log(AuditRecord {
+        self.audit_log(AuditRecord {
             kind: "agent.plugin".into(),
             subject: p.id(),
             session: id.into(),

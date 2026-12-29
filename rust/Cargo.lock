@@ -135,6 +135,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "aide-daemon"
+version = "0.1.0"
+dependencies = [
+ "aide-base",
+ "aide-cli",
+ "aide-identity",
+ "aide-local",
+ "aide-machine",
+ "aide-owner",
+ "aide-peer",
+ "aide-proc",
+ "aide-proto",
+ "aide-provider",
+ "aide-sys",
+ "buffa",
+ "bytes",
+ "http",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "jiff",
+ "libc",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "yaml-rust2",
+]
+
+[[package]]
 name = "aide-identity"
 version = "0.0.0"
 dependencies = [

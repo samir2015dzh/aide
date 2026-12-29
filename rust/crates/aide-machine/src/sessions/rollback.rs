@@ -170,7 +170,7 @@ impl Sessions {
             self.status_changed(&l, IDLE, &format!("rolled back by {}", p.id()));
         }
         self.sync(WriteOp::default()).await?;
-        audit_log(AuditRecord {
+        self.audit_log(AuditRecord {
             kind: "session.rollback".into(),
             subject: p.id(),
             session: id.clone(),

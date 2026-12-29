@@ -101,7 +101,7 @@ impl Machine {
         conns.wait().await;
     }
 
-    async fn control_call<B>(&self, req: Request<B>) -> Response<Full<Bytes>>
+    async fn control_call<B>(self: &Arc<Self>, req: Request<B>) -> Response<Full<Bytes>>
     where
         B: http_body::Body<Data = Bytes> + Send,
         B::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
@@ -139,7 +139,104 @@ impl Machine {
                 Ok(res) => ok(serde_json::to_vec(&res).unwrap_or_default()),
                 Err(e) => http_error(StatusCode::INTERNAL_SERVER_ERROR, &go_text(&e)),
             },
+            (&Method::GET, "/check") => {
+                let c = self.check().await;
+                json_line(&c)
+            }
+            (&Method::GET, "/her-data") => {
+                let kept = crate::erase::her_kept_of(self);
+                json_line(&serde_json::json!({"Home": crate::erase::her_home(), "Kept": kept}))
+            }
             _ => http_error(StatusCode::NOT_FOUND, "404 page not found"),
+        }
+    }
+}
+
+/// An agent as `Check` has it: provider.Info's fields that `aided status`,
+/// `doctor` and `login` read, under Go's names.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct CheckAgent {
+    pub name: String,
+    pub available: bool,
+    pub binary: String,
+    pub version: String,
+    pub logged_in: bool,
+    pub login_unconfirmed: bool,
+}
+
+/// `HerStatus` as Go's encoding/json writes the proto struct.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct CheckHer {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub unsupported: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub data: bool,
+}
+
+/// `Check`: how the machine is, for `aided status`, `doctor` and `login`
+/// (GET /check). Power is the Windows saver's (M6), not given yet.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Check {
+    #[serde(rename = "MachineID")]
+    pub machine_id: String,
+    #[serde(rename = "Name")]
+    pub name: String,
+    #[serde(rename = "OwnerID")]
+    pub owner_id: String,
+    #[serde(rename = "RelayURL")]
+    pub relay_url: String,
+    #[serde(rename = "Version")]
+    pub version: String,
+    #[serde(rename = "Paired")]
+    pub paired: bool,
+    #[serde(rename = "Connected")]
+    pub connected: bool,
+    #[serde(rename = "Agents")]
+    pub agents: std::collections::BTreeMap<String, CheckAgent>,
+    #[serde(rename = "Busy")]
+    pub busy: usize,
+    #[serde(rename = "Her")]
+    pub her: Option<CheckHer>,
+}
+
+impl Machine {
+    /// `Busy`: the sessions a restart would stop.
+    pub fn busy(&self) -> usize {
+        self.sessions.busy()
+    }
+
+    /// `Check`.
+    pub async fn check(self: &Arc<Self>) -> Check {
+        let agents = self
+            .discover_all()
+            .await
+            .into_iter()
+            .map(|(k, i)| {
+                let a = CheckAgent {
+                    name: i.name.clone(),
+                    available: i.available,
+                    binary: i.binary.clone(),
+                    version: i.version.clone(),
+                    logged_in: i.logged_in,
+                    login_unconfirmed: i.login_unconfirmed,
+                };
+                (k, a)
+            })
+            .collect();
+        Check {
+            machine_id: self.machine_id.clone(),
+            name: self.name(),
+            owner_id: self.owner_id(),
+            relay_url: self.relay_url(),
+            version: aide_cli::VERSION.to_string(),
+            paired: self.paired(),
+            connected: self.connected(),
+            agents,
+            busy: self.busy(),
+            her: Some(CheckHer { unsupported: "removed".into(), data: crate::erase::her_kept_of(self) }),
         }
     }
 }

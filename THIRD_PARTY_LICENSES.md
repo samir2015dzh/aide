@@ -95,3 +95,6 @@ download: **zip** (MIT), **tar**, **flate2** and **bzip2-rs** (MIT OR
 Apache-2.0; bzip2-rs is a pure-Rust decoder, so no bzip2-licensed C code
 is built); DSH's session logs (`aide-provider`) are read with **ruzstd**
 (MIT).
+
+The machine's configuration file (`aide-machine`, `aided config`) is read and
+written with **yaml-rust2** (MIT OR Apache-2.0).

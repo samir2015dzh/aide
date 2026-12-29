@@ -12,8 +12,8 @@ use base64::Engine;
 use buffa::{EnumValue, Enumeration as _, MessageField};
 use connectrpc::ErrorCode;
 
+use crate::audit::AuditRecord;
 use crate::checks::timestamp;
-use crate::pending_m17::{AuditRecord, audit_log};
 use crate::roots::check_roots;
 use crate::sessions::{Principal, PrincipalKind};
 use crate::{Machine, Result, cerr, text};
@@ -129,7 +129,7 @@ impl Machine {
         let outcome = rec.outcome.as_known().unwrap_or_default();
         let decision = if outcome == ExecOutcome::EXEC_OUTCOME_REFUSED { "deny" } else { "allow" };
         let name = outcome.proto_name().trim_start_matches("EXEC_OUTCOME_").to_lowercase();
-        audit_log(AuditRecord {
+        self.audit_log(AuditRecord {
             kind: "exec".into(),
             subject: rec.client_id.clone(),
             action: rec.command.clone(),

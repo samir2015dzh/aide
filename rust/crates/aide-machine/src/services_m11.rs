@@ -17,8 +17,8 @@ use aide_identity::pb::{AdminCommand, Workspace};
 use buffa::EnumValue;
 use connectrpc::ErrorCode;
 
+use crate::audit::AuditRecord;
 use crate::machine::{Machine, agent_names};
-use crate::pending_m17::{AuditRecord, audit_log};
 use crate::pending_m34::{validate_dir, validate_repo};
 use crate::pending_m36::project_changed;
 use crate::projectname::{FOLDER_IS_PROJECT, folder_name, folder_project, union_agents};
@@ -94,7 +94,7 @@ impl Machine {
             Ok(msg) => ("allow", String::new(), msg.clone()),
             Err(e) => ("error", go_text(e), String::new()),
         };
-        audit_log(AuditRecord {
+        self.audit_log(AuditRecord {
             kind: "admin".into(),
             subject: subject.into(),
             action: command_type(&cmd.command).into(),

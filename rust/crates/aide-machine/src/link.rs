@@ -21,8 +21,8 @@ use connectrpc::{ConnectError, ConnectRpcService, ErrorCode, Interceptor, Reques
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio_util::sync::CancellationToken;
 
+use crate::audit::AuditRecord;
 use crate::open::{K_MACHINE_CERT, K_ROOT_CHAIN, gone};
-use crate::pending_m17::{AuditRecord, audit_log, check_erase};
 use crate::sessions::{Principal, PrincipalKind};
 use crate::{Machine, Result, cerr, plain, text};
 
@@ -54,6 +54,8 @@ pub(crate) struct Link {
     next_tunnel: AtomicU64,
     /// `clientsMu`: the known agents' read-modify-write.
     pub(crate) clients_mu: Mutex<()>,
+    /// `goneSaid`: the log said the owner is gone.
+    pub(crate) gone_said: std::sync::atomic::AtomicBool,
 }
 
 /// Go's `time.Duration.String()` of whole seconds.
@@ -129,7 +131,7 @@ impl Machine {
             };
             let refused = gone(r.as_ref().err());
             self.mu.lock().unwrap().refused = refused;
-            if refused && self.cfg.self_erase && check_erase(self).await {
+            if refused && self.cfg.self_erase && self.check_erase().await {
                 self.mu.lock().unwrap().erased = true;
                 return;
             }
@@ -184,6 +186,31 @@ impl Machine {
         }
         lctx.cancel();
         conn.close();
+    }
+
+    /// `LeaveOwner`: has the relay remove this machine from its owner, as
+    /// a trusted device would.
+    pub async fn leave_owner(self: &Arc<Self>) -> Result<()> {
+        let d = self.dialer();
+        let conn = match d.dial().await {
+            Err(e) if gone(Some(&e)) => return Ok(()), // removed already
+            Err(e) => return Err(plain(e.to_string())),
+            Ok(c) => c,
+        };
+        let r = match Self::control(&conn).await {
+            Ok(c) => c.leave(aide_proto::aide::relay::v1::LeaveRequest::default()).await.map(|_| ()),
+            Err(e) => Err(e),
+        };
+        conn.close();
+        let Err(err) = r else { return Ok(()) };
+        // The relay drops this machine's connections as it removes it,
+        // possibly before the answer arrives: being refused now says it did.
+        match self.dialer().dial().await {
+            Ok(again) => again.close(),
+            Err(e) if gone(Some(&e)) => return Ok(()),
+            Err(_) => {}
+        }
+        Err(err)
     }
 
     async fn control(conn: &RelayConn) -> Result<MachineControlServiceClient<aide_peer::h2::H2Client>> {
@@ -282,7 +309,7 @@ impl Machine {
                     t.cancel();
                 }
                 let v = trust.root_version();
-                audit_log(AuditRecord {
+                self.audit_log(AuditRecord {
                     kind: "root_chain".into(),
                     detail: format!("the owner's root keys changed (root cert v{v})"),
                     ..Default::default()
@@ -339,7 +366,7 @@ impl Machine {
         let (tc, sub) = match hs {
             Ok(x) => x,
             Err(e) => {
-                audit_log(AuditRecord {
+                self.audit_log(AuditRecord {
                     kind: "tunnel".into(),
                     decision: "deny".into(),
                     reason: e.to_string(),
@@ -369,7 +396,7 @@ impl Machine {
         let id = self.link.next_tunnel.fetch_add(1, Ordering::Relaxed);
         let close = ctx.child_token();
         self.mu.lock().unwrap().tunnels.insert(id, Tunnel { principal: p.clone(), close: close.clone() });
-        audit_log(AuditRecord {
+        self.audit_log(AuditRecord {
             kind: "tunnel".into(),
             subject: p.id(),
             decision: "allow".into(),

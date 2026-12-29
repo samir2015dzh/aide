@@ -7,9 +7,9 @@ use std::collections::BTreeMap;
 use aide_identity::pb::{Grant, RevocationList};
 
 use crate::Machine;
+use crate::audit::AuditRecord;
 use crate::grants::grant_problem;
 use crate::open::K_REVOCATIONS;
-use crate::pending_m17::{AuditRecord, audit_log};
 use crate::sessions::PrincipalKind;
 use crate::{Result, plain};
 
@@ -79,7 +79,7 @@ impl Machine {
         }
         let min: BTreeMap<_, _> = cur.min_grant_versions.iter().collect();
         let min = min.iter().map(|(k, v)| format!("{k}:{v}")).collect::<Vec<_>>().join(" ");
-        audit_log(AuditRecord {
+        self.audit_log(AuditRecord {
             kind: "revocations".into(),
             detail: format!(
                 "grants={} machines={} devices={} min=map[{min}]",
