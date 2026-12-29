@@ -141,7 +141,7 @@ pub use config::{
     CONFIG_VERSION, ConfigAgentDefaults, ConfigChange, ConfigCustomAgent, ConfigEnv, ConfigError, ConfigFile,
     ConfigProject, ConfigResult,
 };
-pub use control::{Check, CheckAgent, CheckHer, Roots, control_request};
+pub use control::{Check, CheckAgent, CheckHer, CheckPower, Roots, control_request, power_line};
 pub use link::ERR_ERASED;
 pub use login::relay_info;
 pub use machine::{Config, Log, Machine, Providers, stderr_log};

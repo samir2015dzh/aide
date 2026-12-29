@@ -122,6 +122,10 @@ impl LocalMachine for Local {
         self.n.connected()
     }
 
+    fn busy(&self) -> usize {
+        self.n.busy()
+    }
+
     fn relay_url(&self) -> String {
         self.n.relay_url()
     }

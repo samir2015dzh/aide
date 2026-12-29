@@ -41,6 +41,11 @@ pub trait LocalMachine: Send + Sync {
         false
     }
 
+    /// `Busy`: the sessions a restart would stop.
+    fn busy(&self) -> usize {
+        0
+    }
+
     /// `OwnerID`, `RelayURL`: the owner it belongs to and its relay, which
     /// a machine-only profile shows as its own (machineOnlyStatus).
     fn owner_id(&self) -> String {
