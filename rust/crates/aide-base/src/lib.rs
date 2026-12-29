@@ -19,6 +19,7 @@ pub mod legacy;
 pub mod netif;
 pub mod netip;
 pub mod paths;
+pub mod proxy;
 pub mod unicode;
 pub mod winpath;
 #[rustfmt::skip] // made by the Go tests, as they make it

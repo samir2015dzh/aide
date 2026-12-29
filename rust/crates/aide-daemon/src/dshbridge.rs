@@ -10,8 +10,8 @@ use aide_machine::dshbridgeinstall as inst;
 use aide_machine::dshbridgeoffline::{installed_plugin, offline_text, why_offline};
 use tokio::io::{AsyncWriteExt, copy};
 
-use crate::cli::{Args, Cmd, Fail, Flag};
 use crate::rt;
+use aide_cli::cobra::{Args, Cmd, Fail, Flag};
 
 fn home() -> Result<String, Fail> {
     aide_provider::acp::dshnative::home(&aide_proc::shellenv::environ()).map_err(|e| Fail::Msg(e.to_string()))
@@ -95,8 +95,8 @@ pub fn dsh_bridge_command() -> Cmd {
         "dsh-bridge",
         "The Aide plugin in DSH Desktop, through which a DSH session you take over gets your messages",
     )
-    .sub(Cmd::new("status", "Whether the plugin runs in DSH Desktop here").args(Args::None).run(|_| status()))
-    .sub(
+    .child(Cmd::new("status", "Whether the plugin runs in DSH Desktop here").args(Args::None).run(|_| status()))
+    .child(
         Cmd::new("prepare", "Back up DSH's configuration and write the plugin's package, for DSH Desktop to install")
             .long(
                 "Backs up DSH's configuration files (the DSH home's own and each
@@ -109,7 +109,7 @@ which checks it against your DSH, and turns it off or removes it there.",
             .args(Args::None)
             .run(|_| prepare()),
     )
-    .sub(
+    .child(
         Cmd::new("acp", "Serve ACP on stdio for one session in DSH Desktop (aided runs it)")
             .hidden()
             .args(Args::None)
@@ -119,7 +119,7 @@ which checks it against your DSH, and turns it off or removes it there.",
                 rt().block_on(acp(&h))
             }),
     )
-    .sub(
+    .child(
         Cmd::new(
             "report",
             "Tell Aide how installing the plugin went: aided checks it again and shows it on the Connect page",

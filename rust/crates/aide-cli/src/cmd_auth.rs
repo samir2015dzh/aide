@@ -10,6 +10,7 @@ use crate::flags::go_quote;
 use crate::gotime;
 use crate::json::Json;
 use crate::obj;
+use crate::zone;
 
 /// One step of `auth status`.
 struct Check {
@@ -81,7 +82,7 @@ fn grant_summary(g: &Grant) -> String {
 }
 
 /// refusal: why the relay refused this client ("grant revoked").
-fn refusal(err: &Failure) -> String {
+pub(crate) fn refusal(err: &Failure) -> String {
     let msg = err.msg.clone();
     match msg.split_once("relay refused admission: ") {
         Some((_, why)) => why.to_string(),
@@ -114,7 +115,7 @@ pub(crate) async fn status(a: &mut App) -> Result<()> {
         Err(e) => {
             id.set(
                 "fail",
-                format!("cannot read the login stored in : {e}"),
+                format!("cannot read the login stored in {}: {e}", a.home.dir),
                 "run `aide auth logout`, then `aide auth login <server>`",
                 EXIT_DENIED,
             );
@@ -130,6 +131,11 @@ pub(crate) async fn status(a: &mut App) -> Result<()> {
                     "",
                     0,
                 );
+            }
+            let key = a.home.path("client.key");
+            if a.mem.is_none() && crate::sys::others_can_read(&key) {
+                let detail = format!("{}; the key file is readable by others", id.detail);
+                id.set("warn", detail, format!("run `chmod 600 {}`", key.display()), 0);
             }
             // The relay may hold a newer grant, so it is asked before the
             // grant is judged.
@@ -187,10 +193,10 @@ pub(crate) async fn status(a: &mut App) -> Result<()> {
             } else if left <= 0.0 {
                 grant.set("fail", format!("{summary} · expired {} ago", approx(-left)), relogin, EXIT_DENIED);
             } else if gotime::of_ts(&g.not_before) > now {
-                let nb = gotime::format_millis(gotime::of_ts(&g.not_before));
+                let nb = zone::date_time(gotime::of_ts(&g.not_before), &zone::local());
                 grant.set(
                     "fail",
-                    format!("{summary} · not valid until {} {}", &nb[..10], &nb[11..19]),
+                    format!("{summary} · not valid until {nb}"),
                     "check this computer's clock",
                     EXIT_DENIED,
                 );
@@ -220,11 +226,32 @@ pub(crate) async fn status(a: &mut App) -> Result<()> {
         };
         err = Some(Failure::exit(c.code, kind, format!("{}: {}", c.check, c.detail)).hint(c.hint.clone()));
     }
+    if a.text() {
+        a.say(format!("aide {VERSION} · config {}\n", a.home.dir));
+        for c in checks {
+            let mark = match c.status {
+                "ok" => "✓",
+                "warn" => "!",
+                "fail" => "✗",
+                _ => "-",
+            };
+            let name = c.check.replace('_', " ");
+            if c.status == "skipped" {
+                a.say(format!("{mark} {name:<11} skipped ({})", c.detail));
+            } else {
+                a.say(format!("{mark} {name:<11} {}", c.detail));
+            }
+            if !c.hint.is_empty() {
+                a.say(format!("  {:<11} → {}", "", c.hint));
+            }
+        }
+        return err.map_or(Ok(()), |e| Err(e.reported())); // the checks above say it
+    }
     let auth = obj! {
         "identity" => identity.0,
         "grant" => identity.1,
         "checks" => Json::Arr(checks.iter().map(|c| c.json()).collect()),
-        "home" => "",
+        "home" => &a.home.dir,
         "version" => VERSION,
     };
     a.report(err, vec![("auth".into(), auth)])

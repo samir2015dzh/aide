@@ -17,6 +17,13 @@ use crate::{
 
 // ---- the fixture ----
 
+/// The stand-in as a program at to, copied by another process: one this
+/// process had open for writing can't be started while another test's child
+/// still holds it ("Text file busy").
+fn install(to: &str) {
+    assert!(std::process::Command::new("cp").arg(fake_bin()).arg(to).status().unwrap().success());
+}
+
 /// `fakeBin`: Go's fakeacp, built once per test process outside the
 /// repository.
 pub(super) fn fake_bin() -> String {
@@ -1132,7 +1139,7 @@ async fn discover_by_handshake() {
     let (logs, bins, state) = (tmp(), tmp(), tmp());
     let log = format!("{}/methods", real(&logs));
     let bin = format!("{}/fakeacp", real(&bins));
-    std::fs::copy(fake_bin(), &bin).unwrap();
+    install(&bin);
     let env = [
         format!("FAKE_ACP_LOG={log}"),
         "FAKE_ACP_NO_VERSION_FLAG=1".to_string(),
@@ -1558,7 +1565,7 @@ async fn custom_dir() {
     let (home_d, state) = (tmp(), tmp());
     let home = real(&home_d);
     std::fs::create_dir_all(format!("{home}/bin")).unwrap();
-    std::fs::copy(fake_bin(), format!("{home}/bin/agent")).unwrap();
+    install(&format!("{home}/bin/agent"));
     std::fs::set_permissions(format!("{home}/bin/agent"), std::fs::Permissions::from_mode(0o755)).unwrap();
     let mut f = fixture(&[]);
     f.p = Provider {

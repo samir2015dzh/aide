@@ -16,7 +16,6 @@ use aide_proto::aide::relay::v1::{Challenge, Hello, HelloResult, Role, StreamHea
 use buffa::{Message as _, MessageField};
 use futures_util::future::BoxFuture;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
-use tokio::net::TcpStream;
 use tokio::sync::watch;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
@@ -120,7 +119,7 @@ fn ws_config() -> WebSocketConfig {
 }
 
 /// A connection to the relay at url (ws, wss, http or https): over the
-/// network, TLS for wss and https, or to the relay in this process.
+/// network (net.rs), TLS for wss and https, or to the relay in this process.
 pub async fn connect_io(connector: &Connector, url: &str) -> io::Result<BoxIo> {
     if let Connector::InProcess(f) = connector {
         return f().await;
@@ -128,34 +127,11 @@ pub async fn connect_io(connector: &Connector, url: &str) -> io::Result<BoxIo> {
     let tls = url.starts_with("wss://") || url.starts_with("https://");
     let rest = url.split_once("://").map(|(_, r)| r).unwrap_or(url);
     let host = rest.split('/').next().unwrap_or(rest);
-    let addr = if host.rsplit_once(':').is_some_and(|(_, p)| p.parse::<u16>().is_ok()) && !host.ends_with(']') {
-        host.to_string()
-    } else {
-        format!("{host}:{}", if tls { 443 } else { 80 })
+    let (name, port) = match host.rsplit_once(':') {
+        Some((h, p)) if !host.ends_with(']') && p.parse::<u16>().is_ok() => (h, p.parse().unwrap_or_default()),
+        _ => (host, if tls { 443 } else { 80 }),
     };
-    let tcp = tokio::time::timeout(Duration::from_secs(5), TcpStream::connect(&addr))
-        .await
-        .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, format!("dial tcp {addr}: i/o timeout")))??;
-    let _ = tcp.set_nodelay(true);
-    if !tls {
-        return Ok(Box::new(tcp));
-    }
-    let mut roots = rustls::RootCertStore::empty();
-    roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-    let cfg = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
-        .with_safe_default_protocol_versions()
-        .map_err(io::Error::other)?
-        .with_root_certificates(roots)
-        .with_no_client_auth();
-    let name_host = host.rsplit_once(':').map(|(h, _)| h).unwrap_or(host).trim_start_matches('[').trim_end_matches(']');
-    let name = rustls::pki_types::ServerName::try_from(name_host.to_string()).map_err(io::Error::other)?;
-    let tc = tokio::time::timeout(
-        Duration::from_secs(5),
-        tokio_rustls::TlsConnector::from(Arc::new(cfg)).connect(name, tcp),
-    )
-    .await
-    .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "net/http: TLS handshake timeout"))??;
-    Ok(Box::new(tc))
+    crate::net::connect(tls, name.trim_start_matches('[').trim_end_matches(']'), port).await
 }
 
 /// One WebSocket dial (`websocket.Dial`), and whether the relay answered

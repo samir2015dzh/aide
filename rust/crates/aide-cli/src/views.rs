@@ -10,13 +10,12 @@ use aide_proto::aide::session::v1::{
     SessionInsights, SessionStatus, TurnUnfinished, Usage, WorkspaceRequest,
 };
 use buffa::{EnumValue, Enumeration};
-use buffa_types::google::protobuf::Timestamp;
 
 use crate::cmd_projects::workspace_name;
-use crate::godur;
 use crate::gotime::{self, of_ts, time_json, ts_json};
 use crate::json::Json;
 use crate::obj;
+use crate::sessionstate;
 
 /// Go's strings.ToLower(strings.TrimPrefix(v.String(), prefix)): a value
 /// the proto does not name is its number.
@@ -128,70 +127,31 @@ pub(crate) fn output_check_view(c: Option<&OutputCheck>) -> Json {
     }
 }
 
-/// The limits sessionstate.FromEnv reads (only the stall matters to a
-/// session read just now).
-fn stall_after() -> Duration {
-    let def = Duration::from_secs(300);
-    let Ok(v) = std::env::var("AIDE_STALL_AFTER") else { return def };
-    let v = v.trim();
-    if v.is_empty() {
-        return def;
-    }
-    if let Ok(n) = v.parse::<i64>()
-        && n > 0
-    {
-        return Duration::from_secs(n as u64);
-    }
-    match godur::parse(v) {
-        Ok(d) if d > 0 => Duration::from_nanos(d as u64),
-        _ => def,
-    }
-}
-
-fn nz(ts: Option<&Timestamp>) -> Option<SystemTime> {
-    ts.filter(|t| t.seconds > 0).map(of_ts)
-}
-
-/// sessionstate.StateOf.
-fn state_of(s: &Session) -> &'static str {
-    use SessionStatus::*;
-    let p = s.progress.as_option();
-    match s.status.as_known() {
-        Some(SESSION_STATUS_QUEUED | SESSION_STATUS_PREPARING) => "queued",
-        Some(SESSION_STATUS_RUNNING) => "running",
-        Some(SESSION_STATUS_WAITING_INPUT) => "waiting_input",
-        Some(SESSION_STATUS_ARCHIVED) => "archived",
-        Some(SESSION_STATUS_CRASHED) => "failed",
-        Some(SESSION_STATUS_IDLE) => {
-            let unseen = s.seen.as_option().is_some_and(|seen| p.map(|p| p.turn_count).unwrap_or(0) > seen.turns);
-            match p.and_then(|p| p.last_failure.as_option()) {
-                None if unseen => "done_unseen",
-                None => "done",
-                Some(f) if f.kind.to_i32() == FailureKind::FAILURE_KIND_INTERRUPTED as i32 => "interrupted",
-                Some(_) => "failed",
-            }
-        }
-        _ => "unknown",
-    }
-}
-
-/// sessionstate.Ago.
-pub(crate) fn ago(d: Duration) -> String {
-    let s = d.as_secs();
-    match s {
-        _ if s < 60 => format!("{s}s"),
-        _ if s < 3600 => format!("{}m", s / 60),
-        _ if s < 48 * 3600 => format!("{}h", s / 3600),
-        _ => format!("{}d", s / 86400),
-    }
-}
-
 fn secs(d: Duration) -> i64 {
     d.as_secs() as i64
 }
 
 /// sessionView: a session read from its machine just now.
 pub(crate) fn session_view(s: &Session, machine: &str) -> Json {
+    let now = SystemTime::now(); // that answer is its machine's heartbeat
+    view_at(s, machine, sessionstate::Machine::Live, Some(now), now)
+}
+
+/// heldView is s as this client last read it, at read_at, from a machine it
+/// cannot read now, last heard from at heard: last known, its link checking
+/// or lost.
+pub(crate) fn held_view(s: &Session, machine: &str, heard: Option<SystemTime>, read_at: Option<SystemTime>) -> Json {
+    let heard = heard.max(read_at); // it answered then
+    view_at(s, machine, sessionstate::Machine::Unreachable(heard), read_at, SystemTime::now())
+}
+
+fn view_at(
+    s: &Session,
+    machine: &str,
+    reach: sessionstate::Machine,
+    read_at: Option<SystemTime>,
+    now: SystemTime,
+) -> Json {
     let p = s.progress.as_option().cloned().unwrap_or_default();
     let last = if turn_in_progress(&s.status) { p.last_message_excerpt.clone() } else { String::new() };
     let mut v = obj! {
@@ -206,39 +166,23 @@ pub(crate) fn session_view(s: &Session, machine: &str) -> Json {
         "usage" => usage_view(p.usage.as_option()), "last_event_seq" => p.last_event_seq, "created_by" => &s.created_by,
         "created_at" => ts_json(s.created_at.as_option()), "updated_at" => ts_json(s.updated_at.as_option()),
     };
-    // withState for a machine known and answering now.
-    let now = SystemTime::now();
-    let state = state_of(s);
-    let last_event = nz(p.last_event_at.as_option()).or_else(|| nz(s.updated_at.as_option()));
-    let mut quiet = Duration::ZERO;
-    let mut stalled = false;
-    if state == "running"
-        && let Some(t) = last_event
-    {
-        quiet = now.duration_since(t).unwrap_or_default();
-        stalled = quiet >= stall_after();
-    }
-    let st = state.replace('_', " ");
-    let text = if stalled { format!("{st} · quiet {}", ago(quiet)) } else { st };
-    v.push("state", state);
-    v.push("link", if stalled { "stalled" } else { "live" });
-    v.push("state_text", text);
-    v.push("stale", false);
-    v.push("machine_online", true);
-    v.push("read_at", time_json(Some(now)));
-    v.push("heartbeat_at", time_json(Some(now)));
-    v.push("heartbeat_age_seconds", 0i64);
-    match last_event {
-        Some(t) => {
-            v.push("last_event_at", time_json(Some(t)));
-            v.push("last_event_age_seconds", secs(now.duration_since(t).unwrap_or_default()));
-        }
-        None => {
-            v.push("last_event_at", Json::Null);
-            v.push("last_event_age_seconds", Json::Null);
-        }
-    }
-    v.push("stalled_seconds", if stalled { secs(quiet) } else { 0 });
+    let sv = sessionstate::of(s, reach, &sessionstate::LIMITS, now);
+    let age = |t: Option<SystemTime>| t.map(|t| secs(now.duration_since(t).unwrap_or_default()));
+    let (online, heard) = match reach {
+        sessionstate::Machine::Live => (true, Some(now)),
+        sessionstate::Machine::Unreachable(heard) => (false, heard),
+    };
+    v.push("state", sv.state);
+    v.push("link", sv.link.name());
+    v.push("state_text", sv.text());
+    v.push("stale", !sv.live());
+    v.push("machine_online", online);
+    v.push("read_at", time_json(read_at));
+    v.push("heartbeat_at", time_json(heard));
+    v.push("heartbeat_age_seconds", age(heard));
+    v.push("last_event_at", time_json(sv.last_event_at));
+    v.push("last_event_age_seconds", age(sv.last_event_at));
+    v.push("stalled_seconds", if sv.link == sessionstate::Link::Stalled { secs(sv.quiet) } else { 0 });
     if !s.expected_outputs.is_empty() {
         v.push("expected_outputs", &s.expected_outputs[..]);
     }
@@ -512,6 +456,26 @@ pub(crate) fn native_shown(s: &DSHSession, status: &str, since: Option<SystemTim
         Some(since) => {
             let at = s.last_activity_at.as_option().map(of_ts).unwrap_or(gotime::from_unix(0, 0));
             at >= since
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// TestNamesFromANewerMachine: a failure kind or status newer than this
+    /// build (a newer machine's) reads "unknown", one of the documented
+    /// names, never its number.
+    #[test]
+    fn names_from_a_newer_machine() {
+        let known = EnumValue::from(FailureKind::FAILURE_KIND_BASE_REF_UNAVAILABLE);
+        assert_eq!(failure_name(&known), "base_ref_unavailable");
+        assert_eq!(failure_name(&EnumValue::from(999)), "unknown");
+        assert_eq!(status_name(&EnumValue::from(999)), "unknown");
+        // TestNativeState: a DSH session's too.
+        for (st, want) in [(1, "running"), (2, "idle"), (3, "ended"), (0, "unknown"), (99, "unknown")] {
+            assert_eq!(native_state(&EnumValue::from(st)), want, "{st}");
         }
     }
 }

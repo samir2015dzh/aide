@@ -7,6 +7,7 @@
 
 use std::sync::Arc;
 
+use aide_cli::public::{check_log_in, hostname, log_in_to};
 use aide_identity::pb::Signed;
 use aide_identity::{Signer, SoftwareKey, Trust};
 use aide_proto::aide::local::v1::{
@@ -20,9 +21,8 @@ use buffa::{Message, MessageField, MessageName};
 use connectrpc::ErrorCode;
 
 use crate::localmachine::MachineFiles;
-use crate::machinebits::{check_log_in, log_in_to, sanitize_name};
+use crate::machinebits::sanitize_name;
 use crate::owner::{K_ACCOUNT, K_MACHINE_ONLY, Owner, err_no_local_machine};
-use crate::ownmachine::hostname;
 use crate::relay::{err_left, normalize_relay_url};
 use crate::{Error, Result, plain};
 

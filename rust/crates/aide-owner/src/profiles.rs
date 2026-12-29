@@ -456,7 +456,7 @@ fn write_file(path: &std::path::Path, b: &[u8]) -> Result<()> {
 /// for those that say nothing of which network it is on (loopback,
 /// link-local), in one string to compare.
 pub(crate) fn local_addresses() -> String {
-    let mut out: Vec<String> = crate::proc::interface_addrs()
+    let mut out: Vec<String> = aide_base::netif::interface_addrs()
         .into_iter()
         .filter(|(name, ip)| {
             aide_base::netif::usable_interface(name)

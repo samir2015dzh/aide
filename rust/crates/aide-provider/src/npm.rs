@@ -8,7 +8,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use aide_base::gourl::Url;
-use base64::Engine;
+use aide_base::proxy::Proxy;
 use http_body_util::{BodyExt, Full};
 use hyper::body::Bytes;
 use hyper_util::rt::TokioIo;
@@ -117,7 +117,7 @@ pub(crate) async fn request(
         "" => 80,
         p => p.parse::<u16>().map_err(|_| format!("invalid port {p:?}"))?,
     };
-    let proxy = proxy_for(https, &host);
+    let proxy = aide_base::proxy::for_host(https, &host, port);
     let mut uri = u.request_uri();
     let stream: Box<dyn Io> = match &proxy {
         None => {
@@ -175,49 +175,6 @@ pub(crate) async fn request(
         }
     }
     Ok(Response { status, content_type, body: out })
-}
-
-/// A proxy to ask through.
-struct Proxy {
-    host: String,
-    port: u16,
-    /// The Proxy-Authorization its URL's user gives.
-    auth: Option<String>,
-}
-
-/// `http.ProxyFromEnvironment`: the proxy for a request to host, if any:
-/// never for localhost or a loopback address, nor a host NO_PROXY names.
-fn proxy_for(https: bool, host: &str) -> Option<Proxy> {
-    let var = |a: &str, b: &str| {
-        std::env::var(a).ok().filter(|v| !v.is_empty()).or_else(|| std::env::var(b).ok().filter(|v| !v.is_empty()))
-    };
-    let raw = if https { var("HTTPS_PROXY", "https_proxy") } else { var("HTTP_PROXY", "http_proxy") }?;
-    let h = host.to_ascii_lowercase();
-    if h == "localhost" || h.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback()) {
-        return None;
-    }
-    if let Some(no) = var("NO_PROXY", "no_proxy") {
-        for e in no.split(',').map(|e| e.trim().to_ascii_lowercase()).filter(|e| !e.is_empty()) {
-            if e == "*" {
-                return None;
-            }
-            let e = e.split(':').next().unwrap_or("").trim_start_matches("*.").trim_start_matches('.').to_string();
-            if h == e || h.ends_with(&format!(".{e}")) {
-                return None;
-            }
-        }
-    }
-    let raw = if raw.contains("://") { raw } else { format!("http://{raw}") };
-    let u = Url::parse(&raw).ok()?;
-    if u.scheme != "http" {
-        return None;
-    }
-    let port = u.port().parse().unwrap_or(80);
-    let auth = u.user.as_ref().map(|i| {
-        let cred = format!("{}:{}", i.username, i.password.as_deref().unwrap_or(""));
-        format!("Basic {}", base64::engine::general_purpose::STANDARD.encode(cred))
-    });
-    Some(Proxy { host: u.hostname(), port, auth })
 }
 
 /// Asks the proxy for a tunnel to host:port (CONNECT).

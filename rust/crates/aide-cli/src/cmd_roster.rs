@@ -20,6 +20,7 @@ use crate::flags::{Parsed, go_quote};
 use crate::gotime::ts_json;
 use crate::json::Json;
 use crate::obj;
+use crate::text::{js, one_line};
 use crate::views::{is, native_id, native_state, session_view};
 
 const CATEGORY_PERSONAL: &str = "personal";
@@ -88,6 +89,23 @@ impl Endpoint {
         put("agent_paused", self.agent_paused.into(), !self.agent_paused);
         Json::Obj(o)
     }
+
+    /// Its state in the table.
+    fn state_words(&self) -> String {
+        let mut state = match (self.online, &self.last_seen) {
+            (None, _) => self.state_text.clone(),
+            (Some(false), _) => "offline".into(),
+            (Some(true), Json::Str(at)) if self.recent => format!("online (last call {at})"),
+            (Some(true), _) => "online".into(),
+        };
+        if state.is_empty() {
+            state = "-".into();
+        }
+        if !self.mailable {
+            state += " (not mailable)";
+        }
+        state
+    }
 }
 
 pub(crate) struct Roster {
@@ -135,12 +153,6 @@ fn session_names(mut list: Vec<NamedSession>) -> HashMap<String, String> {
         out.insert(s.id, n);
     }
     out
-}
-
-/// oneLine: whitespace runs as one space, at most n characters.
-pub(crate) fn one_line(s: &str, n: usize) -> String {
-    let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
-    if s.chars().count() > n { s.chars().take(n).collect::<String>() + "…" } else { s }
 }
 
 fn known_agent(name: &str) -> bool {
@@ -442,6 +454,17 @@ pub(crate) async fn roster(a: &mut App, _p: &Parsed) -> Result<()> {
     }
     .await;
     let r = closing(&c, r)?;
+    if a.text() {
+        let mut rows = "NAME\tKIND\tTIER\tSTATE\tADDRESS\n".to_string();
+        for e in &r.endpoints {
+            rows += &format!("{}\t{}\t{}\t{}\t{}\n", e.name, e.kind, e.tier, e.state_words(), e.address);
+        }
+        a.print(crate::lang::tabulate(&rows, 2));
+        for p in &r.paused {
+            a.note(format!("{} is paused on {}", js(p, "agent"), js(p, "machine")));
+        }
+        return Ok(());
+    }
     let endpoints = r.endpoints.iter().map(Endpoint::json).collect();
     a.report(
         None,
@@ -512,6 +535,105 @@ pub(crate) fn session_by_name(to: &str, endpoints: &[Endpoint]) -> Result<Option
                 format!("{n} sessions are called {}: write one of {}", go_quote(to), names.join(", ")),
             )
             .hint("name the machine too (<machine>/<session name>), as `aide roster` lists them"))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// TestSessionName: a session's name in addresses is its title as names
+    /// are written, cut to the longest a name may be, its id when the title
+    /// has nothing to keep.
+    #[test]
+    fn a_sessions_name() {
+        for (title, want) in [
+            ("Fix CI", "fix-ci"),
+            ("  修复 构建  ", "修复-构建"),
+            ("", "s_1"),
+            ("!!!", "s_1"),
+            (&"ab ".repeat(30), &("ab-".repeat(13) + "a")), // 40 characters, as a name may be
+        ] {
+            assert_eq!(session_name(title, "s_1"), want, "{title:?}");
+        }
+    }
+
+    /// TestSessionNames: two sessions of one name on a machine: the older
+    /// keeps it, the later take -2, -3, whatever order they are listed in.
+    #[test]
+    fn sessions_of_one_name() {
+        let s = |id: &str, title: &str, min: i64| NamedSession {
+            id: id.into(),
+            title: title.into(),
+            created: (min * 60, 0),
+        };
+        let got = session_names(vec![
+            s("s_c", "Fix CI", 2),
+            s("s_a", "Fix CI", 0),
+            s("s_x", "Deploy", 1),
+            s("s_b", "fix ci", 1),
+        ]);
+        for (id, n) in [("s_a", "fix-ci"), ("s_b", "fix-ci-2"), ("s_c", "fix-ci-3"), ("s_x", "deploy")] {
+            assert_eq!(got[id], n);
+        }
+    }
+
+    /// TestSessionByName: a readable name finds its session, with its
+    /// machine, or alone when only one session has it; two of one name are
+    /// refused, naming them.
+    #[test]
+    fn a_session_by_its_name() {
+        let e = |address: &str, name: &str, kind: &str| Endpoint {
+            address: address.into(),
+            name: name.into(),
+            kind: kind.into(),
+            ..Default::default()
+        };
+        let all = [
+            e("c_1", "Muse", "mcp"),
+            e("m_a/s_1", "work-mac/fix-ci", "aide_session"),
+            e("m_b/s_2", "home-pc/fix-ci", "aide_session"),
+            e("dsh_m_a_x", "work-mac/explain-repo", "dsh_session"),
+        ];
+        let find = |to: &str| session_by_name(to, &all).map(|e| e.map(|e| e.address)).map_err(|e| e.to_string());
+        assert_eq!(find("work-mac/fix-ci"), Ok(Some("m_a/s_1".into())));
+        assert_eq!(find("explain-repo"), Ok(Some("dsh_m_a_x".into())));
+        assert!(find("fix-ci").unwrap_err().contains("work-mac/fix-ci, home-pc/fix-ci"));
+        assert_eq!(find("Muse"), Ok(None), "an agent's name is not a session's");
+        assert_eq!(find("nobody/fix-ci"), Ok(None));
+    }
+
+    /// TestIsBroadcast: writing to many at once is the owner's alone.
+    #[test]
+    fn writing_to_many() {
+        for to in ["*", "work-mac/*", "repo:acme/site"] {
+            assert!(is_broadcast(to), "{to}");
+        }
+        for to in ["Muse", "work-mac/fix-ci", "m_a/s_1"] {
+            assert!(!is_broadcast(to), "{to}");
+        }
+    }
+
+    /// TestOnRoster (工单 #64, #79), as in the apps: personal agents, coding
+    /// agents a name tells or the owner filed; never Aide's own command line
+    /// on a machine, nor a name of no known kind on one.
+    #[test]
+    fn who_is_on_the_roster() {
+        let machines = ["work-pc".to_string(), "BigBox".into()];
+        for (name, set, want) in [
+            ("Muse", false, true),
+            ("Claude (claude.ai)", false, true),
+            ("DSH on work-pc", false, true),
+            ("Codex", false, true),
+            ("client@BigBox", false, false),
+            ("Client@elsewhere", false, false),
+            ("client@BigBox", true, false), // whatever it was filed as
+            ("Her on work-pc", false, false),
+            ("Her on work-pc", true, true), // the owner filed it as a coding agent
+        ] {
+            let (category, _) = aide_identity::agent_category(name, &machines);
+            assert_eq!(on_roster(name, category, set), want, "{name:?} (set {set})");
         }
     }
 }

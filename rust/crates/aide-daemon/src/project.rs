@@ -9,8 +9,8 @@ use aide_identity::pb::{AddProject, AdminCommand, RemoveProject, SetWorkspaceRoo
 use aide_machine::{Machine, Roots, control_request};
 use aide_proto::aide::machine::v1::ListProjectsResponse;
 
-use crate::cli::{Args, Cmd, Ctx, Fail, Flag};
 use crate::{machine_dir, open_machine, rt};
+use aide_cli::cobra::{Args, Cmd, Ctx, Fail, Flag};
 
 /// `projectName`: an id from a folder's name.
 pub fn project_name(folder: &str) -> String {
@@ -125,7 +125,7 @@ pub async fn list(ctx: &Ctx) -> Result<(), Fail> {
 
 pub fn project_command() -> Cmd {
     Cmd::new("project", "This machine's projects: the folders agents may work in")
-        .sub(
+        .child(
             Cmd::new("add <folder>", "Add a folder as a project (a separate worktree per session, or --in-place)")
                 .example("  aided project add ~/code/app\n  aided project add ~/notes --in-place --agents claude")
                 .args(Args::Exact(1))
@@ -135,14 +135,14 @@ pub fn project_command() -> Cmd {
                 .flag(Flag::str("agents", "", "the coding agents that may use it, comma-separated (default: all)"))
                 .run(add),
         )
-        .sub(Cmd::new("remove <name>", "Stop using a project (the folder stays)").args(Args::Exact(1)).run(|ctx| {
+        .child(Cmd::new("remove <name>", "Stop using a project (the folder stays)").args(Args::Exact(1)).run(|ctx| {
             let id = ctx.args[0].clone();
             let cmd = Command::RemoveProject(Box::new(RemoveProject { project_id: id.clone(), ..Default::default() }));
             rt().block_on(apply_local(ctx, cmd))?;
             println!("✓ Removed project “{id}”; its folder stays");
             Ok(())
         }))
-        .sub(Cmd::new("list", "List this machine's projects").run(|ctx| rt().block_on(list(ctx))))
+        .child(Cmd::new("list", "List this machine's projects").run(|ctx| rt().block_on(list(ctx))))
 }
 
 fn set_roots(ctx: &Ctx, roots: Vec<String>) -> Result<(), Fail> {
@@ -190,13 +190,13 @@ is, as before roots. Projects added before stay usable; they are named here.",
     )
     .args(Args::None)
     .run(show_roots)
-    .sub(
+    .child(
         Cmd::new("set <folder>…", "Set the workspace roots (replacing those set before)")
             .example("  aided roots set ~/code /srv/deploy")
             .args(Args::Min(1))
             .run(|ctx| set_roots(ctx, ctx.args.clone())),
     )
-    .sub(
+    .child(
         Cmd::new("clear", "Remove the workspace roots: any folder again")
             .args(Args::None)
             .run(|ctx| set_roots(ctx, Vec::new())),

@@ -10,8 +10,8 @@ use std::time::{Duration, Instant};
 use aide_machine::{Config, Machine, key_path};
 use aide_sys::service;
 
-use crate::cli::{Args, Cmd, Ctx, Fail, Flag};
 use crate::{data_dir, machine_check, rt};
+use aide_cli::cobra::{Args, Cmd, Ctx, Fail, Flag};
 
 /// What `aided uninstall` and `erase` say of Her's data, where Her was on
 /// (docs/her-server.md §5.6).

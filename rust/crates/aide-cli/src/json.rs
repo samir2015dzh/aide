@@ -99,6 +99,20 @@ impl Json {
         }
     }
 
+    /// An array's values, none for anything else.
+    pub fn items(&self) -> &[Json] {
+        match self {
+            Json::Arr(a) => a,
+            _ => &[],
+        }
+    }
+
+    /// The strings of the array at key.
+    pub(crate) fn strs(&self, k: &str) -> Vec<&str> {
+        let strs = self.get(k).map(Json::items).unwrap_or_default();
+        strs.iter().filter_map(|v| if let Json::Str(s) = v { Some(s.as_str()) } else { None }).collect()
+    }
+
     /// Compact, as encoding/json writes it.
     pub fn compact(&self) -> String {
         let mut out = String::new();
