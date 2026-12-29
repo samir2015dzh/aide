@@ -48,7 +48,6 @@ pub(crate) struct Store {
 #[derive(Debug, Clone)]
 pub(crate) struct GrantRow {
     pub grant: Grant,
-    pub signed: Signed,
     pub revoked: bool,
 }
 
@@ -179,7 +178,7 @@ impl Store {
                 let (b, rv) = row.map_err(sql)?;
                 let Ok(signed) = Signed::decode_from_slice(&b) else { continue };
                 let Ok(grant) = aide_identity::unverified::<Grant>(&signed) else { continue };
-                out.push(GrantRow { grant, signed, revoked: rv == 1 });
+                out.push(GrantRow { grant, revoked: rv == 1 });
             }
             Ok(out)
         })

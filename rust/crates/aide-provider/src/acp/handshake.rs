@@ -62,6 +62,20 @@ impl Provider {
     /// the agent printed when it printed something. Within the check's
     /// deadline.
     pub async fn handshake(&self, check: &Check, env: &[String], dir: &str) -> Result<Greeting, Error> {
+        let (g, err) = self.handshake_told(check, env, dir).await;
+        err.map_or(Ok(g), Err)
+    }
+
+    /// `Handshake`, with what the agent told before it fell short, as Go
+    /// returns both: one to be signed in to first still says what it is
+    /// and how.
+    pub async fn handshake_told(&self, check: &Check, env: &[String], dir: &str) -> (Greeting, Option<Error>) {
+        let mut g = Greeting::default();
+        let err = self.run_handshake(check, env, dir, &mut g).await.err();
+        (g, err)
+    }
+
+    async fn run_handshake(&self, check: &Check, env: &[String], dir: &str, g: &mut Greeting) -> Result<(), Error> {
         let (bin, pre, extra) = self.command();
         if !exists(&bin) {
             return Err(Error::new(format!("{} not found", self.agent.command)));
@@ -75,12 +89,12 @@ impl Provider {
         let gate = Gate::new(|_| Decision::deny("a handshake runs no tools"));
         let (conn, mut events) = Conn::open(self.agent.name.clone(), proc.clone(), Some(gate));
         tokio::spawn(async move { while events.recv().await.is_some() {} }); // nothing comes of a handshake's session
-        let r = self.greet(check, &conn, dir).await;
+        let r = self.greet(check, &conn, dir, g).await;
         proc.stop(Duration::from_secs(1)).await;
         r
     }
 
-    async fn greet(&self, check: &Check, conn: &Conn, dir: &str) -> Result<Greeting, Error> {
+    async fn greet(&self, check: &Check, conn: &Conn, dir: &str, g: &mut Greeting) -> Result<(), Error> {
         let proc = conn.proc();
         // Why a step fell short: a failed write or read may come just
         // before the process is seen to end: give it a moment, unless the
@@ -122,7 +136,6 @@ impl Provider {
                 None => Err(None),
             }
         };
-        let mut g = Greeting::default();
         let init = match check.run(self.initialize(conn)).await {
             Some(Ok(i)) => i,
             Some(Err(e)) => return Err(why("initialize", Some(e)).await),
@@ -135,7 +148,7 @@ impl Provider {
         g.capabilities = init.capabilities();
         g.auth = init.auth_methods.iter().map(|m| m.id.clone()).collect();
         if dir.is_empty() {
-            return Ok(g);
+            return Ok(());
         }
         if let Some(m) = init.auth_method(&self.agent.auth)
             && let Err(e) = call("authenticate", json!({"methodId": m})).await
@@ -155,7 +168,7 @@ impl Provider {
         g.capabilities.select_effort = cfg.option("thought_level").is_some();
         g.capabilities.select_mode = !offers.modes.is_empty();
         g.session = true;
-        Ok(g)
+        Ok(())
     }
 
     /// `discoverByHandshake`: Discover by ACP's handshake: available once

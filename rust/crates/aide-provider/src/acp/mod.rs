@@ -53,7 +53,7 @@ use aide_proto::aide::session::v1::FailureKind;
 use async_trait::async_trait;
 use serde_json::{Value, json};
 
-pub use agents::{AGENTS, providers};
+pub use agents::{AGENTS, antigravity_dir, providers};
 pub use autoallow::{PERM_ALLOW_ONCE, PERM_ALLOW_SESSION, PERM_DENY, classify_auto_allow};
 pub use classify::{ToolCall, ToolContent, classify};
 pub use config::normalize_models;

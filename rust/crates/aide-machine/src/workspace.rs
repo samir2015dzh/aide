@@ -890,12 +890,13 @@ pub(crate) struct Workspace {
 
 impl Workspace {
     /// `NewWorkspace`.
+    #[cfg(test)]
     pub(crate) fn new(root: &str) -> Workspace {
         Workspace { none: false, root: root.into() }
     }
 
     /// `lock`: one holder at a time of what key names in this workspace.
-    async fn lock(&self, key: &str) -> tokio::sync::OwnedMutexGuard<()> {
+    pub(crate) async fn lock(&self, key: &str) -> tokio::sync::OwnedMutexGuard<()> {
         let m = {
             let mut locks = LOCKS.lock().unwrap();
             locks.entry(format!("{}\x00{key}", self.root)).or_default().clone()
@@ -1460,11 +1461,6 @@ impl Workspace {
         let _ = git(ctx, repo, &["worktree", "prune"]).await;
     }
 
-    /// `Diff`: the binary diff between two commits in the session's worktree.
-    pub(crate) async fn diff(&self, ctx: &Ctx, id: &str, from: &str, to: &str) -> Result<String> {
-        Ok(git(ctx, &self.path(id), &["diff", "--binary", from, to]).await?)
-    }
-
     /// `syncClone`: dir made a clone of url, or every branch of url fetched
     /// into the clone already there (refs/remotes/origin/*). The clone has
     /// no checkout of its own: sessions work in worktrees of it.
@@ -1691,6 +1687,9 @@ impl Sessions {
         };
         if let Err(e) = ws.copy_included(&ctx, &proj.path, id).await {
             self.warn("copying .worktreeinclude files", &[("session", id.into()), ("err", crate::go_text(&e))]);
+        }
+        if let Err(e) = ws.copy_antigravity_ignore(&ctx, &proj.path, id).await {
+            self.warn("copying .antigravityignore", &[("session", id.into()), ("err", crate::go_text(&e))]);
         }
         Ok(made)
     }

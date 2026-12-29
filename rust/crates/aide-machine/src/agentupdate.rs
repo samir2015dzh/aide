@@ -123,7 +123,7 @@ impl Machine {
     }
 
     async fn run_update(self: &Arc<Self>, name: &str) -> Result<UpdateAgentResponse> {
-        let Some(p) = self.cfg.providers.get(name).cloned() else {
+        let Some(p) = self.provider(name) else {
             return Err(cerr(
                 ErrorCode::FailedPrecondition,
                 format!("{name} has no updater of its own for Aide to run"),

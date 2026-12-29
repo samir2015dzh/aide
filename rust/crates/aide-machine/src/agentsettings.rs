@@ -179,7 +179,8 @@ impl Machine {
         let names = g.client_names.clone();
         drop(g);
         for (agent, name) in names {
-            if let Some(c) = self.provider(&agent).and_then(client_namer)
+            if let Some(p) = self.provider(&agent)
+                && let Some(c) = client_namer(&*p)
                 && let Err(e) = c.set_client_name(&name)
             {
                 self.warn(
@@ -410,7 +411,8 @@ impl Machine {
     /// its next process on ("" Aide's own), and checks it again: what it
     /// offers can change with the name.
     pub(crate) fn set_agent_client_name(&self, c: &SetAgentClientName) -> Result<()> {
-        let Some(cn) = self.provider(&c.agent).and_then(client_namer).filter(|_| !c.agent.is_empty()) else {
+        let p = self.provider(&c.agent).filter(|_| !c.agent.is_empty());
+        let Some(cn) = p.as_deref().and_then(client_namer) else {
             return Err(plain("no coding agent here that takes another client name"));
         };
         cn.set_client_name(&c.client_name).map_err(|e| plain(e.to_string()))?;
@@ -437,29 +439,10 @@ impl Machine {
     }
 
     /// `recheck` (customagents.go): the agent checked again now, in the
-    /// background; what the last check found is forgotten meanwhile. (The
-    /// accounts' check that it still ran under the active one comes with
-    /// M4.2.)
+    /// background; what the last check found is forgotten meanwhile.
     pub(crate) fn recheck(&self, name: &str) {
-        let Some(p) = self.cfg.providers.get(name).cloned() else { return };
-        {
-            let mut c = self.mu.lock().unwrap();
-            c.infos.remove(name);
-            c.pending.insert(name.to_string());
+        if let (Some(n), Ok(_)) = (self.sessions.machine(), tokio::runtime::Handle::try_current()) {
+            n.recheck_account(name);
         }
-        let (Some(n), Ok(rt)) = (self.sessions.machine(), tokio::runtime::Handle::try_current()) else {
-            return;
-        };
-        let name = name.to_string();
-        rt.spawn(async move {
-            let mut info = n.discover(p.as_ref(), false).await;
-            info.checked_at = Some(SystemTime::now()); // a check like any other: not "never checked"
-            let mut c = n.mu.lock().unwrap();
-            if n.cfg.providers.get(&name).is_some_and(|q| Arc::ptr_eq(q, &p)) {
-                let i = crate::defaults::with_offers(&c, &name, info);
-                c.infos.insert(name.clone(), i);
-            }
-            c.pending.remove(&name);
-        });
     }
 }

@@ -118,6 +118,15 @@ pub fn antigravity_agent(goos: &str) -> Agent {
     }
 }
 
+/// `AntigravityDir`: where Aide installs Google's Antigravity ACP server
+/// (with what its archive keeps beside it) for the built-in agent to find
+/// it (工单 #133): the last of the places it looks, under home.
+pub fn antigravity_dir(home: &str, goos: &str) -> String {
+    let paths = antigravity_agent(goos).paths;
+    let dir = paths.last().and_then(|p| p.rsplit_once('/')).map(|(d, _)| d).unwrap_or_default();
+    aide_base::paths::join(&[home, dir])
+}
+
 /// `antigravityCLI`: Antigravity's CLI, which serves ACP too.
 fn antigravity_cli(goos: &str, dir: &str) -> Vec<Layout> {
     let args = s(&["acp", "--process-per-session"]);

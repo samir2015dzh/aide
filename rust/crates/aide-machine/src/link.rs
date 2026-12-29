@@ -64,9 +64,7 @@ fn secs(d: Duration) -> String {
 }
 
 impl Machine {
-    /// `Run`: serves until ctx is cancelled (or the machine closes). The
-    /// sessions' recovery and the background loops of later batches join
-    /// it with them.
+    /// `Run`: serves until ctx is cancelled (or the machine closes).
     pub async fn run(self: &Arc<Self>, ctx: CancellationToken) -> Result<()> {
         if !self.paired() {
             return Err(plain("this machine is not logged in yet; run `aided login <server>`"));
@@ -101,6 +99,15 @@ impl Machine {
         tokio::spawn(self.clone().automation_loop(run.clone()));
         // M4.1: the quota warm-up's scheduler (quotawarm.rs).
         tokio::spawn(self.clone().quota_warm_loop(run.clone()));
+        if self.cfg.model_catalog_sync {
+            let (catalog, run) = (self.catalog.clone(), run.clone());
+            tokio::spawn(async move {
+                tokio::select! {
+                    _ = catalog.run() => {}
+                    _ = run.cancelled() => {}
+                }
+            });
+        }
         self.info(
             "aided machine running",
             &[("machine", self.machine_id.clone()), ("name", self.name()), ("relay", self.relay_url())],

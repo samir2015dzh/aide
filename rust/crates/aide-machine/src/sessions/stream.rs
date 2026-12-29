@@ -329,6 +329,7 @@ impl Sessions {
 /// `diffPage`: d's first max bytes, ended before a character cut in two: a
 /// page is a proto string, which must be valid UTF-8, and the next page
 /// starts where this one ends.
+#[cfg(test)]
 pub(crate) fn diff_page(d: &str, max: usize) -> &str {
     if max >= d.len() {
         return d;

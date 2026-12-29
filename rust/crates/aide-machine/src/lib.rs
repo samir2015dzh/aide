@@ -2,33 +2,23 @@
 //! Go code's data on disk (`aided.db`, its keys and files), which either
 //! reads.
 //!
-//! One module a Go file, as far as each batch has ported it. M1.1 has the
-//! store (every table and Go's migrations), the writer, the configuration
-//! file, agent defaults, grants, the tool gate, titles, views, workspace
-//! roots, project names, GitHub repositories and prompt expansion; the
-//! [`Machine`] type with the fields and the slots later batches fill. M1.3
-//! opens the machine (its key, owner, name, revocations), logs it in,
-//! checks its agents and health, reports its status, and runs it: its
-//! connection to the relay, the tunnels it serves there and on the local
-//! door, and its control socket.
+//! One module a Go file, but for the largest: `machine.go` is `machine`
+//! (the type), `open`, `checks`, `link` and the services; `sessions.go` is
+//! `sessions` and its folder.
 //!
-//! Seams for the batches after it (docs: the M plan):
-//! - each wave-3 batch keeps its state in its own `mX_Y_state.rs`, held in
-//!   the slot of [`Machine`] named after it;
+//! Where things are:
+//! - the state of a group of features in its own `mX_Y_state.rs`, held in
+//!   the slot of [`Machine`] named after it (the M plan's batches);
 //! - `ownerseam.rs` has one section per owner batch's part of the
 //!   `LocalMachine` trait;
-//! - services go in one `services_<batch>.rs` a batch, and stand-ins for
-//!   what a later batch ports in `pending_<batch>.rs`, which that batch
-//!   removes;
-//! - the `mod` lines below are only ever appended to, a batch at a time.
-
-// Until the aided bin (M1.7) and the service dispatch (M1.5) call it, much
-// of the crate has no caller yet.
-#![allow(dead_code)]
+//! - the services' handlers in `services_<batch>.rs`, or beside what they
+//!   call.
 
 // M1.1
+mod audit;
 mod config;
 mod defaults;
+mod erase;
 mod expand;
 mod gate;
 mod grants;
@@ -43,13 +33,12 @@ mod titles;
 mod views;
 mod workcount;
 mod writer;
-// M1.1: the stand-ins later batches replace.
-mod audit;
-mod erase;
 pub use erase::{erase, erase_her, her_data, remove_except};
-mod pending_m22;
-mod pending_m24;
-mod pending_m26;
+mod acpregistry;
+mod claudesessions;
+mod customagents;
+mod diagnostics;
+mod modelcatalog;
 // M1.1: the state slots of the wave-3 batches (`Machine`'s fields).
 mod m3_1_state;
 mod m3_2_state;
@@ -81,8 +70,6 @@ mod message;
 mod receiptack;
 mod sessionmeta;
 mod sessions;
-// M1.4: the stand-ins later batches replace.
-mod pending_m51;
 // M1.5
 mod services_m15;
 // M1.6

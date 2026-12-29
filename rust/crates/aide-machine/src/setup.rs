@@ -357,10 +357,10 @@ impl Machine {
 }
 
 /// Go's `os.MkdirTemp("", "aide-test-")`, removed when dropped.
-struct ScratchDir(std::path::PathBuf);
+pub(crate) struct ScratchDir(pub(crate) std::path::PathBuf);
 
 impl ScratchDir {
-    fn new() -> Result<ScratchDir> {
+    pub(crate) fn new() -> Result<ScratchDir> {
         let p = std::env::temp_dir().join(format!("aide-test-{}", crate::sessions::new_ulid()));
         std::fs::create_dir(&p).map_err(|e| plain(format!("mkdir {}: {e}", p.display())))?;
         Ok(ScratchDir(p))

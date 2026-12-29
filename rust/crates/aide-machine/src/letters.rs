@@ -152,7 +152,7 @@ impl Machine {
         let to_session = m.to.as_option().map(|a| a.session.clone()).unwrap_or_default();
         // A member's answer in a room this machine hosts (rooms.rs), handed straight over.
         if to_session.starts_with("room_") {
-            let from = LetterFrom { inbox: p.client_id.clone(), name: g.client_label.clone(), kind: String::new() };
+            let from = LetterFrom { inbox: p.client_id.clone(), kind: String::new() };
             return match self.take_room_letter(&m, &from).await {
                 "handled" => Ok(sv1::DeliverMessageResponse { delivered: "handled".into(), ..Default::default() }),
                 "" => Err(cerr(ErrorCode::Unavailable, "the room could not keep it now: send it again")),
@@ -430,7 +430,7 @@ impl Machine {
             self.bounce(&m, why);
             "refused"
         };
-        let from = LetterFrom { inbox: info.inbox.clone(), name: info.name.clone(), kind: info.kind.clone() };
+        let from = LetterFrom { inbox: info.inbox.clone(), kind: info.kind.clone() };
         let grant = || -> Option<Grant> { self.grants().into_iter().rfind(|g| g.client_id == info.inbox) };
         // Rooms (rooms.rs): a room's host waking one of this machine's coding
         // agents (with the room's charter), or a member machine sending back

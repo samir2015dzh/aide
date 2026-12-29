@@ -8,11 +8,8 @@
 //!
 //! Every call goes to a `Machine::rpc_<name>` method, the same shape for
 //! each (the caller and its request; a stream's sender; a client stream's
-//! messages). The methods of the calls a later batch ports are stand-ins in
-//! its `pending_<batch>.rs` ([`unported_rpcs`]), which answer
-//! Unimplemented: the batch writes the real one in its own
-//! `services_<batch>.rs` and takes the stand-in out, and this file stays
-//! as it is.
+//! messages), written beside what it calls or in the batch's
+//! `services_<batch>.rs`.
 
 // The handlers name their response type; the trait leaves it open.
 #![allow(refining_impl_trait)]
@@ -26,53 +23,7 @@ use aide_proto::aide::session::v1::{SessionService, SessionServiceExt};
 use connectrpc::{ErrorCode, RequestContext, Response, ServiceRequest, ServiceResult, ServiceStream};
 
 use crate::sessions::Principal;
-use crate::{Error, Machine, Result, cerr};
-
-/// What a later batch's call answers until the batch ports it.
-pub(crate) fn unported(name: &str, batch: &str) -> Error {
-    let call = name.strip_prefix("rpc_machine_").or_else(|| name.strip_prefix("rpc_")).unwrap_or(name);
-    cerr(ErrorCode::Unimplemented, format!("{call} is not on this machine yet ({batch})"))
-}
-
-/// Stand-ins of a later batch's calls: `unported_rpcs! { "M3.3"; unary
-/// rpc_x(Req) -> Resp; stream rpc_y(Req) -> Msg; client rpc_z(Msg) ->
-/// Resp; }` in its `pending_<batch>.rs`, each answering Unimplemented.
-macro_rules! unported_rpcs {
-    ($batch:literal; $($kind:ident $fn:ident($req:ty) -> $resp:ty;)*) => {
-        impl crate::Machine {
-            $( $crate::services_m15::unported_rpcs!(@one $batch $kind $fn $req, $resp); )*
-        }
-    };
-    (@one $batch:literal unary $fn:ident $req:ty, $resp:ty) => {
-        pub(crate) async fn $fn(
-            self: &std::sync::Arc<Self>,
-            _p: crate::sessions::Principal,
-            _req: $req,
-        ) -> crate::Result<$resp> {
-            Err(crate::services_m15::unported(stringify!($fn), $batch))
-        }
-    };
-    (@one $batch:literal stream $fn:ident $req:ty, $resp:ty) => {
-        pub(crate) async fn $fn(
-            self: std::sync::Arc<Self>,
-            _p: crate::sessions::Principal,
-            _req: $req,
-            _tx: crate::services_m15::Sender<$resp>,
-        ) -> crate::Result<()> {
-            Err(crate::services_m15::unported(stringify!($fn), $batch))
-        }
-    };
-    (@one $batch:literal client $fn:ident $req:ty, $resp:ty) => {
-        pub(crate) async fn $fn(
-            self: &std::sync::Arc<Self>,
-            _p: crate::sessions::Principal,
-            _reqs: connectrpc::InboundStream<$req>,
-        ) -> crate::Result<$resp> {
-            Err(crate::services_m15::unported(stringify!($fn), $batch))
-        }
-    };
-}
-pub(crate) use unported_rpcs;
+use crate::{Machine, Result, cerr};
 
 /// What a streaming call's handler sends its messages with: Go's
 /// `stream.Send`, which waits while the client is behind; an error once
@@ -549,21 +500,6 @@ impl Machine {
         })
     }
 
-    /// `CheckSingleAgentOnPurpose`, as far as M1.3's checks go: an agent
-    /// known here is checked on purpose with the others (one agent's check
-    /// alone, with DSH's bridge and Claude's usage, comes with M2.6 and
-    /// M4.2).
-    pub(crate) async fn check_single_agent_on_purpose(self: &Arc<Self>, agent: &str) -> Result<()> {
-        if !agent.is_empty() && self.provider(agent).is_none() {
-            return Err(cerr(
-                ErrorCode::InvalidArgument,
-                format!("unknown agent {}", aide_base::goquote::quote(agent)),
-            ));
-        }
-        crate::wait_checked(self.check_agents_on_purpose()).await;
-        Ok(())
-    }
-
     /// `statusFor`: the machine's status as p may see it: the screen's
     /// carries the name of a device, for the owner's devices only.
     pub(crate) fn status_for(self: &Arc<Self>, p: Option<&Principal>) -> mv1::MachineStatus {
@@ -637,7 +573,7 @@ impl Machine {
                 name: pr.name.clone(),
                 dsh_preset: pr.dsh_preset.clone(),
                 acp_auto_allow: crate::sessionmeta::project_auto_allow(&self.st, &pr.id),
-                has_antigravity_ignore: crate::pending_m51::has_rules(&pr.path),
+                has_antigravity_ignore: aide_agy::agyignore::has_rules(&pr.path),
                 duplicate_of: keeps.get(&pr.id).cloned().unwrap_or_default(),
                 merged_project_ids: merged.remove(&pr.id).unwrap_or_default(),
                 ..Default::default()

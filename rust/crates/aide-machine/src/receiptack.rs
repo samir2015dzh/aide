@@ -115,11 +115,13 @@ impl ReceiptAcks {
     }
 
     /// Whether session id is waited on (tests).
+    #[cfg(test)]
     pub(crate) fn waits(&self, id: &str) -> bool {
         self.wait.lock().unwrap().contains_key(id)
     }
 
     /// When session id is asked after next (tests).
+    #[cfg(test)]
     pub(crate) fn next(&self, id: &str) -> Option<SystemTime> {
         self.wait.lock().unwrap().get(id).map(|a| a.next)
     }

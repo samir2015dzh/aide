@@ -93,10 +93,6 @@ impl Signal {
         self.0.send_replace(true);
     }
 
-    pub(crate) fn fired(&self) -> bool {
-        *self.0.borrow()
-    }
-
     pub(crate) async fn wait(&self) {
         let mut rx = self.0.subscribe();
         let _ = rx.wait_for(|v| *v).await;

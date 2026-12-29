@@ -27,10 +27,6 @@ use crate::profiles::Device;
 use crate::relay::Public;
 use crate::{Error, Result, go_text, plain};
 
-/// `machine.ErrErased`: what a machine's run ends with once the owner's
-/// erase order came (`MachineEnd::Erased`), and what an agent says.
-pub const ERR_ERASED: &str = "the owner erased everything";
-
 /// `finishAfter`: when the device that erased everything erases itself if
 /// the app did not ask it to (FinishErase) by then.
 pub(crate) const FINISH_AFTER: Duration = Duration::from_secs(2 * 60);

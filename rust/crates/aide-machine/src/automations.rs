@@ -373,7 +373,7 @@ impl Machine {
                 mode: a.mode.clone(),
                 ..Default::default()
             };
-            self.sessions.start_settings(self, &req, &proj, prov, info, true)?;
+            self.sessions.start_settings(self, &req, &proj, &*prov, info, true)?;
         }
         self.sessions.expand_prompt(&Principal::owner(), &a.prompt)?;
         Ok(())

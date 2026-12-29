@@ -22,7 +22,7 @@ use crate::store::Project;
 /// held, fail, or hang until they are cut short (Go's recorder and
 /// startTrouble).
 #[derive(Default)]
-struct Recorder {
+pub(crate) struct Recorder {
     starts: StdMutex<Vec<aide_provider::StartSpec>>,
     trouble: StdMutex<Trouble>,
     held: StdMutex<Option<tokio::sync::watch::Receiver<bool>>>,
@@ -36,11 +36,11 @@ struct Trouble {
 }
 
 impl Recorder {
-    fn count(&self) -> usize {
+    pub(crate) fn count(&self) -> usize {
         self.starts.lock().unwrap().len()
     }
 
-    fn spec(&self, i: isize) -> aide_provider::StartSpec {
+    pub(crate) fn spec(&self, i: isize) -> aide_provider::StartSpec {
         let s = self.starts.lock().unwrap();
         let i = if i < 0 { s.len() as isize + i } else { i } as usize;
         s[i].clone()
@@ -123,11 +123,11 @@ impl aide_provider::Provider for Broken {
     }
 }
 
-struct Harness {
+pub(crate) struct Harness {
     _dir: tempfile::TempDir,
-    n: Arc<Machine>,
+    pub(crate) n: Arc<Machine>,
     rec: Arc<Recorder>,
-    p: Principal,
+    pub(crate) p: Principal,
     stop: tokio_util::sync::CancellationToken,
     /// The last stored event when a message was sent: wait looks only at
     /// statuses after it (the previous turn's idle is stale).
@@ -151,7 +151,7 @@ fn limits(f: impl FnOnce(&mut Limits)) -> Limits {
 
 /// `newHarness`: a machine with the fake agent (and extra ones), project
 /// "demo", the janitor every 20 ms.
-fn harness_with(lim: Limits, extra: Vec<(&str, Arc<dyn aide_provider::Provider>)>) -> Harness {
+pub(crate) fn harness_with(lim: Limits, extra: Vec<(&str, Arc<dyn aide_provider::Provider>)>) -> Harness {
     let dir = tempfile::tempdir().unwrap();
     let rec = Arc::new(Recorder::default());
     let (n, stop) = open_at(dir.path(), lim, rec.clone(), extra);
@@ -237,7 +237,7 @@ fn error_of(e: &SessionEvent) -> Option<&ErrorEvent> {
 }
 
 /// Waits until ok says true, failing with what after 30 s.
-async fn wait_for(what: &str, mut ok: impl FnMut() -> bool) {
+pub(crate) async fn wait_for(what: &str, mut ok: impl FnMut() -> bool) {
     let deadline = Instant::now() + Duration::from_secs(30);
     while !ok() {
         assert!(Instant::now() < deadline, "waiting for {what}");
@@ -250,7 +250,7 @@ impl Harness {
         &self.n.sessions
     }
 
-    async fn start_agent(&self, agent: &str, prompt: &str) -> String {
+    pub(crate) async fn start_agent(&self, agent: &str, prompt: &str) -> String {
         let req = StartSessionRequest {
             project_id: "demo".into(),
             agent: agent.into(),

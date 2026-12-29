@@ -11,6 +11,7 @@ autotests = false
 
 [dependencies]
 aide-base = { path = "../aide-base" }
+aide-catalog = { path = "../aide-catalog" }
 aide-cli = { path = "../aide-cli" }
 base64 = "0.22"
 aide-identity = { path = "../aide-identity" }
@@ -53,6 +54,7 @@ libc = "0.2"
 async-trait = "0.1.95"
 aide-provider = { path = "../aide-provider", features = ["fake"] }
 tempfile = "3.27.0"
+zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2"] }
 tokio = { version = "1", features = ["full"] }
 
 # M3.4: restart_and_rooms_test's restart runs a fake pi subprocess.
