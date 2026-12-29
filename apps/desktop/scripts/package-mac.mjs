@@ -25,6 +25,7 @@
 //   VERSION                     version (default: package.json's)
 //   AIDE_ARCH                   arm64 (default) or x64
 //   AIDE_DIST                   where to put it all (default: dist/)
+//   AIDE_PREBUILT               a folder with the programs, instead of building them (programs.mjs)
 //   AIDE_RELEASE_URL            where the release's files are downloaded from, for the feed
 //   MAC_SIGN_IDENTITY           "Developer ID Application: …" (else ad hoc)
 //   MAC_NOTARIZE_KEY_FILE, MAC_NOTARIZE_KEY_ID, MAC_NOTARIZE_ISSUER   notarize with this App Store Connect API key
@@ -39,6 +40,7 @@ import { releaseCatalog } from "../src/shared/update.ts";
 import enNotes from "../src/locales/en/releases.json" with { type: "json" };
 import zhNotes from "../src/locales/zh-CN/releases.json" with { type: "json" };
 import { macIcons } from "./mac-icons.mjs";
+import { programs } from "./programs.mjs";
 
 const desktop = path.resolve(import.meta.dirname, "..");
 const root = path.resolve(desktop, "../..");
@@ -68,14 +70,9 @@ fs.writeFileSync(
   JSON.stringify({ name: "aide", productName: "Aide", version, main: "main/index.js", type: "module" }, null, 2),
 );
 
-step(`building aided and aide (darwin/${arch})`);
+step(`${process.env.AIDE_PREBUILT ? "taking" : "building"} aided and aide (darwin/${arch})`);
 const bin = path.join(tmp, "bin");
-// No build names a server: logging in asks for it (docs/accounts.md).
-const ldflags = `-s -w -X github.com/samir2015dzh/aide/internal/machine.Version=${version}`;
-const goEnv = { ...process.env, GOOS: "darwin", GOARCH: arch === "x64" ? "amd64" : "arm64", CGO_ENABLED: "0" };
-for (const [name, cmd] of [["aided", "./cmd/aided"], ["aide", "./cmd/aide"]]) {
-  sh("go", ["build", "-trimpath", "-ldflags", ldflags, "-o", path.join(bin, name), cmd], { cwd: root, env: goEnv });
-}
+programs({ os: "darwin", arch, version, out: bin });
 
 step("drawing the icon");
 const icns = path.join(tmp, "Aide.icns");

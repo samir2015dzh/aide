@@ -4,7 +4,6 @@
 //! Go's net/http writes them.
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
-use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use bytes::Bytes;
@@ -147,21 +146,6 @@ impl Allowed {
     }
 }
 
-fn tls() -> Arc<rustls::ClientConfig> {
-    static CFG: OnceLock<Arc<rustls::ClientConfig>> = OnceLock::new();
-    CFG.get_or_init(|| {
-        let roots = rustls::RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() };
-        let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-        let cfg = rustls::ClientConfig::builder_with_provider(provider)
-            .with_safe_default_protocol_versions()
-            .expect("TLS versions")
-            .with_root_certificates(roots)
-            .with_no_client_auth();
-        Arc::new(cfg)
-    })
-    .clone()
-}
-
 fn host_port(ip: IpAddr, port: u16) -> String {
     match ip {
         IpAddr::V6(a) => format!("[{a}]:{port}"),
@@ -299,7 +283,8 @@ pub(crate) async fn fetch(
         if https {
             let name =
                 rustls::pki_types::ServerName::try_from(host.clone()).map_err(|e| ferr(Kind::Other, e.to_string()))?;
-            let tls = tokio_rustls::TlsConnector::from(tls()).connect(name, tcp).await.map_err(|e| {
+            let trusted = aide_net::client_config().map_err(|e| ferr(Kind::Other, e.to_string()))?;
+            let tls = tokio_rustls::TlsConnector::from(trusted).connect(name, tcp).await.map_err(|e| {
                 let why = e.get_ref().and_then(|i| i.downcast_ref::<rustls::Error>()).and_then(cert_reason);
                 match why {
                     Some(why) => ferr(Kind::Cert(why), format!("tls: failed to verify certificate: {e}")),

@@ -25,6 +25,9 @@ use crate::frame::{FrameError, read_frame, write_frame};
 use crate::h2::H2Client;
 use crate::ws::{MAX_MESSAGE, WsIo};
 
+/// How long reaching a relay may take, and again the TLS handshake.
+const DIAL: Duration = Duration::from_secs(5);
+
 pub const PROTOCOL_VERSION: u32 = 1;
 pub const SUBPROTOCOL: &str = "aide.v1";
 
@@ -42,9 +45,7 @@ pub fn yamux_config() -> aide_yamux::Config {
 }
 
 /// A byte stream to the relay's HTTP server, for the WebSocket to run on.
-pub trait Io: AsyncRead + AsyncWrite + Send + Unpin {}
-impl<T: AsyncRead + AsyncWrite + Send + Unpin> Io for T {}
-pub type BoxIo = Box<dyn Io>;
+pub use aide_net::{BoxIo, Io};
 
 /// How the WebSocket reaches the relay: over the network (the relay URL's
 /// host, TLS for https), or by a function that hands a connection to a
@@ -131,7 +132,7 @@ pub async fn connect_io(connector: &Connector, url: &str) -> io::Result<BoxIo> {
         Some((h, p)) if !host.ends_with(']') && p.parse::<u16>().is_ok() => (h, p.parse().unwrap_or_default()),
         _ => (host, if tls { 443 } else { 80 }),
     };
-    crate::net::connect(tls, name.trim_start_matches('[').trim_end_matches(']'), port).await
+    aide_net::connect(tls, name.trim_start_matches('[').trim_end_matches(']'), port, DIAL).await
 }
 
 /// One WebSocket dial (`websocket.Dial`), and whether the relay answered

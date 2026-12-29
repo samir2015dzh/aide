@@ -34,6 +34,6 @@ jobs:
           key: rust-${{ runner.os }}-${{ hashFiles('rust/Cargo.lock') }}
           restore-keys: rust-${{ runner.os }}-
       - run: cargo clippy --locked --all-targets -p aide-base -p aide-sqlite -p aide-identity -p aide-local -p aide-proc -p aide-sys -- -D warnings
-      # The machine program's own code too.
-      - run: cargo clippy --locked -p aide-provider -p aide-machine -p aide-daemon -- -D warnings
-      - run: cargo test --locked --no-fail-fast -p aide-base -p aide-sqlite -p aide-identity -p aide-local -p aide-proc -p aide-sys
+      # The programs' own code too.
+      - run: cargo clippy --locked -p aide-provider -p aide-machine -p aide-daemon -p aide -p aide-net -p aide-update -- -D warnings
+      - run: cargo test --locked --no-fail-fast -p aide-base -p aide-net -p aide-sqlite -p aide-identity -p aide-local -p aide-proc -p aide-sys

@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 aide-base = { path = "../aide-base" }
+aide-net = { path = "../aide-net" }
 aide-sqlite = { path = "../aide-sqlite" }
 aide-cli = { path = "../aide-cli" }
 aide-peer = { path = "../aide-peer" }
@@ -30,7 +31,6 @@ subtle = "2"
 tokio = { version = "1", features = ["full"] }
 tokio-util = { version = "0.7.20", features = ["rt"] }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs", "tls12", "logging"] }
-webpki-roots = "1.0.12"
 rusqlite = { version = "0.41", features = ["bundled"] }
 aes-gcm = "0.10"
 rand_core = { version = "0.6", features = ["getrandom"] }

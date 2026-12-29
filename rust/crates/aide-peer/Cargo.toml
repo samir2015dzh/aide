@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 aide-base = { path = "../aide-base" }
+aide-net = { path = "../aide-net" }
 aide-proto = { path = "../aide-proto" }
 aide-identity = { path = "../aide-identity" }
 aide-yamux = { path = "../aide-yamux" }
@@ -26,7 +27,6 @@ tokio = { version = "1.55.0", features = ["full"] }
 tokio-tungstenite = "0.30.0"
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs", "tls12", "logging"] }
 rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12", "logging"] }
-webpki-roots = "1.0.12"
 rcgen = { version = "0.14.12", default-features = false, features = ["aws_lc_rs", "crypto"] }
 x509-parser = "0.18.1"
 time = "0.3"

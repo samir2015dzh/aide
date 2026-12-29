@@ -1,0 +1,27 @@
+[package]
+name = "aide-net"
+description = "The way out to the web as Go's net/http has it (工单 #320): the environment's proxy, the system's certificates"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+aide-base = { path = "../aide-base" }
+base64 = "0.22"
+tokio = { version = "1.55.0", features = ["net", "io-util", "time"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs", "tls12", "logging"] }
+rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12", "logging"] }
+
+# Windows and Apple's systems check certificates themselves, as Go has them do.
+[target.'cfg(any(windows, target_vendor = "apple"))'.dependencies]
+rustls-platform-verifier = "0.7"
+
+[target.'cfg(not(any(windows, target_vendor = "apple")))'.dependencies]
+webpki-roots = "1.0.12"
+
+[dev-dependencies]
+tokio = { version = "1.55.0", features = ["full"] }
+rcgen = { version = "0.14.12", default-features = false, features = ["aws_lc_rs", "crypto"] }
+tempfile = "3.27.0"
