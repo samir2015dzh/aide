@@ -236,7 +236,11 @@ func TestDeepSeekFromDesktopApp(t *testing.T) {
 		"[ \"$ELECTRON_RUN_AS_NODE\" = 1 ] && [ \"$1\" = %q ] || { echo 'not run as Node on its CLI' >&2; exit 3; }\n"+
 		"shift\n[ \"$1 $2\" = '--profile acp' ] && shift 2\nexec %q \"$@\"\n", script, fake)), 0o755)
 
-	w := newOwnerMac(t, []string{"HOME=" + home, "PATH=/usr/bin:/bin", "SHELL=/bin/sh", "FAKE_ACP_STATE=" + t.TempDir()},
+	// Claude Code is not here, whatever this computer has: the login
+	// shell's PATH would find it, and its checks would still be writing
+	// into home when the test removes it.
+	w := newOwnerMac(t, []string{"HOME=" + home, "PATH=/usr/bin:/bin", "SHELL=/bin/sh", "FAKE_ACP_STATE=" + t.TempDir(),
+		"AIDE_CLAUDE_BIN=" + filepath.Join(t.TempDir(), "claude")},
 		&localv1.GrantSpec{Agents: []string{"deepseek"}})
 	if r := w.cli(30*time.Second, "project", "list"); !strings.Contains(r.stdout, "deepseek") {
 		t.Fatalf("projects: %+v", r)
@@ -257,7 +261,9 @@ func TestCodeBuddy(t *testing.T) {
 	bin := t.TempDir()
 	os.WriteFile(filepath.Join(bin, "codebuddy"), []byte(fmt.Sprintf("#!/bin/sh\n"+
 		"[ \"$1\" = --acp ] && shift\nexec %q \"$@\"\n", filepath.Join(binaries(t), "fakeacp"))), 0o755)
-	w := newOwnerMac(t, []string{"PATH=" + bin + ":/usr/bin:/bin", "SHELL=/bin/sh", "FAKE_ACP_STATE=" + t.TempDir()},
+	// Claude Code is not here either (TestDeepSeekFromDesktopApp).
+	w := newOwnerMac(t, []string{"PATH=" + bin + ":/usr/bin:/bin", "SHELL=/bin/sh", "FAKE_ACP_STATE=" + t.TempDir(),
+		"AIDE_CLAUDE_BIN=" + filepath.Join(t.TempDir(), "claude")},
 		&localv1.GrantSpec{Agents: []string{"codebuddy"}})
 	if r := w.cli(30*time.Second, "project", "list"); !strings.Contains(r.stdout, "codebuddy") {
 		t.Fatalf("projects: %+v", r)
