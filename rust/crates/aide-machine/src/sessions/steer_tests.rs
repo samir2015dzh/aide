@@ -24,6 +24,12 @@ pub(super) type Answered<'t> =
 /// The parts of a session that a wrapper of one passes on.
 macro_rules! pass_on {
     () => {
+        pass_on!(but pgid);
+        fn pgid(&self) -> i32 {
+            self.0.pgid()
+        }
+    };
+    (but pgid) => {
         fn answer<'a, 'b, 't>(&'a self, id: &'b str, r: aide_provider::Reply) -> Answered<'t>
         where
             'a: 't,
@@ -51,9 +57,6 @@ macro_rules! pass_on {
         }
         fn err(&self) -> Option<aide_provider::Error> {
             self.0.err()
-        }
-        fn pgid(&self) -> i32 {
-            self.0.pgid()
         }
         fn last_activity(&self) -> Option<SystemTime> {
             self.0.last_activity()

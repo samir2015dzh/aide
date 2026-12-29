@@ -5,7 +5,7 @@ use std::sync::atomic::AtomicBool;
 
 use aide_proto::aide::session::v1::ForkSessionRequest;
 
-use super::steer_tests::NoSteer;
+use super::steer_tests::{Answered, NoSteer, pass_on};
 use super::*;
 
 /// A machine kept in a folder, opened again as aided starts again.
@@ -254,4 +254,102 @@ async fn fyi_waits_for_the_next_turn() {
     h.wait(&id, IDLE).await;
     let st = l.mu.lock().unwrap();
     assert!(st.fyi.is_empty() && st.asker == h.p.id(), "after the next turn: {:?}, asker {:?}", st.fyi, st.asker);
+}
+
+/// The fake agent whose processes are said to be of group pid.
+#[cfg(unix)]
+struct PidAgent(i32);
+
+#[cfg(unix)]
+struct PidSession(Arc<dyn aide_provider::Session>, i32);
+
+#[cfg(unix)]
+#[async_trait::async_trait]
+impl aide_provider::Session for PidSession {
+    async fn send(&self, input: aide_provider::Input) -> std::result::Result<(), aide_provider::Error> {
+        self.0.send(input).await
+    }
+    async fn steer(&self, input: aide_provider::Input) -> std::result::Result<(), aide_provider::Error> {
+        self.0.steer(input).await
+    }
+    fn pgid(&self) -> i32 {
+        self.1
+    }
+    pass_on!(but pgid);
+}
+
+#[cfg(unix)]
+#[async_trait::async_trait]
+impl aide_provider::Provider for PidAgent {
+    fn name(&self) -> String {
+        "fake".into()
+    }
+    async fn discover(&self, c: aide_provider::Check) -> aide_provider::Info {
+        aide_provider::fake::Provider.discover(c).await
+    }
+    async fn start(
+        &self,
+        spec: aide_provider::StartSpec,
+    ) -> std::result::Result<aide_provider::Started, aide_provider::Error> {
+        let s = aide_provider::fake::Provider.start(spec).await?;
+        Ok(aide_provider::Started { session: Arc::new(PidSession(s.session, self.0)), events: s.events })
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+/// A process of this user unrelated to any session, leading a group of its
+/// own as a terminal's shell does; stopped when dropped.
+#[cfg(unix)]
+struct Bystander(std::process::Child);
+
+#[cfg(unix)]
+impl Drop for Bystander {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// TestS01RecoverSparesProcessesOfEndedAgents: an agent process that ended
+/// (let go while idle, or stopped as aided shut down) is no longer the
+/// session's: aided starting again kills nothing by its number, which
+/// another process may have by then, and the stored row forgets it, as it
+/// does one stored by an aided that kept it (工单 #239 S-01).
+#[cfg(unix)]
+#[tokio::test]
+async fn recover_spares_processes_of_ended_agents() {
+    use std::os::unix::process::CommandExt as _;
+    for how in ["idle", "shutdown", "legacy row"] {
+        let mut other = Bystander(std::process::Command::new("sleep").arg("300").process_group(0).spawn().unwrap());
+        let pid = other.0.id() as i32;
+        let mut lim = Limits::default_limits();
+        if how == "idle" {
+            lim.idle_process_ttl = Duration::from_millis(50);
+        }
+        let mut k = Kept::new(lim, Arc::new(PidAgent(pid)));
+        let id = k.start("say one").await;
+        k.wait(&id, IDLE).await;
+        if how == "idle" {
+            let l = k.n.sessions.live(&id).unwrap();
+            wait_for("the idle process to go", || l.mu.lock().unwrap().sess.is_none()).await;
+        }
+        if how == "legacy row" {
+            k.stop.cancel();
+            k.n.sessions.close_processes().await;
+            k.n.sessions.sync(crate::writer::WriteOp::default()).await.unwrap();
+            let mut r = k.n.st.session(&id).unwrap().unwrap();
+            (r.pgid, r.pgid_start) = (pid.into(), 0);
+            k.n.st.with_db(|db| crate::store::put_session(db, &r)).unwrap();
+        }
+        k.restart(lim, Arc::new(PidAgent(pid))).await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert!(
+            other.0.try_wait().unwrap().is_none(),
+            "{how}: recovery killed an unrelated process with the ended agent's number"
+        );
+        k.n.sessions.sync(crate::writer::WriteOp::default()).await.unwrap();
+        assert_eq!(k.n.st.session(&id).unwrap().unwrap().pgid, 0, "{how}: the stored process group");
+    }
 }

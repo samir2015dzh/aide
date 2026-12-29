@@ -80,9 +80,52 @@ mod tests {
         .shared()
     }
 
-    /// TestHerStatusSaysRemoved, and setHer's answers (TestHerDataFromBefore's
-    /// first part; her home's erasing is erase.rs's, its $HER_HOME the
-    /// login shell's).
+    /// Her home on this test's thread.
+    fn home(dir: &std::path::Path, name: &str) -> std::path::PathBuf {
+        let home = dir.join(name);
+        std::fs::create_dir(&home).unwrap();
+        crate::erase::HER_HOME_FOR_TEST.set(Some(home.to_string_lossy().into_owned()));
+        home
+    }
+
+    /// Her's data from before is said to be there, and goes when an app
+    /// from before asks for it; turning her on is refused.
+    /// TestHerDataFromBefore.
+    #[test]
+    fn her_data_from_before() {
+        let d = tempfile::tempdir().unwrap();
+        let home = home(d.path(), "her-home");
+        std::fs::write(home.join(crate::erase::HER_MARK), "").unwrap();
+        std::fs::write(home.join("config.toml"), "x = 1\n").unwrap();
+        let n = open(&d.path().join("data"));
+        let data = |n: &std::sync::Arc<Machine>| n.status().her.data;
+        assert!(!data(&n), "Her was never on here");
+        n.st.set(crate::erase::K_HER, b"1").unwrap(); // Her was on here
+        assert!(data(&n), "her data is not said to be kept");
+        assert_eq!(n.set_her(true, false).unwrap_err().code, ErrorCode::FailedPrecondition);
+        assert_eq!(n.set_her(false, false).unwrap(), HER_OFF);
+        assert!(home.exists(), "her home went without being asked");
+        assert_eq!(n.set_her(false, true).unwrap(), HER_ERASED);
+        assert!(!home.exists(), "her home is still there");
+        assert!(!data(&n), "status still says her data is kept");
+        n.close();
+    }
+
+    /// A home that is not hers alone is never deleted.
+    /// TestHerHomeNotHersStays.
+    #[test]
+    fn her_home_not_hers_stays() {
+        let d = tempfile::tempdir().unwrap();
+        let home = home(d.path(), "shared");
+        std::fs::write(home.join("someone-elses.txt"), "keep").unwrap();
+        let n = open(&d.path().join("data"));
+        let said = n.set_her(false, true).unwrap();
+        assert_ne!(said, HER_ERASED, "erased a home that is not hers");
+        assert!(home.join("someone-elses.txt").exists(), "a file that was not hers went");
+        n.close();
+    }
+
+    /// TestHerStatusSaysRemoved, and setHer's answers.
     #[test]
     fn her_status_says_removed() {
         let d = tempfile::tempdir().unwrap();

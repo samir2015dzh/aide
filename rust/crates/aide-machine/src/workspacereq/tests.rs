@@ -19,6 +19,7 @@ fn s(p: &Path) -> String {
     p.to_string_lossy().into_owned()
 }
 
+/// TestFindWorkspace.
 #[test]
 fn find_workspace_nearest_marker() {
     let t = tempfile::tempdir().unwrap();
@@ -62,6 +63,7 @@ fn find_workspace_nearest_marker() {
     assert_eq!(find_workspace(&s(&repo)).unwrap().coordinator(), "", "a coordinator by name only");
 }
 
+/// TestWorkspacePrompt.
 #[test]
 fn workspace_prompt_fills_the_template() {
     let t = tempfile::tempdir().unwrap();
@@ -109,6 +111,7 @@ fn workspace_template_names_no_machine() {
     }
 }
 
+/// TestCheckWorkspaceRequest.
 #[test]
 fn check_workspace_requests() {
     let r = |kind: &str, item: &str, purpose: &str| WorkspaceRequest {
@@ -133,6 +136,7 @@ fn check_workspace_requests() {
     }
 }
 
+/// TestWorkspaceReply.
 #[test]
 fn workspace_reply_checks_who_answers() {
     let mut reqs: HashMap<String, WorkspaceRequest> = HashMap::new();

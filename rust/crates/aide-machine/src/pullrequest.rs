@@ -43,6 +43,11 @@ static PR_CACHE: LazyLock<Mutex<HashMap<String, (Instant, SessionPullRequest)>>>
 /// `ghEnv`: where gh is looked for and what it runs with: the PATH and
 /// environment the machine gives its agents.
 fn gh_env() -> (String, Vec<String>) {
+    #[cfg(all(test, unix))]
+    if let Some(dir) = tests::GH_FOR_TEST.lock().unwrap().clone() {
+        let env = vec![format!("PATH={dir}:/usr/bin:/bin")];
+        return (dir, env);
+    }
     let path = aide_proc::shellenv::path();
     let mut env = aide_proc::shellenv::without(&aide_proc::shellenv::environ(), &["PATH"]);
     env.push(format!("PATH={path}"));
@@ -411,13 +416,17 @@ pub(crate) fn gh_check(m: &Value) -> Option<PullRequestCheck> {
 }
 
 #[cfg(all(test, unix))]
-mod tests {
+pub(crate) mod tests {
     use aide_proto::aide::session::v1::{GhStatus, PullRequestCommentKind, PullRequestState, SessionPullRequest};
+
+    /// The folder of a stand-in for the machine's gh (Go's tests replace
+    /// ghEnv).
+    pub(crate) static GH_FOR_TEST: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
     /// `fakeGh`: a gh command line in a folder of its own, answering from
     /// the files beside it, and writing each command it was given to its
     /// log. Canned answers only: it never reaches the network.
-    struct FakeGh {
+    pub(crate) struct FakeGh {
         dir: tempfile::TempDir,
     }
 
@@ -433,7 +442,7 @@ esac
 "#;
 
     impl FakeGh {
-        fn new() -> FakeGh {
+        pub(crate) fn new() -> FakeGh {
             use std::os::unix::fs::PermissionsExt as _;
             let dir = tempfile::tempdir().unwrap();
             let p = dir.path().join("gh");
@@ -442,15 +451,15 @@ esac
             FakeGh { dir }
         }
 
-        fn put(&self, name: &str, content: &str) {
+        pub(crate) fn put(&self, name: &str, content: &str) {
             std::fs::write(self.dir.path().join(name), content).unwrap();
         }
 
-        fn log(&self) -> String {
+        pub(crate) fn log(&self) -> String {
             std::fs::read_to_string(self.dir.path().join("log")).unwrap_or_default()
         }
 
-        fn path(&self) -> String {
+        pub(crate) fn path(&self) -> String {
             self.dir.path().to_string_lossy().into_owned()
         }
 
@@ -464,7 +473,7 @@ esac
         }
     }
 
-    const PR_VIEW: &str = r#"{"number":42,"url":"https://github.com/acme/widget/pull/42","title":"Fix the login page","state":"OPEN","isDraft":true,
+    pub(crate) const PR_VIEW: &str = r#"{"number":42,"url":"https://github.com/acme/widget/pull/42","title":"Fix the login page","state":"OPEN","isDraft":true,
 "reviewDecision":"CHANGES_REQUESTED","headRefOid":"abc123",
 "statusCheckRollup":[
  {"__typename":"CheckRun","name":"unit-tests","workflowName":"CI","status":"COMPLETED","conclusion":"FAILURE","detailsUrl":"https://github.com/acme/widget/actions/runs/1/job/2"},
