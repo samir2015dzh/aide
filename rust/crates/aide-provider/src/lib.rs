@@ -122,5 +122,15 @@ pub use npm::{npm_latest, npm_latest_from};
 #[cfg(feature = "claude")]
 pub mod claude;
 
+#[cfg(any(feature = "omp", feature = "pi", feature = "zcode"))]
+mod cliagent;
 #[cfg(feature = "codex")]
 pub mod codex;
+#[cfg(feature = "omp")]
+pub mod omp;
+#[cfg(feature = "pi")]
+pub mod pi;
+#[cfg(any(feature = "omp", feature = "pi"))]
+mod pirpc;
+#[cfg(feature = "zcode")]
+pub mod zcode;

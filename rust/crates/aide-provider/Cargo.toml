@@ -25,6 +25,12 @@ claude = ["npm", "dep:tempfile", "dep:aes-gcm", "dep:buffa-types", "dep:jiff", "
 codex = ["npm"]
 # The Agent Client Protocol's agents (Go's provider/acp).
 acp = ["serde_json/raw_value", "dep:ruzstd", "dep:sha2", "dep:tempfile", "dep:yaml-rust2"]
+# oh-my-pi (Go's provider/omp) and pi (Go's provider/pi): their CLIs'
+# JSONL rpc protocol over stdio.
+omp = ["serde_json/raw_value"]
+pi = ["serde_json/raw_value"]
+# ZCode (Go's provider/zcode): its app server's JSON-RPC over stdio.
+zcode = ["serde_json/raw_value"]
 
 [dependencies]
 aide-base = { path = "../aide-base" }
