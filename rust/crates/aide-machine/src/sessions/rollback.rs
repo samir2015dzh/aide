@@ -1,7 +1,7 @@
 //! `sessions.go` 2237–2560: the entry points of a rollback (Rollback,
 //! PreviewRollback) and what they read of a session's turns. The plan of
 //! what a rollback does to the worktree, and the reset itself, are M3.3's
-//! and M3.4's (pending_m33, pending_m34).
+//! and M3.4's (pending_m33, workspace.rs).
 
 use aide_proto::aide::session::v1::{
     PreviewRollbackRequest, RollbackPreview, RollbackSessionRequest, RolledBack, TurnCompleted,
@@ -103,7 +103,9 @@ impl Sessions {
             ));
         }
         let (commit, was) = (plan.commit.clone(), plan.was.clone());
-        if let Err(e) = crate::pending_m34::ws_reset(&t.proj.path, id, &plan, req.delete_new_files).await {
+        if let Err(e) =
+            self.ws().reset(&crate::workspace::Ctx::none(), &t.proj.path, id, &plan, req.delete_new_files).await
+        {
             return Err(t.read_err(&commit, plain(format!("roll back the worktree: {}", go_text(&e)))).await);
         }
         if let Err(e) = crate::pending_m33::drop_checkpoints_after(&t.proj.path, id, turn).await {
@@ -112,7 +114,7 @@ impl Sessions {
                 &[("session", id.clone()), ("turn", turn.to_string()), ("err", go_text(&e))],
             );
         }
-        let stat = crate::pending_m34::diff_stat(&t.proj.path, &t.base, &commit).await;
+        let stat = crate::workspace::diff_stat(&t.proj.path, &t.base, &commit).await;
         let (ps, changed) = {
             let mut st = l.mu.lock().unwrap();
             st.rollback = None;
@@ -274,10 +276,10 @@ impl Sessions {
         let (l, proj, id, base, turn, last) = t;
         let t = RollbackTarget { l, proj, id, base, turn, last, held: tx };
         if !self.ws_exists(&t.id)
-            && let Err(e) = crate::pending_m34::ws_restore(&t.proj.path, &t.id).await
+            && let Err(e) = self.ws().restore(&crate::workspace::Ctx::none(), &t.proj.path, &t.id).await
         {
             t.release();
-            return Err(plain(format!("restore the worktree: {}", go_text(&e))));
+            return Err(plain(format!("restore the worktree: {e}")));
         }
         Ok(t)
     }

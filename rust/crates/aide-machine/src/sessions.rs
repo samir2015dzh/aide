@@ -1353,7 +1353,7 @@ impl Sessions {
         if let Some(r) = &repo {
             // Reached now, so that one the machine can't reach fails here;
             // it is cloned or fetched as the session starts.
-            repo_branch = crate::pending_m34::remote_branch(r, &req.base_ref).await?;
+            repo_branch = crate::workspace::remote_branch(r, &req.base_ref).await?;
             base_ref = format!("refs/remotes/origin/{repo_branch}");
             if new_project {
                 self.st.put_project(&proj)?;

@@ -643,7 +643,7 @@ impl Machine {
                 ..Default::default()
             };
             if base {
-                mp.base = crate::pending_m34::project_base(&pr).await;
+                mp.base = crate::workspace::project_base(&pr).await;
             }
             out.projects.push(mp);
         }
