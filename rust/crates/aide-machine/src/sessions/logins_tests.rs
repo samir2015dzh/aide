@@ -216,6 +216,10 @@ async fn claude_relogin() {
 /// env beside it.
 const FROM_ENV: &str = r#"d=$(dirname "$0"); [ -f "$d/env" ] && . "$d/env""#;
 
+fn running(pid: i32) -> bool {
+    unsafe { libc::kill(pid, 0) == 0 }
+}
+
 /// TestAntigravityLoginFromAide (工单 #183): Antigravity's ACP server signs
 /// in from Aide: the address it prints goes to the owner's devices, it
 /// takes no code (it finishes in the browser), it can be cancelled, and
@@ -225,7 +229,8 @@ async fn antigravity_login_from_aide() {
     let w = account_world(FROM_ENV);
     let h = &w.h;
     let env = |text: &str| std::fs::write(w._dir.path().join("env"), text).unwrap();
-    env("export FAKE_ACP_AUTH_WAIT=1\n"); // prints its address, then waits for the owner
+    // Prints its address, then waits for the owner.
+    env("echo $$ >>\"$d/pids\"\nexport FAKE_ACP_AUTH_WAIT=1\n");
     crate::wait_checked(h.n.check_agents(false, crate::AGENTS_ONCE)).await;
 
     let st = h.login(AGY, false, "", false).await.unwrap();
@@ -233,8 +238,12 @@ async fn antigravity_login_from_aide() {
     h.login_until(AGY, "its address", |l| l.url == "https://example.test/login").await;
     let e = h.login(AGY, false, "a-code", false).await.expect_err("a code");
     assert_eq!((&*aide_peer::reason::of(&e), e.code), ("login_no_code", ErrorCode::FailedPrecondition), "{e:?}");
+    let pids = std::fs::read_to_string(w._dir.path().join("pids")).unwrap();
+    let server: i32 = pids.lines().last().unwrap().parse().unwrap();
+    assert!(running(server), "its server");
     h.login(AGY, true, "", false).await.unwrap();
     h.login_until(AGY, "cancelled", |l| l.state == CANCELLED).await;
+    assert!(!running(server), "cancelled, its server still running");
 
     env("export FAKE_ACP_AUTH_WAIT=0\n"); // the owner signs in at once
     h.login(AGY, false, "", false).await.unwrap();
