@@ -361,14 +361,14 @@ class WorkflowContractsTest(unittest.TestCase):
             r, _ = run_tags(bad)
             self.assertNotEqual(r.returncode, 0, f"expected {bad!r} to fail")
 
-    def test_relay_image_rust_tags(self):
-        """The Rust build (工单 #320) goes beside the Go one as <tag>-rust, never as the plain tag."""
+    def test_relay_image_go_tags(self):
+        """The Go build goes beside the Rust one (工单 #320) as <tag>-go, never as the plain tag."""
         text = RELAY_IMAGE_YML.read_text(encoding="utf-8")
-        m = re.search(r"(?ms)^  push-rust:\n.*?^      - id: tags\n.*?^        run: \|\n((?:^          [^\n]*\n)+)", text)
-        self.assertIsNotNone(m, "push-rust tags step missing in relay-image.yml")
-        self.assertRegex(text, r"(?ms)^  push-rust:\n    runs-on: ubuntu-latest\n    continue-on-error: true\n")
-        self.assertIn("file: deploy/relay/Dockerfile.rust", text)
-        self.assertTrue((ROOT / "deploy" / "relay" / "Dockerfile.rust").is_file())
+        m = re.search(r"(?ms)^  push-go:\n.*?^      - id: tags\n.*?^        run: \|\n((?:^          [^\n]*\n)+)", text)
+        self.assertIsNotNone(m, "push-go tags step missing in relay-image.yml")
+        self.assertRegex(text, r"(?ms)^  push-go:\n    runs-on: ubuntu-latest\n    continue-on-error: true\n")
+        self.assertIn("file: deploy/relay/Dockerfile.golang", text)
+        self.assertTrue((ROOT / "deploy" / "relay" / "Dockerfile.golang").is_file())
         script = "\n".join(line[10:] for line in m.group(1).splitlines()) + "\n"
 
         def run_tags(version: str):
@@ -381,11 +381,11 @@ class WorkflowContractsTest(unittest.TestCase):
 
         r, out = run_tags("")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("tag=edge-rust\n", out)
-        self.assertIn("cache=ghcr.io/samir2015dzh/aide-relay:buildcache-rust\n", out)
+        self.assertIn("tag=edge-go\n", out)
+        self.assertIn("cache=ghcr.io/samir2015dzh/aide-relay:buildcache-go\n", out)
         r, out = run_tags("v0.2.42")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("tag=v0.2.42-rust\n", out)
+        self.assertIn("tag=v0.2.42-go\n", out)
         self.assertIn("checkout_ref=refs/tags/v0.2.42\n", out)
         for bad in ("0.2.25", "v0.2.25/../main"):
             r, _ = run_tags(bad)

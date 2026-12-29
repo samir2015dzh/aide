@@ -1,15 +1,29 @@
 name: rust-programs
-# aided, aide and aide-relay in Rust as a release would have them (工单 #320
+# aided, aide and aide-relay in Rust as a release has them (工单 #320
 # S2; scripts/build-programs.sh), for every system a release has: static on
-# Linux, needing nothing installed on Windows. Releases still carry Go's.
+# Linux, needing nothing installed on Windows.
+#   - For a release (release.yml calls it): the programs, which its jobs take
+#     from the run's artifacts.
 #   - By hand: with the Windows and Mac apps carrying them, to try on real
 #     computers. They are this run's artifacts, not a release: nothing
 #     installed takes them, and the next release updates over them.
 #   - On a pull request that changes how they are built: Linux and Windows
 #     only (macOS runners stay out of pull requests; the owner's rule).
 on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+      apps:
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
+      apps:
+        description: the Windows and Mac apps too
+        type: boolean
+        default: true
       version:
         description: the version to build, below the next release's, e.g. v0.2.42-rust1
         type: string
@@ -38,17 +52,17 @@ jobs:
             ~/.cargo/git
           key: rust-programs-${{ runner.os }}-${{ hashFiles('rust/Cargo.lock') }}
           restore-keys: rust-programs-${{ runner.os }}-
-      # As deploy/relay/Dockerfile.rust has them.
+      # As deploy/relay/Dockerfile has them.
       - name: zig and cargo-zigbuild
         run: |
           rustup toolchain install stable --profile minimal && rustup default stable
           rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl
-          v=$(sed -n 's/^ARG ZIG=//p' deploy/relay/Dockerfile.rust) sum=$(sed -n 's/^ARG ZIG_SHA256_amd64=//p' deploy/relay/Dockerfile.rust)
+          v=$(sed -n 's/^ARG ZIG=//p' deploy/relay/Dockerfile) sum=$(sed -n 's/^ARG ZIG_SHA256_amd64=//p' deploy/relay/Dockerfile)
           curl -fsSL -o "$RUNNER_TEMP/zig.tar.xz" "https://ziglang.org/download/$v/zig-x86_64-linux-$v.tar.xz"
           echo "$sum  $RUNNER_TEMP/zig.tar.xz" | sha256sum -c -
           mkdir "$RUNNER_TEMP/zig" && tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP/zig" --strip-components=1
           echo "$RUNNER_TEMP/zig" >> "$GITHUB_PATH"
-          cargo install --locked "$(grep -o 'cargo-zigbuild@[0-9.]*' deploy/relay/Dockerfile.rust)"
+          cargo install --locked "$(grep -o 'cargo-zigbuild@[0-9.]*' deploy/relay/Dockerfile)"
       - run: for arch in amd64 arm64; do scripts/build-programs.sh linux $arch programs; done
       - name: static, and they start
         run: |
@@ -97,7 +111,7 @@ jobs:
           path: programs/
           retention-days: 14
   macos:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name != 'pull_request'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -115,7 +129,7 @@ jobs:
           path: programs/
           retention-days: 14
   windows-app:
-    if: github.event_name == 'workflow_dispatch'
+    if: inputs.apps
     needs: windows
     runs-on: windows-latest
     steps:
@@ -139,7 +153,7 @@ jobs:
           path: dist/Aide-windows-x64-setup.exe
           retention-days: 14
   mac-app:
-    if: github.event_name == 'workflow_dispatch'
+    if: inputs.apps
     needs: macos
     strategy:
       matrix:

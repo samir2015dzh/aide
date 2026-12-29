@@ -71,21 +71,29 @@ jobs:
             false) echo "::error::$TAG is published already; tag a new version"; exit 1 ;;
             *) gh release create "$TAG" --draft --prerelease --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md" ;;
           esac
-  binaries:
+  # The programs, in Rust (工单 #320), for every system: what the jobs below ship.
+  programs:
     needs: notes
+    uses: ./.github/workflows/rust-programs.yml
+    with:
+      version: ${{ github.ref_name }}
+  binaries:
+    needs: [notes, programs]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/download-artifact@v4
         with:
-          go-version-file: go.mod
-      - name: build and sign
+          pattern: programs-*
+          merge-multiple: true
+          path: programs
+      - name: sign
         env:
           RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
         run: |
           umask 077
           printf '%s\n' "$RELEASE_SIGNING_KEY" > /tmp/release.key
-          VERSION=${GITHUB_REF_NAME} RELEASE_SIGNING_KEY_FILE=/tmp/release.key ./scripts/release.sh
+          VERSION=${GITHUB_REF_NAME} RELEASE_SIGNING_KEY_FILE=/tmp/release.key AIDE_PREBUILT="$PWD/programs" ./scripts/release.sh
           rm -f /tmp/release.key
       - run: gh release upload "$TAG" dist/release/* --clobber
   # This version's relay image on ghcr.io (linux/amd64, linux/arm64);
@@ -97,16 +105,17 @@ jobs:
       version: ${{ github.ref_name }}
     secrets: inherit
   windows-app:
-    needs: notes
+    needs: [notes, programs]
     strategy:
       matrix:
         arch: [x64]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/download-artifact@v4
         with:
-          go-version-file: go.mod
+          name: programs-windows
+          path: programs
       # pnpm first, at package.json's packageManager (no version here), so setup-node can cache its store.
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
@@ -127,7 +136,7 @@ jobs:
         run: |
           umask 077
           printf '%s\n' "$RELEASE_SIGNING_KEY" > "$RUNNER_TEMP/release.key"
-          VERSION="${GITHUB_REF_NAME#v}" AIDE_ARCH=${{ matrix.arch }} RELEASE_SIGNING_KEY_FILE="$RUNNER_TEMP/release.key" node apps/desktop/scripts/package-win.mjs
+          VERSION="${GITHUB_REF_NAME#v}" AIDE_ARCH=${{ matrix.arch }} RELEASE_SIGNING_KEY_FILE="$RUNNER_TEMP/release.key" AIDE_PREBUILT="$PWD/programs" node apps/desktop/scripts/package-win.mjs
           rm -f "$RUNNER_TEMP/release.key"
       - name: check the installer
         if: matrix.arch == 'x64'
@@ -139,7 +148,7 @@ jobs:
   # install from and a zip with its feed to update from. Signed with a Developer ID and notarized when the secrets are
   # there; until the owner has an Apple developer account (裁定记录（二）) they are not, and the app is signed ad hoc.
   mac-app:
-    needs: notes
+    needs: [notes, programs]
     strategy:
       matrix:
         arch: [arm64, x64]
@@ -148,9 +157,10 @@ jobs:
       HAS_MAC_CERT: ${{ secrets.MAC_CERT_P12 != '' }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/download-artifact@v4
         with:
-          go-version-file: go.mod
+          name: programs-darwin
+          path: programs
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -187,7 +197,7 @@ jobs:
             export MAC_NOTARIZE_KEY_FILE="$RUNNER_TEMP/notarize.p8"
           fi
           printf '%s\n' "$RELEASE_SIGNING_KEY" > "$RUNNER_TEMP/release.key"
-          VERSION="${GITHUB_REF_NAME#v}" AIDE_ARCH=${{ matrix.arch }} RELEASE_SIGNING_KEY_FILE="$RUNNER_TEMP/release.key" node apps/desktop/scripts/package-mac.mjs
+          VERSION="${GITHUB_REF_NAME#v}" AIDE_ARCH=${{ matrix.arch }} RELEASE_SIGNING_KEY_FILE="$RUNNER_TEMP/release.key" AIDE_PREBUILT="$PWD/programs" node apps/desktop/scripts/package-mac.mjs
           rm -f "$RUNNER_TEMP/notarize.p8" "$RUNNER_TEMP/release.key"
       - run: gh release upload "$TAG" dist/Aide-macos-${{ matrix.arch }}.dmg dist/Aide-macos-${{ matrix.arch }}.zip dist/RELEASES-darwin-${{ matrix.arch }}.json dist/RELEASES-darwin-${{ matrix.arch }}.json.sig --clobber
   # The iPhone app (工单 #232 P2): an unsigned IPA, which people sign with their own certificate to install
@@ -197,13 +207,13 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
+      - run: |
+          rustup toolchain install stable --profile minimal && rustup default stable
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
       - name: build
         run: |
           v="${GITHUB_REF_NAME#v}"
-          VERSION="$v" apps/ios/scripts/build-core.sh
+          AIDE_CORE=rust VERSION="$v" apps/ios/scripts/build-core.sh
           brew install xcodegen
           cd apps/ios && xcodegen generate
           # The bundle's version is numbers only: 0.2.25-rc.1 is 0.2.25.
@@ -234,9 +244,9 @@ jobs:
         shell: bash
         run: |
           echo "cache hit, setup-java (gradle) in android: ${{ steps.setup-java-cache.outputs.cache-hit }}" | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
+      - run: |
+          rustup toolchain install stable --profile minimal && rustup default stable
+          rustup target add aarch64-linux-android x86_64-linux-android
       - name: the NDK, if the runner lacks it
         run: |
           SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
@@ -258,7 +268,7 @@ jobs:
           AIDE_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           AIDE_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           AIDE_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: VERSION="$TAG" apps/android/scripts/build.sh
+        run: AIDE_CORE=rust VERSION="$TAG" apps/android/scripts/build.sh
       - name: the APK's signature
         run: apps/android/scripts/check-signature.sh apps/android/build/Aide-${TAG#v}.apk
       - uses: actions/setup-node@v4
