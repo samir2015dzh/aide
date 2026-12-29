@@ -99,7 +99,7 @@ impl Harness {
         out
     }
 
-    fn user_texts(&self, id: &str) -> Vec<String> {
+    pub(super) fn user_texts(&self, id: &str) -> Vec<String> {
         self.events(id)
             .iter()
             .filter_map(|e| match &e.kind {
