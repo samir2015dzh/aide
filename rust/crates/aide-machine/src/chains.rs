@@ -85,7 +85,7 @@ impl Machine {
         if ids.is_empty() {
             return;
         }
-        crate::pending_m32::ack_handled(self, session, ids);
+        self.ack_handled(session, ids);
     }
 
     /// The messages a turn took that wait for it to end (tests).

@@ -93,3 +93,9 @@ crate::services_m15::unported_rpcs! { "M2.6";
     unary rpc_list_acp_registry(mv1::ListACPRegistryRequest) -> mv1::ListACPRegistryResponse;
     unary rpc_install_acp_registry_agent(mv1::InstallACPRegistryAgentRequest) -> mv1::InstallACPRegistryAgentResponse;
 }
+
+/// `isHiddenLocked` (hiddenagents.go): the owner hid agent here. No agent
+/// is hidden before M2.6.
+pub(crate) fn is_hidden(_n: &crate::Machine, _agent: &str) -> bool {
+    false
+}

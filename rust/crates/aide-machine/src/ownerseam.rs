@@ -289,6 +289,11 @@ impl LocalMachine for Local {
         reveal_independent_round => rpc_reveal_independent_round: mach::RevealIndependentRoundRequest => mach::Room;
     }
 
+    // M3.2: rooms II (roomcheck.go).
+    owner_calls! {
+        check_room_members => rpc_check_room_members: mach::CheckRoomMembersRequest => mach::CheckRoomMembersResponse;
+    }
+
     // ---- M3.x / O1.5: machine features ----
 
     // M3.6: the owner's own machine's work counts, added up in process
