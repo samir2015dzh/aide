@@ -129,8 +129,19 @@ async fn as_go() {
         &["session", "list", "--status=archived"],
     ];
     for args in steps {
-        let (rv, rc, rd) = r.run(args).await;
-        let (gv, gc, gd) = g.run(args).await;
+        let (mut rv, rc, rd) = r.run(args).await;
+        let (mut gv, gc, gd) = g.run(args).await;
+        // The answer to an interrupt has the turn as it ends or as it still
+        // runs, whichever comes first; the wait after it has the end.
+        let racing = args[..2] == ["session", "interrupt"] && rv["ok"] == true && gv["ok"] == true;
+        if racing {
+            for v in [&mut rv, &mut gv] {
+                let s = v["session"].as_object_mut().unwrap();
+                for k in ["last_event_seq", "last_failure", "result", "state", "state_text", "status", "turns"] {
+                    assert!(s.remove(k).is_some(), "{k}: {args:?}\nrust: {rd}\ngo:   {gd}");
+                }
+            }
+        }
         if rv != gv {
             let dir = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
             std::fs::write(dir.join("rust.json"), serde_json::to_string_pretty(&rv).unwrap()).unwrap();
@@ -138,7 +149,9 @@ async fn as_go() {
         }
         assert_eq!(rv, gv, "{args:?}\nrust: {rd}\ngo:   {gd}");
         assert_eq!(rc, gc, "{args:?}\nrust: {rd}\ngo:   {gd}");
-        assert_eq!(common::skeleton(&rd), common::skeleton(&gd), "key order: {args:?}\nrust: {rd}\ngo:   {gd}");
+        if !racing {
+            assert_eq!(common::skeleton(&rd), common::skeleton(&gd), "key order: {args:?}\nrust: {rd}\ngo:   {gd}");
+        }
         if std::env::var("SHOW").is_ok() {
             eprintln!("{args:?} => {rc}\n{rd}");
         }
