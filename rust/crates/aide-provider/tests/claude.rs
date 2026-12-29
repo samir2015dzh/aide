@@ -1040,7 +1040,7 @@ async fn start_lists_session_in_desktop() {
         let p = Provider {
             binary: bin,
             user_dirs: Some(UserDirs { home: s(home), ..Default::default() }),
-            log: Some(Arc::new(|_, _| {})),
+            log: Some(Arc::new(|_, _, _| {})),
             ..Default::default()
         };
         let mut r = start_with(&p, StartSpec { prompt: "hi".into(), env: environ(), ..spec }).await;

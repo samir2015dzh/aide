@@ -47,16 +47,13 @@ pub fn machine_dir(ctx: &Ctx) -> PathBuf {
 /// `providers`: the coding agents; AIDE_FAKE_PROVIDERS=1 replaces them
 /// with a scripted fake, besides the ACP agents given a program (tests
 /// only; it can only be set locally).
-pub fn providers() -> Providers {
-    providers_with(None)
-}
-
-/// `providers`, DSH's with the machine's Native (M5.3: whether a DSH
-/// session runs in DSH Desktop).
-fn providers_with(native: Option<Arc<aide_machine::dshnative::DshNative>>) -> Providers {
+///
+/// They log to log; DSH's comes with the machine's Native (M5.3: whether a
+/// DSH session runs in DSH Desktop).
+pub fn providers(native: Option<Arc<aide_machine::dshnative::DshNative>>, log: aide_machine::Log) -> Providers {
     let path = aide_proc::shellenv::path();
     let mut ps: Providers = BTreeMap::new();
-    ps.insert("claude".into(), Arc::new(aide_provider::claude::Provider::default()));
+    let claude = aide_provider::claude::Provider { log: Some(log), ..Default::default() };
     ps.insert("codex".into(), Arc::new(aide_provider::codex::Provider::default()));
     ps.insert("pi".into(), Arc::new(aide_provider::pi::Provider::default()));
     ps.insert("omp".into(), Arc::new(aide_provider::omp::Provider::default()));
@@ -72,12 +69,13 @@ fn providers_with(native: Option<Arc<aide_machine::dshnative::DshNative>>) -> Pr
         );
     }
     let b = aide_base::brandenv::get("CLAUDE_BIN");
-    if !b.is_empty() {
-        ps.insert(
-            "claude".into(),
-            Arc::new(aide_provider::claude::Provider { path_env: path.clone(), binary: b, ..Default::default() }),
-        );
-    }
+    ps.insert(
+        "claude".into(),
+        Arc::new(match b.is_empty() {
+            true => claude,
+            false => aide_provider::claude::Provider { path_env: path.clone(), binary: b, ..claude },
+        }),
+    );
     if std::env::var("AIDE_FAKE_PROVIDERS").as_deref() == Ok("1") {
         ps = BTreeMap::new();
         ps.insert("claude".into(), Arc::new(aide_provider::fake::Provider));
@@ -121,14 +119,15 @@ pub fn machine_config(ctx: &Ctx) -> Config {
         }
     }
     let native = aide_machine::dshnative::DshNative::new();
+    let log = logger(ctx.bool("verbose"));
     let mut workspace = ctx.str("workspace");
     if workspace.is_empty() {
         workspace = "git".into();
     }
     Config {
         data_dir: machine_dir(ctx),
-        log: Some(logger(ctx.bool("verbose"))),
-        providers: providers_with(Some(native.clone())),
+        log: Some(log.clone()),
+        providers: providers(Some(native.clone()), log),
         dsh_native: Some(native),
         limits: lim,
         workspace_mode: workspace,

@@ -13,9 +13,9 @@ use regex::Regex;
 use serde::{Serialize, Serializer};
 use serde_json::{Map, Value};
 
+use super::Log;
 use super::oscrypt::KeyFn;
 use super::tokencache::{OauthToken, find_token};
-use super::{Level, Log};
 
 /// Default endpoints (undocumented and liable to change; overridable for
 /// tests and in case they move).
@@ -115,9 +115,9 @@ impl UsageReader {
         self.now.as_ref().map_or_else(SystemTime::now, |f| f())
     }
 
-    fn log(&self, line: &str) {
+    fn warn(&self, msg: &str, attr: &str, v: &str) {
         let log = self.log.clone().unwrap_or_else(super::stderr_log);
-        log(Level::Warn, line);
+        log("WARN", msg, &[(attr, v.to_string())]);
     }
 
     fn home(&self) -> String {
@@ -152,15 +152,19 @@ impl UsageReader {
                     // Renewed, but its source did not take it: kept
                     // (with_unsaved).
                     (tok, renew, renew_detail) = (new_tok, "renewed".into(), format!("renew: {e}"));
-                    self.log(&format!(
-                        "Claude usage: renewed the access token but could not save it; it is kept, and saved at a later reading err={e:?}"
-                    ));
+                    self.warn(
+                        "Claude usage: renewed the access token but could not save it; it is kept, and saved at a later reading",
+                        "err",
+                        &e,
+                    );
                 }
                 (_, Some(e)) => {
                     (renew, renew_detail) = ("renew_failed".into(), format!("renew: {e}"));
-                    self.log(&format!(
-                        "Claude usage: could not renew the access token; the owner may need to sign in to Claude Desktop again err={e:?}"
-                    ));
+                    self.warn(
+                        "Claude usage: could not renew the access token; the owner may need to sign in to Claude Desktop again",
+                        "err",
+                        &e,
+                    );
                     if tok.expires_at.is_some_and(|t| t <= now) {
                         // Already expired and it could not be renewed:
                         // nothing to read.
@@ -182,12 +186,10 @@ impl UsageReader {
             Err((parse, e)) => {
                 let detail = join_detail(&e, &renew_detail);
                 let unavailable = if parse {
-                    self.log(&format!(
-                        "Claude usage: the usage endpoint's answer could not be parsed detail={detail:?}"
-                    ));
+                    self.warn("Claude usage: the usage endpoint's answer could not be parsed", "detail", &detail);
                     "parse_error"
                 } else {
-                    self.log(&format!("Claude usage: the usage endpoint failed detail={detail:?}"));
+                    self.warn("Claude usage: the usage endpoint failed", "detail", &detail);
                     "api_error"
                 };
                 Usage { unavailable: unavailable.into(), fetched_at: Some(now), renew, detail, ..Default::default() }
