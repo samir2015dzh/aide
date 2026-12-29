@@ -7,7 +7,7 @@ use crate::cobra::{self, Cmd, Refusal, Step};
 use crate::errors::{EXIT_GENERIC, EXIT_OK, EXIT_USAGE, Failure, Result, canceled};
 use crate::flags::{self, Parsed, usage};
 use crate::json::Json;
-use crate::{cmd_auth, cmd_machine, cmd_message, cmd_projects, cmd_roster, cmd_session, lang, link};
+use crate::{cmd_auth, cmd_login, cmd_machine, cmd_message, cmd_projects, cmd_roster, cmd_session, lang, link};
 
 /// Runs one command (args without "aide", e.g. "session", "get", "s_..."),
 /// for opts.identity, with JSON output: the command's document and its exit
@@ -147,6 +147,8 @@ async fn run(a: &mut App, root: &Cmd, args: &[String]) -> Result<()> {
 async fn command(a: &mut App, p: &Parsed) -> Result<()> {
     let path: Vec<&str> = p.path.split(' ').skip(1).collect();
     match path[..] {
+        ["login"] | ["auth", "login"] => Box::pin(cmd_login::login(a, p)).await,
+        ["auth", "logout"] => Box::pin(cmd_login::logout(a)).await,
         ["auth", "status"] => Box::pin(cmd_auth::status(a)).await,
         ["project", "list"] => Box::pin(cmd_projects::project_list(a, p)).await,
         ["agent", "list"] => Box::pin(cmd_projects::agent_list(a, p)).await,
