@@ -1,9 +1,12 @@
 //! aide-agy against Go's internal/agyignore and internal/agytools: the Go
 //! helper (`testdata/goagy`, built from those packages) answers each case,
 //! and the Rust answer must be the same byte for byte: the rules' verdicts,
-//! slimmed text and its accounting, and batch_search's text, error and
-//! ignore traces on one workspace.
+//! slimmed text and its accounting, the tools' definitions as an MCP client
+//! lists them, and each tool's text, error and ignore traces on one
+//! workspace (rebuilt before each apply_edits run, Go's and Rust's, and the
+//! files it leaves compared too).
 
+use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
@@ -219,6 +222,31 @@ fn slim_matches_go() {
     }
 }
 
+// --- tools/list ---
+
+#[test]
+fn tool_definitions_match_go() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut go = GoAgy::start(dir.path());
+    let want = go.ask(&json!({"fn": "tools"}));
+    let want: BTreeMap<String, Value> = want
+        .as_array()
+        .expect("tools")
+        .iter()
+        .map(|t| {
+            let name = t["name"].as_str().unwrap().to_string();
+            (name, json!({"title": t["title"], "description": t["description"], "inputSchema": t["inputSchema"]}))
+        })
+        .collect();
+    let got: BTreeMap<String, Value> = agytools::tools()
+        .into_iter()
+        .map(|t| {
+            (t.name.to_string(), json!({"title": t.title, "description": t.description, "inputSchema": t.input_schema}))
+        })
+        .collect();
+    assert_eq!(got, want);
+}
+
 // --- the tools on a workspace ---
 
 /// The workspace every tool case runs on, rebuilt from nothing.
@@ -336,6 +364,44 @@ fn fixture(root: &Path) {
     write(&w, "src/main.go", std::fs::read_to_string(w.join("src/main.go")).unwrap() + "// changed\n");
 }
 
+/// Every file under the workspace: its bytes and mode (links: their target).
+fn snapshot(root: &Path) -> BTreeMap<String, String> {
+    fn walk(base: &Path, dir: &Path, out: &mut BTreeMap<String, String>) {
+        let mut ents: Vec<_> = std::fs::read_dir(dir).unwrap().flatten().collect();
+        ents.sort_by_key(|e| e.file_name());
+        for e in ents {
+            let p = e.path();
+            let rel = p.strip_prefix(base).unwrap().to_string_lossy().into_owned();
+            if rel == ".git" {
+                continue;
+            }
+            let md = std::fs::symlink_metadata(&p).unwrap();
+            #[cfg(unix)]
+            let mode = {
+                use std::os::unix::fs::PermissionsExt;
+                md.permissions().mode() & 0o777
+            };
+            #[cfg(not(unix))]
+            let mode = 0;
+            if md.file_type().is_symlink() {
+                out.insert(rel, format!("link {}", std::fs::read_link(&p).unwrap().display()));
+            } else if md.is_dir() {
+                out.insert(rel.clone(), format!("dir {mode:o}"));
+                walk(base, &p, out);
+            } else {
+                out.insert(rel, format!("{mode:o} {:?}", String::from_utf8_lossy(&std::fs::read(&p).unwrap())));
+            }
+        }
+    }
+    let mut out = BTreeMap::new();
+    walk(root, root, &mut out);
+    out
+}
+
+fn mask_ms(s: &str) -> String {
+    regex::Regex::new(r"(in|after) \d+ms\]").unwrap().replace_all(s, "$1 Nms]").into_owned()
+}
+
 fn rust_call(root: &Path, tool: &str, args: &str, verify: bool) -> Value {
     let traces = Arc::new(Mutex::new(Vec::<String>::new()));
     let t2 = traces.clone();
@@ -361,6 +427,15 @@ fn go_call(go: &mut GoAgy, root: &Path, tool: &str, args: &str, verify: bool) ->
         "fn": "call", "tool": tool, "in": args, "verify": verify,
         "work": s(&root.join("ws")), "proj": s(&root.join("proj")),
     }))
+}
+
+fn masked(mut v: Value) -> Value {
+    for k in ["text", "err"] {
+        if let Some(t) = v[k].as_str() {
+            v[k] = json!(mask_ms(t));
+        }
+    }
+    v
 }
 
 fn read_only_cases(tool: &str, cases: &[String], utf8_only: &[String]) {
@@ -498,4 +573,173 @@ fn batch_search_matches_go() {
         ),
     ];
     read_only_cases("batch_search", &cases, &slimmed);
+}
+
+#[test]
+fn quick_outline_matches_go() {
+    let p = |paths: Value| json!({"paths": paths}).to_string();
+    let files = [
+        "src/main.go",
+        "web/app.tsx",
+        "py/tool.py",
+        "lib/core.rs",
+        "java/Main.java",
+        "c/x.c",
+        "kt/Svc.kt",
+        "swift/A.swift",
+        "dart/a.dart",
+        "docs/guide.md",
+        "conf/app.yaml",
+        "conf/pkg.json",
+        "scripts/run.sh",
+        ".bashrc",
+        "Makefile",
+        "crlf.txt",
+        "unicode.txt",
+        "empty.txt",
+        "nonl.txt",
+        "bin/blob.bin",
+        "enc/utf16.txt",
+        "enc/bad.txt",
+        "ctrl.txt",
+        "secret/hidden.txt",
+        "logs/a.log",
+        "big/big.txt",
+        "link.txt",
+        "missing.go",
+    ];
+    let mut cases: Vec<String> = files.iter().map(|f| p(json!([f]))).collect();
+    cases.extend([
+        p(json!(files[..14])),
+        p(json!(files)),
+        p(json!(["."])),
+        p(json!(["src", "docs", "conf"])),
+        p(json!(["secret"])),
+        p(json!(["node_modules"])),
+        p(json!(["linkdir"])),
+        p(json!(["src/main.go", "./src/main.go"])),
+        p(json!([])),
+        p(json!([""])),
+        p(json!(["../x"])),
+        p(json!((0..41).map(|i| format!("f{i}")).collect::<Vec<_>>())),
+        p(json!((0..40).map(|_| "src").collect::<Vec<_>>())),
+        r#"{"paths":"src/main.go"}"#.into(),
+        r#"{"outlines":"[\"py/tool.py\",\"lib/core.rs\"]"}"#.into(),
+        r#"{"files":["docs/guide.md"]}"#.into(),
+        r#"{"paths":null,"files":"c/x.c"}"#.into(),
+        r#"{"paths":"[1]"}"#.into(),
+        r#"{"paths":"[\"x\""}"#.into(),
+        r#"{"paths":[1,"a",true]}"#.into(),
+        r#"{"paths":{"a":1}}"#.into(),
+        r#"{}"#.into(),
+        r#"[]"#.into(),
+        r#"{"paths":["a"]"#.into(),
+    ]);
+    read_only_cases("quick_outline", &cases, &[]);
+}
+
+#[test]
+fn apply_edits_matches_go() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut go = GoAgy::start(root);
+    let e = |edits: Value| json!({"edits": edits}).to_string();
+    let h = |t: &str, r: &str| json!({"target": t, "replacement": r});
+    let cases: Vec<(String, bool)> = vec![
+        (e(json!([{"path": "src/main.go", "hunks": [h("func main() {", "func main() { // edited")]}])), false),
+        (e(json!([{"path": "crlf.txt", "hunks": [h("needle crlf\nthird", "one\ntwo\nthree")]}])), false),
+        (e(json!([{"path": "mixed.txt", "hunks": [h("b\nc", "B\nC\nX"), h("d\n", "D\r\n")]}])), false),
+        (e(json!([{"path": "dup.txt", "hunks": [{"target": "same", "replacement": "SAME", "replace_all": true}]}])), false),
+        (e(json!([{"path": "dup.txt", "hunks": [h("same", "x")]}])), false),
+        (e(json!([{"path": "dup.txt", "hunks": [{"target": "same", "replacement": "x", "start_line": 3, "end_line": 3}]}])), false),
+        (e(json!([{"path": "dup.txt", "hunks": [{"target": "same", "replacement": "x", "start_line": 2}]}])), false),
+        (e(json!([{"path": "dup.txt", "hunks": [{"target": "other", "replacement": "x", "start_line": 4, "end_line": 4}]}])), false),
+        (e(json!([{"path": "big/big.txt", "hunks": [{"target": "row 700 ", "replacement": "ROW ", "start_line": 640, "end_line": 645}]}])), false),
+        (e(json!([{"path": "big/big.txt", "hunks": [{"target": "row 700 ", "replacement": "ROW ", "start_line": 10, "end_line": 20}]}])), false),
+        (e(json!([{"path": "big/big.txt", "hunks": [{"target": "row 700 padpad needle 2100\nrow 701 WRONG", "replacement": "x", "start_line": 690}]}])), false),
+        (e(json!([{"path": "big/big.txt", "hunks": [{"target": "no such text at all", "replacement": "x", "end_line": 900}]}])), false),
+        (e(json!([{"path": "big/big.txt", "hunks": [{"target": "row 7", "replacement": "x", "start_line": 5000}]}])), false),
+        (e(json!([{"path": "py/tool.py", "hunks": [h("class Tool(Base):\n    '''Doc!'''", "x")]}])), false),
+        (e(json!([{"path": "py/tool.py", "hunks": [h("def top_level(x: int = 2) -> str:\n    # needle in comment\n    return str(y)", "x")]}])), false),
+        (e(json!([{"path": "lib/core.rs", "hunks": [h("Engine", "x")]}])), false),
+        (e(json!([{"path": "lib/core.rs", "hunks": [h("pub trait Run {", "pub trait Run2 {"), h("pub trait Run {\n    fn run", "x")]}])), false),
+        (e(json!([{"path": "new/dir/a.txt", "create": "hello\n"}, {"path": "new/b.txt", "create": ""}])), false),
+        (e(json!([{"path": "nonl.txt", "create": "replaced\n"}])), false),
+        (e(json!([{"path": "nonl.txt", "create": "replaced\n", "overwrite": true}])), false),
+        (e(json!([{"path": "crlf.txt", "create": "new\r\ncontent\r\n", "overwrite": true}])), false),
+        (e(json!([{"path": "exec.sh", "create": "#!/bin/sh\necho new\n", "overwrite": true}])), false),
+        (e(json!([{"path": "exec.sh", "hunks": [h("old", "new")]}, {"path": "exec.sh", "hunks": [h("#!/bin/sh", "#!/bin/bash")]}])), false),
+        (e(json!([{"path": "exec.sh", "hunks": [h("old", "old")]}])), false),
+        (e(json!([{"path": "src", "create": "x", "overwrite": true}])), false),
+        (e(json!([{"path": "bin/blob.bin", "hunks": [h("needle", "x")]}])), false),
+        (e(json!([{"path": "bin/blob.bin", "create": "x", "overwrite": true}])), false),
+        (e(json!([{"path": "enc/utf16.txt", "hunks": [h("n", "x")]}])), false),
+        (e(json!([{"path": "enc/bad.txt", "hunks": [h("bad", "x")]}])), false),
+        (e(json!([{"path": "enc/bad.txt", "create": "x", "overwrite": true}])), false),
+        (e(json!([{"path": "link.txt", "hunks": [h("needle", "x")]}])), false),
+        (e(json!([{"path": "linkdir/o.txt", "hunks": [h("needle", "x")]}])), false),
+        (e(json!([{"path": "linkdir/new.txt", "create": "x"}])), false),
+        (e(json!([{"path": ".git/config", "create": "x", "overwrite": true}])), false),
+        (e(json!([{"path": "a/.GIT/x", "create": "x"}])), false),
+        (e(json!([{"path": "../escape.txt", "create": "x"}])), false),
+        (e(json!([{"path": "missing.txt", "hunks": [h("a", "b")]}])), false),
+        (e(json!([{"path": "  "}, {"path": "src/main.go"}, {"path": "src/main.go", "create": "x", "hunks": [h("a", "b")]}])), false),
+        (e(json!([{"path": "nonl.txt", "hunks": [h("", "x"), {"target": "no", "replacement": "x", "start_line": -1}, {"target": "no", "replacement": "x", "start_line": 3, "end_line": 2}, h("a\u{0}", "x")]}])), false),
+        (e(json!([{"path": "new.txt", "create": "a\u{0}b"}])), false),
+        (e(json!([{"path": "nonl.txt", "create": "x"}, {"path": "nonl.txt", "hunks": [h("no", "x")]}])), false),
+        (e(json!([])), false),
+        (e(json!((0..51).map(|i| json!({"path": format!("f{i}.txt"), "create": "x"})).collect::<Vec<_>>())), false),
+        (e(json!([{"path": "unicode.txt", "hunks": [h("中文", "汉字"), h("ſtraße", "strasse")]}])), false),
+        (e(json!([{"path": "src/main.go", "hunks": [h("func main() {", "func main() {")]}, {"path": "new.txt", "create": "n"}])), false),
+        (json!({"edits": [{"path": "dup.txt", "hunks": [h("other", "x")]}], "dry_run": true}).to_string(), false),
+        (json!({"edits": [{"path": "dup.txt", "hunks": [h("other", "x")]}], "dryRun": true, "verify": "echo hi"}).to_string(), true),
+        (json!({"edits": [{"path": "dup.txt", "hunks": [h("other", "x")]}], "verify": "echo hi"}).to_string(), false),
+        (json!({"edits": [{"path": "dup.txt", "hunks": [h("other", "x")]}], "verify": "echo out; echo err >&2; printf '%s' \"$CI\""}).to_string(), true),
+        (json!({"edits": [{"path": "dup.txt", "hunks": [h("other", "x")]}], "verify": "cat dup.txt; exit 3", "verify_timeout_sec": 9999}).to_string(), true),
+        (json!({"edits": [{"path": "dup.txt", "hunks": [h("other", "x")]}], "verify": "true", "verifyTimeoutSec": -5}).to_string(), true),
+        (json!({"edits": [{"path": "dup.txt", "hunks": [h("other", "x")]}], "verify": "   "}).to_string(), false),
+        (json!({"edits": [{"path": "dup.txt", "hunks": [h("other", "x")]}], "verify": "seq 1 3000"}).to_string(), true),
+        // The forms edits come in.
+        (json!({"edits": json!([{"path": "dup.txt", "hunks": [h("other", "x")]}]).to_string()}).to_string(), false),
+        (json!({"edits": " [] "}).to_string(), false),
+        (json!({"edits": ""}).to_string(), false),
+        (json!({"edits": "[{"}).to_string(), false),
+        (json!({"edits": "{}"}).to_string(), false),
+        (r#"{"edits":null}"#.into(), false),
+        (r#"{}"#.into(), false),
+        (r#"{"edits":{}}"#.into(), false),
+        (r#"{"edits":7}"#.into(), false),
+        (r#"{"edits":[7]}"#.into(), false),
+        (r#"{"edits":[{"path":3}]}"#.into(), false),
+        (r#"{"edits":[{"PATH":"dup.txt","Hunks":[{"old_string":"other","new_string":"x"}]}]}"#.into(), false),
+        (r#"{"edits":[{"path":"dup.txt","hunks":[{"oldText":"other","newText":"y","replaceAll":"no"}]}]}"#.into(), false),
+        (r#"{"edits":[{"path":"dup.txt","hunks":[{"target":"other","replacement":"y","start_line":1.5}]}]}"#.into(), false),
+        (r#"{"edits":[{"path":"dup.txt","hunks":{"target":"x"}}]}"#.into(), false),
+        (r#"{"edits":[{"path":"dup.txt","hunks":[null,{"target":"other","replacement":"z"}]}]}"#.into(), false),
+        (r#"{"edits":[{"path":"n.txt","create":5}]}"#.into(), false),
+        (r#"{"edits":[{"path":"n.txt","create":null,"overwrite":"x"}]}"#.into(), false),
+        (r#"{"edits":[{"path":"dup.txt","hunks":[{"target":"other","replacement":"q"}]}],"dry_run":"x"}"#.into(), false),
+        (r#"{"edits":[],"verify":1}"#.into(), false),
+        (r#"{"edits":[],"verify_timeout_sec":"1"}"#.into(), false),
+        (r#"[1]"#.into(), false),
+        (r#"{"edits":[1}"#.into(), false),
+    ];
+    for (args, verify) in &cases {
+        fixture(root);
+        let want = masked(go_call(&mut go, root, "apply_edits", args, *verify));
+        let want_files = snapshot(&root.join("ws"));
+        fixture(root);
+        let got = masked(rust_call(root, "apply_edits", args, *verify));
+        let got_files = snapshot(&root.join("ws"));
+        assert_eq!(
+            got,
+            want,
+            "apply_edits {args}\n--- rust:\n{}\n{}\n--- go:\n{}\n{}",
+            got["text"].as_str().unwrap_or(""),
+            got["err"].as_str().unwrap_or(""),
+            want["text"].as_str().unwrap_or(""),
+            want["err"].as_str().unwrap_or("")
+        );
+        assert_eq!(got_files, want_files, "files after apply_edits {args}");
+    }
 }

@@ -73,7 +73,6 @@ pub(crate) fn base(p: &str) -> String {
 }
 
 /// `filepath.Ext`.
-#[allow(dead_code)] // apply_edits' and quick_outline's (M5.1b)
 pub(crate) fn ext(p: &str) -> &str {
     let b = p.as_bytes();
     let mut i = b.len();

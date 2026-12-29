@@ -387,7 +387,6 @@ pub(crate) fn kind(v: &Val) -> &'static str {
 /// Where a type error happened: at the top, an element of a top-level
 /// slice, or a field of such an element.
 #[derive(Clone, Copy)]
-#[allow(dead_code)] // apply_edits' and quick_outline's (M5.1b)
 pub(crate) enum At<'a> {
     Top,
     Elem(usize),
