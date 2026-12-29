@@ -8,7 +8,7 @@
 
 use std::collections::HashSet;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime};
 
 use aide_proto::aide::machine::v1::{AgentStatus, ClaudeDesktop, MachineStatus, SelfUpdate, SignInSeen};
 use aide_provider::{Info, Problem};
@@ -44,15 +44,8 @@ pub async fn wait_checked(mut c: Checked) {
 
 /// A time as a protobuf Timestamp.
 pub(crate) fn timestamp(t: SystemTime) -> Timestamp {
-    let (seconds, nanos) = match t.duration_since(UNIX_EPOCH) {
-        Ok(d) => (d.as_secs() as i64, d.subsec_nanos() as i32),
-        Err(e) => {
-            let d = e.duration();
-            let (s, n) = (d.as_secs() as i64, d.subsec_nanos() as i32);
-            if n == 0 { (-s, 0) } else { (-s - 1, 1_000_000_000 - n) }
-        }
-    };
-    Timestamp { seconds, nanos, ..Default::default() }
+    let (seconds, nanos) = aide_base::unixtime::to_unix(t);
+    Timestamp { seconds, nanos: nanos as i32, ..Default::default() }
 }
 
 pub(crate) use aide_cli::public::platform;

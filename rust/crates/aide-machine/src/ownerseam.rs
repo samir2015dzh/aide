@@ -409,7 +409,7 @@ impl LocalMachine for Local {
                 id,
                 grant_id: c.grant_id,
                 label: c.label,
-                seen: (c.seen > 0).then(|| std::time::UNIX_EPOCH + std::time::Duration::from_secs(c.seen as u64)),
+                seen: (c.seen > 0).then(|| aide_base::unixtime::from_unix(c.seen, 0)),
             })
             .collect()
     }

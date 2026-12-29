@@ -9,7 +9,7 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime};
 
 use aide_proto::aide::identity::v1::{AgentSpeed, Workspace};
 use aide_proto::aide::session::v1::{
@@ -304,27 +304,16 @@ fn closed() -> crate::Error {
 
 /// Unix seconds of t, before 1970 too (Go's `Time.Unix`).
 pub(crate) fn unix(t: SystemTime) -> i64 {
-    match t.duration_since(UNIX_EPOCH) {
-        Ok(d) => d.as_secs() as i64,
-        Err(e) => {
-            let d = e.duration();
-            -(d.as_secs() as i64) - i64::from(d.subsec_nanos() > 0)
-        }
-    }
+    aide_base::unixtime::to_unix(t).0
 }
 
 /// `time.Unix(s, 0)`.
 pub(crate) fn from_unix(s: i64) -> SystemTime {
-    if s >= 0 { UNIX_EPOCH + Duration::from_secs(s as u64) } else { UNIX_EPOCH - Duration::from_secs(s.unsigned_abs()) }
+    aide_base::unixtime::from_unix(s, 0)
 }
 
 /// Go's zero `time.Time` (year 1), which a row never stamped holds.
-pub(crate) fn go_zero_time() -> SystemTime {
-    from_unix(GO_ZERO_UNIX)
-}
-
-/// `time.Time{}.Unix()`.
-pub(crate) const GO_ZERO_UNIX: i64 = -62135596800;
+pub(crate) use aide_base::unixtime::{GO_ZERO as GO_ZERO_UNIX, go_zero as go_zero_time};
 
 pub(crate) fn now_unix() -> i64 {
     unix(SystemTime::now())

@@ -73,7 +73,7 @@ fn parse_reset_time(s: &str) -> Option<SystemTime> {
         return None;
     }
     let secs = super::days_from_civil(y, m, d) * 86_400 + h * 3600 + mi * 60;
-    Some(SystemTime::UNIX_EPOCH + Duration::from_secs(u64::try_from(secs).ok()?))
+    (secs >= 0).then(|| aide_base::unixtime::from_unix(secs, 0))
 }
 
 /// `spelledDuration`: a duration in words ("4 days, 23 hours", "1 minute,

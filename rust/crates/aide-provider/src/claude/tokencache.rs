@@ -11,7 +11,7 @@
 
 use std::path::Path;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use base64::Engine;
 use serde_json::{Map, Value};
@@ -420,8 +420,7 @@ fn reseal(key: &[u8], cache: Map<String, Value>, original: &str) -> Value {
 pub(super) fn ms_time(ms: i64) -> Option<SystemTime> {
     match ms {
         0 => None,
-        ms if ms > 0 => Some(UNIX_EPOCH + Duration::from_millis(ms as u64)),
-        ms => UNIX_EPOCH.checked_sub(Duration::from_millis(ms.unsigned_abs())),
+        ms => Some(aide_base::unixtime::from_unix(ms.div_euclid(1000), ms.rem_euclid(1000) as u32 * 1_000_000)),
     }
 }
 
