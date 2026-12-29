@@ -1,6 +1,5 @@
-//! projectname_test.go: TestFolderOf, TestProjectFolderName and
-//! TestProjectNamesSetRight (TestProjectDSHPreset needs sessions: M1.4),
-//! and the folder helpers of projectmerge.go.
+//! projectname_test.go (TestProjectDSHPreset is in
+//! sessions/settings_tests.rs), and the folder helpers of projectmerge.go.
 
 use aide_identity::pb::__buffa::oneof::admin_command::Command;
 use aide_identity::pb::{AddProject, AdminCommand, Workspace};
@@ -9,6 +8,7 @@ use buffa::EnumValue;
 use super::*;
 use crate::machine::test_machine;
 
+/// TestFolderOf.
 #[test]
 fn folder_of_paths() {
     for (path, want) in [

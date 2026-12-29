@@ -1,6 +1,4 @@
-//! roots_test.go: TestInRoot, TestCheckRoots and TestWorkspaceRoots (the
-//! parts of M1.1: ListFolders and FindRepos come with the folder service,
-//! TestExecInRoots with exec).
+//! roots_test.go.
 
 use std::path::Path;
 
@@ -16,6 +14,7 @@ fn s(p: &Path) -> String {
     p.to_string_lossy().into_owned()
 }
 
+/// TestInRoot.
 #[test]
 fn in_roots() {
     let sep = MAIN_SEPARATOR.to_string();
@@ -35,7 +34,7 @@ fn in_roots() {
     }
 }
 
-/// check_roots lets in what is inside a root, by its real path: neither
+/// TestCheckRoots: check_roots lets in what is inside a root, by its real path: neither
 /// ".." nor a link leads out, and no roots is anywhere.
 #[test]
 fn check_roots_by_real_path() {
@@ -78,15 +77,18 @@ fn check_roots_by_real_path() {
     }
 }
 
-/// The roots fence what the owner's devices make projects of; projects
-/// added before stay, named.
+/// TestWorkspaceRoots: the roots fence what the owner's devices browse and
+/// make projects of; projects added before stay, named.
 #[tokio::test]
 async fn workspace_roots() {
     let home = tempfile::tempdir().unwrap();
     let code = home.path().join("code");
     let other = home.path().join("other");
-    std::fs::create_dir_all(code.join("app")).unwrap();
-    std::fs::create_dir_all(&other).unwrap();
+    std::fs::create_dir_all(code.join("app").join(".git")).unwrap();
+    std::fs::create_dir_all(other.join(".git")).unwrap();
+    let home_dir = s(home.path());
+    let folders = |n: &Machine, p: &str| crate::setup::list_folders_in(&home_dir, &n.workspace_roots(), p, false);
+    let repos = |n: &Machine| crate::setup::find_repos_in(&home_dir, &n.workspace_roots());
     let (_dir, n) = test_machine();
     let add = |id: &str, path: String| {
         let n = n.clone();
@@ -117,6 +119,8 @@ async fn workspace_roots() {
     // None set: anywhere, as before.
     assert!(n.workspace_roots().is_empty());
     add("old", s(&other)).await.unwrap();
+    folders(&n, &s(&other)).unwrap();
+    assert_eq!(repos(&n).len(), 2, "repositories without roots");
 
     let e = set_roots(vec![s(&home.path().join("nowhere"))]).await.unwrap_err();
     assert_eq!(e.code, ErrorCode::InvalidArgument);
@@ -130,6 +134,16 @@ async fn workspace_roots() {
     assert!(out.len() == 1 && out[0].starts_with("old ("), "{out:?}");
     assert_eq!(n.st.projects().unwrap().len(), 1, "the project from before stays");
 
+    let found: Vec<String> = repos(&n).into_iter().map(|r| r.path).collect();
+    assert_eq!(found, [format!("~{MAIN_SEPARATOR}code{MAIN_SEPARATOR}app")], "repositories in the roots");
+    for p in [&*s(&other), "~"] {
+        assert!(is_outside_roots(&folders(&n, p).unwrap_err()), "listing {p}, outside");
+    }
+    let first = folders(&n, "").unwrap();
+    assert!(
+        first.full_path == real_code && first.folders.len() == 1 && first.folders[0].name == "app",
+        "the first place to list is the first root: {first:?}"
+    );
     add("new", s(&code.join("app"))).await.unwrap();
     for p in [s(&other), s(&code.join("app").join("..").join("..").join("other"))] {
         let e = add("bad", p.clone()).await.unwrap_err();
@@ -149,4 +163,32 @@ fn error_info_round_trip() {
     let other =
         connectrpc::ConnectError::new(ErrorCode::PermissionDenied, "x").with_detail(error_info("OTHER", "aide"));
     assert!(!is_outside_roots(&other));
+}
+
+/// TestExecInRoots: a command starts only inside the roots, and a refused
+/// one is in the ops log.
+#[tokio::test]
+async fn exec_in_roots() {
+    use aide_proto::aide::machine::v1::{ExecOutcome, ExecRequest};
+    let (_dir, n) = test_machine();
+    let (root, out) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let c = SetWorkspaceRoots { roots: vec![s(root.path())], ..Default::default() };
+    n.exec_admin(&AdminCommand { command: Some(Command::SetWorkspaceRoots(Box::new(c))), ..Default::default() })
+        .await
+        .unwrap();
+    let g = aide_identity::pb::Grant { machine_exec: true, ..Default::default() };
+    let bot = crate::sessions::Principal::client("c_bot", g);
+    let run = async |dir: &Path| {
+        let req = ExecRequest { command: "exit 0".into(), workdir: s(dir), ..Default::default() };
+        n.exec(Some(&bot), &req).await
+    };
+    run(root.path()).await.unwrap();
+    assert!(is_outside_roots(&run(out.path()).await.unwrap_err()));
+    let r = n.exec_log().unwrap().records.remove(0);
+    assert!(
+        r.outcome == ExecOutcome::EXEC_OUTCOME_REFUSED
+            && r.reason.contains("workspace roots")
+            && r.workdir == s(out.path()),
+        "logged: {r:?}"
+    );
 }

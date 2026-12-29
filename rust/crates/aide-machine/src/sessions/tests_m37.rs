@@ -402,8 +402,8 @@ async fn start_on_its_way_when_merged() {
 }
 
 /// TestMergeWhileTurnsRun (工单 #298): a merge while turns run in both
-/// projects loses no turn; every session is the kept project's. (Its work
-/// counts' part needs the work queries, M2.6's machine side.)
+/// projects loses no turn; every session is the kept project's, and so is
+/// the work counted.
 #[tokio::test]
 async fn merge_while_turns_run() {
     let (h, _dir) = merge_harness(Vec::new());
@@ -432,4 +432,10 @@ async fn merge_while_turns_run() {
         assert_eq!(h.n.st.session(id).unwrap().unwrap().project_id, "acme-2");
     }
     assert_eq!(turns, 8);
+    h.s().sync(crate::writer::WriteOp::default()).await.unwrap();
+    assert_eq!(crate::work::tests::work_keys(&h.n.st), ["c_test/fake/acme-2"]);
+    // Since yesterday, for turns over midnight.
+    let day = (jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24)).strftime("%Y-%m-%d").to_string();
+    let got = crate::work::tests::count_work(&h.n.st, "UTC", &day, 2, false);
+    assert_eq!((got.turns, got.sessions), (8, 6), "{got:?}");
 }

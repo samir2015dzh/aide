@@ -1,6 +1,6 @@
 //! sessions_test.go's tests that need no running turn (start, the queue,
 //! principals, what the store keeps of the messages waiting), with the fake
-//! provider. Those that run a turn come with M1.6's prepare.
+//! provider. Those that run a turn are in tests_m16.rs.
 
 use std::sync::Arc;
 use std::time::Duration;

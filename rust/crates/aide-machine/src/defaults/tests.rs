@@ -1,10 +1,7 @@
 //! defaults_test.go, as far as it needs no sessions: setting and refusing
 //! defaults, the default workspace, what an ACP agent offered (kept, read
-//! back, given way to), and the checks a session's start makes. The tests
-//! that start sessions (TestAgentDefaults' starts, TestSessionModel,
-//! TestModelAndEffort, TestACPOffers, TestModesBeforeASession) come with
-//! M1.4's harness; TestKeptOffersFromBefore's renaming with M2.4's
-//! NormalizeModels.
+//! back, given way to), and the checks a session's start makes. Those that
+//! start sessions are in sessions/settings_tests.rs.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -333,4 +330,49 @@ fn checks_of_a_start() {
         by_source(&[Model { source: "a · b".into(), ..Default::default() }, Model::default()]),
         "map[-:1 a:1 b:1]"
     );
+}
+
+/// TestKeptOffersFromBefore (工单 #117): what DSH offered as an earlier
+/// Aide kept it (each earlier format) is read as it is listed now, both
+/// lines said, without waiting for a new session; kept again, it is kept
+/// as now.
+#[test]
+fn kept_offers_from_before() {
+    let (_dir, n) = test_machine_with(agents(&["deepseek"]));
+    let key = format!("{K_AGENT_OFFERS}deepseek");
+    let read_again = |kept: &str| {
+        n.st.set(&key, kept.as_bytes()).unwrap();
+        n.mu.lock().unwrap().offers.clear();
+        n.load_defaults(); // as when aided starts again
+        n.mu.lock().unwrap().offers["deepseek"].models.clone()
+    };
+    let want = [
+        Model {
+            id: r#"["deepseek","deepseek-v4-flash"]"#.into(),
+            name: "DeepSeek · deepseek-v4-flash".into(),
+            source: "DeepSeek · DeepSeek Account".into(),
+            efforts: Some(vec!["high".into()]),
+            ..Default::default()
+        },
+        Model {
+            id: r#"["deepseek-account","deepseek-v4-pro"]"#.into(),
+            name: "DeepSeek · deepseek-v4-pro".into(),
+            source: "DeepSeek Account".into(),
+            ..Default::default()
+        },
+    ];
+    assert_eq!(read_again(BEFORE), want);
+    let listed = with_offers(&n.mu.lock().unwrap(), "deepseek", Info::default()).models;
+    assert_eq!(listed, want, "what its status lists");
+    // Format 2: names of the market.
+    let fmt2 = r#"{"Models":[{"ID":"[\"deepseek\",\"deepseek-v4-flash\"]","Name":"DeepSeek-V4.1-Flash","Source":"DeepSeek · DeepSeek Account","Efforts":["high"]},{"ID":"[\"deepseek-account\",\"deepseek-v4-pro\"]","Name":"DeepSeek-V4-Pro","Source":"DeepSeek Account"}],"Own":{"Model":"[\"deepseek\",\"deepseek-v4-flash\"]"},"Format":2}"#;
+    assert_eq!(read_again(fmt2), want, "from format 2");
+    let o = n.mu.lock().unwrap().offers["deepseek"].clone();
+    n.offered("deepseek", o);
+    let b = n.st.get(&key).unwrap().unwrap();
+    assert!(String::from_utf8_lossy(&b).contains(&format!(r#""Format":{OFFERS_FORMAT}"#)), "kept: {b:?}");
+    // Format 3 cut a route's tag short.
+    let fmt3 = r#"{"Models":[{"ID":"[\"openrouter\",\"deepseek/deepseek-r1:free\"]","Name":"openrouter · free","Source":"openrouter"}],"Own":{"Model":"[\"openrouter\",\"deepseek/deepseek-r1:free\"]"},"Format":3}"#;
+    let got: Vec<String> = read_again(fmt3).into_iter().map(|m| m.name).collect();
+    assert_eq!(got, ["openrouter · deepseek-r1:free"], "from format 3");
 }

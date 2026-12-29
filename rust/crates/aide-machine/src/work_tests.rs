@@ -189,3 +189,82 @@ fn pull_work() {
         "another client: {none:?}"
     );
 }
+
+/// The work keys kept, as "client/agent/project".
+pub(crate) fn work_keys(st: &Store) -> Vec<String> {
+    let q = "SELECT client || '/' || agent || '/' || project_id FROM work_keys ORDER BY client, agent, project_id";
+    st.read(|c| c.prepare(q)?.query_map([], |r| r.get(0))?.collect()).unwrap()
+}
+
+/// TestMergeWorkCounts (工单 #298): merging a project folds its work counts
+/// into the kept one's: a key with no twin there is renamed, one with a
+/// twin is folded into it, and nothing is counted twice or lost; owner
+/// devices are sent the renamed key, the moved sessions and the hours
+/// again; a turn counted afterwards under the merged id (it began before)
+/// is the kept project's, after a restart too; merges chain.
+#[test]
+fn merge_work_counts() {
+    let (dir, st) = store();
+    let at = "2026-03-04T10:00:00Z".parse::<jiff::Timestamp>().unwrap().as_second();
+    let turn = |st: &Store, id: &str, client: &str, project: &str, n: u32, start: i64| {
+        let who = || Some(WorkWho { client: client.into(), agent: "fake".into(), project: project.into() });
+        let ops = [op(id, who(), start, started(n, "")), op(id, who(), start + 600, completed(n, 100, 10))];
+        st.write_batch(&ops).unwrap();
+    };
+    let merge = |st: &Store, from: &str, to: &str| {
+        let m = crate::store::ProjectMerge { from: vec![from.into()], to: to.into() };
+        st.write_batch(&[WriteOp::<()> { merge: Some(m), ..Default::default() }]).unwrap();
+    };
+    let pull = |st: &Store, store: &[u8], after: u64| {
+        st.pull_work(&PullWorkRequest { store: store.to_vec(), after, ..Default::default() }, |_, _| true).unwrap()
+    };
+    turn(&st, "s_a", "c_a", "acme", 1, at);
+    turn(&st, "s_b", "c_a", "acme-2", 1, at);
+    turn(&st, "s_c", "c_b", "acme", 1, at + 3600);
+    let whole = |st: &Store| count_work(st, "UTC", "2026-03-04", 1, false);
+    let before = whole(&st);
+    assert_eq!((before.turns, before.sessions), (3, 3), "before: {before:?}");
+    let first = pull(&st, b"another", 0);
+
+    merge(&st, "acme", "acme-2");
+    assert_eq!(work_keys(&st), ["c_a/fake/acme-2", "c_b/fake/acme-2"]);
+    assert_eq!(whole(&st), before, "the counts changed");
+    // s_a and s_b were at work in the same quarter under one key now: two
+    // rows (one a session); their measures one row.
+    let count =
+        |t: &str| -> i64 { st.read(|c| c.query_row(&format!("SELECT count(*) FROM {t}"), [], |r| r.get(0))).unwrap() };
+    assert_eq!((count("work_quarters"), count("work_measures")), (3, 2), "quarters, measures");
+    let page = pull(&st, &first.store, first.seq);
+    assert!(
+        page.keys.len() == 1 && page.keys[0].client == "c_b" && page.keys[0].project_id == "acme-2",
+        "keys sent again: {:?}",
+        page.keys
+    );
+    assert!(
+        page.sessions.len() == 1 && page.hours.len() == 1 && page.hours[0].hour == at / 3600,
+        "sessions {:?}, hours {:?} sent again",
+        page.sessions,
+        page.hours
+    );
+
+    // A turn that began before the merge, counted after it.
+    turn(&st, "s_a", "c_a", "acme", 2, at + 2 * 3600);
+    assert_eq!(work_keys(&st), ["c_a/fake/acme-2", "c_b/fake/acme-2"], "after a late turn");
+    // Merged again, into a third: the first merge follows.
+    merge(&st, "acme-2", "acme-3");
+    st.close();
+    let st = Store::open(&dir.path().join("aided.db")).unwrap();
+    turn(&st, "s_a", "c_a", "acme", 3, at + 3 * 3600);
+    assert_eq!(work_keys(&st), ["c_a/fake/acme-3", "c_b/fake/acme-3"], "after a restart");
+    let end = whole(&st);
+    assert_eq!((end.turns, end.sessions), (5, 3), "at the end: {end:?}");
+    for (id, want) in [("acme", "acme-3"), ("acme-2", "acme-3"), ("acme-3", ""), ("other", "")] {
+        assert_eq!(st.merged_into(id).unwrap(), want, "{id}");
+    }
+    let merged = st.merged_projects().unwrap();
+    assert!(merged.len() == 1 && merged["acme-3"] == ["acme", "acme-2"], "{merged:?}");
+    // A project again under a merged id is that project, not the merge.
+    let again = crate::Project { id: "acme".into(), path: "/w/acme".into(), ..Default::default() };
+    st.put_project(&again).unwrap();
+    assert_eq!(st.merged_into("acme").unwrap(), "", "acme is a project again");
+}

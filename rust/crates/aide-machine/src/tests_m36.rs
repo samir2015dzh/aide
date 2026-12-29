@@ -1,9 +1,6 @@
 //! M3.6's tests that run sessions with aide-provider's fake agent:
 //! batch273_test's receipts and news outbox, receipts277_test,
-//! crashnews_test, feed_test's TestWatchResumes and work_test's pulls. A worktree is a plain folder here until M3.4, so a
-//! session has no branch of its own and its receipt looks up no pull
-//! request: what Go checks of the branch and the pull request (and the
-//! receipt of one expected) waits for M3.4's worktrees.
+//! crashnews_test, feed_test's TestWatchResumes and work_test's pulls.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -84,6 +81,10 @@ impl Postbox {
         loop {
             let got = self.news(id);
             if got.len() >= n {
+                // No more follow.
+                tokio::time::sleep(Duration::from_millis(200)).await;
+                let got = self.news(id);
+                assert_eq!(got.len(), n, "news of {id}: {got:?}");
                 return got;
             }
             assert!(Instant::now() < deadline, "news of {id}: {} of {n}: {got:?}", got.len());
@@ -311,17 +312,27 @@ async fn turn_receipts() {
             && n.turn == 1
             && n.result == "all done"
             && n.ended_at.is_set()
+            && !n.branch.is_empty()
+            && n.repo == "acme/widgets"
+            && n.pull_request_url == "https://github.com/acme/widgets/pull/7"
             && n.output_check.is_unset(),
         "receipt of a turn done: {n:?}"
     );
+    let ended = crate::rooms::time_of(&n.ended_at);
+    assert!(ended.elapsed().is_ok_and(|d| d < Duration::from_secs(60)), "ended at {ended:?}");
     let text = pb.sent_text(&id, 0);
+    assert!(
+        text.contains(&format!("Branch: {}", n.branch))
+            && text.contains("Pull request: https://github.com/acme/widgets/pull/7"),
+        "{text}"
+    );
     assert!(text.starts_with(&format!("Turn 1 of session {id} finished.")), "{text}");
 
     h.send(&id, "fail the build broke").await;
     h.wait_turns(&id, 2, IDLE).await;
     let n = pb.wait_news(&id, 2).await.remove(1);
     assert!(
-        n.kind == "failure" && n.turn == 2 && n.failure.to_i32() != 0 && n.ended_at.is_set(),
+        n.kind == "failure" && n.turn == 2 && n.failure.to_i32() != 0 && n.ended_at.is_set() && !n.branch.is_empty(),
         "receipt of a failed turn: {n:?}"
     );
 
@@ -337,6 +348,31 @@ async fn turn_receipts() {
             && n.ended_at.is_set(),
         "receipt of an interrupted turn: {n:?}"
     );
+
+    // Following the session (an open --wait): the receipt still comes; a
+    // question does not.
+    let (tx, mut rx) = crate::services_m15::Sender::channel();
+    let (s, p) = (h.n.sessions.clone(), h.p.clone());
+    let req = aide_proto::aide::session::v1::StreamEventsRequest {
+        session_id: id.clone(),
+        follow: true,
+        ..Default::default()
+    };
+    let follow = tokio::spawn(async move { s.stream(&p, &req, &tx).await });
+    tokio::spawn(async move { while rx.recv().await.is_some() {} });
+    crate::sessions::tests_m16::wait_for("the follower", || h.n.sessions.following(&id, "c_test")).await;
+    h.send(&id, "ask Color|Which color?|Red,Blue").await;
+    h.wait_status(&id, SessionStatus::SESSION_STATUS_WAITING_INPUT).await;
+    let no = aide_proto::aide::session::v1::AnswerQuestionRequest {
+        session_id: id.clone(),
+        decline: true,
+        ..Default::default()
+    };
+    h.n.sessions.answer_question(&h.p, &no).await.unwrap();
+    h.wait_turns(&id, 4, IDLE).await;
+    let n = pb.wait_news(&id, 4).await.remove(3);
+    assert!(n.kind == "turn_done" && n.turn == 4, "receipt while following, and no question's: {n:?}");
+    follow.abort();
 }
 
 /// `TestReceiptWaitsForThePostOffice` (工单 #273): a receipt written while
@@ -424,15 +460,19 @@ async fn news_outbox_survives_a_restart() {
 
 /// `TestClosingWaitsForTheReceipt` (工单 #273): a machine closing stops
 /// the pull request lookup of a receipt under way and waits for the
-/// receipt to be kept before its store closes. The lookup is the test's,
-/// with no branch to look for until M3.4: it holds the news work open.
+/// receipt to be kept before its store closes.
 #[tokio::test(flavor = "multi_thread")]
 async fn closing_waits_for_the_receipt() {
     let (h, pb) = news_harness();
+    let (looking, mut is_looking) = tokio::sync::mpsc::unbounded_channel();
+    *h.n.m3_6.receipt_pr.lock().unwrap() = Some(Arc::new(move |_| {
+        let _ = looking.send(());
+        Box::pin(std::future::pending()) // until it is stopped
+    }));
     pb.set_down(true);
     let id = h.start("say done").await;
-    h.wait_turns(&id, 1, IDLE).await;
-    // Under way: the receipt waits on its tries (every 10 ms, three).
+    let look = tokio::time::timeout(Duration::from_secs(30), is_looking.recv()).await;
+    look.expect("no pull request lookup for the receipt");
     let closed = {
         let n = h.n.clone();
         tokio::spawn(async move {
@@ -610,13 +650,19 @@ async fn receipt_follows_the_agent() {
     assert!(r.turn == 3 && r.recipients[0].reason.contains("not among the owner's contacts"), "dropped: {r:?}");
 }
 
-/// `TestExpectPullRequest` (工单 #277), the part with no branch: a
-/// session that works with no branch of its own has no pull request to
-/// look for, and its receipt is not taken for work done when one was
-/// expected. With a branch (M3.4) Go checks the lookup too.
+/// `TestExpectPullRequest` (工单 #277): a session started expecting a pull
+/// request whose branch has none ends its turn unfinished; with one, done.
 #[tokio::test(flavor = "multi_thread")]
 async fn expect_pull_request_kept() {
-    let (h, _pb) = news_harness();
+    let (h, pb) = news_harness();
+    let pr = |url: &str, number: i32| aide_proto::aide::session::v1::SessionPullRequest {
+        repo: "acme/widgets".into(),
+        url: url.into(),
+        number,
+        none: url.is_empty(),
+        ..Default::default()
+    };
+    pr_is(&h.n, pr("", 0));
     let s = h
         .start_req(StartSessionRequest {
             project_id: "demo".into(),
@@ -628,6 +674,22 @@ async fn expect_pull_request_kept() {
         .await;
     assert!(s.expect_pull_request, "not kept as started");
     assert!(h.n.sessions.expects_pull_request(&s.session_id));
+    let id = s.session_id;
+    h.wait_turns(&id, 1, IDLE).await;
+    let n = pb.wait_news(&id, 1).await.remove(0);
+    let u = n.unfinished.as_option();
+    assert!(
+        n.kind == "turn_unfinished"
+            && reason_kinds(u) == [Why::KIND_NO_PULL_REQUEST]
+            && !n.branch.is_empty()
+            && u.unwrap().reasons[0].detail == n.branch,
+        "no pull request: {n:?}"
+    );
+    pr_is(&h.n, pr("https://github.com/acme/widgets/pull/9", 9));
+    h.send(&id, "say opened").await;
+    h.wait_turns(&id, 2, IDLE).await;
+    let n = pb.wait_news(&id, 2).await.remove(1);
+    assert!(n.kind == "turn_done" && !n.pull_request_url.is_empty(), "with a pull request: {n:?}");
 }
 
 /// `TestSaysUnfinished`: the words of a reply that say its work goes on,
