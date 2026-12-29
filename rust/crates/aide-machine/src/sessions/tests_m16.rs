@@ -2146,3 +2146,8 @@ mod m35;
 // inplacediff_test, diffbinary_test and TestRollbackSnapshotReadErrors.
 #[path = "tests_m33.rs"]
 mod m33;
+
+// M3.1: rooms_test, rooms_123_124_test, rooms_202_test, rooms_audit_test,
+// roommove_test, roomresend_test, roomkeys_test and rooms_159_test's table.
+#[path = "tests_m31.rs"]
+mod m31;

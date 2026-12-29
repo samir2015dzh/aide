@@ -362,13 +362,6 @@ impl Machine {
         Err(plain("messages to sessions are not in this aided yet (工单 #320 M3.2)"))
     }
 
-    /// `bounce` (letters.go, M3.2): the sender is told why its message did
-    /// not reach the session.
-    fn bounce(&self, _m: &Message, _why: &str) {}
-
-    /// `tell` (letters.go, M3.2): a message to the sender of m.
-    fn tell(&self, _m: &Message, _subject: &str, _text: &str) {}
-
     /// `ackHeld`: tells the post office what became of a held message from
     /// it, over the relay connection's message service (news.go, M3.6).
     fn ack_held(&self, _h: &HeldEntry, _outcome: &str) {}

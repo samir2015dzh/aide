@@ -9,7 +9,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 use aide_peer::RelayConn;
@@ -502,7 +502,7 @@ impl Machine {
     /// room; says what became of it, or "" to try again later. The letters
     /// (M3.2) hand it the hook events.
     #[allow(dead_code)]
-    pub(crate) async fn take_hook_event(&self, sm: &SealedMessage, ev: &HookEvent) -> &'static str {
+    pub(crate) async fn take_hook_event(self: &Arc<Self>, sm: &SealedMessage, ev: &HookEvent) -> &'static str {
         if ev.receipt_id != sm.message_id {
             self.warn("a hook event whose receipt doesn't match its envelope", &[("message", sm.message_id.clone())]);
             return "refused";
@@ -581,8 +581,7 @@ impl Machine {
     }
 
     /// `dropRoomHooks`: deletes a deleted room's hooks, here and at the
-    /// relay. The rooms (M3.1) call it.
-    #[allow(dead_code)]
+    /// relay. The rooms call it.
     pub(crate) async fn drop_room_hooks(&self, room_id: &str) {
         let ids: Vec<String> = {
             let b = self.hook_book().lock().unwrap();

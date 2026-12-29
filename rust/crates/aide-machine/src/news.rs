@@ -396,15 +396,17 @@ impl Machine {
 
     /// The rest of the notice hook (machine.go's `n.sessions.notice`): a
     /// receipt in its automation's run history (工单 #275, M3.5), the
-    /// owner's notices (M3.5), and the news for its agents (M3.6). Rooms
-    /// (M3.1) and usage notes (M4.x) join here as those batches come.
+    /// owner's notices (M3.5), the news for its agents (M3.6), and what a
+    /// session that talks for a room said (M3.1). Usage notes (M4.x) join
+    /// here as that batch comes.
     pub(crate) fn notice(self: &Arc<Self>, ns: &NoticeSession, e: &SessionEvent, oc: Option<OutputCheck>) {
         if is_receipt(e) {
             self.automation_run_ended(ns, e);
         }
         self.session_notice(ns, e);
-        let (n, ns, e) = (self.clone(), ns.clone(), e.clone());
-        crate::sessions::go(async move { n.session_news(&ns, &e, oc.as_ref()).await });
+        let (n, ns2, e2) = (self.clone(), ns.clone(), e.clone());
+        crate::sessions::go(async move { n.session_news(&ns2, &e2, oc.as_ref()).await });
+        self.room_turn(ns, e); // a session that talks for a room (rooms.rs)
     }
 
     /// `sessionNews`: writes the agent that asked for a turn how it went,
