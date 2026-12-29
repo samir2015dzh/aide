@@ -71,6 +71,10 @@ pub struct Config {
     // M1.4
     /// `Limits`: the sessions' (zero: `Limits::default_limits`).
     pub limits: crate::sessions::Limits,
+    // M5.3
+    /// `acp.Provider.Native` of DSH's provider: the machine says whether a
+    /// DSH session runs in DSH Desktop (dshnative.rs); open fills it in.
+    pub dsh_native: Option<Arc<crate::dshnative::DshNative>>,
 }
 
 /// What `Machine.mu` guards in Go: the machine's state that changes as it
@@ -185,6 +189,9 @@ pub struct Machine {
     // M2.6, the machine's side: what the owner says of each agent here
     // (agentsettings.rs: paused, hidden, filed as, the client name).
     pub(crate) agent_settings: crate::agentsettings::State,
+    /// M5.3: the DSH bridge plugin as last found, and what waits for it
+    /// (dshoffline.rs).
+    pub(crate) dsh: crate::dshoffline::State,
 }
 
 impl Machine {
@@ -228,6 +235,7 @@ impl Machine {
             acks: Default::default(),
             kickoff_packs: Default::default(),
             agent_settings: Default::default(),
+            dsh: Default::default(),
         }
     }
 

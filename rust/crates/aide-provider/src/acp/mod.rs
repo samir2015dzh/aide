@@ -33,13 +33,16 @@ mod banner;
 mod classify;
 mod config;
 mod dsh;
-mod dshnative;
+pub mod dshnative;
 mod handshake;
 mod kimi;
 mod login;
 mod models;
 mod session;
 mod yaml;
+// M5.3: DSH's sessions read as Aide's (transcript.go, lock_*.go).
+mod dshlock;
+pub mod dshtranscript;
 
 pub mod agents;
 
@@ -54,6 +57,7 @@ pub use agents::{AGENTS, providers};
 pub use autoallow::{PERM_ALLOW_ONCE, PERM_ALLOW_SESSION, PERM_DENY, classify_auto_allow};
 pub use classify::{ToolCall, ToolContent, classify};
 pub use config::normalize_models;
+pub use config::{NamedModel, model_names};
 pub use handshake::Greeting;
 pub use login::NO_LOGOUT;
 pub use models::{client_names, enrich_antigravity_model};

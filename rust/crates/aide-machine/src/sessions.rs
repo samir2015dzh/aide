@@ -1660,7 +1660,7 @@ impl Sessions {
             let _st = l.mu.lock().unwrap();
             crate::drafts::owners_only(p, self.to_proto(&r))
         };
-        crate::pending_m53::note_result_read(self, p, &sess);
+        self.note_result_read(p, &sess);
         Ok(sess)
     }
 

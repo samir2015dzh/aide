@@ -161,6 +161,15 @@ impl Machine {
                     // One check alone does not decide what shows (工单 #201).
                     let info = n.steadied(&name, &ck.key, info, on_purpose);
                     let found = info.clone();
+                    // The plugin, with DSH: its part of whether DSH is fully
+                    // connected here (工单 #46, #49; M5.3).
+                    let mut bridge = None;
+                    if name == crate::defaults::DSH_AGENT
+                        && info.available
+                        && let Ok(home) = n.dsh_home()
+                    {
+                        bridge = Some(n.dsh_bridge_state(&home).await);
+                    }
                     {
                         let mut c = n.mu.lock().unwrap();
                         // Ran under an account no longer active (工单 #191):
@@ -172,6 +181,9 @@ impl Machine {
                             n.checked_offers(&mut c, &name, &info);
                             let i = with_offers(&c, &name, info);
                             c.infos.insert(name.clone(), i);
+                            if name == crate::defaults::DSH_AGENT {
+                                n.dsh.mu.lock().unwrap().bridge = bridge;
+                            }
                         }
                         if current {
                             c.pending.remove(&name);
@@ -277,6 +289,11 @@ impl Machine {
                     signed_in: i.desktop_signed_in,
                     ..Default::default()
                 });
+            }
+            if name == crate::defaults::DSH_AGENT
+                && let Some(b) = &self.dsh.mu.lock().unwrap().bridge
+            {
+                a.dsh_bridge = MessageField::some(b.clone()); // M5.3
             }
             st.agents.push(a);
         }

@@ -43,6 +43,8 @@ tokio = { version = "1", features = ["sync", "rt", "macros", "time", "process", 
 tokio-util = { version = "0.7.20", features = ["rt"] }
 tower-service = "0.3.3"
 aide-agy = { path = "../aide-agy" }
+# M5.3: DSH's provider's Native, the machine's (dshnative.rs).
+async-trait = "0.1.95"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

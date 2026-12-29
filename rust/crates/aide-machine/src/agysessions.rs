@@ -68,7 +68,7 @@ fn existing_agy_folders(candidates: Vec<String>) -> Vec<String> {
 pub(crate) static TEST_ENV: std::sync::Mutex<Vec<(String, Vec<String>)>> = std::sync::Mutex::new(Vec::new());
 
 /// `shellenv.Environ()`, as the machine of data_dir sees it.
-fn shell_environ(_data_dir: &str) -> Vec<String> {
+pub(crate) fn shell_environ(_data_dir: &str) -> Vec<String> {
     #[cfg(test)]
     if let Some((_, env)) = TEST_ENV.lock().unwrap().iter().find(|(d, _)| d == _data_dir) {
         return env.clone();

@@ -72,7 +72,7 @@ pub(crate) fn shown_pictures(text: &str) -> Vec<String> {
 }
 
 /// `url.PathUnescape`: None for a bad escape.
-fn path_unescape(s: &str) -> Option<String> {
+pub(crate) fn path_unescape(s: &str) -> Option<String> {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;

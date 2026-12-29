@@ -117,6 +117,9 @@ impl Machine {
         }
         let n = n.shared();
         n.load_quota_resumes(); // M4.1: they wait again
+        if let Some(h) = &n.cfg.dsh_native {
+            h.set(&n);
+        }
         Ok(n)
     }
 

@@ -73,7 +73,7 @@ impl Sessions {
         if proj.is_some() || project_id != crate::projectname::AIDE_BRIDGE_PROJECT {
             return Ok(proj);
         }
-        crate::pending_m53::bridge_project(self, worktree)
+        self.bridge_project_again(worktree)
     }
 
     /// `prepare`: the start of a session dispatch moved to PREPARING: its
@@ -304,7 +304,7 @@ impl Sessions {
                 return;
             }
         };
-        crate::pending_m53::note_dsh_shell(&self, &agent, &spec.new_ref, !spec.new_ref.is_empty());
+        self.note_dsh_shell(&agent, &crate::dshbridge::session_id(&spec.new_ref), !spec.new_ref.is_empty());
         let resuming = !spec.resume_ref.is_empty();
         let mut started = self.start_agent(&n, &agent, &cancel, spec.clone()).await;
         if resuming
@@ -336,7 +336,7 @@ impl Sessions {
             if !pack.is_empty() {
                 spec.prompt = format!("{pack}\n\n{}", spec.prompt);
             }
-            crate::pending_m53::note_dsh_shell(&self, &agent, &spec.new_ref, true);
+            self.note_dsh_shell(&agent, &crate::dshbridge::session_id(&spec.new_ref), true);
             started = self.start_agent(&n, &agent, &cancel, spec.clone()).await;
         }
         let started = match started {
@@ -727,7 +727,7 @@ impl Sessions {
                 let (row, from, fork_native) = {
                     let mut st = l.mu.lock().unwrap();
                     let made = e.r#ref != st.row.provider_ref;
-                    crate::pending_m53::note_dsh_shell(self, &st.row.agent.clone(), &e.r#ref, made);
+                    self.note_dsh_shell(&st.row.agent.clone(), &e.r#ref, made);
                     st.row.provider_ref = e.r#ref.clone();
                     if !e.model.is_empty() {
                         st.row.agent_model = e.model.clone();

@@ -294,6 +294,18 @@ impl LocalMachine for Local {
         check_room_members => rpc_check_room_members: mach::CheckRoomMembersRequest => mach::CheckRoomMembersResponse;
     }
 
+    // M5.3: DSH's own sessions, taking one over, the Aide plugin.
+    owner_calls! {
+        list_dsh_sessions => rpc_list_dsh_sessions: mach::ListDSHSessionsRequest => mach::ListDSHSessionsResponse;
+        read_dsh_session => rpc_read_dsh_session: mach::ReadDSHSessionRequest => mach::ReadDSHSessionResponse;
+        set_dsh_takeover => rpc_set_dsh_takeover: mach::SetDSHTakeoverRequest => mach::SetDSHTakeoverResponse;
+        send_dsh_message => rpc_send_dsh_message: mach::SendDSHMessageRequest => mach::SendDSHMessageResponse;
+        interrupt_dsh_session => rpc_interrupt_dsh_session: mach::InterruptDSHSessionRequest => mach::InterruptDSHSessionResponse;
+        prepare_dsh_bridge => rpc_prepare_dsh_bridge: mach::PrepareDSHBridgeRequest => mach::PrepareDSHBridgeResponse;
+        install_dsh_bridge => rpc_install_dsh_bridge: mach::InstallDSHBridgeRequest => mach::InstallDSHBridgeResponse;
+        dsh_session_options => rpc_dsh_session_options: mach::DSHSessionOptionsRequest => mach::DSHSessionOptionsResponse;
+    }
+
     // ---- M3.x / O1.5: machine features ----
 
     // M3.6: the owner's own machine's work counts, added up in process

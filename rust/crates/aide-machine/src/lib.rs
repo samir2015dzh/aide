@@ -83,7 +83,6 @@ mod sessionmeta;
 mod sessions;
 // M1.4: the stand-ins later batches replace.
 mod pending_m51;
-mod pending_m53;
 // M1.5
 mod services_m15;
 // M1.6
@@ -254,3 +253,18 @@ mod services_m41;
 mod tests_m41;
 // M2.6, the machine's side: paused, hidden, filed as, client names.
 mod agentsettings;
+// M5.3: DSH's own sessions, taking one over, the Aide plugin in DSH Desktop.
+mod dsharchive;
+mod dshattach;
+pub mod dshbridge;
+pub mod dshbridgeinstall;
+pub mod dshbridgeoffline;
+mod dshinstall;
+mod dshmail;
+pub mod dshnative;
+mod dshoffline;
+mod dshoutdated;
+mod dshsessions;
+mod dshtakeover;
+mod dshtidy;
+mod services_m53;
