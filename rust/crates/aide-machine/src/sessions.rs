@@ -41,8 +41,6 @@
 //! owner has seen, the event stream, dispatch) and M1.6's (a turn's events
 //! and statuses, the rows stored in order with them, its start, its event
 //! loop and its end, the janitor) are in the files of `sessions/`.
-//! Stand-ins for what later batches port are in the files named after
-//! them (`pending_m31.rs`, ...).
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
@@ -479,7 +477,7 @@ impl LiveState {
         if self.asker != "owner" || !self.asker_conv.is_empty() {
             return SteerSupport::STEER_SUPPORT_OTHERS_TURN;
         }
-        let mut can = crate::pending_m26::default_steer(&self.row.agent);
+        let mut can = crate::acpregistry::default_capabilities_for(&self.row.agent, false).steer;
         if let Some(st) = self.sess.as_ref().and_then(|ps| ps.as_steerer()) {
             can = st.can_steer();
         }
@@ -1207,7 +1205,7 @@ impl Sessions {
                 format!("agent {} is not in this client's grant", q(&req.agent)),
             ));
         }
-        let Some(prov) = n.cfg.providers.get(&req.agent).cloned() else {
+        let Some(prov) = n.provider(&req.agent) else {
             return Err(cerr(
                 ErrorCode::InvalidArgument,
                 format!("unknown agent {} (one of: {})", q(&req.agent), crate::machine::agent_names().join(", ")),
@@ -1596,7 +1594,7 @@ impl Sessions {
             // refuse, at the start, not Aide's.
             info.some_efforts = true;
         }
-        let untold = later && crate::pending_m24::is_acp(prov);
+        let untold = later && crate::defaults::is_acp(prov);
         if untold && info.models.is_empty() {
             info.some_efforts = true;
         }
@@ -2531,4 +2529,4 @@ mod tests;
 mod tests_m15;
 #[cfg(test)]
 #[path = "sessions/tests_m16.rs"]
-mod tests_m16;
+pub(crate) mod tests_m16;

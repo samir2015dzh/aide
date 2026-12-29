@@ -311,21 +311,6 @@ impl Machine {
         find_workspace(&p.path).ok_or_else(|| "this session is not in a managed workspace".to_string())
     }
 
-    /// `workspaceRequest`: a session's request sent to its workspace's
-    /// coordinator with send (M3.2's sendMessage).
-    pub(crate) fn workspace_request(
-        &self,
-        session: &str,
-        req: &ToolRequest,
-        send: impl FnOnce(&Message) -> Result<()>,
-    ) -> Result<WorkspaceRequest> {
-        let (w, m) = self.workspace_request_made(session, req)?;
-        if let Err(e) = send(&m) {
-            return Err(not_reached(&crate::go_text(&e)));
-        }
-        Ok(self.workspace_request_sent(session, w))
-    }
-
     /// The first half of `workspaceRequest`: the request checked, and the
     /// message that sends it; nothing is kept until it is sent
     /// (workspace_request_sent).
@@ -431,22 +416,6 @@ impl Machine {
             w.request_id
         ));
         b
-    }
-
-    /// `workspaceConfirm`: the coding agent checked a provisioned request:
-    /// the one change it may make. The coordinator is told with send.
-    pub(crate) fn workspace_confirm(
-        &self,
-        session: &str,
-        id: &str,
-        note: &str,
-        send: impl FnOnce(&Message) -> Result<()>,
-    ) -> Result<WorkspaceRequest> {
-        let (w, m) = self.workspace_confirm_made(session, id, note)?;
-        if let Err(e) = send(&m) {
-            self.confirm_not_told(id, &crate::go_text(&e));
-        }
-        Ok(self.workspace_request_sent(session, w))
     }
 
     /// A confirmation the coordinator was not told of: kept all the same.

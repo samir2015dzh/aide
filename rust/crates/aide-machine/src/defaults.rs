@@ -7,8 +7,6 @@
 //! modes) and runs with only in a session: the last new one on this machine
 //! says it for the next ones, and for picking defaults (agent_offers/).
 //!
-//! Claude Code's modes are pending_m22's until M2.2; the catalog
-//! pending_m26's.
 
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
@@ -17,13 +15,11 @@ use std::time::SystemTime;
 use aide_cli::json::Json;
 use aide_identity::pb::{AgentDefaults, AgentSpeed};
 use aide_proto::aide::machine::v1::{AgentMode, AgentModel, AgentModelCatalog, AgentStatus};
-use aide_provider::{Info, Mode, Model, Offers, Settings};
+use aide_provider::{Info, Mode, Model, Offers, Provider, Settings, claude};
 use buffa::EnumValue;
 use connectrpc::ErrorCode;
 
 use crate::machine::{Core, Machine};
-use crate::pending_m22 as claude;
-use crate::pending_m24;
 use crate::store::Project;
 use crate::{Error, Result, cerr, go_json, go_text, go_time_json, parse_go_time, plain};
 
@@ -53,7 +49,7 @@ pub(crate) struct KeptOffers {
     pub(crate) at: Option<SystemTime>,
 }
 
-fn model_json(m: &Model) -> Json {
+pub(crate) fn model_json(m: &Model) -> Json {
     let mut o = aide_cli::obj! {
         "ID" => m.id.as_str(),
         "Name" => m.name.as_str(),
@@ -77,7 +73,7 @@ fn model_json(m: &Model) -> Json {
     o
 }
 
-fn settings_json(s: &Settings) -> Json {
+pub(crate) fn settings_json(s: &Settings) -> Json {
     aide_cli::obj! {
         "Model" => s.model.as_str(),
         "Effort" => s.effort.as_str(),
@@ -196,7 +192,7 @@ impl Machine {
                 // Kept by an earlier Aide (its models by line, "name (group)"): listed as now, not as then (工单 #117).
                 if o.format < OFFERS_FORMAT {
                     let own = o.offers.own.model.clone();
-                    o.offers.models = crate::pending_m24::normalize_models(o.offers.models, &own);
+                    o.offers.models = aide_provider::acp::normalize_models(&o.offers.models, &own);
                 }
                 c.offers.insert(a.clone(), o.offers);
                 c.offers_at.insert(a.clone(), o.at);
@@ -271,7 +267,7 @@ impl Machine {
     /// offers before a session (DSH's probe, 工单 #166), once per probe.
     /// mu is held (c).
     pub(crate) fn checked_offers(&self, c: &mut Core, agent: &str, i: &Info) {
-        if !self.provider(agent).is_some_and(pending_m24::dsh_presets) || !i.available {
+        if !self.provider(agent).is_some_and(|p| dsh_presets(&*p)) || !i.available {
             return;
         }
         if !i.models_probe.is_empty() && i.models_at.is_none() {
@@ -490,7 +486,7 @@ impl Machine {
     /// output limit, capabilities, reference USD pricing) on strict exact
     /// match only (工单 #114). Unknown or custom models are left untouched.
     pub(crate) fn enrich_agent_model(&self, mut m: AgentModel) -> AgentModel {
-        let Some(e) = crate::pending_m26::catalog_lookup(&m.id, &m.resolved) else { return m };
+        let Some(e) = self.catalog.lookup(&m.id, &m.resolved) else { return m };
         m.context_window = e.context_window;
         m.max_output_tokens = e.max_output_tokens;
         m.capabilities = e.capabilities;
@@ -498,6 +494,16 @@ impl Machine {
         m.output_cost_per_million = e.output_cost_per_million;
         m
     }
+}
+
+/// `p.(*acp.Provider).DSHPresets`.
+pub(crate) fn dsh_presets(p: &dyn Provider) -> bool {
+    p.as_any().downcast_ref::<aide_provider::acp::Provider>().is_some_and(|a| a.agent.dsh_presets)
+}
+
+/// `p.(*acp.Provider)`: an ACP agent.
+pub(crate) fn is_acp(p: &dyn Provider) -> bool {
+    p.as_any().is::<aide_provider::acp::Provider>()
 }
 
 /// Go's `time.Time{}.UnixMilli()`.

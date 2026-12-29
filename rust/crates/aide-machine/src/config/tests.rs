@@ -6,8 +6,8 @@ use aide_identity::pb::__buffa::oneof::admin_command::Command;
 use aide_identity::pb::{AddProject, AdminCommand, AgentDefaults};
 
 use super::*;
+use crate::customagents::CustomEnv;
 use crate::machine::test_machine;
-use crate::pending_m26::CustomEnv;
 
 async fn add_local(n: &Machine, cmd: Command) {
     n.apply_local(AdminCommand { command: Some(cmd), ..Default::default() }).await.unwrap();

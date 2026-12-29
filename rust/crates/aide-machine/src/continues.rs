@@ -1090,7 +1090,9 @@ impl Sessions {
         if let Err(e) = ws.copy_included(&ctx, &proj.path, &id).await {
             self.warn("copying .worktreeinclude files", &[("session", id.clone()), ("err", go_text(&e))]);
         }
-        // (Go's CopyAntigravityIgnore here is M3.7's, ignore.go.)
+        if let Err(e) = ws.copy_antigravity_ignore(&ctx, &proj.path, &id).await {
+            self.warn("copying .antigravityignore", &[("session", id.clone()), ("err", go_text(&e))]);
+        }
         for t in &h.turns {
             if t.commit.len() >= 40 && is_commit(&ctx, &proj.path, &t.commit).await {
                 self.st.put_turn(&id, t.turn, &t.commit)?;

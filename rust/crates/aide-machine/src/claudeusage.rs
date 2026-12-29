@@ -436,15 +436,6 @@ impl Machine {
         }
     }
 
-    /// `noteCheckedUsage`: takes what an agent's check of the account key
-    /// answered of its plan usage, when that account is the active one.
-    pub(crate) fn note_checked_usage(&self, name: &str, key: &str, i: &Info) {
-        let c = self.account_now(name);
-        if c.key == key {
-            self.checked_usage(&c, i);
-        }
-    }
-
     /// `checkedUsage`: takes what an agent's check under account c
     /// answered of its plan usage, into the reading of its usage source: a
     /// check that ran for another account than the one now active (工单
@@ -618,7 +609,7 @@ impl Machine {
                 self.refresh_claude_usage_local().await;
                 return;
             }
-            let Some(p) = self.cfg.providers.get(agent).cloned() else { return };
+            let Some(p) = self.provider(agent) else { return };
             let c = self.account_now(agent);
             let info = p.discover(aide_provider::Check::default().on_purpose().ask_usage()).await;
             if !self.still(&c) {

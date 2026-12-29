@@ -528,11 +528,6 @@ impl Store {
         self.work_seq_now.load(std::sync::atomic::Ordering::SeqCst)
     }
 
-    /// The counts' store id (`workStore`).
-    pub(crate) fn work_store(&self) -> Result<Vec<u8>> {
-        self.with_writer(|w| Ok(w.work.store.clone()))
-    }
-
     /// `pruneWork`: forgets counts older than WORK_KEEP_DAYS before now
     /// (Unix seconds), and sessions with nothing left: not in progress, no
     /// quarter of theirs kept.
@@ -555,9 +550,4 @@ impl Store {
             .map(|_| ())
         })
     }
-}
-
-/// `txGet`.
-pub(crate) fn tx_get(tx: &Connection, key: &str) -> Result<Option<Vec<u8>>> {
-    tx.query_row("SELECT value FROM kv WHERE key=?", [key], |r| bytes(r, 0)).optional().map_err(sql)
 }

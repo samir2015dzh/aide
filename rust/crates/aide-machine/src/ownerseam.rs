@@ -371,6 +371,35 @@ impl LocalMachine for Local {
         })
     }
 
+    // `RescanAgents`: the coding agents checked again, then the hidden
+    // ones that show again listed once more; in the background.
+    fn rescan_agents(&self) {
+        let n = self.n.clone();
+        tokio::spawn(async move {
+            crate::wait_checked(n.check_agents_on_purpose()).await;
+            n.rescan_hidden();
+        });
+    }
+
+    // `Diagnostics` (diagnostics.go).
+    fn diagnostics(&self) -> String {
+        self.n.diagnostics()
+    }
+
+    // The custom agents and the official ACP Registry's (customagents.go,
+    // acpregistry.go), and Claude Code's own sessions (claudesessions.go).
+    owner_calls! {
+        list_custom_agents => rpc_list_custom_agents: mach::ListCustomAgentsRequest => mach::ListCustomAgentsResponse;
+        save_custom_agent => rpc_save_custom_agent: mach::SaveCustomAgentRequest => mach::SaveCustomAgentResponse;
+        remove_custom_agent => rpc_remove_custom_agent: mach::RemoveCustomAgentRequest => mach::RemoveCustomAgentResponse;
+        test_custom_agent => rpc_test_custom_agent: mach::TestCustomAgentRequest => mach::TestCustomAgentResponse;
+        list_acp_registry => rpc_list_acp_registry: mach::ListACPRegistryRequest => mach::ListACPRegistryResponse;
+        install_acp_registry_agent => rpc_install_acp_registry_agent: mach::InstallACPRegistryAgentRequest => mach::InstallACPRegistryAgentResponse;
+        list_claude_sessions => rpc_list_claude_sessions: mach::ListClaudeSessionsRequest => mach::ListClaudeSessionsResponse;
+        read_claude_session => rpc_read_claude_session: mach::ReadClaudeSessionRequest => mach::ReadClaudeSessionResponse;
+        continue_claude_session => rpc_continue_claude_session: mach::ContinueClaudeSessionRequest => mach::ContinueClaudeSessionResponse;
+    }
+
     // `Clients`: the agents that reached this machine.
     fn clients(&self) -> Vec<aide_session::KnownClient> {
         self.n

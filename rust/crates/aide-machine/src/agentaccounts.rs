@@ -580,7 +580,7 @@ impl Machine {
     /// again, in the background, as CheckAgents does. One that ran under an
     /// account no longer active is not taken.
     pub(crate) fn recheck_account(self: &Arc<Self>, name: &str) {
-        let Some(p) = self.cfg.providers.get(name).cloned() else { return };
+        let Some(p) = self.provider(name) else { return };
         {
             let mut c = self.mu.lock().unwrap();
             c.infos.remove(name);
@@ -591,10 +591,9 @@ impl Machine {
         tokio::spawn(async move {
             let (mut info, ck) = n.discover_as(&name, p.as_ref(), false).await;
             info.checked_at = Some(SystemTime::now());
-            let info = n.steadied(&name, &ck.key, info, false);
             let mut c = n.mu.lock().unwrap();
             if still_locked(&n.acc(), &ck) {
-                if n.cfg.providers.get(&name).is_some_and(|q| Arc::ptr_eq(q, &p)) {
+                if n.provider(&name).is_some_and(|q| Arc::ptr_eq(&q, &p)) {
                     let i = crate::defaults::with_offers(&c, &name, info);
                     c.infos.insert(name.clone(), i);
                 }

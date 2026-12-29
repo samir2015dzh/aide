@@ -10,6 +10,7 @@ use connectrpc::ErrorCode;
 
 use crate::audit::AuditRecord;
 use crate::store::Project;
+use crate::workspace::{Ctx, Workspace, git};
 use crate::{Machine, Result, cerr, plain};
 
 fn io_err(e: std::io::Error, what: &str) -> crate::Error {
@@ -116,76 +117,68 @@ fn write_file(path: &Path, b: &[u8]) -> std::io::Result<()> {
     }
 }
 
-/// `git`, for what this file asks of a worktree: its output, or None when
-/// it failed.
-async fn git_out(dir: &str, args: &[&str]) -> Option<String> {
-    let out = tokio::time::timeout(
-        std::time::Duration::from_secs(120),
-        tokio::process::Command::new("git").args(args).current_dir(dir).output(),
-    )
-    .await
-    .ok()?
-    .ok()?;
-    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
-}
-
-/// `Workspace.CopyAntigravityIgnore`: copies an untracked
-/// `<repo>/.antigravityignore` into a session's git worktree wt and lists
-/// it in git's info/exclude, so it never shows in `git status` nor is
-/// committed by a snapshot (工单 #216). lock is the workspace's lock of
-/// repo, held while the excludes change (M3.4's Workspace calls this).
-pub(crate) async fn copy_antigravity_ignore<G>(repo: &str, wt: &str, lock: impl FnOnce() -> G) -> std::io::Result<()> {
-    let src = Path::new(repo).join(FILE_NAME);
-    let lst = match std::fs::symlink_metadata(&src) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(e) => return Err(e),
-        Ok(m) => m,
-    };
-    if lst.file_type().is_symlink() || !lst.is_file() || lst.len() > MAX_BYTES {
-        return Ok(());
-    }
-    // Tracked in the worktree's commit: left as it is, so git status stays
-    // clean.
-    if git_out(wt, &["ls-files", "--error-unmatch", "--", FILE_NAME]).await.is_some() {
-        return Ok(());
-    }
-    let data = std::fs::read(&src)?;
-    let dst = Path::new(wt).join(FILE_NAME);
-    if let Ok(d) = std::fs::symlink_metadata(&dst)
-        && (d.file_type().is_symlink() || d.is_dir())
-    {
-        return Ok(());
-    }
-    // Excluded in both git's effective info/exclude (the common dir of a
-    // linked worktree) and <worktree-gitdir>/info/exclude.
-    let mut excludes: Vec<String> = Vec::new();
-    let abs = |p: &str| {
-        let p = Path::new(p);
-        let full = if p.is_absolute() { p.to_path_buf() } else { Path::new(wt).join(p) };
-        aide_base::paths::clean(&full.to_string_lossy())
-    };
-    if let Some(gp) = git_out(wt, &["rev-parse", "--git-path", "info/exclude"]).await {
-        let p = gp.trim();
-        if !p.is_empty() {
-            excludes.push(abs(p));
+impl Workspace {
+    /// `Workspace.CopyAntigravityIgnore`: copies an untracked
+    /// `<repo>/.antigravityignore` into a session's git worktree wt and lists
+    /// it in git's info/exclude, so it never shows in `git status` nor is
+    /// committed by a snapshot (工单 #216).
+    pub(crate) async fn copy_antigravity_ignore(&self, ctx: &Ctx, repo: &str, id: &str) -> Result<()> {
+        if self.none {
+            return Ok(());
         }
-    }
-    if let Some(gd) = git_out(wt, &["rev-parse", "--git-dir"]).await {
-        let d = gd.trim();
-        if !d.is_empty() {
-            let p = aide_base::paths::clean(&Path::new(&abs(d)).join("info").join("exclude").to_string_lossy());
-            if !excludes.contains(&p) {
-                excludes.push(p);
+        let wt = &self.path(id);
+        let src = Path::new(repo).join(FILE_NAME);
+        let lst = match std::fs::symlink_metadata(&src) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(e) => return Err(plain(e)),
+            Ok(m) => m,
+        };
+        if lst.file_type().is_symlink() || !lst.is_file() || lst.len() > MAX_BYTES {
+            return Ok(());
+        }
+        // Tracked in the worktree's commit: left as it is, so git status stays
+        // clean.
+        if git(ctx, wt, &["ls-files", "--error-unmatch", "--", FILE_NAME]).await.is_ok() {
+            return Ok(());
+        }
+        let data = std::fs::read(&src).map_err(plain)?;
+        let dst = Path::new(wt).join(FILE_NAME);
+        if let Ok(d) = std::fs::symlink_metadata(&dst)
+            && (d.file_type().is_symlink() || d.is_dir())
+        {
+            return Ok(());
+        }
+        // Excluded in both git's effective info/exclude (the common dir of a
+        // linked worktree) and <worktree-gitdir>/info/exclude.
+        let mut excludes: Vec<String> = Vec::new();
+        let abs = |p: &str| {
+            let p = Path::new(p);
+            let full = if p.is_absolute() { p.to_path_buf() } else { Path::new(wt).join(p) };
+            aide_base::paths::clean(&full.to_string_lossy())
+        };
+        if let Ok(gp) = git(ctx, wt, &["rev-parse", "--git-path", "info/exclude"]).await {
+            let p = gp.trim();
+            if !p.is_empty() {
+                excludes.push(abs(p));
             }
         }
-    }
-    {
-        let _held = lock();
-        for p in &excludes {
-            let _ = ensure_git_exclude_entry(Path::new(p), FILE_NAME);
+        if let Ok(gd) = git(ctx, wt, &["rev-parse", "--git-dir"]).await {
+            let d = gd.trim();
+            if !d.is_empty() {
+                let p = aide_base::paths::clean(&Path::new(&abs(d)).join("info").join("exclude").to_string_lossy());
+                if !excludes.contains(&p) {
+                    excludes.push(p);
+                }
+            }
         }
+        {
+            let _held = self.lock(repo).await;
+            for p in &excludes {
+                let _ = ensure_git_exclude_entry(Path::new(p), FILE_NAME);
+            }
+        }
+        write_file(&dst, &data).map_err(plain)
     }
-    write_file(&dst, &data)
 }
 
 /// `ensureGitExcludeEntry`: entry is a line of the exclude file.
@@ -252,9 +245,28 @@ mod tests {
         let wt = d.path().join("wt");
         run(&["worktree", "add", "-q", &wt.to_string_lossy(), "HEAD"]);
         std::fs::write(repo.join(FILE_NAME), "secret/\n").unwrap();
-        copy_antigravity_ignore(&repo.to_string_lossy(), &wt.to_string_lossy(), || ()).await.unwrap();
+        let ws = Workspace::new(&d.path().to_string_lossy());
+        ws.copy_antigravity_ignore(&Ctx::none(), &repo.to_string_lossy(), "wt").await.unwrap();
         assert_eq!(std::fs::read_to_string(wt.join(FILE_NAME)).unwrap(), "secret/\n");
         let st = std::process::Command::new("git").args(["status", "--porcelain"]).current_dir(&wt).output().unwrap();
         assert_eq!(String::from_utf8_lossy(&st.stdout), "", "the copy stays out of git status");
+    }
+
+    /// A session's worktree gets the project's untracked ignore file, and
+    /// the status counts the session.
+    #[tokio::test]
+    async fn a_session_gets_the_ignore_file_and_is_counted() {
+        use crate::sessions::tests_m16::{harness_with, wait_for};
+        let lim = crate::sessions::Limits::default_limits();
+        let max = lim.max_concurrent as u32;
+        let h = harness_with(lim, vec![]);
+        let repo = h.n.st.project("demo").unwrap().unwrap().path;
+        std::fs::write(Path::new(&repo).join(FILE_NAME), "secret/\n").unwrap();
+        let id = h.start_agent("fake", "say ok").await;
+        wait_for("session idle", || h.n.status().sessions.get("idle") == Some(&1)).await;
+        let wt = h.n.sessions.ws().path(&id);
+        assert_eq!(std::fs::read_to_string(Path::new(&wt).join(FILE_NAME)).unwrap(), "secret/\n");
+        let st = h.n.status();
+        assert_eq!((st.max_sessions, st.running_sessions as usize), (max, h.n.sessions.running()));
     }
 }

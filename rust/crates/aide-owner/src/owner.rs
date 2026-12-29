@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::{Instant, SystemTime};
+use std::time::Instant;
 
 use aide_base::flock;
 use aide_identity::pb::{RootChain, Signed};
@@ -198,17 +198,15 @@ pub(crate) struct Seen {
     pub claude: HashMap<String, ClaudeSeen>,
 }
 
-/// `claudeSeen`: a machine's Claude sessions, and when they were read.
+/// `claudeSeen`: a machine's Claude sessions as last read.
 #[derive(Clone)]
 pub(crate) struct ClaudeSeen {
-    pub at: SystemTime,
     pub entries: Vec<ClaudeSessionEntry>,
 }
 
-/// `dshSeen`: a machine's DSH sessions, and when they were read.
+/// `dshSeen`: a machine's DSH sessions as last read.
 #[derive(Clone)]
 pub(crate) struct DshSeen {
-    pub at: SystemTime,
     pub entries: Vec<DSHSessionEntry>,
 }
 

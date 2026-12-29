@@ -52,7 +52,8 @@ impl Sessions {
         let mut changed = false;
         for (agent, list) in by_agent {
             let there = {
-                let Some(reader) = n.provider(&agent).and_then(|p| p.as_archive_reader()) else { continue };
+                let Some(p) = n.provider(&agent) else { continue };
+                let Some(reader) = p.as_archive_reader() else { continue };
                 let refs: Vec<String> = list.iter().map(|r| r.provider_ref.clone()).collect();
                 reader.archived(&refs).unwrap_or_default()
             };

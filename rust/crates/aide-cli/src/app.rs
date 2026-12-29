@@ -1006,6 +1006,21 @@ pub(crate) fn explain(c: &Client, e: Failure) -> Failure {
     }
 }
 
+/// A stream as another's output, translated or not.
+struct Written<'a>(&'a Stream, bool);
+
+impl Write for Written<'_> {
+    fn write(&mut self, b: &[u8]) -> io::Result<usize> {
+        self.0.write(&String::from_utf8_lossy(b), self.1);
+        Ok(b.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.0.flush(self.1);
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1044,20 +1059,5 @@ mod tests {
         assert_eq!(resolve_machine(&[other, work], "", &id).unwrap().name, "work");
         let e = crate::cmd_session::read_only(&id);
         assert_eq!((e.kind().as_str(), e.exit_code()), ("invalid_state", EXIT_USAGE));
-    }
-}
-
-/// A stream as another's output, translated or not.
-struct Written<'a>(&'a Stream, bool);
-
-impl Write for Written<'_> {
-    fn write(&mut self, b: &[u8]) -> io::Result<usize> {
-        self.0.write(&String::from_utf8_lossy(b), self.1);
-        Ok(b.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        self.0.flush(self.1);
-        Ok(())
     }
 }

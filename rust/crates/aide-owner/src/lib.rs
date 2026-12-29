@@ -4,13 +4,7 @@
 //!
 //! One module a Go file; `owner.go`, the largest, is split by what it does
 //! (`owner` the type and its data, `relay`, `machines`, `features`,
-//! `projects`, `clients`, `sessions`). A module still marked "not ported
-//! yet" holds what its batch fills in; the [`Owner`] type and its state
-//! already have the fields every batch uses.
-
-// The state and keys later batches use are here before their code is:
-// until O1.7 wires the local API, much of the crate has no caller yet.
-#![allow(dead_code)]
+//! `projects`, `clients`, `sessions`).
 
 mod botcomms;
 mod boundary;

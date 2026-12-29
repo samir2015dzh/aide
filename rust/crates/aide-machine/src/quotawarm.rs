@@ -464,7 +464,7 @@ impl Machine {
     /// and why it brought none noted when the reading will not say.
     async fn quota_warm_reread_now(self: &Arc<Self>, agent: &str) {
         let (mut reason, mut detail, mut got) = (String::new(), String::new(), false);
-        if let Some(p) = self.cfg.providers.get(agent).cloned() {
+        if let Some(p) = self.provider(agent) {
             let c = self.account_now(agent);
             let check = aide_provider::Check::default().on_purpose().ask_usage().within(Duration::from_secs(120));
             let info = p.discover(check).await;
@@ -879,7 +879,7 @@ impl Machine {
             res.millis = start.elapsed().as_millis() as u32;
             res
         };
-        let Some(p) = self.cfg.providers.get(agent).cloned() else {
+        let Some(p) = self.provider(agent) else {
             return done(res, Some(format!("no {agent} here")));
         };
         // `os.MkdirTemp("", "aide-warm-")`, removed after.
