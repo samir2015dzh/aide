@@ -6,7 +6,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use aide_proto::aide::local::v1::{GetStatusRequest, GetStatusResponse, LocalServiceClient};
-use connectrpc::client::ClientConfig;
 
 use crate::public::PublicTransport;
 
@@ -31,7 +30,10 @@ pub(crate) fn client() -> Option<AppClient> {
         Box::pin(async move { Ok(Box::new(aide_local::dial(sock).await?) as aide_peer::BoxIo) }) as _
     };
     let connector = aide_peer::Connector::InProcess(Arc::new(dial));
-    Some(LocalServiceClient::new(PublicTransport { connector }, ClientConfig::new("http://local".parse().unwrap())))
+    Some(LocalServiceClient::new(
+        PublicTransport { connector },
+        aide_peer::client_config("http://local".parse().unwrap()),
+    ))
 }
 
 /// appLoggedIn is the app's status when it answers and is logged in to an

@@ -33,9 +33,16 @@ pub struct Machine {
     h2: H2Client,
 }
 
+/// How the services at uri are called: with answers of any size, as Go's
+/// connect clients take them (a whole diff, an attachment). connectrpc's
+/// own default refuses one over 4 MiB.
+pub fn client_config(uri: http::Uri) -> ClientConfig {
+    ClientConfig::new(uri).with_default_max_message_size(usize::MAX).with_default_element_memory_limit(usize::MAX)
+}
+
 impl Machine {
     fn cfg() -> ClientConfig {
-        ClientConfig::new(BASE.parse().expect("a URI"))
+        client_config(BASE.parse().expect("a URI"))
     }
     pub fn session(&self) -> SessionServiceClient<H2Client> {
         SessionServiceClient::new(self.h2.clone(), Self::cfg())

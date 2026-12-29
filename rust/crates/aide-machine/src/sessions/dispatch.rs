@@ -4,6 +4,7 @@
 //! M1.5's tests turn it off (Sessions.prepares), claiming a session only
 //! where one watches it (Sessions.preparing_hook).
 
+use crate::metrics::M;
 use std::sync::atomic::Ordering;
 
 use super::*;
@@ -64,6 +65,7 @@ impl Sessions {
                 if st.row.status != QUEUED {
                     continue;
                 }
+                M.queue_wait.since_time(st.queued_at);
                 if st.held_memory {
                     st.held_memory = false;
                     let waited = SystemTime::now().duration_since(st.queued_at).unwrap_or_default().as_secs();

@@ -44,6 +44,7 @@ mod push;
 mod quota_and_handoff;
 mod relay;
 mod replica;
+pub use replica::metrics;
 mod restart_and_rooms;
 mod retired;
 mod screens;

@@ -21,7 +21,7 @@ futures-util = "0.3.34"
 http = "1.6.0"
 http-body = "1"
 http-body-util = "0.1.5"
-hyper = { version = "1.13.1", features = ["client", "server", "http2"] }
+hyper = { version = "1.13.1", features = ["client", "server", "http1", "http2"] }
 hyper-util = { version = "0.1.22", features = ["tokio"] }
 tokio = { version = "1.55.0", features = ["full"] }
 tokio-tungstenite = "0.30.0"

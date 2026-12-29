@@ -6,14 +6,27 @@
 
 use std::io;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::sync::{Arc, LazyLock, Mutex};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
+
+use aide_base::metrics::{Counter, DEFAULT, Histogram};
 
 use crate::tree::Tracked;
 use crate::types::{Done, DoneSignal};
 use crate::{Error, redact};
+
+/// How long creating an agent's process takes, and how often posix_spawn
+/// could not and it was made the other way.
+static SPAWN: LazyLock<Arc<Histogram>> = LazyLock::new(|| DEFAULT.histogram("aide_provider_spawn_seconds"));
+static SPAWN_FALLBACK: LazyLock<Arc<Counter>> = LazyLock::new(|| DEFAULT.counter("aide_provider_spawn_fallback_total"));
+
+/// The processes' metrics, from 0 on.
+pub fn metrics() {
+    LazyLock::force(&SPAWN);
+    LazyLock::force(&SPAWN_FALLBACK);
+}
 
 /// `MaxLine`: the longest stdout line accepted (Codex can put a whole
 /// thread on one line).
@@ -188,6 +201,7 @@ impl Proc {
         set_env(&mut cmd, env);
         set_group(&mut cmd);
         let guard = aide_sys::memguard::new();
+        let start = Instant::now();
         let mut child = match cmd.spawn() {
             Ok(c) => c,
             Err(e) => {
@@ -217,6 +231,7 @@ impl Proc {
             }
             return Err(e);
         }
+        SPAWN.since(start);
         let stdin = child.stdin.take().expect("piped stdin");
         let stdout = child.stdout.take().expect("piped stdout");
         let mut stderr = child.stderr.take().expect("piped stderr");
@@ -273,6 +288,7 @@ impl Proc {
         let (err_r, err_w) = aide_proc::spawn::pipe(true).map_err(io_err)?;
         let mut argv = vec![bin.clone()];
         argv.extend(args.iter().cloned());
+        let start = Instant::now();
         let mut started = Err(aide_proc::spawn::Error::HelperGone(None));
         if let Some(h) = &h {
             started =
@@ -285,9 +301,13 @@ impl Proc {
         drop((in_r, out_w, err_w));
         let (pid, exited) = match started {
             Ok(v) => v,
-            Err(aide_proc::spawn::Error::FdRange) => return Err(SpawnErr::FdRange),
+            Err(aide_proc::spawn::Error::FdRange) => {
+                SPAWN_FALLBACK.inc();
+                return Err(SpawnErr::FdRange);
+            }
             Err(e) => return Err(SpawnErr::Other(Error::new(e.to_string()))),
         };
+        SPAWN.since(start);
         let stdin = tokio::net::unix::pipe::Sender::from_owned_fd(in_w).map_err(io_err)?;
         let stdout = tokio::net::unix::pipe::Receiver::from_owned_fd(out_r).map_err(io_err)?;
         let mut stderr = tokio::net::unix::pipe::Receiver::from_owned_fd(err_r).map_err(io_err)?;

@@ -15,7 +15,7 @@ use aide_proto::aide::relay::v1::{
 };
 use buffa::MessageField;
 use bytes::Bytes;
-use connectrpc::client::{ClientBody, ClientConfig, ClientTransport};
+use connectrpc::client::{ClientBody, ClientTransport};
 use connectrpc::{ConnectError as Error, ErrorCode};
 use futures_util::future::BoxFuture;
 use http_body_util::BodyExt as _;
@@ -41,7 +41,7 @@ pub type Public = RelayPublicServiceClient<PublicTransport>;
 /// The relay's public service at relay_url.
 pub fn public_client(connector: &Connector, relay_url: &str) -> Public {
     let uri = relay_url.trim_end_matches('/').parse().unwrap_or_else(|_| "http://invalid".parse().unwrap());
-    RelayPublicServiceClient::new(PublicTransport { connector: connector.clone() }, ClientConfig::new(uri))
+    RelayPublicServiceClient::new(PublicTransport { connector: connector.clone() }, aide_peer::client_config(uri))
 }
 
 /// `cfg.HTTPClient` for the relay's public service: one HTTP/1.1

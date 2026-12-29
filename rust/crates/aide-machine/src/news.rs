@@ -27,7 +27,6 @@ use aide_proto::aide::session::v1::{
 };
 use buffa::Enumeration as _;
 use buffa::{EnumValue, MessageField};
-use connectrpc::client::ClientConfig;
 
 use crate::Machine;
 use crate::audit::AuditRecord;
@@ -192,7 +191,7 @@ impl Machine {
     /// `messageService`: the relay's MessageService on conn.
     pub(crate) async fn message_service(conn: &RelayConn) -> std::result::Result<MessageService, SendError> {
         let h = conn.control().await.map_err(|e| SendError::Unreached(e.to_string()))?;
-        Ok(MessageServiceClient::new(h, ClientConfig::new("http://relay".parse().unwrap())))
+        Ok(MessageServiceClient::new(h, aide_peer::client_config("http://relay".parse().unwrap())))
     }
 
     /// `registerInbox`: tells the post office the machine's inbox key, each

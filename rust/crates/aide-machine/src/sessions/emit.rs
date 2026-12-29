@@ -9,6 +9,7 @@ use aide_proto::aide::session::v1::AgentDraft;
 
 use super::*;
 use crate::expand::phase_of;
+use crate::metrics::M;
 use crate::workcount::WorkWho;
 use crate::writer::snapshot_row;
 
@@ -172,6 +173,7 @@ impl Sessions {
             (row, who, ns)
         };
         let notice = ns.map(|ns| (ns, e.clone()));
+        M.events.inc();
         self.w.put(WriteOp {
             live: Some(l.clone()),
             session_id: l.id.clone(),
@@ -285,7 +287,9 @@ impl Sessions {
             return false;
         }
         self.count(st.row.status, -1);
-        if !is_terminal(s.into()) {
+        if is_terminal(s.into()) {
+            M.archived.inc();
+        } else {
             self.count(s.into(), 1);
         }
         st.row.status = s.into();

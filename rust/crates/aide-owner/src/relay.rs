@@ -15,7 +15,6 @@ use aide_proto::aide::relay::v1::{
 };
 use buffa::{Message as _, MessageField};
 use connectrpc::ErrorCode;
-use connectrpc::client::ClientConfig;
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
@@ -88,7 +87,7 @@ async fn closed(c: &Client) {
 
 /// The control services' client on an HTTP/2 connection to the relay.
 pub(crate) fn control_client(h: aide_peer::h2::H2Client) -> Control {
-    OwnerControlServiceClient::new(h, ClientConfig::new("http://relay".parse().unwrap()))
+    OwnerControlServiceClient::new(h, aide_peer::client_config("http://relay".parse().unwrap()))
 }
 
 /// Clears the dial under way, as its caller leaves mid-way: a caller that
@@ -545,7 +544,10 @@ impl Owner {
     pub(crate) fn public_client(&self, relay_url: &str) -> Public {
         let base = relay_url.trim_end_matches('/');
         let uri = base.parse().unwrap_or_else(|_| "http://invalid".parse().unwrap());
-        RelayPublicServiceClient::new(PublicTransport { connector: self.cfg.connector.clone() }, ClientConfig::new(uri))
+        RelayPublicServiceClient::new(
+            PublicTransport { connector: self.cfg.connector.clone() },
+            aide_peer::client_config(uri),
+        )
     }
 
     /// `saveIdentity`: keeps what a login gave, in one commit.

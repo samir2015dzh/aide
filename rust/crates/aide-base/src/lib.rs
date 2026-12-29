@@ -6,7 +6,8 @@
 //! them (`flock`); with the parts of Go's standard library whose answers
 //! these depend on (`gourl`: net/url, `netip`: net/netip's ParseAddr,
 //! `goquote`: strconv.Quote, `unicode`: Go's Unicode tables, `gofile`:
-//! os's file operations with Go's errors).
+//! os's file operations with Go's errors); and what a process measures of
+//! itself (`metrics`: pkg/metrics).
 //! `tests/gobase.rs` checks them against Go.
 
 pub mod brandenv;
@@ -16,6 +17,7 @@ pub mod gofile;
 pub mod goquote;
 pub mod gourl;
 pub mod legacy;
+pub mod metrics;
 pub mod netif;
 pub mod netip;
 pub mod paths;

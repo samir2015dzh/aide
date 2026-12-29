@@ -63,6 +63,7 @@ use serde::{Deserialize, Serialize};
 use crate::audit::AuditRecord;
 use crate::machine::{Log, Machine};
 use crate::message::{Message, check_attachments, files_detail, new_message};
+use crate::metrics::M;
 use crate::sessionmeta::{SessionMeta, bytes_list, go_marshal, nullable};
 use crate::store::{SessionRow, Store, asked_key, fyi_key, start_notes_key, unsent_key};
 use crate::writer::{IdemKey, WriteOp, Writer, clone_row};
@@ -822,6 +823,21 @@ impl Sessions {
     /// Gives the sessions their machine, once it is shared.
     pub(crate) fn wire(&self, n: &Arc<Machine>) {
         let _ = self.machine.set(Arc::downgrade(n));
+        self.register_metrics();
+    }
+
+    /// `registerMetrics`: the live sessions of each status.
+    fn register_metrics(&self) {
+        for i in 1..self.counts.len() {
+            let st = EnumValue::from(i as i32);
+            if is_terminal(st) || st.as_known().is_none() {
+                continue;
+            }
+            let me = self.me.clone();
+            let name = format!("aide_machine_sessions{{status=\"{}\"}}", crate::expand::phase_of(st));
+            aide_base::metrics::DEFAULT
+                .gauge_fn(&name, move || me.upgrade().map_or(0, |s| s.counts[i].load(Ordering::SeqCst)));
+        }
     }
 
     pub(crate) fn machine(&self) -> Option<Arc<Machine>> {
@@ -1502,7 +1518,10 @@ impl Sessions {
             key: req.idempotency_key.clone(),
             session_id: id.clone(),
         });
-        if let Err(e) = self.sync(WriteOp { idem, ..Default::default() }).await {
+        let commit = std::time::Instant::now();
+        let stored = self.sync(WriteOp { idem, ..Default::default() }).await;
+        M.start_commit.since(commit);
+        if let Err(e) = stored {
             // Never stored: forget it.
             self.mu.lock().unwrap().remove(&id);
             let st = l.mu.lock().unwrap().row.status;
