@@ -42,6 +42,7 @@ sha2 = "0.10"
 tokio = { version = "1", features = ["sync", "rt", "macros", "time", "process", "io-util"] }
 tokio-util = { version = "0.7.20", features = ["rt"] }
 tower-service = "0.3.3"
+aide-agy = { path = "../aide-agy" }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

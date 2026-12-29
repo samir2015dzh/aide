@@ -1287,7 +1287,7 @@ impl Sessions {
             let est = if agent == "antigravity" {
                 let cached = u.cache_read_tokens + u.cache_write_tokens;
                 let uncached = u.input_tokens.saturating_sub(cached);
-                crate::pending_m52::estimate_reference_cost(
+                aide_agy::agyapp::estimate_reference_cost(
                     &eff_model,
                     uncached,
                     u.cache_read_tokens,
@@ -1682,7 +1682,7 @@ impl Machine {
         }
         if agent == "antigravity" {
             let m = if resolved.is_empty() { &model } else { &resolved };
-            return crate::pending_m52::estimate_reference_cost(m, input, 0, 0, output);
+            return aide_agy::agyapp::estimate_reference_cost(m, input, 0, 0, output);
         }
         None
     }
