@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -26,11 +25,7 @@ func TestLinuxMachineInDocker(t *testing.T) {
 	tmp := t.TempDir()
 	linuxBin := filepath.Join(tmp, "linux")
 	os.MkdirAll(linuxBin, 0o755)
-	cmd := exec.Command("go", "build", "-o", filepath.Join(linuxBin, "aided"), "./cmd/aided")
-	cmd.Env = append(os.Environ(), "GOOS=linux", "GOARCH="+runtime.GOARCH, "CGO_ENABLED=0")
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("%v %s", err, out)
-	}
+	linuxProgram(t, "aided", filepath.Join(linuxBin, "aided"))
 	ctx := context.Background()
 	port := freePort(t)
 	relayData := filepath.Join(tmp, "relay")
