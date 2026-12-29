@@ -1,6 +1,7 @@
 // What the bridge asks of the DSH Host it runs in, through the services DSH
 // itself exposes in-process (the same ones Agents Anywhere's bridge calls):
-// the session controller's prompt, in queue mode, and the live Agent's
+// the session controller's prompt, in queue or steer mode, and updateQueue,
+// which changes what waits in the live Agent's inbox; the live Agent's
 // cancel; and the workspace registry's attachSession, which puts a session
 // an older Aide started in a DSH process of its own in DSH Desktop's sidebar
 // (工单 #279), and its archiveSession and unarchiveSession, which archive one
@@ -39,15 +40,48 @@ export type PromptPart = { type: "text"; text: string } | { type: "image"; media
 interface SessionController {
   prompt(request: { sessionId: string; requestId: string; mode: "queue" | "steer"; content: PromptPart[] }, signal: AbortSignal): Promise<unknown>;
   resolveAgent?(sessionId: string): Promise<{ agent: Agent } | { error: unknown }>;
+  // The same in 0.2.2, 0.3.0 and 0.4.0; steer only for one that waits for the next turn, while one runs.
+  updateQueue?(request: { sessionId: string; itemId: string; action: QueueAction }): Promise<unknown>;
+  // Since 0.4.0: an idle session goes on with what waits.
+  resumeQueue?(request: { sessionId: string }): Promise<unknown>;
   selectModel?(request: { sessionId: string; provider: string; model: string; reasoningEffort?: string }): Promise<unknown>;
 }
+
+type QueueAction = { kind: "edit"; content: { type: "text"; text: string }[] } | { kind: "steer" } | { kind: "remove" };
 
 export interface Agent {
   id?: string;
   status?: string;
   session?: unknown;
-  cancel(reason: { kind: "user" }): unknown;
+  /** What it has not taken yet: at its next step (steered into the turn), or as the next turn. */
+  inbox?: { nextTurn: readonly InboxMessage[]; nextStep: readonly InboxMessage[] };
+  followup?(message: InboxMessage): void;
+  /** keepInbox: what waits stays, as with DSH's own stop button; without it, it is thrown away. */
+  cancel(reason: { kind: "user" }, options?: { keepInbox?: boolean }): unknown;
 }
+
+interface InboxMessage {
+  readonly id: string;
+  readonly content: readonly { type: string; text?: string }[];
+  readonly source: { kind: string; rpcId?: string };
+}
+
+/** Where a prompt went: into the turn that runs, or to wait for one of its own (at once when none runs). */
+export type Mode = "queue" | "steer";
+
+/** A message the session has not taken yet. */
+export interface Queued {
+  id: string;
+  /** The request id it came with ("": none). */
+  requestId: string;
+  text: string;
+  /** What it holds besides words, by DSH's name for it: "image", "file". */
+  parts: string[];
+  /** Into the turn that runs, at its next step; false: waiting for a turn. */
+  steering: boolean;
+}
+
+export type QueueChange = { kind: "edit"; text: string } | { kind: "send" } | { kind: "remove" };
 
 // DSH's model service, permission presets, commands and projections, as Agents Anywhere's bridge uses them.
 export interface Llm {
@@ -189,11 +223,21 @@ export interface Host {
   services(): { sessionController: boolean; agents: boolean };
   /** live: the session's Agent runs in this Host (it holds the session); status: its own word for it. */
   state(sessionId: string): { live: boolean; status: string };
-  /** Queues text, with images, as the next message in the session (a new turn when idle), after setting what selections name. */
-  prompt(sessionId: string, requestId: string, text: string, signal: AbortSignal, selections?: Selections, images?: Image[]): Promise<void>;
+  /**
+   * Puts text, with images, in the session, after setting what selections name: queued as the next message (a new turn
+   * when idle), or, mode "steer", into the turn that runs. Which it was: "queue" when none runs.
+   */
+  prompt(sessionId: string, requestId: string, text: string, signal: AbortSignal, selections?: Selections, images?: Image[], mode?: Mode): Promise<Mode>;
+  /** What the session has not taken yet, in the order it will (none when no Agent runs it here), and whether a turn runs. */
+  queue(sessionId: string): { items: Queued[]; running: boolean };
+  /**
+   * Changes one of them: its words, sent now (into the turn that runs; when none does, DSH goes on with what waits), or
+   * taken back. "not-found" when DSH took it meanwhile.
+   */
+  changeQueue(sessionId: string, itemId: string, change: QueueChange): Promise<void>;
   /** The models and permission presets the session may be set to, and its own. */
   options(sessionId: string): Promise<SessionOptions>;
-  /** Stops the session's current turn; false when no Agent runs it here. */
+  /** Stops the session's current turn, what waits kept; false when no Agent runs it here. */
   cancel(sessionId: string): boolean;
   /**
    * Puts a session another DSH process wrote (Aide's, through `dsh --profile
@@ -465,7 +509,7 @@ export class DshHost implements Host {
     if (r?.result.kind !== "success") throw new BridgeError("failed", `DSH did not switch the permission preset to ${permission}${r?.result.text ? `: ${r.result.text}` : ""}`);
   }
 
-  async prompt(sessionId: string, requestId: string, text: string, signal: AbortSignal, selections?: Selections, images: Image[] = []) {
+  async prompt(sessionId: string, requestId: string, text: string, signal: AbortSignal, selections?: Selections, images: Image[] = [], mode: Mode = "queue"): Promise<Mode> {
     const controller = this.controller();
     if (!controller) throw new BridgeError("unavailable", "this DSH has no session controller (a profile without the Web/Desktop surface)");
     if (selections?.model || selections?.permission) {
@@ -479,31 +523,87 @@ export class DshHost implements Host {
     try {
       // DSH refuses an image for a model that takes none, and says so.
       const content: PromptPart[] = [{ type: "text", text }, ...images.map((i): PromptPart => ({ type: "image", mediaType: i.mediaType, data: i.data }))];
-      await controller.prompt({ sessionId, requestId, mode: "queue", content }, signal);
+      if (mode === "steer" && this.agents()?.get(sessionId)?.status !== "running") mode = "queue";
+      await controller.prompt({ sessionId, requestId, mode, content }, signal);
     } catch (e) {
       if (signal.aborted) throw new BridgeError("timeout", "DSH did not accept the message in time");
       throw new BridgeError(dshCode(e), dshMessage(e));
     }
-    // Written through now, as DSH's own window does after a prompt.
-    const agent = this.agents()?.get(sessionId);
+    await this.flush(this.agents()?.get(sessionId));
+    return mode;
+  }
+
+  /** The session's log written through now, as DSH's own window does after a prompt. */
+  private async flush(agent: Agent | undefined) {
     const sessions = this.ctx.get("sessions") as Sessions | undefined;
     if (agent?.session !== undefined && typeof sessions?.flush === "function") {
       await sessions.flush(agent.session).catch(() => {});
     }
   }
 
+  queue(sessionId: string) {
+    const agent = this.agents()?.get(sessionId);
+    // What DSH itself leaves for the agent (a subagent's result, say) is no message of anyone's.
+    const items = (messages: readonly InboxMessage[] | undefined, steering: boolean): Queued[] =>
+      (messages ?? [])
+        .filter((m) => m.source.kind === "user" && m.content.length > 0)
+        .map((m) => ({
+          id: m.id,
+          requestId: m.source.rpcId ?? "",
+          text: m.content.flatMap((c) => (c.type === "text" ? [c.text ?? ""] : [])).join("\n"),
+          parts: m.content.flatMap((c) => (c.type === "text" ? [] : [c.type])),
+          steering,
+        }));
+    return { items: [...items(agent?.inbox?.nextStep, true), ...items(agent?.inbox?.nextTurn, false)], running: agent?.status === "running" };
+  }
+
+  async changeQueue(sessionId: string, itemId: string, change: QueueChange) {
+    const controller = this.controller();
+    if (typeof controller?.updateQueue !== "function") throw new BridgeError("unavailable", "this DSH does not let a plugin change its queue");
+    const agent = this.agents()?.get(sessionId);
+    if (!agent) throw new BridgeError("not-found", "DSH does not have the session open");
+    const update = (action: QueueAction) => controller.updateQueue!({ sessionId, itemId, action });
+    try {
+      if (change.kind === "edit") {
+        // DSH would put the words in place of all it holds.
+        if ([...(agent.inbox?.nextStep ?? []), ...(agent.inbox?.nextTurn ?? [])].some((m) => m.id === itemId && m.content.some((c) => c.type !== "text"))) throw new BridgeError("bad-request", "a message with files can't be edited");
+        await update({ kind: "edit", content: [{ type: "text", text: change.text }] });
+      } else if (change.kind === "remove") await update({ kind: "remove" });
+      else if (agent.status !== "running") await this.resume(controller, agent, sessionId, itemId);
+      else if (!agent.inbox?.nextStep.some((m) => m.id === itemId)) await update({ kind: "steer" }); // else it goes there already
+    } catch (e) {
+      throw e instanceof BridgeError ? e : new BridgeError(dshCode(e), dshMessage(e));
+    }
+    await this.flush(agent);
+  }
+
+  /** An idle session (its turn was stopped) goes on with what waits. */
+  private async resume(controller: SessionController, agent: Agent, sessionId: string, itemId: string) {
+    const message = [...(agent.inbox?.nextStep ?? []), ...(agent.inbox?.nextTurn ?? [])].find((m) => m.id === itemId);
+    if (!message) throw new BridgeError("not-found", "DSH already took the message");
+    if (typeof controller.resumeQueue === "function") return void (await controller.resumeQueue({ sessionId }));
+    // Before 0.4.0 nothing but a message wakes it: this one, put in again.
+    if (typeof agent.followup !== "function") throw new BridgeError("unavailable", "this DSH does not let a plugin send what waits");
+    await controller.updateQueue!({ sessionId, itemId, action: { kind: "remove" } });
+    agent.followup(message);
+  }
+
   cancel(sessionId: string) {
     const agent = this.agents()?.get(sessionId);
     if (!agent) return false;
-    agent.cancel({ kind: "user" });
+    agent.cancel({ kind: "user" }, { keepInbox: true });
     return true;
   }
+}
+
+function codeOf(e: unknown): unknown {
+  return typeof e === "object" && e !== null ? (e as { code?: unknown }).code : undefined;
 }
 
 // DSH's remote errors carry a code such as session/agent-busy or
 // session/not-found; anything else is just "failed".
 export function dshCode(e: unknown): string {
-  const code = typeof e === "object" && e !== null ? (e as { code?: unknown }).code : undefined;
+  const code = codeOf(e);
   if (typeof code !== "string") return "failed";
   if (code.endsWith("not-found")) return "not-found";
   if (code.endsWith("agent-busy")) return "busy";
@@ -513,6 +613,6 @@ export function dshCode(e: unknown): string {
 
 export function dshMessage(e: unknown): string {
   const m = e instanceof Error ? e.message : String(e);
-  const code = typeof e === "object" && e !== null ? (e as { code?: unknown }).code : undefined;
+  const code = codeOf(e);
   return typeof code === "string" && !m.includes(code) ? `${code}: ${m}` : m;
 }

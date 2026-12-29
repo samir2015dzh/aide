@@ -82,6 +82,24 @@ impl Machine {
         self.interrupt_dsh_session(&req).await
     }
 
+    pub(crate) async fn rpc_dsh_session_queue(
+        self: &Arc<Self>,
+        p: Principal,
+        req: mv1::DSHSessionQueueRequest,
+    ) -> Result<mv1::DSHSessionQueueResponse> {
+        owner_only(&p)?;
+        self.dsh_session_queue(&req).await
+    }
+
+    pub(crate) async fn rpc_update_dsh_queue(
+        self: &Arc<Self>,
+        p: Principal,
+        req: mv1::UpdateDSHQueueRequest,
+    ) -> Result<mv1::DSHSessionQueueResponse> {
+        owner_only(&p)?;
+        self.update_dsh_queue(&req).await
+    }
+
     pub(crate) async fn rpc_prepare_dsh_bridge(
         self: &Arc<Self>,
         p: Principal,

@@ -758,6 +758,24 @@ impl Owner {
         call!(t, admin, interrupt_dsh_session, r)
     }
 
+    /// `DSHSessionQueue` and `UpdateDSHQueue`: what waits in it.
+    pub async fn dsh_session_queue(
+        self: &Arc<Self>,
+        req: &lv1::DSHSessionQueueRequest,
+    ) -> Result<mv1::DSHSessionQueueResponse> {
+        let r = mv1::DSHSessionQueueRequest { session_id: req.session_id.clone(), ..Default::default() };
+        let t = self.on_machine(&req.machine_id).await?;
+        call!(t, admin, dsh_session_queue, r)
+    }
+
+    pub async fn update_dsh_queue(
+        self: &Arc<Self>,
+        req: &lv1::UpdateDSHQueueRequest,
+    ) -> Result<mv1::DSHSessionQueueResponse> {
+        let t = self.on_machine(&req.machine_id).await?;
+        call!(t, admin, update_dsh_queue, dsh_queue_update(req))
+    }
+
     pub async fn prepare_dsh_bridge(
         self: &Arc<Self>,
         req: &lv1::PrepareDSHBridgeRequest,
@@ -1140,6 +1158,17 @@ pub(crate) fn dsh_send(req: &lv1::SendDSHMessageRequest) -> mv1::SendDSHMessageR
         model: req.model.clone(),
         permission: req.permission.clone(),
         attachments: req.attachments.clone(),
+        steer: req.steer,
+        ..Default::default()
+    }
+}
+
+pub(crate) fn dsh_queue_update(req: &lv1::UpdateDSHQueueRequest) -> mv1::UpdateDSHQueueRequest {
+    mv1::UpdateDSHQueueRequest {
+        session_id: req.session_id.clone(),
+        item_id: req.item_id.clone(),
+        action: req.action,
+        text: req.text.clone(),
         ..Default::default()
     }
 }

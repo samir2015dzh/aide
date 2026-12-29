@@ -57,6 +57,9 @@ pub(crate) struct Desk {
     archive_err: HashMap<String, String>,
     pub(crate) discarded: Vec<String>,
     pub(crate) discard_err: HashMap<String, String>,
+    /// What waits in every session.
+    queue: Vec<Value>,
+    changes: Vec<Value>,
 }
 
 pub(crate) struct FakeBridge {
@@ -145,8 +148,22 @@ fn answer_to(d: &mut Desk, req: &Value) -> Option<Value> {
             json!({"error": {"code": d.refuse, "message": "session/agent-busy"}})
         }
         "prompt" => {
+            let mode = p["mode"].as_str().unwrap_or("queue").to_string();
             d.prompts.push(p);
-            json!({"result": {"accepted": true}})
+            json!({"result": {"accepted": true, "mode": mode}})
+        }
+        "queue" => json!({"result": {"items": d.queue, "running": true}}),
+        "queueChange" => {
+            let Some(i) = d.queue.iter().position(|q| q["id"] == p["itemId"]) else {
+                return Some(json!({"error": {"code": "not-found", "message": "session/queue-item-not-found"}}));
+            };
+            match p["action"].as_str().unwrap() {
+                "edit" => d.queue[i]["text"] = p["text"].clone(),
+                "send" => d.queue[i]["steering"] = true.into(),
+                _ => _ = d.queue.remove(i),
+            }
+            d.changes.push(p);
+            json!({"result": {"items": d.queue, "running": true}})
         }
         "attach" => refused(&d.attach_err).unwrap_or_else(|| {
             d.attached.push(p);
@@ -361,6 +378,91 @@ async fn takeover_of_a_dsh_session() {
     b.quit().await;
     let l = h.n.dsh_sessions_owner().await.unwrap();
     assert_eq!(l.bridge.state, BS::DSH_BRIDGE_STATE_NOT_RUNNING, "after the bridge went: {:?}", l.bridge);
+}
+
+fn queued(id: &str, request_id: &str, text: &str, parts: &[&str]) -> Value {
+    json!({"id": id, "requestId": request_id, "text": text, "parts": parts, "steering": false})
+}
+
+/// A message steered into the turn that runs, and what waits: listed as it
+/// was written, changed, sent now, taken back; a plugin that can't is said.
+#[tokio::test]
+async fn steering_and_the_queue_of_a_taken_over_session() {
+    let (h, home) = dsh_harness(vec![]);
+    write_dsh_session(&home, "owners", "/home/alex/app", 1);
+    takeover(&h, "owners", true).unwrap();
+    let b = start_fake_bridge(&home);
+    let ask = mv1::DSHSessionQueueRequest { session_id: "owners".into(), ..Default::default() };
+    let steer = |text: &str| mv1::SendDSHMessageRequest { steer: true, ..dsh_msg(text, "") };
+    let owner = Principal::owner();
+
+    // An older plugin: it waits, and the answer says so; its queue is not shown.
+    assert!(!h.n.dsh_sessions_owner().await.unwrap().bridge.queue);
+    assert!(!h.n.send_dsh_message(&steer("a"), &owner).await.unwrap().steered);
+    assert!(b.prompts()[0]["mode"].is_null(), "{:?}", b.prompts());
+    let e = h.n.dsh_session_queue(&ask).await.unwrap_err();
+    assert!(aide_peer::reason::of(&e) == "dsh_queue_unsupported" && e.code == ErrorCode::FailedPrecondition, "{e:?}");
+
+    b.features(&["options", "selections", "queue"]);
+    assert!(h.n.dsh_sessions_owner().await.unwrap().bridge.queue);
+    assert!(h.n.send_dsh_message(&steer("b"), &owner).await.unwrap().steered);
+    assert!(!owner_sends(&h, "c", "").await.unwrap().steered);
+    assert!(b.prompts()[1]["mode"] == "steer" && b.prompts()[2]["mode"].is_null(), "{:?}", b.prompts());
+
+    let mine = owner_sends(&h, "mine", "").await.unwrap().request_id;
+    let bots = "aide-bots";
+    let rec = DshSent { from: "c_bot".into(), name: "Bot".into(), ..Default::default() };
+    h.n.st.set(&dsh_sent_key(bots), &serde_json::to_vec(&rec).unwrap()).unwrap();
+    let list = format!("{}\n- /tmp/a.png (image/png, 3 bytes, shown as an image)", aide_provider::ATTACHED_LIST);
+    let mut long = queued("m6", "", "long", &[]);
+    long["cut"] = true.into();
+    b.set(|d| {
+        d.queue = vec![
+            queued("m1", &mine, "mine", &[]),
+            queued("m2", bots, "[Aide] A message from the agent Bot (c_bot), through the owner's Aide.\n\nhi", &[]),
+            queued("m3", "", "typed in DSH", &[]),
+            queued("m4", &mine, &format!("look\n\n{list}"), &["image"]),
+            queued("m5", "", "", &["image"]),
+            long,
+        ]
+    });
+    let q = h.n.dsh_session_queue(&ask).await.unwrap();
+    let shown: Vec<_> = q.items.iter().map(|i| (i.text.as_str(), i.from.as_str(), i.editable)).collect();
+    assert!(q.running && q.items[1].from_name == "Bot" && q.items[0].request_id == mine, "{q:?}");
+    assert_eq!(shown[..3], [("mine", "owner", true), ("hi", "c_bot", false), ("typed in DSH", "", true)]);
+    assert!(q.items[3].attachments.len() == 1 && !q.items[3].editable && !q.items[3].text.contains("[image]"), "{q:?}");
+    assert_eq!(shown[4..], [("[image]", "", false), ("long", "", false)]);
+
+    use mv1::DSHQueueAction as Act;
+    let change = async |id: &str, action: Act, text: &str| {
+        let req = mv1::UpdateDSHQueueRequest {
+            session_id: "owners".into(),
+            item_id: id.into(),
+            action: action.into(),
+            text: text.into(),
+            ..Default::default()
+        };
+        h.n.update_dsh_queue(&req).await
+    };
+    let q = change("m1", Act::DSH_QUEUE_ACTION_EDIT, "mine, better").await.unwrap();
+    assert_eq!(q.items[0].text, "mine, better");
+    let q = change("m2", Act::DSH_QUEUE_ACTION_SEND_NOW, "").await.unwrap();
+    assert!(q.items[1].steering && !q.items[0].steering, "{q:?}");
+    assert_eq!(change("m2", Act::DSH_QUEUE_ACTION_REMOVE, "").await.unwrap().items.len(), 5);
+    let e = change("m2", Act::DSH_QUEUE_ACTION_REMOVE, "").await.unwrap_err();
+    assert!(aide_peer::reason::of(&e) == "dsh_queue_item_gone" && e.code == ErrorCode::NotFound, "{e:?}");
+    // What would lose its files, or is another's; nothing written, or nothing asked.
+    refused(change("m4", Act::DSH_QUEUE_ACTION_EDIT, "x").await, ErrorCode::FailedPrecondition, "with files");
+    refused(change("m1", Act::DSH_QUEUE_ACTION_EDIT, " ").await, ErrorCode::InvalidArgument, "empty");
+    refused(change("m1", Act::DSH_QUEUE_ACTION_UNSPECIFIED, "").await, ErrorCode::InvalidArgument, "");
+    let sent: Vec<_> = b.mu.lock().unwrap().changes.iter().map(|c| c["action"].clone()).collect();
+    assert_eq!(sent, ["edit", "send", "remove"]);
+
+    let bot = Principal::client("c_bot", Grant::default());
+    refused(h.n.rpc_dsh_session_queue(bot.clone(), ask.clone()).await, ErrorCode::PermissionDenied, "");
+    refused(h.n.rpc_update_dsh_queue(bot, Default::default()).await, ErrorCode::PermissionDenied, "");
+    takeover(&h, "owners", false).unwrap();
+    refused(h.n.dsh_session_queue(&ask).await, ErrorCode::FailedPrecondition, "turn on takeover");
 }
 
 /// TestDSHTakeoverNotOfAideSessions: a session Aide started is not taken

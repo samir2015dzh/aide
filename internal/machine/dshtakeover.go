@@ -191,6 +191,15 @@ func (n *Machine) DSHSessionOptions(ctx context.Context, id string) (*machinev1.
 	return res, nil
 }
 
+// DSHSessionQueue and UpdateDSHQueue are the Rust aided's alone.
+func (s *adminService) DSHSessionQueue(context.Context, *machinev1.DSHSessionQueueRequest) (*machinev1.DSHSessionQueueResponse, error) {
+	return nil, cerr(connect.CodeUnimplemented, "only the Rust aided has a DSH session's queue")
+}
+
+func (s *adminService) UpdateDSHQueue(context.Context, *machinev1.UpdateDSHQueueRequest) (*machinev1.DSHSessionQueueResponse, error) {
+	return nil, cerr(connect.CodeUnimplemented, "only the Rust aided has a DSH session's queue")
+}
+
 func (s *adminService) InterruptDSHSession(ctx context.Context, req *machinev1.InterruptDSHSessionRequest) (*machinev1.InterruptDSHSessionResponse, error) {
 	if err := ownerOnly(ctx); err != nil {
 		return nil, err

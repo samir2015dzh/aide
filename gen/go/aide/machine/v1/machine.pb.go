@@ -584,6 +584,62 @@ func (DSHBridgeState) EnumDescriptor() ([]byte, []int) {
 	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{8}
 }
 
+type DSHQueueAction int32
+
+const (
+	DSHQueueAction_DSH_QUEUE_ACTION_UNSPECIFIED DSHQueueAction = 0
+	// Its words become text.
+	DSHQueueAction_DSH_QUEUE_ACTION_EDIT DSHQueueAction = 1
+	// Into the turn that runs, at the agent's next step; when none runs (the
+	// last was stopped), DSH goes on with what waits.
+	DSHQueueAction_DSH_QUEUE_ACTION_SEND_NOW DSHQueueAction = 2
+	// Taken back: the session never gets it.
+	DSHQueueAction_DSH_QUEUE_ACTION_REMOVE DSHQueueAction = 3
+)
+
+// Enum value maps for DSHQueueAction.
+var (
+	DSHQueueAction_name = map[int32]string{
+		0: "DSH_QUEUE_ACTION_UNSPECIFIED",
+		1: "DSH_QUEUE_ACTION_EDIT",
+		2: "DSH_QUEUE_ACTION_SEND_NOW",
+		3: "DSH_QUEUE_ACTION_REMOVE",
+	}
+	DSHQueueAction_value = map[string]int32{
+		"DSH_QUEUE_ACTION_UNSPECIFIED": 0,
+		"DSH_QUEUE_ACTION_EDIT":        1,
+		"DSH_QUEUE_ACTION_SEND_NOW":    2,
+		"DSH_QUEUE_ACTION_REMOVE":      3,
+	}
+)
+
+func (x DSHQueueAction) Enum() *DSHQueueAction {
+	p := new(DSHQueueAction)
+	*p = x
+	return p
+}
+
+func (x DSHQueueAction) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (DSHQueueAction) Descriptor() protoreflect.EnumDescriptor {
+	return file_aide_machine_v1_machine_proto_enumTypes[9].Descriptor()
+}
+
+func (DSHQueueAction) Type() protoreflect.EnumType {
+	return &file_aide_machine_v1_machine_proto_enumTypes[9]
+}
+
+func (x DSHQueueAction) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use DSHQueueAction.Descriptor instead.
+func (DSHQueueAction) EnumDescriptor() ([]byte, []int) {
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{9}
+}
+
 type DSHSessionState int32
 
 const (
@@ -625,11 +681,11 @@ func (x DSHSessionState) String() string {
 }
 
 func (DSHSessionState) Descriptor() protoreflect.EnumDescriptor {
-	return file_aide_machine_v1_machine_proto_enumTypes[9].Descriptor()
+	return file_aide_machine_v1_machine_proto_enumTypes[10].Descriptor()
 }
 
 func (DSHSessionState) Type() protoreflect.EnumType {
-	return &file_aide_machine_v1_machine_proto_enumTypes[9]
+	return &file_aide_machine_v1_machine_proto_enumTypes[10]
 }
 
 func (x DSHSessionState) Number() protoreflect.EnumNumber {
@@ -638,7 +694,7 @@ func (x DSHSessionState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use DSHSessionState.Descriptor instead.
 func (DSHSessionState) EnumDescriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{9}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{10}
 }
 
 type RoomMode int32
@@ -695,11 +751,11 @@ func (x RoomMode) String() string {
 }
 
 func (RoomMode) Descriptor() protoreflect.EnumDescriptor {
-	return file_aide_machine_v1_machine_proto_enumTypes[10].Descriptor()
+	return file_aide_machine_v1_machine_proto_enumTypes[11].Descriptor()
 }
 
 func (RoomMode) Type() protoreflect.EnumType {
-	return &file_aide_machine_v1_machine_proto_enumTypes[10]
+	return &file_aide_machine_v1_machine_proto_enumTypes[11]
 }
 
 func (x RoomMode) Number() protoreflect.EnumNumber {
@@ -708,7 +764,7 @@ func (x RoomMode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use RoomMode.Descriptor instead.
 func (RoomMode) EnumDescriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{10}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{11}
 }
 
 type RoomRun int32
@@ -755,11 +811,11 @@ func (x RoomRun) String() string {
 }
 
 func (RoomRun) Descriptor() protoreflect.EnumDescriptor {
-	return file_aide_machine_v1_machine_proto_enumTypes[11].Descriptor()
+	return file_aide_machine_v1_machine_proto_enumTypes[12].Descriptor()
 }
 
 func (RoomRun) Type() protoreflect.EnumType {
-	return &file_aide_machine_v1_machine_proto_enumTypes[11]
+	return &file_aide_machine_v1_machine_proto_enumTypes[12]
 }
 
 func (x RoomRun) Number() protoreflect.EnumNumber {
@@ -768,7 +824,7 @@ func (x RoomRun) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use RoomRun.Descriptor instead.
 func (RoomRun) EnumDescriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{11}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{12}
 }
 
 type RoomDeliveryState int32
@@ -831,11 +887,11 @@ func (x RoomDeliveryState) String() string {
 }
 
 func (RoomDeliveryState) Descriptor() protoreflect.EnumDescriptor {
-	return file_aide_machine_v1_machine_proto_enumTypes[12].Descriptor()
+	return file_aide_machine_v1_machine_proto_enumTypes[13].Descriptor()
 }
 
 func (RoomDeliveryState) Type() protoreflect.EnumType {
-	return &file_aide_machine_v1_machine_proto_enumTypes[12]
+	return &file_aide_machine_v1_machine_proto_enumTypes[13]
 }
 
 func (x RoomDeliveryState) Number() protoreflect.EnumNumber {
@@ -844,7 +900,7 @@ func (x RoomDeliveryState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use RoomDeliveryState.Descriptor instead.
 func (RoomDeliveryState) EnumDescriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{12}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{13}
 }
 
 // Why a member picked for a room may not take its turn (工单 #159).
@@ -922,11 +978,11 @@ func (x RoomMemberProblem) String() string {
 }
 
 func (RoomMemberProblem) Descriptor() protoreflect.EnumDescriptor {
-	return file_aide_machine_v1_machine_proto_enumTypes[13].Descriptor()
+	return file_aide_machine_v1_machine_proto_enumTypes[14].Descriptor()
 }
 
 func (RoomMemberProblem) Type() protoreflect.EnumType {
-	return &file_aide_machine_v1_machine_proto_enumTypes[13]
+	return &file_aide_machine_v1_machine_proto_enumTypes[14]
 }
 
 func (x RoomMemberProblem) Number() protoreflect.EnumNumber {
@@ -935,7 +991,7 @@ func (x RoomMemberProblem) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use RoomMemberProblem.Descriptor instead.
 func (RoomMemberProblem) EnumDescriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{13}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{14}
 }
 
 type AutomationSchedule_Kind int32
@@ -985,11 +1041,11 @@ func (x AutomationSchedule_Kind) String() string {
 }
 
 func (AutomationSchedule_Kind) Descriptor() protoreflect.EnumDescriptor {
-	return file_aide_machine_v1_machine_proto_enumTypes[14].Descriptor()
+	return file_aide_machine_v1_machine_proto_enumTypes[15].Descriptor()
 }
 
 func (AutomationSchedule_Kind) Type() protoreflect.EnumType {
-	return &file_aide_machine_v1_machine_proto_enumTypes[14]
+	return &file_aide_machine_v1_machine_proto_enumTypes[15]
 }
 
 func (x AutomationSchedule_Kind) Number() protoreflect.EnumNumber {
@@ -998,7 +1054,7 @@ func (x AutomationSchedule_Kind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AutomationSchedule_Kind.Descriptor instead.
 func (AutomationSchedule_Kind) EnumDescriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{95, 0}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{99, 0}
 }
 
 type AutomationRun_Outcome int32
@@ -1052,11 +1108,11 @@ func (x AutomationRun_Outcome) String() string {
 }
 
 func (AutomationRun_Outcome) Descriptor() protoreflect.EnumDescriptor {
-	return file_aide_machine_v1_machine_proto_enumTypes[15].Descriptor()
+	return file_aide_machine_v1_machine_proto_enumTypes[16].Descriptor()
 }
 
 func (AutomationRun_Outcome) Type() protoreflect.EnumType {
-	return &file_aide_machine_v1_machine_proto_enumTypes[15]
+	return &file_aide_machine_v1_machine_proto_enumTypes[16]
 }
 
 func (x AutomationRun_Outcome) Number() protoreflect.EnumNumber {
@@ -1065,7 +1121,7 @@ func (x AutomationRun_Outcome) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AutomationRun_Outcome.Descriptor instead.
 func (AutomationRun_Outcome) EnumDescriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{96, 0}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{100, 0}
 }
 
 type WatchRequest struct {
@@ -6628,7 +6684,12 @@ type DSHBridge struct {
 	// Files may go with a message to a taken-over session (工单 #315): the
 	// plugin answers and can take them. False from an older plugin, and from a
 	// machine of before this field.
-	Attachments   bool `protobuf:"varint,11,opt,name=attachments,proto3" json:"attachments,omitempty"`
+	Attachments bool `protobuf:"varint,11,opt,name=attachments,proto3" json:"attachments,omitempty"`
+	// A message may be steered into the turn that runs, and those that wait can
+	// be listed, changed, sent now and taken back (DSHSessionQueue,
+	// UpdateDSHQueue): the plugin answers and can. False from an older plugin
+	// (before 0.10.0), and from a machine of before this field.
+	Queue         bool `protobuf:"varint,12,opt,name=queue,proto3" json:"queue,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6736,6 +6797,13 @@ func (x *DSHBridge) GetInstalledVersion() string {
 func (x *DSHBridge) GetAttachments() bool {
 	if x != nil {
 		return x.Attachments
+	}
+	return false
+}
+
+func (x *DSHBridge) GetQueue() bool {
+	if x != nil {
+		return x.Queue
 	}
 	return false
 }
@@ -6936,7 +7004,11 @@ type SendDSHMessageRequest struct {
 	// session's model. Only where DSHBridge.attachments: a plugin without it is
 	// refused (reason dsh_attachments_unsupported) and nothing goes, but a
 	// machine of before this field drops them, so ask no such one.
-	Attachments   []*v1.Attachment `protobuf:"bytes,6,rep,name=attachments,proto3" json:"attachments,omitempty"`
+	Attachments []*v1.Attachment `protobuf:"bytes,6,rep,name=attachments,proto3" json:"attachments,omitempty"`
+	// Into the turn that runs, at the agent's next step, instead of waiting for
+	// a turn of its own; no turn running, it starts one either way. Only where
+	// DSHBridge.queue: it waits otherwise (SendDSHMessageResponse.steered says).
+	Steer         bool `protobuf:"varint,7,opt,name=steer,proto3" json:"steer,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7011,6 +7083,13 @@ func (x *SendDSHMessageRequest) GetAttachments() []*v1.Attachment {
 		return x.Attachments
 	}
 	return nil
+}
+
+func (x *SendDSHMessageRequest) GetSteer() bool {
+	if x != nil {
+		return x.Steer
+	}
+	return false
 }
 
 // DSHModel is a model as DSH names it: its provider, the model, and the
@@ -7325,8 +7404,10 @@ func (x *DSHPermissionOption) GetDescription() string {
 }
 
 type SendDSHMessageResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	RequestId string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	// It went into the turn that ran.
+	Steered       bool `protobuf:"varint,2,opt,name=steered,proto3" json:"steered,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7366,6 +7447,13 @@ func (x *SendDSHMessageResponse) GetRequestId() string {
 		return x.RequestId
 	}
 	return ""
+}
+
+func (x *SendDSHMessageResponse) GetSteered() bool {
+	if x != nil {
+		return x.Steered
+	}
+	return false
 }
 
 type PrepareDSHBridgeRequest struct {
@@ -7577,6 +7665,281 @@ func (x *PrepareDSHBridgeResponse) GetDesktopProfile() bool {
 	return false
 }
 
+type DSHSessionQueueRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DSHSessionQueueRequest) Reset() {
+	*x = DSHSessionQueueRequest{}
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[78]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DSHSessionQueueRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DSHSessionQueueRequest) ProtoMessage() {}
+
+func (x *DSHSessionQueueRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[78]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DSHSessionQueueRequest.ProtoReflect.Descriptor instead.
+func (*DSHSessionQueueRequest) Descriptor() ([]byte, []int) {
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{78}
+}
+
+func (x *DSHSessionQueueRequest) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+type DSHSessionQueueResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Items []*DSHQueuedMessage    `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
+	// A turn of it runs in DSH Desktop now: a message can be steered into it.
+	Running       bool `protobuf:"varint,2,opt,name=running,proto3" json:"running,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DSHSessionQueueResponse) Reset() {
+	*x = DSHSessionQueueResponse{}
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[79]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DSHSessionQueueResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DSHSessionQueueResponse) ProtoMessage() {}
+
+func (x *DSHSessionQueueResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[79]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DSHSessionQueueResponse.ProtoReflect.Descriptor instead.
+func (*DSHSessionQueueResponse) Descriptor() ([]byte, []int) {
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{79}
+}
+
+func (x *DSHSessionQueueResponse) GetItems() []*DSHQueuedMessage {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
+func (x *DSHSessionQueueResponse) GetRunning() bool {
+	if x != nil {
+		return x.Running
+	}
+	return false
+}
+
+// DSHQueuedMessage is a message a DSH session has not taken yet.
+type DSHQueuedMessage struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// DSH's own id for it, which UpdateDSHQueue names.
+	ItemId string `protobuf:"bytes,1,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
+	// As UserMessage's.
+	Text        string               `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
+	Attachments []*v1.AttachmentInfo `protobuf:"bytes,3,rep,name=attachments,proto3" json:"attachments,omitempty"`
+	// As UserMessage's: "owner", an agent's client id, or "" when it was typed
+	// in DSH.
+	From     string `protobuf:"bytes,4,opt,name=from,proto3" json:"from,omitempty"`
+	FromName string `protobuf:"bytes,5,opt,name=from_name,json=fromName,proto3" json:"from_name,omitempty"`
+	// SendDSHMessageRequest.request_id, when Aide sent it.
+	RequestId string `protobuf:"bytes,6,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	// It goes into the turn that runs, at the agent's next step; false: it
+	// waits for a turn of its own.
+	Steering bool `protobuf:"varint,7,opt,name=steering,proto3" json:"steering,omitempty"`
+	// Its words can be changed: it is not an agent's, and holds only words.
+	Editable      bool `protobuf:"varint,8,opt,name=editable,proto3" json:"editable,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DSHQueuedMessage) Reset() {
+	*x = DSHQueuedMessage{}
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[80]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DSHQueuedMessage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DSHQueuedMessage) ProtoMessage() {}
+
+func (x *DSHQueuedMessage) ProtoReflect() protoreflect.Message {
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[80]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DSHQueuedMessage.ProtoReflect.Descriptor instead.
+func (*DSHQueuedMessage) Descriptor() ([]byte, []int) {
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{80}
+}
+
+func (x *DSHQueuedMessage) GetItemId() string {
+	if x != nil {
+		return x.ItemId
+	}
+	return ""
+}
+
+func (x *DSHQueuedMessage) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *DSHQueuedMessage) GetAttachments() []*v1.AttachmentInfo {
+	if x != nil {
+		return x.Attachments
+	}
+	return nil
+}
+
+func (x *DSHQueuedMessage) GetFrom() string {
+	if x != nil {
+		return x.From
+	}
+	return ""
+}
+
+func (x *DSHQueuedMessage) GetFromName() string {
+	if x != nil {
+		return x.FromName
+	}
+	return ""
+}
+
+func (x *DSHQueuedMessage) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *DSHQueuedMessage) GetSteering() bool {
+	if x != nil {
+		return x.Steering
+	}
+	return false
+}
+
+func (x *DSHQueuedMessage) GetEditable() bool {
+	if x != nil {
+		return x.Editable
+	}
+	return false
+}
+
+type UpdateDSHQueueRequest struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	SessionId string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	ItemId    string                 `protobuf:"bytes,2,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
+	Action    DSHQueueAction         `protobuf:"varint,3,opt,name=action,proto3,enum=aide.machine.v1.DSHQueueAction" json:"action,omitempty"`
+	// For EDIT; at most 100 KiB.
+	Text          string `protobuf:"bytes,4,opt,name=text,proto3" json:"text,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateDSHQueueRequest) Reset() {
+	*x = UpdateDSHQueueRequest{}
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[81]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateDSHQueueRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateDSHQueueRequest) ProtoMessage() {}
+
+func (x *UpdateDSHQueueRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[81]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateDSHQueueRequest.ProtoReflect.Descriptor instead.
+func (*UpdateDSHQueueRequest) Descriptor() ([]byte, []int) {
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{81}
+}
+
+func (x *UpdateDSHQueueRequest) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *UpdateDSHQueueRequest) GetItemId() string {
+	if x != nil {
+		return x.ItemId
+	}
+	return ""
+}
+
+func (x *UpdateDSHQueueRequest) GetAction() DSHQueueAction {
+	if x != nil {
+		return x.Action
+	}
+	return DSHQueueAction_DSH_QUEUE_ACTION_UNSPECIFIED
+}
+
+func (x *UpdateDSHQueueRequest) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
 type InterruptDSHSessionRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
@@ -7586,7 +7949,7 @@ type InterruptDSHSessionRequest struct {
 
 func (x *InterruptDSHSessionRequest) Reset() {
 	*x = InterruptDSHSessionRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[78]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7598,7 +7961,7 @@ func (x *InterruptDSHSessionRequest) String() string {
 func (*InterruptDSHSessionRequest) ProtoMessage() {}
 
 func (x *InterruptDSHSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[78]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7611,7 +7974,7 @@ func (x *InterruptDSHSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InterruptDSHSessionRequest.ProtoReflect.Descriptor instead.
 func (*InterruptDSHSessionRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{78}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{82}
 }
 
 func (x *InterruptDSHSessionRequest) GetSessionId() string {
@@ -7631,7 +7994,7 @@ type InterruptDSHSessionResponse struct {
 
 func (x *InterruptDSHSessionResponse) Reset() {
 	*x = InterruptDSHSessionResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[79]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7643,7 +8006,7 @@ func (x *InterruptDSHSessionResponse) String() string {
 func (*InterruptDSHSessionResponse) ProtoMessage() {}
 
 func (x *InterruptDSHSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[79]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7656,7 +8019,7 @@ func (x *InterruptDSHSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InterruptDSHSessionResponse.ProtoReflect.Descriptor instead.
 func (*InterruptDSHSessionResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{79}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{83}
 }
 
 func (x *InterruptDSHSessionResponse) GetInterrupted() bool {
@@ -7700,7 +8063,7 @@ type DSHSession struct {
 
 func (x *DSHSession) Reset() {
 	*x = DSHSession{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[80]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7712,7 +8075,7 @@ func (x *DSHSession) String() string {
 func (*DSHSession) ProtoMessage() {}
 
 func (x *DSHSession) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[80]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7725,7 +8088,7 @@ func (x *DSHSession) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DSHSession.ProtoReflect.Descriptor instead.
 func (*DSHSession) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{80}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{84}
 }
 
 func (x *DSHSession) GetSessionId() string {
@@ -7821,7 +8184,7 @@ type ReadDSHSessionRequest struct {
 
 func (x *ReadDSHSessionRequest) Reset() {
 	*x = ReadDSHSessionRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[81]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7833,7 +8196,7 @@ func (x *ReadDSHSessionRequest) String() string {
 func (*ReadDSHSessionRequest) ProtoMessage() {}
 
 func (x *ReadDSHSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[81]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7846,7 +8209,7 @@ func (x *ReadDSHSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadDSHSessionRequest.ProtoReflect.Descriptor instead.
 func (*ReadDSHSessionRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{81}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{85}
 }
 
 func (x *ReadDSHSessionRequest) GetSessionId() string {
@@ -7901,7 +8264,7 @@ type ReadDSHSessionResponse struct {
 
 func (x *ReadDSHSessionResponse) Reset() {
 	*x = ReadDSHSessionResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[82]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[86]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7913,7 +8276,7 @@ func (x *ReadDSHSessionResponse) String() string {
 func (*ReadDSHSessionResponse) ProtoMessage() {}
 
 func (x *ReadDSHSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[82]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[86]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7926,7 +8289,7 @@ func (x *ReadDSHSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadDSHSessionResponse.ProtoReflect.Descriptor instead.
 func (*ReadDSHSessionResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{82}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{86}
 }
 
 func (x *ReadDSHSessionResponse) GetSession() *DSHSession {
@@ -7965,7 +8328,7 @@ type ListClaudeSessionsRequest struct {
 
 func (x *ListClaudeSessionsRequest) Reset() {
 	*x = ListClaudeSessionsRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[83]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[87]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7977,7 +8340,7 @@ func (x *ListClaudeSessionsRequest) String() string {
 func (*ListClaudeSessionsRequest) ProtoMessage() {}
 
 func (x *ListClaudeSessionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[83]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[87]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7990,7 +8353,7 @@ func (x *ListClaudeSessionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListClaudeSessionsRequest.ProtoReflect.Descriptor instead.
 func (*ListClaudeSessionsRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{83}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{87}
 }
 
 type ListClaudeSessionsResponse struct {
@@ -8005,7 +8368,7 @@ type ListClaudeSessionsResponse struct {
 
 func (x *ListClaudeSessionsResponse) Reset() {
 	*x = ListClaudeSessionsResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[84]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[88]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8017,7 +8380,7 @@ func (x *ListClaudeSessionsResponse) String() string {
 func (*ListClaudeSessionsResponse) ProtoMessage() {}
 
 func (x *ListClaudeSessionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[84]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[88]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8030,7 +8393,7 @@ func (x *ListClaudeSessionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListClaudeSessionsResponse.ProtoReflect.Descriptor instead.
 func (*ListClaudeSessionsResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{84}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{88}
 }
 
 func (x *ListClaudeSessionsResponse) GetSessions() []*ClaudeSession {
@@ -8090,7 +8453,7 @@ type ClaudeSession struct {
 
 func (x *ClaudeSession) Reset() {
 	*x = ClaudeSession{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[85]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[89]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8102,7 +8465,7 @@ func (x *ClaudeSession) String() string {
 func (*ClaudeSession) ProtoMessage() {}
 
 func (x *ClaudeSession) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[85]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[89]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8115,7 +8478,7 @@ func (x *ClaudeSession) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClaudeSession.ProtoReflect.Descriptor instead.
 func (*ClaudeSession) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{85}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{89}
 }
 
 func (x *ClaudeSession) GetSessionId() string {
@@ -8223,7 +8586,7 @@ type ReadClaudeSessionRequest struct {
 
 func (x *ReadClaudeSessionRequest) Reset() {
 	*x = ReadClaudeSessionRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[86]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[90]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8235,7 +8598,7 @@ func (x *ReadClaudeSessionRequest) String() string {
 func (*ReadClaudeSessionRequest) ProtoMessage() {}
 
 func (x *ReadClaudeSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[86]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[90]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8248,7 +8611,7 @@ func (x *ReadClaudeSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadClaudeSessionRequest.ProtoReflect.Descriptor instead.
 func (*ReadClaudeSessionRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{86}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{90}
 }
 
 func (x *ReadClaudeSessionRequest) GetSessionId() string {
@@ -8302,7 +8665,7 @@ type ContinueClaudeSessionRequest struct {
 
 func (x *ContinueClaudeSessionRequest) Reset() {
 	*x = ContinueClaudeSessionRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[87]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[91]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8314,7 +8677,7 @@ func (x *ContinueClaudeSessionRequest) String() string {
 func (*ContinueClaudeSessionRequest) ProtoMessage() {}
 
 func (x *ContinueClaudeSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[87]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[91]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8327,7 +8690,7 @@ func (x *ContinueClaudeSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContinueClaudeSessionRequest.ProtoReflect.Descriptor instead.
 func (*ContinueClaudeSessionRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{87}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{91}
 }
 
 func (x *ContinueClaudeSessionRequest) GetSessionId() string {
@@ -8367,7 +8730,7 @@ type ContinueClaudeSessionResponse struct {
 
 func (x *ContinueClaudeSessionResponse) Reset() {
 	*x = ContinueClaudeSessionResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[88]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[92]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8379,7 +8742,7 @@ func (x *ContinueClaudeSessionResponse) String() string {
 func (*ContinueClaudeSessionResponse) ProtoMessage() {}
 
 func (x *ContinueClaudeSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[88]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[92]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8392,7 +8755,7 @@ func (x *ContinueClaudeSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContinueClaudeSessionResponse.ProtoReflect.Descriptor instead.
 func (*ContinueClaudeSessionResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{88}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{92}
 }
 
 func (x *ContinueClaudeSessionResponse) GetSession() *v1.Session {
@@ -8416,7 +8779,7 @@ type ReadClaudeSessionResponse struct {
 
 func (x *ReadClaudeSessionResponse) Reset() {
 	*x = ReadClaudeSessionResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[89]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[93]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8428,7 +8791,7 @@ func (x *ReadClaudeSessionResponse) String() string {
 func (*ReadClaudeSessionResponse) ProtoMessage() {}
 
 func (x *ReadClaudeSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[89]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[93]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8441,7 +8804,7 @@ func (x *ReadClaudeSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadClaudeSessionResponse.ProtoReflect.Descriptor instead.
 func (*ReadClaudeSessionResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{89}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{93}
 }
 
 func (x *ReadClaudeSessionResponse) GetSession() *ClaudeSession {
@@ -8480,7 +8843,7 @@ type ListAntigravitySessionsRequest struct {
 
 func (x *ListAntigravitySessionsRequest) Reset() {
 	*x = ListAntigravitySessionsRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[90]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[94]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8492,7 +8855,7 @@ func (x *ListAntigravitySessionsRequest) String() string {
 func (*ListAntigravitySessionsRequest) ProtoMessage() {}
 
 func (x *ListAntigravitySessionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[90]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[94]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8505,7 +8868,7 @@ func (x *ListAntigravitySessionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAntigravitySessionsRequest.ProtoReflect.Descriptor instead.
 func (*ListAntigravitySessionsRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{90}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{94}
 }
 
 type ListAntigravitySessionsResponse struct {
@@ -8519,7 +8882,7 @@ type ListAntigravitySessionsResponse struct {
 
 func (x *ListAntigravitySessionsResponse) Reset() {
 	*x = ListAntigravitySessionsResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[91]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8531,7 +8894,7 @@ func (x *ListAntigravitySessionsResponse) String() string {
 func (*ListAntigravitySessionsResponse) ProtoMessage() {}
 
 func (x *ListAntigravitySessionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[91]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8544,7 +8907,7 @@ func (x *ListAntigravitySessionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAntigravitySessionsResponse.ProtoReflect.Descriptor instead.
 func (*ListAntigravitySessionsResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{91}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{95}
 }
 
 func (x *ListAntigravitySessionsResponse) GetSessions() []*AntigravitySession {
@@ -8591,7 +8954,7 @@ type AntigravitySession struct {
 
 func (x *AntigravitySession) Reset() {
 	*x = AntigravitySession{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[92]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8603,7 +8966,7 @@ func (x *AntigravitySession) String() string {
 func (*AntigravitySession) ProtoMessage() {}
 
 func (x *AntigravitySession) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[92]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8616,7 +8979,7 @@ func (x *AntigravitySession) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AntigravitySession.ProtoReflect.Descriptor instead.
 func (*AntigravitySession) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{92}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{96}
 }
 
 func (x *AntigravitySession) GetSessionId() string {
@@ -8717,7 +9080,7 @@ type ReadAntigravitySessionRequest struct {
 
 func (x *ReadAntigravitySessionRequest) Reset() {
 	*x = ReadAntigravitySessionRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[93]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[97]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8729,7 +9092,7 @@ func (x *ReadAntigravitySessionRequest) String() string {
 func (*ReadAntigravitySessionRequest) ProtoMessage() {}
 
 func (x *ReadAntigravitySessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[93]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[97]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8742,7 +9105,7 @@ func (x *ReadAntigravitySessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadAntigravitySessionRequest.ProtoReflect.Descriptor instead.
 func (*ReadAntigravitySessionRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{93}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{97}
 }
 
 func (x *ReadAntigravitySessionRequest) GetSessionId() string {
@@ -8794,7 +9157,7 @@ type ReadAntigravitySessionResponse struct {
 
 func (x *ReadAntigravitySessionResponse) Reset() {
 	*x = ReadAntigravitySessionResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[94]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8806,7 +9169,7 @@ func (x *ReadAntigravitySessionResponse) String() string {
 func (*ReadAntigravitySessionResponse) ProtoMessage() {}
 
 func (x *ReadAntigravitySessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[94]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8819,7 +9182,7 @@ func (x *ReadAntigravitySessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadAntigravitySessionResponse.ProtoReflect.Descriptor instead.
 func (*ReadAntigravitySessionResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{94}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{98}
 }
 
 func (x *ReadAntigravitySessionResponse) GetSession() *AntigravitySession {
@@ -8876,7 +9239,7 @@ type AutomationSchedule struct {
 
 func (x *AutomationSchedule) Reset() {
 	*x = AutomationSchedule{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[95]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[99]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8888,7 +9251,7 @@ func (x *AutomationSchedule) String() string {
 func (*AutomationSchedule) ProtoMessage() {}
 
 func (x *AutomationSchedule) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[95]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[99]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8901,7 +9264,7 @@ func (x *AutomationSchedule) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AutomationSchedule.ProtoReflect.Descriptor instead.
 func (*AutomationSchedule) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{95}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{99}
 }
 
 func (x *AutomationSchedule) GetKind() AutomationSchedule_Kind {
@@ -8971,7 +9334,7 @@ type AutomationRun struct {
 
 func (x *AutomationRun) Reset() {
 	*x = AutomationRun{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[96]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[100]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8983,7 +9346,7 @@ func (x *AutomationRun) String() string {
 func (*AutomationRun) ProtoMessage() {}
 
 func (x *AutomationRun) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[96]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[100]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8996,7 +9359,7 @@ func (x *AutomationRun) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AutomationRun.ProtoReflect.Descriptor instead.
 func (*AutomationRun) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{96}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{100}
 }
 
 func (x *AutomationRun) GetAt() *timestamppb.Timestamp {
@@ -9114,7 +9477,7 @@ type Automation struct {
 
 func (x *Automation) Reset() {
 	*x = Automation{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[97]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[101]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9126,7 +9489,7 @@ func (x *Automation) String() string {
 func (*Automation) ProtoMessage() {}
 
 func (x *Automation) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[97]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[101]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9139,7 +9502,7 @@ func (x *Automation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Automation.ProtoReflect.Descriptor instead.
 func (*Automation) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{97}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{101}
 }
 
 func (x *Automation) GetAutomationId() string {
@@ -9276,7 +9639,7 @@ type ListAutomationsRequest struct {
 
 func (x *ListAutomationsRequest) Reset() {
 	*x = ListAutomationsRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[98]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[102]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9288,7 +9651,7 @@ func (x *ListAutomationsRequest) String() string {
 func (*ListAutomationsRequest) ProtoMessage() {}
 
 func (x *ListAutomationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[98]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[102]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9301,7 +9664,7 @@ func (x *ListAutomationsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAutomationsRequest.ProtoReflect.Descriptor instead.
 func (*ListAutomationsRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{98}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{102}
 }
 
 type ListAutomationsResponse struct {
@@ -9319,7 +9682,7 @@ type ListAutomationsResponse struct {
 
 func (x *ListAutomationsResponse) Reset() {
 	*x = ListAutomationsResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[99]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[103]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9331,7 +9694,7 @@ func (x *ListAutomationsResponse) String() string {
 func (*ListAutomationsResponse) ProtoMessage() {}
 
 func (x *ListAutomationsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[99]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[103]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9344,7 +9707,7 @@ func (x *ListAutomationsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAutomationsResponse.ProtoReflect.Descriptor instead.
 func (*ListAutomationsResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{99}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{103}
 }
 
 func (x *ListAutomationsResponse) GetAutomations() []*Automation {
@@ -9377,7 +9740,7 @@ type SaveAutomationRequest struct {
 
 func (x *SaveAutomationRequest) Reset() {
 	*x = SaveAutomationRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[100]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[104]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9389,7 +9752,7 @@ func (x *SaveAutomationRequest) String() string {
 func (*SaveAutomationRequest) ProtoMessage() {}
 
 func (x *SaveAutomationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[100]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[104]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9402,7 +9765,7 @@ func (x *SaveAutomationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveAutomationRequest.ProtoReflect.Descriptor instead.
 func (*SaveAutomationRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{100}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{104}
 }
 
 func (x *SaveAutomationRequest) GetAutomation() *Automation {
@@ -9421,7 +9784,7 @@ type SaveAutomationResponse struct {
 
 func (x *SaveAutomationResponse) Reset() {
 	*x = SaveAutomationResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[101]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[105]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9433,7 +9796,7 @@ func (x *SaveAutomationResponse) String() string {
 func (*SaveAutomationResponse) ProtoMessage() {}
 
 func (x *SaveAutomationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[101]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[105]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9446,7 +9809,7 @@ func (x *SaveAutomationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveAutomationResponse.ProtoReflect.Descriptor instead.
 func (*SaveAutomationResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{101}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{105}
 }
 
 func (x *SaveAutomationResponse) GetAutomation() *Automation {
@@ -9465,7 +9828,7 @@ type DeleteAutomationRequest struct {
 
 func (x *DeleteAutomationRequest) Reset() {
 	*x = DeleteAutomationRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[102]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[106]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9477,7 +9840,7 @@ func (x *DeleteAutomationRequest) String() string {
 func (*DeleteAutomationRequest) ProtoMessage() {}
 
 func (x *DeleteAutomationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[102]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[106]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9490,7 +9853,7 @@ func (x *DeleteAutomationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteAutomationRequest.ProtoReflect.Descriptor instead.
 func (*DeleteAutomationRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{102}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{106}
 }
 
 func (x *DeleteAutomationRequest) GetAutomationId() string {
@@ -9508,7 +9871,7 @@ type DeleteAutomationResponse struct {
 
 func (x *DeleteAutomationResponse) Reset() {
 	*x = DeleteAutomationResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[103]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[107]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9520,7 +9883,7 @@ func (x *DeleteAutomationResponse) String() string {
 func (*DeleteAutomationResponse) ProtoMessage() {}
 
 func (x *DeleteAutomationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[103]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[107]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9533,7 +9896,7 @@ func (x *DeleteAutomationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteAutomationResponse.ProtoReflect.Descriptor instead.
 func (*DeleteAutomationResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{103}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{107}
 }
 
 type ListAutomationRunsRequest struct {
@@ -9545,7 +9908,7 @@ type ListAutomationRunsRequest struct {
 
 func (x *ListAutomationRunsRequest) Reset() {
 	*x = ListAutomationRunsRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[104]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[108]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9557,7 +9920,7 @@ func (x *ListAutomationRunsRequest) String() string {
 func (*ListAutomationRunsRequest) ProtoMessage() {}
 
 func (x *ListAutomationRunsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[104]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[108]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9570,7 +9933,7 @@ func (x *ListAutomationRunsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAutomationRunsRequest.ProtoReflect.Descriptor instead.
 func (*ListAutomationRunsRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{104}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{108}
 }
 
 func (x *ListAutomationRunsRequest) GetAutomationId() string {
@@ -9590,7 +9953,7 @@ type ListAutomationRunsResponse struct {
 
 func (x *ListAutomationRunsResponse) Reset() {
 	*x = ListAutomationRunsResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[105]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[109]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9602,7 +9965,7 @@ func (x *ListAutomationRunsResponse) String() string {
 func (*ListAutomationRunsResponse) ProtoMessage() {}
 
 func (x *ListAutomationRunsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[105]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[109]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9615,7 +9978,7 @@ func (x *ListAutomationRunsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAutomationRunsResponse.ProtoReflect.Descriptor instead.
 func (*ListAutomationRunsResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{105}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{109}
 }
 
 func (x *ListAutomationRunsResponse) GetRuns() []*AutomationRun {
@@ -9634,7 +9997,7 @@ type RunAutomationRequest struct {
 
 func (x *RunAutomationRequest) Reset() {
 	*x = RunAutomationRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[106]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[110]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9646,7 +10009,7 @@ func (x *RunAutomationRequest) String() string {
 func (*RunAutomationRequest) ProtoMessage() {}
 
 func (x *RunAutomationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[106]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[110]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9659,7 +10022,7 @@ func (x *RunAutomationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunAutomationRequest.ProtoReflect.Descriptor instead.
 func (*RunAutomationRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{106}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{110}
 }
 
 func (x *RunAutomationRequest) GetAutomationId() string {
@@ -9679,7 +10042,7 @@ type RunAutomationResponse struct {
 
 func (x *RunAutomationResponse) Reset() {
 	*x = RunAutomationResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[107]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[111]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9691,7 +10054,7 @@ func (x *RunAutomationResponse) String() string {
 func (*RunAutomationResponse) ProtoMessage() {}
 
 func (x *RunAutomationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[107]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[111]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9704,7 +10067,7 @@ func (x *RunAutomationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunAutomationResponse.ProtoReflect.Descriptor instead.
 func (*RunAutomationResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{107}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{111}
 }
 
 func (x *RunAutomationResponse) GetAutomation() *Automation {
@@ -9729,7 +10092,7 @@ type ListExecLogRequest struct {
 
 func (x *ListExecLogRequest) Reset() {
 	*x = ListExecLogRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[108]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[112]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9741,7 +10104,7 @@ func (x *ListExecLogRequest) String() string {
 func (*ListExecLogRequest) ProtoMessage() {}
 
 func (x *ListExecLogRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[108]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[112]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9754,7 +10117,7 @@ func (x *ListExecLogRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListExecLogRequest.ProtoReflect.Descriptor instead.
 func (*ListExecLogRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{108}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{112}
 }
 
 type ListExecLogResponse struct {
@@ -9767,7 +10130,7 @@ type ListExecLogResponse struct {
 
 func (x *ListExecLogResponse) Reset() {
 	*x = ListExecLogResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[109]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[113]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9779,7 +10142,7 @@ func (x *ListExecLogResponse) String() string {
 func (*ListExecLogResponse) ProtoMessage() {}
 
 func (x *ListExecLogResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[109]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[113]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9792,7 +10155,7 @@ func (x *ListExecLogResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListExecLogResponse.ProtoReflect.Descriptor instead.
 func (*ListExecLogResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{109}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{113}
 }
 
 func (x *ListExecLogResponse) GetRecords() []*ExecRecord {
@@ -9810,7 +10173,7 @@ type ListReposRequest struct {
 
 func (x *ListReposRequest) Reset() {
 	*x = ListReposRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[110]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[114]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9822,7 +10185,7 @@ func (x *ListReposRequest) String() string {
 func (*ListReposRequest) ProtoMessage() {}
 
 func (x *ListReposRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[110]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[114]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9835,7 +10198,7 @@ func (x *ListReposRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListReposRequest.ProtoReflect.Descriptor instead.
 func (*ListReposRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{110}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{114}
 }
 
 type ListReposResponse struct {
@@ -9847,7 +10210,7 @@ type ListReposResponse struct {
 
 func (x *ListReposResponse) Reset() {
 	*x = ListReposResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[111]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[115]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9859,7 +10222,7 @@ func (x *ListReposResponse) String() string {
 func (*ListReposResponse) ProtoMessage() {}
 
 func (x *ListReposResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[111]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[115]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9872,7 +10235,7 @@ func (x *ListReposResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListReposResponse.ProtoReflect.Descriptor instead.
 func (*ListReposResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{111}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{115}
 }
 
 func (x *ListReposResponse) GetRepos() []*Repo {
@@ -9894,7 +10257,7 @@ type Repo struct {
 
 func (x *Repo) Reset() {
 	*x = Repo{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[112]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[116]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9906,7 +10269,7 @@ func (x *Repo) String() string {
 func (*Repo) ProtoMessage() {}
 
 func (x *Repo) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[112]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[116]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9919,7 +10282,7 @@ func (x *Repo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Repo.ProtoReflect.Descriptor instead.
 func (*Repo) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{112}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{116}
 }
 
 func (x *Repo) GetPath() string {
@@ -9955,7 +10318,7 @@ type ListFoldersRequest struct {
 
 func (x *ListFoldersRequest) Reset() {
 	*x = ListFoldersRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[113]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[117]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9967,7 +10330,7 @@ func (x *ListFoldersRequest) String() string {
 func (*ListFoldersRequest) ProtoMessage() {}
 
 func (x *ListFoldersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[113]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[117]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9980,7 +10343,7 @@ func (x *ListFoldersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListFoldersRequest.ProtoReflect.Descriptor instead.
 func (*ListFoldersRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{113}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{117}
 }
 
 func (x *ListFoldersRequest) GetPath() string {
@@ -10019,7 +10382,7 @@ type ListFoldersResponse struct {
 
 func (x *ListFoldersResponse) Reset() {
 	*x = ListFoldersResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[114]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[118]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10031,7 +10394,7 @@ func (x *ListFoldersResponse) String() string {
 func (*ListFoldersResponse) ProtoMessage() {}
 
 func (x *ListFoldersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[114]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[118]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10044,7 +10407,7 @@ func (x *ListFoldersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListFoldersResponse.ProtoReflect.Descriptor instead.
 func (*ListFoldersResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{114}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{118}
 }
 
 func (x *ListFoldersResponse) GetPath() string {
@@ -10122,7 +10485,7 @@ type Folder struct {
 
 func (x *Folder) Reset() {
 	*x = Folder{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[115]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[119]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10134,7 +10497,7 @@ func (x *Folder) String() string {
 func (*Folder) ProtoMessage() {}
 
 func (x *Folder) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[115]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[119]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10147,7 +10510,7 @@ func (x *Folder) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Folder.ProtoReflect.Descriptor instead.
 func (*Folder) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{115}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{119}
 }
 
 func (x *Folder) GetName() string {
@@ -10201,7 +10564,7 @@ type TestAgentRequest struct {
 
 func (x *TestAgentRequest) Reset() {
 	*x = TestAgentRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[116]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[120]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10213,7 +10576,7 @@ func (x *TestAgentRequest) String() string {
 func (*TestAgentRequest) ProtoMessage() {}
 
 func (x *TestAgentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[116]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[120]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10226,7 +10589,7 @@ func (x *TestAgentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestAgentRequest.ProtoReflect.Descriptor instead.
 func (*TestAgentRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{116}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{120}
 }
 
 func (x *TestAgentRequest) GetAgent() string {
@@ -10248,7 +10611,7 @@ type TestAgentResponse struct {
 
 func (x *TestAgentResponse) Reset() {
 	*x = TestAgentResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[117]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[121]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10260,7 +10623,7 @@ func (x *TestAgentResponse) String() string {
 func (*TestAgentResponse) ProtoMessage() {}
 
 func (x *TestAgentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[117]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[121]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10273,7 +10636,7 @@ func (x *TestAgentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestAgentResponse.ProtoReflect.Descriptor instead.
 func (*TestAgentResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{117}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{121}
 }
 
 func (x *TestAgentResponse) GetOk() bool {
@@ -10313,7 +10676,7 @@ type ApplyAdminCommandRequest struct {
 
 func (x *ApplyAdminCommandRequest) Reset() {
 	*x = ApplyAdminCommandRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[118]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[122]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10325,7 +10688,7 @@ func (x *ApplyAdminCommandRequest) String() string {
 func (*ApplyAdminCommandRequest) ProtoMessage() {}
 
 func (x *ApplyAdminCommandRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[118]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[122]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10338,7 +10701,7 @@ func (x *ApplyAdminCommandRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApplyAdminCommandRequest.ProtoReflect.Descriptor instead.
 func (*ApplyAdminCommandRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{118}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{122}
 }
 
 func (x *ApplyAdminCommandRequest) GetCommand() *v11.Signed {
@@ -10364,7 +10727,7 @@ type ApplyAdminCommandResponse struct {
 
 func (x *ApplyAdminCommandResponse) Reset() {
 	*x = ApplyAdminCommandResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[119]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[123]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10376,7 +10739,7 @@ func (x *ApplyAdminCommandResponse) String() string {
 func (*ApplyAdminCommandResponse) ProtoMessage() {}
 
 func (x *ApplyAdminCommandResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[119]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[123]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10389,7 +10752,7 @@ func (x *ApplyAdminCommandResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApplyAdminCommandResponse.ProtoReflect.Descriptor instead.
 func (*ApplyAdminCommandResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{119}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{123}
 }
 
 func (x *ApplyAdminCommandResponse) GetMessage() string {
@@ -10410,7 +10773,7 @@ type PushRevocationsRequest struct {
 
 func (x *PushRevocationsRequest) Reset() {
 	*x = PushRevocationsRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[120]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[124]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10422,7 +10785,7 @@ func (x *PushRevocationsRequest) String() string {
 func (*PushRevocationsRequest) ProtoMessage() {}
 
 func (x *PushRevocationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[120]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[124]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10435,7 +10798,7 @@ func (x *PushRevocationsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PushRevocationsRequest.ProtoReflect.Descriptor instead.
 func (*PushRevocationsRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{120}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{124}
 }
 
 func (x *PushRevocationsRequest) GetRevocations() *v11.RevocationList {
@@ -10461,7 +10824,7 @@ type PushRevocationsResponse struct {
 
 func (x *PushRevocationsResponse) Reset() {
 	*x = PushRevocationsResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[121]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[125]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10473,7 +10836,7 @@ func (x *PushRevocationsResponse) String() string {
 func (*PushRevocationsResponse) ProtoMessage() {}
 
 func (x *PushRevocationsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[121]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[125]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10486,7 +10849,7 @@ func (x *PushRevocationsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PushRevocationsResponse.ProtoReflect.Descriptor instead.
 func (*PushRevocationsResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{121}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{125}
 }
 
 func (x *PushRevocationsResponse) GetApplied() bool {
@@ -10504,7 +10867,7 @@ type ListHeldMessagesRequest struct {
 
 func (x *ListHeldMessagesRequest) Reset() {
 	*x = ListHeldMessagesRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[122]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[126]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10516,7 +10879,7 @@ func (x *ListHeldMessagesRequest) String() string {
 func (*ListHeldMessagesRequest) ProtoMessage() {}
 
 func (x *ListHeldMessagesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[122]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[126]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10529,7 +10892,7 @@ func (x *ListHeldMessagesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListHeldMessagesRequest.ProtoReflect.Descriptor instead.
 func (*ListHeldMessagesRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{122}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{126}
 }
 
 type ListHeldMessagesResponse struct {
@@ -10542,7 +10905,7 @@ type ListHeldMessagesResponse struct {
 
 func (x *ListHeldMessagesResponse) Reset() {
 	*x = ListHeldMessagesResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[123]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[127]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10554,7 +10917,7 @@ func (x *ListHeldMessagesResponse) String() string {
 func (*ListHeldMessagesResponse) ProtoMessage() {}
 
 func (x *ListHeldMessagesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[123]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[127]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10567,7 +10930,7 @@ func (x *ListHeldMessagesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListHeldMessagesResponse.ProtoReflect.Descriptor instead.
 func (*ListHeldMessagesResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{123}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{127}
 }
 
 func (x *ListHeldMessagesResponse) GetMessages() []*HeldMessage {
@@ -10601,7 +10964,7 @@ type HeldMessage struct {
 
 func (x *HeldMessage) Reset() {
 	*x = HeldMessage{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[124]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[128]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10613,7 +10976,7 @@ func (x *HeldMessage) String() string {
 func (*HeldMessage) ProtoMessage() {}
 
 func (x *HeldMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[124]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[128]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10626,7 +10989,7 @@ func (x *HeldMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HeldMessage.ProtoReflect.Descriptor instead.
 func (*HeldMessage) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{124}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{128}
 }
 
 func (x *HeldMessage) GetMessageId() string {
@@ -10717,7 +11080,7 @@ type ReleaseHeldMessageRequest struct {
 
 func (x *ReleaseHeldMessageRequest) Reset() {
 	*x = ReleaseHeldMessageRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[125]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[129]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10729,7 +11092,7 @@ func (x *ReleaseHeldMessageRequest) String() string {
 func (*ReleaseHeldMessageRequest) ProtoMessage() {}
 
 func (x *ReleaseHeldMessageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[125]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[129]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10742,7 +11105,7 @@ func (x *ReleaseHeldMessageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleaseHeldMessageRequest.ProtoReflect.Descriptor instead.
 func (*ReleaseHeldMessageRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{125}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{129}
 }
 
 func (x *ReleaseHeldMessageRequest) GetMessageId() string {
@@ -10767,7 +11130,7 @@ type ReleaseHeldMessageResponse struct {
 
 func (x *ReleaseHeldMessageResponse) Reset() {
 	*x = ReleaseHeldMessageResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[126]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[130]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10779,7 +11142,7 @@ func (x *ReleaseHeldMessageResponse) String() string {
 func (*ReleaseHeldMessageResponse) ProtoMessage() {}
 
 func (x *ReleaseHeldMessageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[126]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[130]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10792,7 +11155,7 @@ func (x *ReleaseHeldMessageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleaseHeldMessageResponse.ProtoReflect.Descriptor instead.
 func (*ReleaseHeldMessageResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{126}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{130}
 }
 
 type Room struct {
@@ -10858,7 +11221,7 @@ type Room struct {
 
 func (x *Room) Reset() {
 	*x = Room{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[127]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[131]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10870,7 +11233,7 @@ func (x *Room) String() string {
 func (*Room) ProtoMessage() {}
 
 func (x *Room) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[127]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[131]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10883,7 +11246,7 @@ func (x *Room) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Room.ProtoReflect.Descriptor instead.
 func (*Room) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{127}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{131}
 }
 
 func (x *Room) GetRoomId() string {
@@ -11090,7 +11453,7 @@ type RoomMember struct {
 
 func (x *RoomMember) Reset() {
 	*x = RoomMember{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[128]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[132]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11102,7 +11465,7 @@ func (x *RoomMember) String() string {
 func (*RoomMember) ProtoMessage() {}
 
 func (x *RoomMember) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[128]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[132]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11115,7 +11478,7 @@ func (x *RoomMember) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RoomMember.ProtoReflect.Descriptor instead.
 func (*RoomMember) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{128}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{132}
 }
 
 func (x *RoomMember) GetBotKey() string {
@@ -11194,7 +11557,7 @@ type RoomDelivery struct {
 
 func (x *RoomDelivery) Reset() {
 	*x = RoomDelivery{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[129]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[133]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11206,7 +11569,7 @@ func (x *RoomDelivery) String() string {
 func (*RoomDelivery) ProtoMessage() {}
 
 func (x *RoomDelivery) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[129]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[133]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11219,7 +11582,7 @@ func (x *RoomDelivery) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RoomDelivery.ProtoReflect.Descriptor instead.
 func (*RoomDelivery) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{129}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{133}
 }
 
 func (x *RoomDelivery) GetBotKey() string {
@@ -11316,7 +11679,7 @@ type RoomMessage struct {
 
 func (x *RoomMessage) Reset() {
 	*x = RoomMessage{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[130]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[134]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11328,7 +11691,7 @@ func (x *RoomMessage) String() string {
 func (*RoomMessage) ProtoMessage() {}
 
 func (x *RoomMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[130]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[134]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11341,7 +11704,7 @@ func (x *RoomMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RoomMessage.ProtoReflect.Descriptor instead.
 func (*RoomMessage) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{130}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{134}
 }
 
 func (x *RoomMessage) GetMessageId() string {
@@ -11520,7 +11883,7 @@ type RoomHookEvent struct {
 
 func (x *RoomHookEvent) Reset() {
 	*x = RoomHookEvent{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[131]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[135]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11532,7 +11895,7 @@ func (x *RoomHookEvent) String() string {
 func (*RoomHookEvent) ProtoMessage() {}
 
 func (x *RoomHookEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[131]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[135]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11545,7 +11908,7 @@ func (x *RoomHookEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RoomHookEvent.ProtoReflect.Descriptor instead.
 func (*RoomHookEvent) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{131}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{135}
 }
 
 func (x *RoomHookEvent) GetHookId() string {
@@ -11615,7 +11978,7 @@ type Hook struct {
 
 func (x *Hook) Reset() {
 	*x = Hook{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[132]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[136]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11627,7 +11990,7 @@ func (x *Hook) String() string {
 func (*Hook) ProtoMessage() {}
 
 func (x *Hook) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[132]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[136]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11640,7 +12003,7 @@ func (x *Hook) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Hook.ProtoReflect.Descriptor instead.
 func (*Hook) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{132}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{136}
 }
 
 func (x *Hook) GetHookId() string {
@@ -11730,7 +12093,7 @@ type HookDeliveryView struct {
 
 func (x *HookDeliveryView) Reset() {
 	*x = HookDeliveryView{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[133]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[137]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11742,7 +12105,7 @@ func (x *HookDeliveryView) String() string {
 func (*HookDeliveryView) ProtoMessage() {}
 
 func (x *HookDeliveryView) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[133]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[137]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11755,7 +12118,7 @@ func (x *HookDeliveryView) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HookDeliveryView.ProtoReflect.Descriptor instead.
 func (*HookDeliveryView) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{133}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{137}
 }
 
 func (x *HookDeliveryView) GetReceiptId() string {
@@ -11824,7 +12187,7 @@ type ListHooksRequest struct {
 
 func (x *ListHooksRequest) Reset() {
 	*x = ListHooksRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[134]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[138]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11836,7 +12199,7 @@ func (x *ListHooksRequest) String() string {
 func (*ListHooksRequest) ProtoMessage() {}
 
 func (x *ListHooksRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[134]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[138]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11849,7 +12212,7 @@ func (x *ListHooksRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListHooksRequest.ProtoReflect.Descriptor instead.
 func (*ListHooksRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{134}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{138}
 }
 
 func (x *ListHooksRequest) GetRoomId() string {
@@ -11868,7 +12231,7 @@ type ListHooksResponse struct {
 
 func (x *ListHooksResponse) Reset() {
 	*x = ListHooksResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[135]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[139]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11880,7 +12243,7 @@ func (x *ListHooksResponse) String() string {
 func (*ListHooksResponse) ProtoMessage() {}
 
 func (x *ListHooksResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[135]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[139]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11893,7 +12256,7 @@ func (x *ListHooksResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListHooksResponse.ProtoReflect.Descriptor instead.
 func (*ListHooksResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{135}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{139}
 }
 
 func (x *ListHooksResponse) GetHooks() []*Hook {
@@ -11915,7 +12278,7 @@ type CreateHookRequest struct {
 
 func (x *CreateHookRequest) Reset() {
 	*x = CreateHookRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[136]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[140]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11927,7 +12290,7 @@ func (x *CreateHookRequest) String() string {
 func (*CreateHookRequest) ProtoMessage() {}
 
 func (x *CreateHookRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[136]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[140]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11940,7 +12303,7 @@ func (x *CreateHookRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateHookRequest.ProtoReflect.Descriptor instead.
 func (*CreateHookRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{136}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{140}
 }
 
 func (x *CreateHookRequest) GetRoomId() string {
@@ -11973,7 +12336,7 @@ type HookRef struct {
 
 func (x *HookRef) Reset() {
 	*x = HookRef{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[137]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[141]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11985,7 +12348,7 @@ func (x *HookRef) String() string {
 func (*HookRef) ProtoMessage() {}
 
 func (x *HookRef) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[137]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[141]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11998,7 +12361,7 @@ func (x *HookRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HookRef.ProtoReflect.Descriptor instead.
 func (*HookRef) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{137}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{141}
 }
 
 func (x *HookRef) GetHookId() string {
@@ -12020,7 +12383,7 @@ type HookSecret struct {
 
 func (x *HookSecret) Reset() {
 	*x = HookSecret{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[138]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[142]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12032,7 +12395,7 @@ func (x *HookSecret) String() string {
 func (*HookSecret) ProtoMessage() {}
 
 func (x *HookSecret) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[138]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[142]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12045,7 +12408,7 @@ func (x *HookSecret) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HookSecret.ProtoReflect.Descriptor instead.
 func (*HookSecret) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{138}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{142}
 }
 
 func (x *HookSecret) GetHook() *Hook {
@@ -12070,7 +12433,7 @@ type DeleteHookResponse struct {
 
 func (x *DeleteHookResponse) Reset() {
 	*x = DeleteHookResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[139]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[143]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12082,7 +12445,7 @@ func (x *DeleteHookResponse) String() string {
 func (*DeleteHookResponse) ProtoMessage() {}
 
 func (x *DeleteHookResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[139]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[143]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12095,7 +12458,7 @@ func (x *DeleteHookResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteHookResponse.ProtoReflect.Descriptor instead.
 func (*DeleteHookResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{139}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{143}
 }
 
 type TestHookResult struct {
@@ -12115,7 +12478,7 @@ type TestHookResult struct {
 
 func (x *TestHookResult) Reset() {
 	*x = TestHookResult{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[140]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[144]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12127,7 +12490,7 @@ func (x *TestHookResult) String() string {
 func (*TestHookResult) ProtoMessage() {}
 
 func (x *TestHookResult) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[140]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[144]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12140,7 +12503,7 @@ func (x *TestHookResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestHookResult.ProtoReflect.Descriptor instead.
 func (*TestHookResult) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{140}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{144}
 }
 
 func (x *TestHookResult) GetOk() bool {
@@ -12186,7 +12549,7 @@ type ListRoomsRequest struct {
 
 func (x *ListRoomsRequest) Reset() {
 	*x = ListRoomsRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[141]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[145]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12198,7 +12561,7 @@ func (x *ListRoomsRequest) String() string {
 func (*ListRoomsRequest) ProtoMessage() {}
 
 func (x *ListRoomsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[141]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[145]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12211,7 +12574,7 @@ func (x *ListRoomsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRoomsRequest.ProtoReflect.Descriptor instead.
 func (*ListRoomsRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{141}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{145}
 }
 
 type ListRoomsResponse struct {
@@ -12223,7 +12586,7 @@ type ListRoomsResponse struct {
 
 func (x *ListRoomsResponse) Reset() {
 	*x = ListRoomsResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[142]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[146]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12235,7 +12598,7 @@ func (x *ListRoomsResponse) String() string {
 func (*ListRoomsResponse) ProtoMessage() {}
 
 func (x *ListRoomsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[142]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[146]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12248,7 +12611,7 @@ func (x *ListRoomsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRoomsResponse.ProtoReflect.Descriptor instead.
 func (*ListRoomsResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{142}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{146}
 }
 
 func (x *ListRoomsResponse) GetRooms() []*Room {
@@ -12268,7 +12631,7 @@ type OpenDirectRoomRequest struct {
 
 func (x *OpenDirectRoomRequest) Reset() {
 	*x = OpenDirectRoomRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[143]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[147]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12280,7 +12643,7 @@ func (x *OpenDirectRoomRequest) String() string {
 func (*OpenDirectRoomRequest) ProtoMessage() {}
 
 func (x *OpenDirectRoomRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[143]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[147]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12293,7 +12656,7 @@ func (x *OpenDirectRoomRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenDirectRoomRequest.ProtoReflect.Descriptor instead.
 func (*OpenDirectRoomRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{143}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{147}
 }
 
 func (x *OpenDirectRoomRequest) GetClientId() string {
@@ -12314,7 +12677,7 @@ type ListRoomMessagesRequest struct {
 
 func (x *ListRoomMessagesRequest) Reset() {
 	*x = ListRoomMessagesRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[144]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[148]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12326,7 +12689,7 @@ func (x *ListRoomMessagesRequest) String() string {
 func (*ListRoomMessagesRequest) ProtoMessage() {}
 
 func (x *ListRoomMessagesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[144]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[148]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12339,7 +12702,7 @@ func (x *ListRoomMessagesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRoomMessagesRequest.ProtoReflect.Descriptor instead.
 func (*ListRoomMessagesRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{144}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{148}
 }
 
 func (x *ListRoomMessagesRequest) GetRoomId() string {
@@ -12371,7 +12734,7 @@ type ListRoomMessagesResponse struct {
 
 func (x *ListRoomMessagesResponse) Reset() {
 	*x = ListRoomMessagesResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[145]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[149]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12383,7 +12746,7 @@ func (x *ListRoomMessagesResponse) String() string {
 func (*ListRoomMessagesResponse) ProtoMessage() {}
 
 func (x *ListRoomMessagesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[145]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[149]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12396,7 +12759,7 @@ func (x *ListRoomMessagesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRoomMessagesResponse.ProtoReflect.Descriptor instead.
 func (*ListRoomMessagesResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{145}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{149}
 }
 
 func (x *ListRoomMessagesResponse) GetRoom() *Room {
@@ -12442,7 +12805,7 @@ type PostRoomMessageRequest struct {
 
 func (x *PostRoomMessageRequest) Reset() {
 	*x = PostRoomMessageRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[146]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[150]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12454,7 +12817,7 @@ func (x *PostRoomMessageRequest) String() string {
 func (*PostRoomMessageRequest) ProtoMessage() {}
 
 func (x *PostRoomMessageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[146]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[150]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12467,7 +12830,7 @@ func (x *PostRoomMessageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PostRoomMessageRequest.ProtoReflect.Descriptor instead.
 func (*PostRoomMessageRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{146}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{150}
 }
 
 func (x *PostRoomMessageRequest) GetRoomId() string {
@@ -12527,7 +12890,7 @@ type CreateRoomMember struct {
 
 func (x *CreateRoomMember) Reset() {
 	*x = CreateRoomMember{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[147]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[151]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12539,7 +12902,7 @@ func (x *CreateRoomMember) String() string {
 func (*CreateRoomMember) ProtoMessage() {}
 
 func (x *CreateRoomMember) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[147]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[151]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12552,7 +12915,7 @@ func (x *CreateRoomMember) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateRoomMember.ProtoReflect.Descriptor instead.
 func (*CreateRoomMember) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{147}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{151}
 }
 
 func (x *CreateRoomMember) GetBotKey() string {
@@ -12606,7 +12969,7 @@ type CreateRoomRequest struct {
 
 func (x *CreateRoomRequest) Reset() {
 	*x = CreateRoomRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[148]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[152]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12618,7 +12981,7 @@ func (x *CreateRoomRequest) String() string {
 func (*CreateRoomRequest) ProtoMessage() {}
 
 func (x *CreateRoomRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[148]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[152]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12631,7 +12994,7 @@ func (x *CreateRoomRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateRoomRequest.ProtoReflect.Descriptor instead.
 func (*CreateRoomRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{148}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{152}
 }
 
 func (x *CreateRoomRequest) GetName() string {
@@ -12723,7 +13086,7 @@ type UpdateRoomRequest struct {
 
 func (x *UpdateRoomRequest) Reset() {
 	*x = UpdateRoomRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[149]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[153]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12735,7 +13098,7 @@ func (x *UpdateRoomRequest) String() string {
 func (*UpdateRoomRequest) ProtoMessage() {}
 
 func (x *UpdateRoomRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[149]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[153]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12748,7 +13111,7 @@ func (x *UpdateRoomRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateRoomRequest.ProtoReflect.Descriptor instead.
 func (*UpdateRoomRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{149}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{153}
 }
 
 func (x *UpdateRoomRequest) GetRoomId() string {
@@ -12816,7 +13179,7 @@ type StopRoomRequest struct {
 
 func (x *StopRoomRequest) Reset() {
 	*x = StopRoomRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[150]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[154]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12828,7 +13191,7 @@ func (x *StopRoomRequest) String() string {
 func (*StopRoomRequest) ProtoMessage() {}
 
 func (x *StopRoomRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[150]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[154]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12841,7 +13204,7 @@ func (x *StopRoomRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopRoomRequest.ProtoReflect.Descriptor instead.
 func (*StopRoomRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{150}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{154}
 }
 
 func (x *StopRoomRequest) GetRoomId() string {
@@ -12860,7 +13223,7 @@ type MarkRoomSeenRequest struct {
 
 func (x *MarkRoomSeenRequest) Reset() {
 	*x = MarkRoomSeenRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[151]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[155]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12872,7 +13235,7 @@ func (x *MarkRoomSeenRequest) String() string {
 func (*MarkRoomSeenRequest) ProtoMessage() {}
 
 func (x *MarkRoomSeenRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[151]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[155]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12885,7 +13248,7 @@ func (x *MarkRoomSeenRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MarkRoomSeenRequest.ProtoReflect.Descriptor instead.
 func (*MarkRoomSeenRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{151}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{155}
 }
 
 func (x *MarkRoomSeenRequest) GetRoomId() string {
@@ -12904,7 +13267,7 @@ type DeleteRoomRequest struct {
 
 func (x *DeleteRoomRequest) Reset() {
 	*x = DeleteRoomRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[152]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[156]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12916,7 +13279,7 @@ func (x *DeleteRoomRequest) String() string {
 func (*DeleteRoomRequest) ProtoMessage() {}
 
 func (x *DeleteRoomRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[152]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[156]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12929,7 +13292,7 @@ func (x *DeleteRoomRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteRoomRequest.ProtoReflect.Descriptor instead.
 func (*DeleteRoomRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{152}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{156}
 }
 
 func (x *DeleteRoomRequest) GetRoomId() string {
@@ -12947,7 +13310,7 @@ type DeleteRoomResponse struct {
 
 func (x *DeleteRoomResponse) Reset() {
 	*x = DeleteRoomResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[153]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[157]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12959,7 +13322,7 @@ func (x *DeleteRoomResponse) String() string {
 func (*DeleteRoomResponse) ProtoMessage() {}
 
 func (x *DeleteRoomResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[153]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[157]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12972,7 +13335,7 @@ func (x *DeleteRoomResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteRoomResponse.ProtoReflect.Descriptor instead.
 func (*DeleteRoomResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{153}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{157}
 }
 
 type DeleteRoomMessageRequest struct {
@@ -12985,7 +13348,7 @@ type DeleteRoomMessageRequest struct {
 
 func (x *DeleteRoomMessageRequest) Reset() {
 	*x = DeleteRoomMessageRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[154]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[158]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12997,7 +13360,7 @@ func (x *DeleteRoomMessageRequest) String() string {
 func (*DeleteRoomMessageRequest) ProtoMessage() {}
 
 func (x *DeleteRoomMessageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[154]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[158]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13010,7 +13373,7 @@ func (x *DeleteRoomMessageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteRoomMessageRequest.ProtoReflect.Descriptor instead.
 func (*DeleteRoomMessageRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{154}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{158}
 }
 
 func (x *DeleteRoomMessageRequest) GetRoomId() string {
@@ -13035,7 +13398,7 @@ type DeleteRoomMessageResponse struct {
 
 func (x *DeleteRoomMessageResponse) Reset() {
 	*x = DeleteRoomMessageResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[155]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[159]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13047,7 +13410,7 @@ func (x *DeleteRoomMessageResponse) String() string {
 func (*DeleteRoomMessageResponse) ProtoMessage() {}
 
 func (x *DeleteRoomMessageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[155]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[159]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13060,7 +13423,7 @@ func (x *DeleteRoomMessageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteRoomMessageResponse.ProtoReflect.Descriptor instead.
 func (*DeleteRoomMessageResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{155}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{159}
 }
 
 type CheckRoomMembersRequest struct {
@@ -13072,7 +13435,7 @@ type CheckRoomMembersRequest struct {
 
 func (x *CheckRoomMembersRequest) Reset() {
 	*x = CheckRoomMembersRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[156]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[160]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13084,7 +13447,7 @@ func (x *CheckRoomMembersRequest) String() string {
 func (*CheckRoomMembersRequest) ProtoMessage() {}
 
 func (x *CheckRoomMembersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[156]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[160]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13097,7 +13460,7 @@ func (x *CheckRoomMembersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckRoomMembersRequest.ProtoReflect.Descriptor instead.
 func (*CheckRoomMembersRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{156}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{160}
 }
 
 func (x *CheckRoomMembersRequest) GetMembers() []*CreateRoomMember {
@@ -13117,7 +13480,7 @@ type CheckRoomMembersResponse struct {
 
 func (x *CheckRoomMembersResponse) Reset() {
 	*x = CheckRoomMembersResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[157]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[161]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13129,7 +13492,7 @@ func (x *CheckRoomMembersResponse) String() string {
 func (*CheckRoomMembersResponse) ProtoMessage() {}
 
 func (x *CheckRoomMembersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[157]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[161]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13142,7 +13505,7 @@ func (x *CheckRoomMembersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckRoomMembersResponse.ProtoReflect.Descriptor instead.
 func (*CheckRoomMembersResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{157}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{161}
 }
 
 func (x *CheckRoomMembersResponse) GetMembers() []*RoomMemberCheck {
@@ -13167,7 +13530,7 @@ type RoomMemberCheck struct {
 
 func (x *RoomMemberCheck) Reset() {
 	*x = RoomMemberCheck{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[158]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[162]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13179,7 +13542,7 @@ func (x *RoomMemberCheck) String() string {
 func (*RoomMemberCheck) ProtoMessage() {}
 
 func (x *RoomMemberCheck) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[158]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[162]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13192,7 +13555,7 @@ func (x *RoomMemberCheck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RoomMemberCheck.ProtoReflect.Descriptor instead.
 func (*RoomMemberCheck) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{158}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{162}
 }
 
 func (x *RoomMemberCheck) GetBotKey() string {
@@ -13242,7 +13605,7 @@ type AgentCheckFailure struct {
 
 func (x *AgentCheckFailure) Reset() {
 	*x = AgentCheckFailure{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[159]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[163]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13254,7 +13617,7 @@ func (x *AgentCheckFailure) String() string {
 func (*AgentCheckFailure) ProtoMessage() {}
 
 func (x *AgentCheckFailure) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[159]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[163]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13267,7 +13630,7 @@ func (x *AgentCheckFailure) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentCheckFailure.ProtoReflect.Descriptor instead.
 func (*AgentCheckFailure) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{159}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{163}
 }
 
 func (x *AgentCheckFailure) GetReason() string {
@@ -13345,7 +13708,7 @@ type SilentBurnAlert struct {
 
 func (x *SilentBurnAlert) Reset() {
 	*x = SilentBurnAlert{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[160]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[164]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13357,7 +13720,7 @@ func (x *SilentBurnAlert) String() string {
 func (*SilentBurnAlert) ProtoMessage() {}
 
 func (x *SilentBurnAlert) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[160]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[164]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13370,7 +13733,7 @@ func (x *SilentBurnAlert) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SilentBurnAlert.ProtoReflect.Descriptor instead.
 func (*SilentBurnAlert) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{160}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{164}
 }
 
 func (x *SilentBurnAlert) GetSessionId() string {
@@ -13497,7 +13860,7 @@ type SearchAntigravitySessionsRequest struct {
 
 func (x *SearchAntigravitySessionsRequest) Reset() {
 	*x = SearchAntigravitySessionsRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[161]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[165]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13509,7 +13872,7 @@ func (x *SearchAntigravitySessionsRequest) String() string {
 func (*SearchAntigravitySessionsRequest) ProtoMessage() {}
 
 func (x *SearchAntigravitySessionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[161]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[165]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13522,7 +13885,7 @@ func (x *SearchAntigravitySessionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchAntigravitySessionsRequest.ProtoReflect.Descriptor instead.
 func (*SearchAntigravitySessionsRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{161}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{165}
 }
 
 func (x *SearchAntigravitySessionsRequest) GetQuery() string {
@@ -13567,7 +13930,7 @@ type AntigravitySearchHit struct {
 
 func (x *AntigravitySearchHit) Reset() {
 	*x = AntigravitySearchHit{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[162]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[166]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13579,7 +13942,7 @@ func (x *AntigravitySearchHit) String() string {
 func (*AntigravitySearchHit) ProtoMessage() {}
 
 func (x *AntigravitySearchHit) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[162]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[166]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13592,7 +13955,7 @@ func (x *AntigravitySearchHit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AntigravitySearchHit.ProtoReflect.Descriptor instead.
 func (*AntigravitySearchHit) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{162}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{166}
 }
 
 func (x *AntigravitySearchHit) GetSessionId() string {
@@ -13688,7 +14051,7 @@ type SearchAntigravitySessionsResponse struct {
 
 func (x *SearchAntigravitySessionsResponse) Reset() {
 	*x = SearchAntigravitySessionsResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[163]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[167]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13700,7 +14063,7 @@ func (x *SearchAntigravitySessionsResponse) String() string {
 func (*SearchAntigravitySessionsResponse) ProtoMessage() {}
 
 func (x *SearchAntigravitySessionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[163]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[167]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13713,7 +14076,7 @@ func (x *SearchAntigravitySessionsResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use SearchAntigravitySessionsResponse.ProtoReflect.Descriptor instead.
 func (*SearchAntigravitySessionsResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{163}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{167}
 }
 
 func (x *SearchAntigravitySessionsResponse) GetHits() []*AntigravitySearchHit {
@@ -13732,7 +14095,7 @@ type GetProjectIgnoreRequest struct {
 
 func (x *GetProjectIgnoreRequest) Reset() {
 	*x = GetProjectIgnoreRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[164]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[168]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13744,7 +14107,7 @@ func (x *GetProjectIgnoreRequest) String() string {
 func (*GetProjectIgnoreRequest) ProtoMessage() {}
 
 func (x *GetProjectIgnoreRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[164]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[168]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13757,7 +14120,7 @@ func (x *GetProjectIgnoreRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetProjectIgnoreRequest.ProtoReflect.Descriptor instead.
 func (*GetProjectIgnoreRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{164}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{168}
 }
 
 func (x *GetProjectIgnoreRequest) GetProjectId() string {
@@ -13779,7 +14142,7 @@ type GetProjectIgnoreResponse struct {
 
 func (x *GetProjectIgnoreResponse) Reset() {
 	*x = GetProjectIgnoreResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[165]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[169]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13791,7 +14154,7 @@ func (x *GetProjectIgnoreResponse) String() string {
 func (*GetProjectIgnoreResponse) ProtoMessage() {}
 
 func (x *GetProjectIgnoreResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[165]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[169]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13804,7 +14167,7 @@ func (x *GetProjectIgnoreResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetProjectIgnoreResponse.ProtoReflect.Descriptor instead.
 func (*GetProjectIgnoreResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{165}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{169}
 }
 
 func (x *GetProjectIgnoreResponse) GetProjectId() string {
@@ -13845,7 +14208,7 @@ type SetProjectIgnoreRequest struct {
 
 func (x *SetProjectIgnoreRequest) Reset() {
 	*x = SetProjectIgnoreRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[166]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[170]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13857,7 +14220,7 @@ func (x *SetProjectIgnoreRequest) String() string {
 func (*SetProjectIgnoreRequest) ProtoMessage() {}
 
 func (x *SetProjectIgnoreRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[166]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[170]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13870,7 +14233,7 @@ func (x *SetProjectIgnoreRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetProjectIgnoreRequest.ProtoReflect.Descriptor instead.
 func (*SetProjectIgnoreRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{166}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{170}
 }
 
 func (x *SetProjectIgnoreRequest) GetProjectId() string {
@@ -13897,7 +14260,7 @@ type SetProjectIgnoreResponse struct {
 
 func (x *SetProjectIgnoreResponse) Reset() {
 	*x = SetProjectIgnoreResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[167]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[171]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13909,7 +14272,7 @@ func (x *SetProjectIgnoreResponse) String() string {
 func (*SetProjectIgnoreResponse) ProtoMessage() {}
 
 func (x *SetProjectIgnoreResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[167]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[171]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13922,7 +14285,7 @@ func (x *SetProjectIgnoreResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetProjectIgnoreResponse.ProtoReflect.Descriptor instead.
 func (*SetProjectIgnoreResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{167}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{171}
 }
 
 func (x *SetProjectIgnoreResponse) GetPath() string {
@@ -13949,7 +14312,7 @@ type UpdateMachineRequest struct {
 
 func (x *UpdateMachineRequest) Reset() {
 	*x = UpdateMachineRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[168]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[172]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13961,7 +14324,7 @@ func (x *UpdateMachineRequest) String() string {
 func (*UpdateMachineRequest) ProtoMessage() {}
 
 func (x *UpdateMachineRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[168]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[172]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13974,7 +14337,7 @@ func (x *UpdateMachineRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateMachineRequest.ProtoReflect.Descriptor instead.
 func (*UpdateMachineRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{168}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{172}
 }
 
 func (x *UpdateMachineRequest) GetNow() bool {
@@ -14002,7 +14365,7 @@ type UpdateMachineResponse struct {
 
 func (x *UpdateMachineResponse) Reset() {
 	*x = UpdateMachineResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[169]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[173]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14014,7 +14377,7 @@ func (x *UpdateMachineResponse) String() string {
 func (*UpdateMachineResponse) ProtoMessage() {}
 
 func (x *UpdateMachineResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[169]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[173]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14027,7 +14390,7 @@ func (x *UpdateMachineResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateMachineResponse.ProtoReflect.Descriptor instead.
 func (*UpdateMachineResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{169}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{173}
 }
 
 func (x *UpdateMachineResponse) GetVersion() string {
@@ -14071,7 +14434,7 @@ type ContinueProject struct {
 
 func (x *ContinueProject) Reset() {
 	*x = ContinueProject{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[170]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[174]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14083,7 +14446,7 @@ func (x *ContinueProject) String() string {
 func (*ContinueProject) ProtoMessage() {}
 
 func (x *ContinueProject) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[170]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[174]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14096,7 +14459,7 @@ func (x *ContinueProject) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContinueProject.ProtoReflect.Descriptor instead.
 func (*ContinueProject) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{170}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{174}
 }
 
 func (x *ContinueProject) GetOrigin() string {
@@ -14128,7 +14491,7 @@ type PrepareContinueRequest struct {
 
 func (x *PrepareContinueRequest) Reset() {
 	*x = PrepareContinueRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[171]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[175]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14140,7 +14503,7 @@ func (x *PrepareContinueRequest) String() string {
 func (*PrepareContinueRequest) ProtoMessage() {}
 
 func (x *PrepareContinueRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[171]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[175]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14153,7 +14516,7 @@ func (x *PrepareContinueRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PrepareContinueRequest.ProtoReflect.Descriptor instead.
 func (*PrepareContinueRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{171}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{175}
 }
 
 func (x *PrepareContinueRequest) GetSessionId() string {
@@ -14199,7 +14562,7 @@ type PrepareContinueResponse struct {
 
 func (x *PrepareContinueResponse) Reset() {
 	*x = PrepareContinueResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[172]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[176]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14211,7 +14574,7 @@ func (x *PrepareContinueResponse) String() string {
 func (*PrepareContinueResponse) ProtoMessage() {}
 
 func (x *PrepareContinueResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[172]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[176]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14224,7 +14587,7 @@ func (x *PrepareContinueResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PrepareContinueResponse.ProtoReflect.Descriptor instead.
 func (*PrepareContinueResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{172}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{176}
 }
 
 func (x *PrepareContinueResponse) GetProject() *ContinueProject {
@@ -14266,7 +14629,7 @@ type CheckContinueRequest struct {
 
 func (x *CheckContinueRequest) Reset() {
 	*x = CheckContinueRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[173]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[177]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14278,7 +14641,7 @@ func (x *CheckContinueRequest) String() string {
 func (*CheckContinueRequest) ProtoMessage() {}
 
 func (x *CheckContinueRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[173]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[177]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14291,7 +14654,7 @@ func (x *CheckContinueRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckContinueRequest.ProtoReflect.Descriptor instead.
 func (*CheckContinueRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{173}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{177}
 }
 
 func (x *CheckContinueRequest) GetProject() *ContinueProject {
@@ -14327,7 +14690,7 @@ type CheckContinueResponse struct {
 
 func (x *CheckContinueResponse) Reset() {
 	*x = CheckContinueResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[174]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[178]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14339,7 +14702,7 @@ func (x *CheckContinueResponse) String() string {
 func (*CheckContinueResponse) ProtoMessage() {}
 
 func (x *CheckContinueResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[174]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[178]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14352,7 +14715,7 @@ func (x *CheckContinueResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckContinueResponse.ProtoReflect.Descriptor instead.
 func (*CheckContinueResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{174}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{178}
 }
 
 func (x *CheckContinueResponse) GetProjectId() string {
@@ -14380,7 +14743,7 @@ type ReadContinueBundleRequest struct {
 
 func (x *ReadContinueBundleRequest) Reset() {
 	*x = ReadContinueBundleRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[175]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[179]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14392,7 +14755,7 @@ func (x *ReadContinueBundleRequest) String() string {
 func (*ReadContinueBundleRequest) ProtoMessage() {}
 
 func (x *ReadContinueBundleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[175]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[179]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14405,7 +14768,7 @@ func (x *ReadContinueBundleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadContinueBundleRequest.ProtoReflect.Descriptor instead.
 func (*ReadContinueBundleRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{175}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{179}
 }
 
 func (x *ReadContinueBundleRequest) GetContinueId() string {
@@ -14438,7 +14801,7 @@ type ContinueChunk struct {
 
 func (x *ContinueChunk) Reset() {
 	*x = ContinueChunk{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[176]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[180]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14450,7 +14813,7 @@ func (x *ContinueChunk) String() string {
 func (*ContinueChunk) ProtoMessage() {}
 
 func (x *ContinueChunk) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[176]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[180]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14463,7 +14826,7 @@ func (x *ContinueChunk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContinueChunk.ProtoReflect.Descriptor instead.
 func (*ContinueChunk) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{176}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{180}
 }
 
 func (x *ContinueChunk) GetKind() isContinueChunk_Kind {
@@ -14560,7 +14923,7 @@ type ContinueHeader struct {
 
 func (x *ContinueHeader) Reset() {
 	*x = ContinueHeader{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[177]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[181]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14572,7 +14935,7 @@ func (x *ContinueHeader) String() string {
 func (*ContinueHeader) ProtoMessage() {}
 
 func (x *ContinueHeader) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[177]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[181]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14585,7 +14948,7 @@ func (x *ContinueHeader) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContinueHeader.ProtoReflect.Descriptor instead.
 func (*ContinueHeader) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{177}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{181}
 }
 
 func (x *ContinueHeader) GetContinueId() string {
@@ -14738,7 +15101,7 @@ type ContinueTurn struct {
 
 func (x *ContinueTurn) Reset() {
 	*x = ContinueTurn{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[178]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[182]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14750,7 +15113,7 @@ func (x *ContinueTurn) String() string {
 func (*ContinueTurn) ProtoMessage() {}
 
 func (x *ContinueTurn) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[178]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[182]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14763,7 +15126,7 @@ func (x *ContinueTurn) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContinueTurn.ProtoReflect.Descriptor instead.
 func (*ContinueTurn) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{178}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{182}
 }
 
 func (x *ContinueTurn) GetTurn() uint32 {
@@ -14789,7 +15152,7 @@ type ContinueEvents struct {
 
 func (x *ContinueEvents) Reset() {
 	*x = ContinueEvents{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[179]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[183]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14801,7 +15164,7 @@ func (x *ContinueEvents) String() string {
 func (*ContinueEvents) ProtoMessage() {}
 
 func (x *ContinueEvents) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[179]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[183]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14814,7 +15177,7 @@ func (x *ContinueEvents) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContinueEvents.ProtoReflect.Descriptor instead.
 func (*ContinueEvents) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{179}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{183}
 }
 
 func (x *ContinueEvents) GetEvents() []*v1.SessionEvent {
@@ -14833,7 +15196,7 @@ type ReceiveContinueResponse struct {
 
 func (x *ReceiveContinueResponse) Reset() {
 	*x = ReceiveContinueResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[180]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[184]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14845,7 +15208,7 @@ func (x *ReceiveContinueResponse) String() string {
 func (*ReceiveContinueResponse) ProtoMessage() {}
 
 func (x *ReceiveContinueResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[180]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[184]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14858,7 +15221,7 @@ func (x *ReceiveContinueResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReceiveContinueResponse.ProtoReflect.Descriptor instead.
 func (*ReceiveContinueResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{180}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{184}
 }
 
 func (x *ReceiveContinueResponse) GetSession() *v1.Session {
@@ -14881,7 +15244,7 @@ type FinishContinueRequest struct {
 
 func (x *FinishContinueRequest) Reset() {
 	*x = FinishContinueRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[181]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[185]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14893,7 +15256,7 @@ func (x *FinishContinueRequest) String() string {
 func (*FinishContinueRequest) ProtoMessage() {}
 
 func (x *FinishContinueRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[181]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[185]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14906,7 +15269,7 @@ func (x *FinishContinueRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FinishContinueRequest.ProtoReflect.Descriptor instead.
 func (*FinishContinueRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{181}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{185}
 }
 
 func (x *FinishContinueRequest) GetContinueId() string {
@@ -14946,7 +15309,7 @@ type FinishContinueResponse struct {
 
 func (x *FinishContinueResponse) Reset() {
 	*x = FinishContinueResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[182]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[186]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14958,7 +15321,7 @@ func (x *FinishContinueResponse) String() string {
 func (*FinishContinueResponse) ProtoMessage() {}
 
 func (x *FinishContinueResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[182]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[186]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14971,7 +15334,7 @@ func (x *FinishContinueResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FinishContinueResponse.ProtoReflect.Descriptor instead.
 func (*FinishContinueResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{182}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{186}
 }
 
 func (x *FinishContinueResponse) GetSession() *v1.Session {
@@ -14990,7 +15353,7 @@ type AbortContinueRequest struct {
 
 func (x *AbortContinueRequest) Reset() {
 	*x = AbortContinueRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[183]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[187]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15002,7 +15365,7 @@ func (x *AbortContinueRequest) String() string {
 func (*AbortContinueRequest) ProtoMessage() {}
 
 func (x *AbortContinueRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[183]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[187]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15015,7 +15378,7 @@ func (x *AbortContinueRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AbortContinueRequest.ProtoReflect.Descriptor instead.
 func (*AbortContinueRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{183}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{187}
 }
 
 func (x *AbortContinueRequest) GetContinueId() string {
@@ -15036,7 +15399,7 @@ type AbortContinueResponse struct {
 
 func (x *AbortContinueResponse) Reset() {
 	*x = AbortContinueResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[184]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[188]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15048,7 +15411,7 @@ func (x *AbortContinueResponse) String() string {
 func (*AbortContinueResponse) ProtoMessage() {}
 
 func (x *AbortContinueResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[184]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[188]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15061,7 +15424,7 @@ func (x *AbortContinueResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AbortContinueResponse.ProtoReflect.Descriptor instead.
 func (*AbortContinueResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{184}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{188}
 }
 
 func (x *AbortContinueResponse) GetSessionId() string {
@@ -15081,7 +15444,7 @@ type PauseRoomRequest struct {
 
 func (x *PauseRoomRequest) Reset() {
 	*x = PauseRoomRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[185]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[189]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15093,7 +15456,7 @@ func (x *PauseRoomRequest) String() string {
 func (*PauseRoomRequest) ProtoMessage() {}
 
 func (x *PauseRoomRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[185]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[189]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15106,7 +15469,7 @@ func (x *PauseRoomRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PauseRoomRequest.ProtoReflect.Descriptor instead.
 func (*PauseRoomRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{185}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{189}
 }
 
 func (x *PauseRoomRequest) GetRoomId() string {
@@ -15125,7 +15488,7 @@ type ResumeRoomRequest struct {
 
 func (x *ResumeRoomRequest) Reset() {
 	*x = ResumeRoomRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[186]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[190]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15137,7 +15500,7 @@ func (x *ResumeRoomRequest) String() string {
 func (*ResumeRoomRequest) ProtoMessage() {}
 
 func (x *ResumeRoomRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[186]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[190]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15150,7 +15513,7 @@ func (x *ResumeRoomRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResumeRoomRequest.ProtoReflect.Descriptor instead.
 func (*ResumeRoomRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{186}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{190}
 }
 
 func (x *ResumeRoomRequest) GetRoomId() string {
@@ -15169,7 +15532,7 @@ type RevealIndependentRoundRequest struct {
 
 func (x *RevealIndependentRoundRequest) Reset() {
 	*x = RevealIndependentRoundRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[187]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[191]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15181,7 +15544,7 @@ func (x *RevealIndependentRoundRequest) String() string {
 func (*RevealIndependentRoundRequest) ProtoMessage() {}
 
 func (x *RevealIndependentRoundRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[187]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[191]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15194,7 +15557,7 @@ func (x *RevealIndependentRoundRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevealIndependentRoundRequest.ProtoReflect.Descriptor instead.
 func (*RevealIndependentRoundRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{187}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{191}
 }
 
 func (x *RevealIndependentRoundRequest) GetRoomId() string {
@@ -15224,7 +15587,7 @@ type QuotaRecoveryPolicy struct {
 
 func (x *QuotaRecoveryPolicy) Reset() {
 	*x = QuotaRecoveryPolicy{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[188]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[192]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15236,7 +15599,7 @@ func (x *QuotaRecoveryPolicy) String() string {
 func (*QuotaRecoveryPolicy) ProtoMessage() {}
 
 func (x *QuotaRecoveryPolicy) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[188]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[192]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15249,7 +15612,7 @@ func (x *QuotaRecoveryPolicy) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QuotaRecoveryPolicy.ProtoReflect.Descriptor instead.
 func (*QuotaRecoveryPolicy) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{188}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{192}
 }
 
 func (x *QuotaRecoveryPolicy) GetAgent() string {
@@ -15318,7 +15681,7 @@ type AccountSwitchRecord struct {
 
 func (x *AccountSwitchRecord) Reset() {
 	*x = AccountSwitchRecord{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[189]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[193]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15330,7 +15693,7 @@ func (x *AccountSwitchRecord) String() string {
 func (*AccountSwitchRecord) ProtoMessage() {}
 
 func (x *AccountSwitchRecord) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[189]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[193]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15343,7 +15706,7 @@ func (x *AccountSwitchRecord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccountSwitchRecord.ProtoReflect.Descriptor instead.
 func (*AccountSwitchRecord) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{189}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{193}
 }
 
 func (x *AccountSwitchRecord) GetRecordId() string {
@@ -15418,7 +15781,7 @@ type GetQuotaRecoveryPolicyRequest struct {
 
 func (x *GetQuotaRecoveryPolicyRequest) Reset() {
 	*x = GetQuotaRecoveryPolicyRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[190]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[194]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15430,7 +15793,7 @@ func (x *GetQuotaRecoveryPolicyRequest) String() string {
 func (*GetQuotaRecoveryPolicyRequest) ProtoMessage() {}
 
 func (x *GetQuotaRecoveryPolicyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[190]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[194]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15443,7 +15806,7 @@ func (x *GetQuotaRecoveryPolicyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetQuotaRecoveryPolicyRequest.ProtoReflect.Descriptor instead.
 func (*GetQuotaRecoveryPolicyRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{190}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{194}
 }
 
 func (x *GetQuotaRecoveryPolicyRequest) GetAgent() string {
@@ -15462,7 +15825,7 @@ type GetQuotaRecoveryPolicyResponse struct {
 
 func (x *GetQuotaRecoveryPolicyResponse) Reset() {
 	*x = GetQuotaRecoveryPolicyResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[191]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[195]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15474,7 +15837,7 @@ func (x *GetQuotaRecoveryPolicyResponse) String() string {
 func (*GetQuotaRecoveryPolicyResponse) ProtoMessage() {}
 
 func (x *GetQuotaRecoveryPolicyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[191]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[195]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15487,7 +15850,7 @@ func (x *GetQuotaRecoveryPolicyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetQuotaRecoveryPolicyResponse.ProtoReflect.Descriptor instead.
 func (*GetQuotaRecoveryPolicyResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{191}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{195}
 }
 
 func (x *GetQuotaRecoveryPolicyResponse) GetPolicies() []*QuotaRecoveryPolicy {
@@ -15506,7 +15869,7 @@ type SetQuotaRecoveryPolicyRequest struct {
 
 func (x *SetQuotaRecoveryPolicyRequest) Reset() {
 	*x = SetQuotaRecoveryPolicyRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[192]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[196]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15518,7 +15881,7 @@ func (x *SetQuotaRecoveryPolicyRequest) String() string {
 func (*SetQuotaRecoveryPolicyRequest) ProtoMessage() {}
 
 func (x *SetQuotaRecoveryPolicyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[192]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[196]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15531,7 +15894,7 @@ func (x *SetQuotaRecoveryPolicyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetQuotaRecoveryPolicyRequest.ProtoReflect.Descriptor instead.
 func (*SetQuotaRecoveryPolicyRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{192}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{196}
 }
 
 func (x *SetQuotaRecoveryPolicyRequest) GetPolicy() *QuotaRecoveryPolicy {
@@ -15550,7 +15913,7 @@ type SetQuotaRecoveryPolicyResponse struct {
 
 func (x *SetQuotaRecoveryPolicyResponse) Reset() {
 	*x = SetQuotaRecoveryPolicyResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[193]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[197]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15562,7 +15925,7 @@ func (x *SetQuotaRecoveryPolicyResponse) String() string {
 func (*SetQuotaRecoveryPolicyResponse) ProtoMessage() {}
 
 func (x *SetQuotaRecoveryPolicyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[193]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[197]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15575,7 +15938,7 @@ func (x *SetQuotaRecoveryPolicyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetQuotaRecoveryPolicyResponse.ProtoReflect.Descriptor instead.
 func (*SetQuotaRecoveryPolicyResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{193}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{197}
 }
 
 func (x *SetQuotaRecoveryPolicyResponse) GetPolicy() *QuotaRecoveryPolicy {
@@ -15595,7 +15958,7 @@ type ListAccountSwitchLogRequest struct {
 
 func (x *ListAccountSwitchLogRequest) Reset() {
 	*x = ListAccountSwitchLogRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[194]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[198]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15607,7 +15970,7 @@ func (x *ListAccountSwitchLogRequest) String() string {
 func (*ListAccountSwitchLogRequest) ProtoMessage() {}
 
 func (x *ListAccountSwitchLogRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[194]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[198]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15620,7 +15983,7 @@ func (x *ListAccountSwitchLogRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAccountSwitchLogRequest.ProtoReflect.Descriptor instead.
 func (*ListAccountSwitchLogRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{194}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{198}
 }
 
 func (x *ListAccountSwitchLogRequest) GetAgent() string {
@@ -15646,7 +16009,7 @@ type ListAccountSwitchLogResponse struct {
 
 func (x *ListAccountSwitchLogResponse) Reset() {
 	*x = ListAccountSwitchLogResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[195]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[199]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15658,7 +16021,7 @@ func (x *ListAccountSwitchLogResponse) String() string {
 func (*ListAccountSwitchLogResponse) ProtoMessage() {}
 
 func (x *ListAccountSwitchLogResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[195]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[199]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15671,7 +16034,7 @@ func (x *ListAccountSwitchLogResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAccountSwitchLogResponse.ProtoReflect.Descriptor instead.
 func (*ListAccountSwitchLogResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{195}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{199}
 }
 
 func (x *ListAccountSwitchLogResponse) GetRecords() []*AccountSwitchRecord {
@@ -15694,7 +16057,7 @@ type TriggerQuotaRecoveryRequest struct {
 
 func (x *TriggerQuotaRecoveryRequest) Reset() {
 	*x = TriggerQuotaRecoveryRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[196]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[200]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15706,7 +16069,7 @@ func (x *TriggerQuotaRecoveryRequest) String() string {
 func (*TriggerQuotaRecoveryRequest) ProtoMessage() {}
 
 func (x *TriggerQuotaRecoveryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[196]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[200]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15719,7 +16082,7 @@ func (x *TriggerQuotaRecoveryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TriggerQuotaRecoveryRequest.ProtoReflect.Descriptor instead.
 func (*TriggerQuotaRecoveryRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{196}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{200}
 }
 
 func (x *TriggerQuotaRecoveryRequest) GetSessionId() string {
@@ -15764,7 +16127,7 @@ type TriggerQuotaRecoveryResponse struct {
 
 func (x *TriggerQuotaRecoveryResponse) Reset() {
 	*x = TriggerQuotaRecoveryResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[197]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[201]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15776,7 +16139,7 @@ func (x *TriggerQuotaRecoveryResponse) String() string {
 func (*TriggerQuotaRecoveryResponse) ProtoMessage() {}
 
 func (x *TriggerQuotaRecoveryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[197]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[201]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15789,7 +16152,7 @@ func (x *TriggerQuotaRecoveryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TriggerQuotaRecoveryResponse.ProtoReflect.Descriptor instead.
 func (*TriggerQuotaRecoveryResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{197}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{201}
 }
 
 func (x *TriggerQuotaRecoveryResponse) GetOutcome() string {
@@ -15846,7 +16209,7 @@ type CLISession struct {
 
 func (x *CLISession) Reset() {
 	*x = CLISession{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[198]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[202]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15858,7 +16221,7 @@ func (x *CLISession) String() string {
 func (*CLISession) ProtoMessage() {}
 
 func (x *CLISession) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[198]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[202]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15871,7 +16234,7 @@ func (x *CLISession) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CLISession.ProtoReflect.Descriptor instead.
 func (*CLISession) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{198}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{202}
 }
 
 func (x *CLISession) GetSessionId() string {
@@ -15947,7 +16310,7 @@ type ListCLISessionsRequest struct {
 
 func (x *ListCLISessionsRequest) Reset() {
 	*x = ListCLISessionsRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[199]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[203]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15959,7 +16322,7 @@ func (x *ListCLISessionsRequest) String() string {
 func (*ListCLISessionsRequest) ProtoMessage() {}
 
 func (x *ListCLISessionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[199]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[203]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15972,7 +16335,7 @@ func (x *ListCLISessionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCLISessionsRequest.ProtoReflect.Descriptor instead.
 func (*ListCLISessionsRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{199}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{203}
 }
 
 func (x *ListCLISessionsRequest) GetAgent() string {
@@ -15991,7 +16354,7 @@ type ListCLISessionsResponse struct {
 
 func (x *ListCLISessionsResponse) Reset() {
 	*x = ListCLISessionsResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[200]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[204]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16003,7 +16366,7 @@ func (x *ListCLISessionsResponse) String() string {
 func (*ListCLISessionsResponse) ProtoMessage() {}
 
 func (x *ListCLISessionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[200]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[204]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16016,7 +16379,7 @@ func (x *ListCLISessionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCLISessionsResponse.ProtoReflect.Descriptor instead.
 func (*ListCLISessionsResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{200}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{204}
 }
 
 func (x *ListCLISessionsResponse) GetSessions() []*CLISession {
@@ -16039,7 +16402,7 @@ type ImportCLISessionRequest struct {
 
 func (x *ImportCLISessionRequest) Reset() {
 	*x = ImportCLISessionRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[201]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[205]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16051,7 +16414,7 @@ func (x *ImportCLISessionRequest) String() string {
 func (*ImportCLISessionRequest) ProtoMessage() {}
 
 func (x *ImportCLISessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[201]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[205]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16064,7 +16427,7 @@ func (x *ImportCLISessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportCLISessionRequest.ProtoReflect.Descriptor instead.
 func (*ImportCLISessionRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{201}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{205}
 }
 
 func (x *ImportCLISessionRequest) GetAgent() string {
@@ -16112,7 +16475,7 @@ type ImportCLISessionResponse struct {
 
 func (x *ImportCLISessionResponse) Reset() {
 	*x = ImportCLISessionResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[202]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[206]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16124,7 +16487,7 @@ func (x *ImportCLISessionResponse) String() string {
 func (*ImportCLISessionResponse) ProtoMessage() {}
 
 func (x *ImportCLISessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[202]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[206]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16137,7 +16500,7 @@ func (x *ImportCLISessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportCLISessionResponse.ProtoReflect.Descriptor instead.
 func (*ImportCLISessionResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{202}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{206}
 }
 
 func (x *ImportCLISessionResponse) GetSession() *v1.Session {
@@ -16166,7 +16529,7 @@ type MachineSkill struct {
 
 func (x *MachineSkill) Reset() {
 	*x = MachineSkill{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[203]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[207]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16178,7 +16541,7 @@ func (x *MachineSkill) String() string {
 func (*MachineSkill) ProtoMessage() {}
 
 func (x *MachineSkill) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[203]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[207]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16191,7 +16554,7 @@ func (x *MachineSkill) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MachineSkill.ProtoReflect.Descriptor instead.
 func (*MachineSkill) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{203}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{207}
 }
 
 func (x *MachineSkill) GetName() string {
@@ -16225,7 +16588,7 @@ type MachineMCPServer struct {
 
 func (x *MachineMCPServer) Reset() {
 	*x = MachineMCPServer{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[204]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[208]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16237,7 +16600,7 @@ func (x *MachineMCPServer) String() string {
 func (*MachineMCPServer) ProtoMessage() {}
 
 func (x *MachineMCPServer) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[204]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[208]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16250,7 +16613,7 @@ func (x *MachineMCPServer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MachineMCPServer.ProtoReflect.Descriptor instead.
 func (*MachineMCPServer) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{204}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{208}
 }
 
 func (x *MachineMCPServer) GetName() string {
@@ -16275,7 +16638,7 @@ type ListMachineResourcesRequest struct {
 
 func (x *ListMachineResourcesRequest) Reset() {
 	*x = ListMachineResourcesRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[205]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[209]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16287,7 +16650,7 @@ func (x *ListMachineResourcesRequest) String() string {
 func (*ListMachineResourcesRequest) ProtoMessage() {}
 
 func (x *ListMachineResourcesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[205]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[209]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16300,7 +16663,7 @@ func (x *ListMachineResourcesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMachineResourcesRequest.ProtoReflect.Descriptor instead.
 func (*ListMachineResourcesRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{205}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{209}
 }
 
 type ListMachineResourcesResponse struct {
@@ -16313,7 +16676,7 @@ type ListMachineResourcesResponse struct {
 
 func (x *ListMachineResourcesResponse) Reset() {
 	*x = ListMachineResourcesResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[206]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[210]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16325,7 +16688,7 @@ func (x *ListMachineResourcesResponse) String() string {
 func (*ListMachineResourcesResponse) ProtoMessage() {}
 
 func (x *ListMachineResourcesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[206]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[210]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16338,7 +16701,7 @@ func (x *ListMachineResourcesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMachineResourcesResponse.ProtoReflect.Descriptor instead.
 func (*ListMachineResourcesResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{206}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{210}
 }
 
 func (x *ListMachineResourcesResponse) GetSkills() []*MachineSkill {
@@ -16370,7 +16733,7 @@ type RunMiniAssistantRequest struct {
 
 func (x *RunMiniAssistantRequest) Reset() {
 	*x = RunMiniAssistantRequest{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[207]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[211]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16382,7 +16745,7 @@ func (x *RunMiniAssistantRequest) String() string {
 func (*RunMiniAssistantRequest) ProtoMessage() {}
 
 func (x *RunMiniAssistantRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[207]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[211]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16395,7 +16758,7 @@ func (x *RunMiniAssistantRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunMiniAssistantRequest.ProtoReflect.Descriptor instead.
 func (*RunMiniAssistantRequest) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{207}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{211}
 }
 
 func (x *RunMiniAssistantRequest) GetSessionId() string {
@@ -16445,7 +16808,7 @@ type RunMiniAssistantResponse struct {
 
 func (x *RunMiniAssistantResponse) Reset() {
 	*x = RunMiniAssistantResponse{}
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[208]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[212]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16457,7 +16820,7 @@ func (x *RunMiniAssistantResponse) String() string {
 func (*RunMiniAssistantResponse) ProtoMessage() {}
 
 func (x *RunMiniAssistantResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_machine_v1_machine_proto_msgTypes[208]
+	mi := &file_aide_machine_v1_machine_proto_msgTypes[212]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16470,7 +16833,7 @@ func (x *RunMiniAssistantResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunMiniAssistantResponse.ProtoReflect.Descriptor instead.
 func (*RunMiniAssistantResponse) Descriptor() ([]byte, []int) {
-	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{208}
+	return file_aide_machine_v1_machine_proto_rawDescGZIP(), []int{212}
 }
 
 func (x *RunMiniAssistantResponse) GetResult() string {
@@ -16970,7 +17333,7 @@ const file_aide_machine_v1_machine_proto_rawDesc = "" +
 	"\x17ListDSHSessionsResponse\x127\n" +
 	"\bsessions\x18\x01 \x03(\v2\x1b.aide.machine.v1.DSHSessionR\bsessions\x122\n" +
 	"\x06bridge\x18\x02 \x01(\v2\x1a.aide.machine.v1.DSHBridgeR\x06bridge\x12\x19\n" +
-	"\bdsh_home\x18\x03 \x01(\tR\adshHome\"\xe6\x03\n" +
+	"\bdsh_home\x18\x03 \x01(\tR\adshHome\"\xfc\x03\n" +
 	"\tDSHBridge\x125\n" +
 	"\x05state\x18\x01 \x01(\x0e2\x1f.aide.machine.v1.DSHBridgeStateR\x05state\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12\x16\n" +
@@ -16983,7 +17346,8 @@ const file_aide_machine_v1_machine_proto_rawDesc = "" +
 	"\aoffline\x18\t \x01(\x0e2!.aide.machine.v1.DSHBridgeOfflineR\aoffline\x12+\n" +
 	"\x11installed_version\x18\n" +
 	" \x01(\tR\x10installedVersion\x12 \n" +
-	"\vattachments\x18\v \x01(\bR\vattachments\"\xff\x01\n" +
+	"\vattachments\x18\v \x01(\bR\vattachments\x12\x14\n" +
+	"\x05queue\x18\f \x01(\bR\x05queue\"\xff\x01\n" +
 	"\x10DSHBridgeInstall\x12<\n" +
 	"\x05state\x18\x01 \x01(\x0e2&.aide.machine.v1.DSHBridgeInstallStateR\x05state\x12\x1d\n" +
 	"\n" +
@@ -16998,7 +17362,7 @@ const file_aide_machine_v1_machine_proto_rawDesc = "" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x0e\n" +
 	"\x02on\x18\x02 \x01(\bR\x02on\"O\n" +
 	"\x16SetDSHTakeoverResponse\x125\n" +
-	"\asession\x18\x01 \x01(\v2\x1b.aide.machine.v1.DSHSessionR\asession\"\xf9\x01\n" +
+	"\asession\x18\x01 \x01(\v2\x1b.aide.machine.v1.DSHSessionR\asession\"\x8f\x02\n" +
 	"\x15SendDSHMessageRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x12\n" +
@@ -17009,7 +17373,8 @@ const file_aide_machine_v1_machine_proto_rawDesc = "" +
 	"\n" +
 	"permission\x18\x05 \x01(\tR\n" +
 	"permission\x12=\n" +
-	"\vattachments\x18\x06 \x03(\v2\x1b.aide.session.v1.AttachmentR\vattachments\"T\n" +
+	"\vattachments\x18\x06 \x03(\v2\x1b.aide.session.v1.AttachmentR\vattachments\x12\x14\n" +
+	"\x05steer\x18\a \x01(\bR\x05steer\"T\n" +
 	"\bDSHModel\x12\x1a\n" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x14\n" +
 	"\x05model\x18\x02 \x01(\tR\x05model\x12\x16\n" +
@@ -17032,10 +17397,11 @@ const file_aide_machine_v1_machine_proto_rawDesc = "" +
 	"\x13DSHPermissionOption\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12 \n" +
-	"\vdescription\x18\x03 \x01(\tR\vdescription\"7\n" +
+	"\vdescription\x18\x03 \x01(\tR\vdescription\"Q\n" +
 	"\x16SendDSHMessageResponse\x12\x1d\n" +
 	"\n" +
-	"request_id\x18\x01 \x01(\tR\trequestId\"\x19\n" +
+	"request_id\x18\x01 \x01(\tR\trequestId\x12\x18\n" +
+	"\asteered\x18\x02 \x01(\bR\asteered\"\x19\n" +
 	"\x17PrepareDSHBridgeRequest\"\x19\n" +
 	"\x17InstallDSHBridgeRequest\"\\\n" +
 	"\x18InstallDSHBridgeResponse\x12\x1d\n" +
@@ -17048,7 +17414,29 @@ const file_aide_machine_v1_machine_proto_rawDesc = "" +
 	"\n" +
 	"backup_dir\x18\x03 \x01(\tR\tbackupDir\x12\x1b\n" +
 	"\tbacked_up\x18\x04 \x03(\tR\bbackedUp\x12'\n" +
-	"\x0fdesktop_profile\x18\x05 \x01(\bR\x0edesktopProfile\";\n" +
+	"\x0fdesktop_profile\x18\x05 \x01(\bR\x0edesktopProfile\"7\n" +
+	"\x16DSHSessionQueueRequest\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\"l\n" +
+	"\x17DSHSessionQueueResponse\x127\n" +
+	"\x05items\x18\x01 \x03(\v2!.aide.machine.v1.DSHQueuedMessageR\x05items\x12\x18\n" +
+	"\arunning\x18\x02 \x01(\bR\arunning\"\x8a\x02\n" +
+	"\x10DSHQueuedMessage\x12\x17\n" +
+	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12\x12\n" +
+	"\x04text\x18\x02 \x01(\tR\x04text\x12A\n" +
+	"\vattachments\x18\x03 \x03(\v2\x1f.aide.session.v1.AttachmentInfoR\vattachments\x12\x12\n" +
+	"\x04from\x18\x04 \x01(\tR\x04from\x12\x1b\n" +
+	"\tfrom_name\x18\x05 \x01(\tR\bfromName\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x06 \x01(\tR\trequestId\x12\x1a\n" +
+	"\bsteering\x18\a \x01(\bR\bsteering\x12\x1a\n" +
+	"\beditable\x18\b \x01(\bR\beditable\"\x9c\x01\n" +
+	"\x15UpdateDSHQueueRequest\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x17\n" +
+	"\aitem_id\x18\x02 \x01(\tR\x06itemId\x127\n" +
+	"\x06action\x18\x03 \x01(\x0e2\x1f.aide.machine.v1.DSHQueueActionR\x06action\x12\x12\n" +
+	"\x04text\x18\x04 \x01(\tR\x04text\";\n" +
 	"\x1aInterruptDSHSessionRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\"?\n" +
@@ -17853,7 +18241,12 @@ const file_aide_machine_v1_machine_proto_rawDesc = "" +
 	"\x1eDSH_BRIDGE_STATE_NOT_INSTALLED\x10\x01\x12 \n" +
 	"\x1cDSH_BRIDGE_STATE_NOT_RUNNING\x10\x02\x12\x1c\n" +
 	"\x18DSH_BRIDGE_STATE_RUNNING\x10\x03\x12!\n" +
-	"\x1dDSH_BRIDGE_STATE_INCOMPATIBLE\x10\x04*\x8c\x01\n" +
+	"\x1dDSH_BRIDGE_STATE_INCOMPATIBLE\x10\x04*\x89\x01\n" +
+	"\x0eDSHQueueAction\x12 \n" +
+	"\x1cDSH_QUEUE_ACTION_UNSPECIFIED\x10\x00\x12\x19\n" +
+	"\x15DSH_QUEUE_ACTION_EDIT\x10\x01\x12\x1d\n" +
+	"\x19DSH_QUEUE_ACTION_SEND_NOW\x10\x02\x12\x1b\n" +
+	"\x17DSH_QUEUE_ACTION_REMOVE\x10\x03*\x8c\x01\n" +
 	"\x0fDSHSessionState\x12!\n" +
 	"\x1dDSH_SESSION_STATE_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19DSH_SESSION_STATE_RUNNING\x10\x01\x12\x1a\n" +
@@ -17907,7 +18300,7 @@ const file_aide_machine_v1_machine_proto_rawDesc = "" +
 	"\x11DSHSessionOptions\x12).aide.machine.v1.DSHSessionOptionsRequest\x1a*.aide.machine.v1.DSHSessionOptionsResponse\"\x04\x88\xb5\x18\x01\x12s\n" +
 	"\x12ListClaudeSessions\x12*.aide.machine.v1.ListClaudeSessionsRequest\x1a+.aide.machine.v1.ListClaudeSessionsResponse\"\x04\x88\xb5\x18\x012^\n" +
 	"\x11MachineOpsService\x12I\n" +
-	"\x04Exec\x12\x1c.aide.machine.v1.ExecRequest\x1a\x1d.aide.machine.v1.ExecResponse\"\x04\x88\xb5\x18\x022\xc6;\n" +
+	"\x04Exec\x12\x1c.aide.machine.v1.ExecRequest\x1a\x1d.aide.machine.v1.ExecResponse\"\x04\x88\xb5\x18\x022\x9c=\n" +
 	"\x13MachineAdminService\x12X\n" +
 	"\tListRooms\x12!.aide.machine.v1.ListRoomsRequest\x1a\".aide.machine.v1.ListRoomsResponse\"\x04\x88\xb5\x18\x01\x12U\n" +
 	"\x0eOpenDirectRoom\x12&.aide.machine.v1.OpenDirectRoomRequest\x1a\x15.aide.machine.v1.Room\"\x04\x88\xb5\x18\x02\x12m\n" +
@@ -17958,7 +18351,9 @@ const file_aide_machine_v1_machine_proto_rawDesc = "" +
 	"\x12ReleaseHeldMessage\x12*.aide.machine.v1.ReleaseHeldMessageRequest\x1a+.aide.machine.v1.ReleaseHeldMessageResponse\"\x04\x88\xb5\x18\x02\x12g\n" +
 	"\x0eSetDSHTakeover\x12&.aide.machine.v1.SetDSHTakeoverRequest\x1a'.aide.machine.v1.SetDSHTakeoverResponse\"\x04\x88\xb5\x18\x02\x12g\n" +
 	"\x0eSendDSHMessage\x12&.aide.machine.v1.SendDSHMessageRequest\x1a'.aide.machine.v1.SendDSHMessageResponse\"\x04\x88\xb5\x18\x02\x12v\n" +
-	"\x13InterruptDSHSession\x12+.aide.machine.v1.InterruptDSHSessionRequest\x1a,.aide.machine.v1.InterruptDSHSessionResponse\"\x04\x88\xb5\x18\x02\x12m\n" +
+	"\x13InterruptDSHSession\x12+.aide.machine.v1.InterruptDSHSessionRequest\x1a,.aide.machine.v1.InterruptDSHSessionResponse\"\x04\x88\xb5\x18\x02\x12j\n" +
+	"\x0fDSHSessionQueue\x12'.aide.machine.v1.DSHSessionQueueRequest\x1a(.aide.machine.v1.DSHSessionQueueResponse\"\x04\x88\xb5\x18\x01\x12h\n" +
+	"\x0eUpdateDSHQueue\x12&.aide.machine.v1.UpdateDSHQueueRequest\x1a(.aide.machine.v1.DSHSessionQueueResponse\"\x04\x88\xb5\x18\x02\x12m\n" +
 	"\x10PrepareDSHBridge\x12(.aide.machine.v1.PrepareDSHBridgeRequest\x1a).aide.machine.v1.PrepareDSHBridgeResponse\"\x04\x88\xb5\x18\x02\x12m\n" +
 	"\x10InstallDSHBridge\x12(.aide.machine.v1.InstallDSHBridgeRequest\x1a).aide.machine.v1.InstallDSHBridgeResponse\"\x04\x88\xb5\x18\x02\x12m\n" +
 	"\x10ListCustomAgents\x12(.aide.machine.v1.ListCustomAgentsRequest\x1a).aide.machine.v1.ListCustomAgentsResponse\"\x04\x88\xb5\x18\x01\x12j\n" +
@@ -18001,8 +18396,8 @@ func file_aide_machine_v1_machine_proto_rawDescGZIP() []byte {
 	return file_aide_machine_v1_machine_proto_rawDescData
 }
 
-var file_aide_machine_v1_machine_proto_enumTypes = make([]protoimpl.EnumInfo, 16)
-var file_aide_machine_v1_machine_proto_msgTypes = make([]protoimpl.MessageInfo, 210)
+var file_aide_machine_v1_machine_proto_enumTypes = make([]protoimpl.EnumInfo, 17)
+var file_aide_machine_v1_machine_proto_msgTypes = make([]protoimpl.MessageInfo, 214)
 var file_aide_machine_v1_machine_proto_goTypes = []any{
 	(MachineProblemKind)(0),                   // 0: aide.machine.v1.MachineProblemKind
 	(AgentAccountSignIn)(0),                   // 1: aide.machine.v1.AgentAccountSignIn
@@ -18013,625 +18408,638 @@ var file_aide_machine_v1_machine_proto_goTypes = []any{
 	(DSHBridgeOffline)(0),                     // 6: aide.machine.v1.DSHBridgeOffline
 	(DSHBridgeInstallState)(0),                // 7: aide.machine.v1.DSHBridgeInstallState
 	(DSHBridgeState)(0),                       // 8: aide.machine.v1.DSHBridgeState
-	(DSHSessionState)(0),                      // 9: aide.machine.v1.DSHSessionState
-	(RoomMode)(0),                             // 10: aide.machine.v1.RoomMode
-	(RoomRun)(0),                              // 11: aide.machine.v1.RoomRun
-	(RoomDeliveryState)(0),                    // 12: aide.machine.v1.RoomDeliveryState
-	(RoomMemberProblem)(0),                    // 13: aide.machine.v1.RoomMemberProblem
-	(AutomationSchedule_Kind)(0),              // 14: aide.machine.v1.AutomationSchedule.Kind
-	(AutomationRun_Outcome)(0),                // 15: aide.machine.v1.AutomationRun.Outcome
-	(*WatchRequest)(nil),                      // 16: aide.machine.v1.WatchRequest
-	(*WatchResponse)(nil),                     // 17: aide.machine.v1.WatchResponse
-	(*PullWorkRequest)(nil),                   // 18: aide.machine.v1.PullWorkRequest
-	(*PullWorkResponse)(nil),                  // 19: aide.machine.v1.PullWorkResponse
-	(*WorkKey)(nil),                           // 20: aide.machine.v1.WorkKey
-	(*WorkSession)(nil),                       // 21: aide.machine.v1.WorkSession
-	(*WorkHour)(nil),                          // 22: aide.machine.v1.WorkHour
-	(*WorkPresence)(nil),                      // 23: aide.machine.v1.WorkPresence
-	(*WorkMeasure)(nil),                       // 24: aide.machine.v1.WorkMeasure
-	(*GetInfoRequest)(nil),                    // 25: aide.machine.v1.GetInfoRequest
-	(*GetInfoResponse)(nil),                   // 26: aide.machine.v1.GetInfoResponse
-	(*MachineStatus)(nil),                     // 27: aide.machine.v1.MachineStatus
-	(*SelfUpdate)(nil),                        // 28: aide.machine.v1.SelfUpdate
-	(*RoomOutbox)(nil),                        // 29: aide.machine.v1.RoomOutbox
-	(*ModelCatalogSync)(nil),                  // 30: aide.machine.v1.ModelCatalogSync
-	(*ScreenStatus)(nil),                      // 31: aide.machine.v1.ScreenStatus
-	(*HerStatus)(nil),                         // 32: aide.machine.v1.HerStatus
-	(*MachineProblem)(nil),                    // 33: aide.machine.v1.MachineProblem
-	(*AgentStatus)(nil),                       // 34: aide.machine.v1.AgentStatus
-	(*QuotaWarmup)(nil),                       // 35: aide.machine.v1.QuotaWarmup
-	(*QuotaWarmupRecord)(nil),                 // 36: aide.machine.v1.QuotaWarmupRecord
-	(*AgentAccount)(nil),                      // 37: aide.machine.v1.AgentAccount
-	(*ChangeAgentAccountRequest)(nil),         // 38: aide.machine.v1.ChangeAgentAccountRequest
-	(*AgentAccountLabel)(nil),                 // 39: aide.machine.v1.AgentAccountLabel
-	(*ChangeAgentAccountResponse)(nil),        // 40: aide.machine.v1.ChangeAgentAccountResponse
-	(*SignInSeen)(nil),                        // 41: aide.machine.v1.SignInSeen
-	(*AgentUpdate)(nil),                       // 42: aide.machine.v1.AgentUpdate
-	(*AgentCapabilities)(nil),                 // 43: aide.machine.v1.AgentCapabilities
-	(*AgentLogin)(nil),                        // 44: aide.machine.v1.AgentLogin
-	(*StartAgentLoginRequest)(nil),            // 45: aide.machine.v1.StartAgentLoginRequest
-	(*StartAgentLoginResponse)(nil),           // 46: aide.machine.v1.StartAgentLoginResponse
-	(*ClaudeDesktop)(nil),                     // 47: aide.machine.v1.ClaudeDesktop
-	(*AgentPause)(nil),                        // 48: aide.machine.v1.AgentPause
-	(*ClaudeUsage)(nil),                       // 49: aide.machine.v1.ClaudeUsage
-	(*UsageWindow)(nil),                       // 50: aide.machine.v1.UsageWindow
-	(*AgentModelCatalog)(nil),                 // 51: aide.machine.v1.AgentModelCatalog
-	(*AgentModel)(nil),                        // 52: aide.machine.v1.AgentModel
-	(*AgentMode)(nil),                         // 53: aide.machine.v1.AgentMode
-	(*ListProjectsRequest)(nil),               // 54: aide.machine.v1.ListProjectsRequest
-	(*Project)(nil),                           // 55: aide.machine.v1.Project
-	(*ListProjectsResponse)(nil),              // 56: aide.machine.v1.ListProjectsResponse
-	(*ExecRequest)(nil),                       // 57: aide.machine.v1.ExecRequest
-	(*ExecResponse)(nil),                      // 58: aide.machine.v1.ExecResponse
-	(*ExecRecord)(nil),                        // 59: aide.machine.v1.ExecRecord
-	(*CustomAgent)(nil),                       // 60: aide.machine.v1.CustomAgent
-	(*AgentEnv)(nil),                          // 61: aide.machine.v1.AgentEnv
-	(*ListCustomAgentsRequest)(nil),           // 62: aide.machine.v1.ListCustomAgentsRequest
-	(*ListCustomAgentsResponse)(nil),          // 63: aide.machine.v1.ListCustomAgentsResponse
-	(*SaveCustomAgentRequest)(nil),            // 64: aide.machine.v1.SaveCustomAgentRequest
-	(*SaveCustomAgentResponse)(nil),           // 65: aide.machine.v1.SaveCustomAgentResponse
-	(*RemoveCustomAgentRequest)(nil),          // 66: aide.machine.v1.RemoveCustomAgentRequest
-	(*RemoveCustomAgentResponse)(nil),         // 67: aide.machine.v1.RemoveCustomAgentResponse
-	(*TestCustomAgentRequest)(nil),            // 68: aide.machine.v1.TestCustomAgentRequest
-	(*TestCustomAgentResponse)(nil),           // 69: aide.machine.v1.TestCustomAgentResponse
-	(*ACPRegistryEntry)(nil),                  // 70: aide.machine.v1.ACPRegistryEntry
-	(*ListACPRegistryRequest)(nil),            // 71: aide.machine.v1.ListACPRegistryRequest
-	(*ListACPRegistryResponse)(nil),           // 72: aide.machine.v1.ListACPRegistryResponse
-	(*InstallACPRegistryAgentRequest)(nil),    // 73: aide.machine.v1.InstallACPRegistryAgentRequest
-	(*InstallACPRegistryAgentResponse)(nil),   // 74: aide.machine.v1.InstallACPRegistryAgentResponse
-	(*UpdateAgentRequest)(nil),                // 75: aide.machine.v1.UpdateAgentRequest
-	(*UpdateAgentResponse)(nil),               // 76: aide.machine.v1.UpdateAgentResponse
-	(*ListDSHSessionsRequest)(nil),            // 77: aide.machine.v1.ListDSHSessionsRequest
-	(*ListDSHSessionsResponse)(nil),           // 78: aide.machine.v1.ListDSHSessionsResponse
-	(*DSHBridge)(nil),                         // 79: aide.machine.v1.DSHBridge
-	(*DSHBridgeInstall)(nil),                  // 80: aide.machine.v1.DSHBridgeInstall
-	(*SetDSHTakeoverRequest)(nil),             // 81: aide.machine.v1.SetDSHTakeoverRequest
-	(*SetDSHTakeoverResponse)(nil),            // 82: aide.machine.v1.SetDSHTakeoverResponse
-	(*SendDSHMessageRequest)(nil),             // 83: aide.machine.v1.SendDSHMessageRequest
-	(*DSHModel)(nil),                          // 84: aide.machine.v1.DSHModel
-	(*DSHSessionOptionsRequest)(nil),          // 85: aide.machine.v1.DSHSessionOptionsRequest
-	(*DSHSessionOptionsResponse)(nil),         // 86: aide.machine.v1.DSHSessionOptionsResponse
-	(*DSHModelOption)(nil),                    // 87: aide.machine.v1.DSHModelOption
-	(*DSHPermissionOption)(nil),               // 88: aide.machine.v1.DSHPermissionOption
-	(*SendDSHMessageResponse)(nil),            // 89: aide.machine.v1.SendDSHMessageResponse
-	(*PrepareDSHBridgeRequest)(nil),           // 90: aide.machine.v1.PrepareDSHBridgeRequest
-	(*InstallDSHBridgeRequest)(nil),           // 91: aide.machine.v1.InstallDSHBridgeRequest
-	(*InstallDSHBridgeResponse)(nil),          // 92: aide.machine.v1.InstallDSHBridgeResponse
-	(*PrepareDSHBridgeResponse)(nil),          // 93: aide.machine.v1.PrepareDSHBridgeResponse
-	(*InterruptDSHSessionRequest)(nil),        // 94: aide.machine.v1.InterruptDSHSessionRequest
-	(*InterruptDSHSessionResponse)(nil),       // 95: aide.machine.v1.InterruptDSHSessionResponse
-	(*DSHSession)(nil),                        // 96: aide.machine.v1.DSHSession
-	(*ReadDSHSessionRequest)(nil),             // 97: aide.machine.v1.ReadDSHSessionRequest
-	(*ReadDSHSessionResponse)(nil),            // 98: aide.machine.v1.ReadDSHSessionResponse
-	(*ListClaudeSessionsRequest)(nil),         // 99: aide.machine.v1.ListClaudeSessionsRequest
-	(*ListClaudeSessionsResponse)(nil),        // 100: aide.machine.v1.ListClaudeSessionsResponse
-	(*ClaudeSession)(nil),                     // 101: aide.machine.v1.ClaudeSession
-	(*ReadClaudeSessionRequest)(nil),          // 102: aide.machine.v1.ReadClaudeSessionRequest
-	(*ContinueClaudeSessionRequest)(nil),      // 103: aide.machine.v1.ContinueClaudeSessionRequest
-	(*ContinueClaudeSessionResponse)(nil),     // 104: aide.machine.v1.ContinueClaudeSessionResponse
-	(*ReadClaudeSessionResponse)(nil),         // 105: aide.machine.v1.ReadClaudeSessionResponse
-	(*ListAntigravitySessionsRequest)(nil),    // 106: aide.machine.v1.ListAntigravitySessionsRequest
-	(*ListAntigravitySessionsResponse)(nil),   // 107: aide.machine.v1.ListAntigravitySessionsResponse
-	(*AntigravitySession)(nil),                // 108: aide.machine.v1.AntigravitySession
-	(*ReadAntigravitySessionRequest)(nil),     // 109: aide.machine.v1.ReadAntigravitySessionRequest
-	(*ReadAntigravitySessionResponse)(nil),    // 110: aide.machine.v1.ReadAntigravitySessionResponse
-	(*AutomationSchedule)(nil),                // 111: aide.machine.v1.AutomationSchedule
-	(*AutomationRun)(nil),                     // 112: aide.machine.v1.AutomationRun
-	(*Automation)(nil),                        // 113: aide.machine.v1.Automation
-	(*ListAutomationsRequest)(nil),            // 114: aide.machine.v1.ListAutomationsRequest
-	(*ListAutomationsResponse)(nil),           // 115: aide.machine.v1.ListAutomationsResponse
-	(*SaveAutomationRequest)(nil),             // 116: aide.machine.v1.SaveAutomationRequest
-	(*SaveAutomationResponse)(nil),            // 117: aide.machine.v1.SaveAutomationResponse
-	(*DeleteAutomationRequest)(nil),           // 118: aide.machine.v1.DeleteAutomationRequest
-	(*DeleteAutomationResponse)(nil),          // 119: aide.machine.v1.DeleteAutomationResponse
-	(*ListAutomationRunsRequest)(nil),         // 120: aide.machine.v1.ListAutomationRunsRequest
-	(*ListAutomationRunsResponse)(nil),        // 121: aide.machine.v1.ListAutomationRunsResponse
-	(*RunAutomationRequest)(nil),              // 122: aide.machine.v1.RunAutomationRequest
-	(*RunAutomationResponse)(nil),             // 123: aide.machine.v1.RunAutomationResponse
-	(*ListExecLogRequest)(nil),                // 124: aide.machine.v1.ListExecLogRequest
-	(*ListExecLogResponse)(nil),               // 125: aide.machine.v1.ListExecLogResponse
-	(*ListReposRequest)(nil),                  // 126: aide.machine.v1.ListReposRequest
-	(*ListReposResponse)(nil),                 // 127: aide.machine.v1.ListReposResponse
-	(*Repo)(nil),                              // 128: aide.machine.v1.Repo
-	(*ListFoldersRequest)(nil),                // 129: aide.machine.v1.ListFoldersRequest
-	(*ListFoldersResponse)(nil),               // 130: aide.machine.v1.ListFoldersResponse
-	(*Folder)(nil),                            // 131: aide.machine.v1.Folder
-	(*TestAgentRequest)(nil),                  // 132: aide.machine.v1.TestAgentRequest
-	(*TestAgentResponse)(nil),                 // 133: aide.machine.v1.TestAgentResponse
-	(*ApplyAdminCommandRequest)(nil),          // 134: aide.machine.v1.ApplyAdminCommandRequest
-	(*ApplyAdminCommandResponse)(nil),         // 135: aide.machine.v1.ApplyAdminCommandResponse
-	(*PushRevocationsRequest)(nil),            // 136: aide.machine.v1.PushRevocationsRequest
-	(*PushRevocationsResponse)(nil),           // 137: aide.machine.v1.PushRevocationsResponse
-	(*ListHeldMessagesRequest)(nil),           // 138: aide.machine.v1.ListHeldMessagesRequest
-	(*ListHeldMessagesResponse)(nil),          // 139: aide.machine.v1.ListHeldMessagesResponse
-	(*HeldMessage)(nil),                       // 140: aide.machine.v1.HeldMessage
-	(*ReleaseHeldMessageRequest)(nil),         // 141: aide.machine.v1.ReleaseHeldMessageRequest
-	(*ReleaseHeldMessageResponse)(nil),        // 142: aide.machine.v1.ReleaseHeldMessageResponse
-	(*Room)(nil),                              // 143: aide.machine.v1.Room
-	(*RoomMember)(nil),                        // 144: aide.machine.v1.RoomMember
-	(*RoomDelivery)(nil),                      // 145: aide.machine.v1.RoomDelivery
-	(*RoomMessage)(nil),                       // 146: aide.machine.v1.RoomMessage
-	(*RoomHookEvent)(nil),                     // 147: aide.machine.v1.RoomHookEvent
-	(*Hook)(nil),                              // 148: aide.machine.v1.Hook
-	(*HookDeliveryView)(nil),                  // 149: aide.machine.v1.HookDeliveryView
-	(*ListHooksRequest)(nil),                  // 150: aide.machine.v1.ListHooksRequest
-	(*ListHooksResponse)(nil),                 // 151: aide.machine.v1.ListHooksResponse
-	(*CreateHookRequest)(nil),                 // 152: aide.machine.v1.CreateHookRequest
-	(*HookRef)(nil),                           // 153: aide.machine.v1.HookRef
-	(*HookSecret)(nil),                        // 154: aide.machine.v1.HookSecret
-	(*DeleteHookResponse)(nil),                // 155: aide.machine.v1.DeleteHookResponse
-	(*TestHookResult)(nil),                    // 156: aide.machine.v1.TestHookResult
-	(*ListRoomsRequest)(nil),                  // 157: aide.machine.v1.ListRoomsRequest
-	(*ListRoomsResponse)(nil),                 // 158: aide.machine.v1.ListRoomsResponse
-	(*OpenDirectRoomRequest)(nil),             // 159: aide.machine.v1.OpenDirectRoomRequest
-	(*ListRoomMessagesRequest)(nil),           // 160: aide.machine.v1.ListRoomMessagesRequest
-	(*ListRoomMessagesResponse)(nil),          // 161: aide.machine.v1.ListRoomMessagesResponse
-	(*PostRoomMessageRequest)(nil),            // 162: aide.machine.v1.PostRoomMessageRequest
-	(*CreateRoomMember)(nil),                  // 163: aide.machine.v1.CreateRoomMember
-	(*CreateRoomRequest)(nil),                 // 164: aide.machine.v1.CreateRoomRequest
-	(*UpdateRoomRequest)(nil),                 // 165: aide.machine.v1.UpdateRoomRequest
-	(*StopRoomRequest)(nil),                   // 166: aide.machine.v1.StopRoomRequest
-	(*MarkRoomSeenRequest)(nil),               // 167: aide.machine.v1.MarkRoomSeenRequest
-	(*DeleteRoomRequest)(nil),                 // 168: aide.machine.v1.DeleteRoomRequest
-	(*DeleteRoomResponse)(nil),                // 169: aide.machine.v1.DeleteRoomResponse
-	(*DeleteRoomMessageRequest)(nil),          // 170: aide.machine.v1.DeleteRoomMessageRequest
-	(*DeleteRoomMessageResponse)(nil),         // 171: aide.machine.v1.DeleteRoomMessageResponse
-	(*CheckRoomMembersRequest)(nil),           // 172: aide.machine.v1.CheckRoomMembersRequest
-	(*CheckRoomMembersResponse)(nil),          // 173: aide.machine.v1.CheckRoomMembersResponse
-	(*RoomMemberCheck)(nil),                   // 174: aide.machine.v1.RoomMemberCheck
-	(*AgentCheckFailure)(nil),                 // 175: aide.machine.v1.AgentCheckFailure
-	(*SilentBurnAlert)(nil),                   // 176: aide.machine.v1.SilentBurnAlert
-	(*SearchAntigravitySessionsRequest)(nil),  // 177: aide.machine.v1.SearchAntigravitySessionsRequest
-	(*AntigravitySearchHit)(nil),              // 178: aide.machine.v1.AntigravitySearchHit
-	(*SearchAntigravitySessionsResponse)(nil), // 179: aide.machine.v1.SearchAntigravitySessionsResponse
-	(*GetProjectIgnoreRequest)(nil),           // 180: aide.machine.v1.GetProjectIgnoreRequest
-	(*GetProjectIgnoreResponse)(nil),          // 181: aide.machine.v1.GetProjectIgnoreResponse
-	(*SetProjectIgnoreRequest)(nil),           // 182: aide.machine.v1.SetProjectIgnoreRequest
-	(*SetProjectIgnoreResponse)(nil),          // 183: aide.machine.v1.SetProjectIgnoreResponse
-	(*UpdateMachineRequest)(nil),              // 184: aide.machine.v1.UpdateMachineRequest
-	(*UpdateMachineResponse)(nil),             // 185: aide.machine.v1.UpdateMachineResponse
-	(*ContinueProject)(nil),                   // 186: aide.machine.v1.ContinueProject
-	(*PrepareContinueRequest)(nil),            // 187: aide.machine.v1.PrepareContinueRequest
-	(*PrepareContinueResponse)(nil),           // 188: aide.machine.v1.PrepareContinueResponse
-	(*CheckContinueRequest)(nil),              // 189: aide.machine.v1.CheckContinueRequest
-	(*CheckContinueResponse)(nil),             // 190: aide.machine.v1.CheckContinueResponse
-	(*ReadContinueBundleRequest)(nil),         // 191: aide.machine.v1.ReadContinueBundleRequest
-	(*ContinueChunk)(nil),                     // 192: aide.machine.v1.ContinueChunk
-	(*ContinueHeader)(nil),                    // 193: aide.machine.v1.ContinueHeader
-	(*ContinueTurn)(nil),                      // 194: aide.machine.v1.ContinueTurn
-	(*ContinueEvents)(nil),                    // 195: aide.machine.v1.ContinueEvents
-	(*ReceiveContinueResponse)(nil),           // 196: aide.machine.v1.ReceiveContinueResponse
-	(*FinishContinueRequest)(nil),             // 197: aide.machine.v1.FinishContinueRequest
-	(*FinishContinueResponse)(nil),            // 198: aide.machine.v1.FinishContinueResponse
-	(*AbortContinueRequest)(nil),              // 199: aide.machine.v1.AbortContinueRequest
-	(*AbortContinueResponse)(nil),             // 200: aide.machine.v1.AbortContinueResponse
-	(*PauseRoomRequest)(nil),                  // 201: aide.machine.v1.PauseRoomRequest
-	(*ResumeRoomRequest)(nil),                 // 202: aide.machine.v1.ResumeRoomRequest
-	(*RevealIndependentRoundRequest)(nil),     // 203: aide.machine.v1.RevealIndependentRoundRequest
-	(*QuotaRecoveryPolicy)(nil),               // 204: aide.machine.v1.QuotaRecoveryPolicy
-	(*AccountSwitchRecord)(nil),               // 205: aide.machine.v1.AccountSwitchRecord
-	(*GetQuotaRecoveryPolicyRequest)(nil),     // 206: aide.machine.v1.GetQuotaRecoveryPolicyRequest
-	(*GetQuotaRecoveryPolicyResponse)(nil),    // 207: aide.machine.v1.GetQuotaRecoveryPolicyResponse
-	(*SetQuotaRecoveryPolicyRequest)(nil),     // 208: aide.machine.v1.SetQuotaRecoveryPolicyRequest
-	(*SetQuotaRecoveryPolicyResponse)(nil),    // 209: aide.machine.v1.SetQuotaRecoveryPolicyResponse
-	(*ListAccountSwitchLogRequest)(nil),       // 210: aide.machine.v1.ListAccountSwitchLogRequest
-	(*ListAccountSwitchLogResponse)(nil),      // 211: aide.machine.v1.ListAccountSwitchLogResponse
-	(*TriggerQuotaRecoveryRequest)(nil),       // 212: aide.machine.v1.TriggerQuotaRecoveryRequest
-	(*TriggerQuotaRecoveryResponse)(nil),      // 213: aide.machine.v1.TriggerQuotaRecoveryResponse
-	(*CLISession)(nil),                        // 214: aide.machine.v1.CLISession
-	(*ListCLISessionsRequest)(nil),            // 215: aide.machine.v1.ListCLISessionsRequest
-	(*ListCLISessionsResponse)(nil),           // 216: aide.machine.v1.ListCLISessionsResponse
-	(*ImportCLISessionRequest)(nil),           // 217: aide.machine.v1.ImportCLISessionRequest
-	(*ImportCLISessionResponse)(nil),          // 218: aide.machine.v1.ImportCLISessionResponse
-	(*MachineSkill)(nil),                      // 219: aide.machine.v1.MachineSkill
-	(*MachineMCPServer)(nil),                  // 220: aide.machine.v1.MachineMCPServer
-	(*ListMachineResourcesRequest)(nil),       // 221: aide.machine.v1.ListMachineResourcesRequest
-	(*ListMachineResourcesResponse)(nil),      // 222: aide.machine.v1.ListMachineResourcesResponse
-	(*RunMiniAssistantRequest)(nil),           // 223: aide.machine.v1.RunMiniAssistantRequest
-	(*RunMiniAssistantResponse)(nil),          // 224: aide.machine.v1.RunMiniAssistantResponse
-	nil,                                       // 225: aide.machine.v1.MachineStatus.SessionsEntry
-	(v1.SessionView)(0),                       // 226: aide.session.v1.SessionView
-	(*timestamppb.Timestamp)(nil),             // 227: google.protobuf.Timestamp
-	(*v1.Session)(nil),                        // 228: aide.session.v1.Session
-	(*v1.SessionCursor)(nil),                  // 229: aide.session.v1.SessionCursor
-	(v1.SessionStatus)(0),                     // 230: aide.session.v1.SessionStatus
-	(*v11.AgentDefaults)(nil),                 // 231: aide.identity.v1.AgentDefaults
-	(v11.Workspace)(0),                        // 232: aide.identity.v1.Workspace
-	(*v1.Attachment)(nil),                     // 233: aide.session.v1.Attachment
-	(v1.EventView)(0),                         // 234: aide.session.v1.EventView
-	(*v1.SessionEvent)(nil),                   // 235: aide.session.v1.SessionEvent
-	(*v1.AntigravitySessionStats)(nil),        // 236: aide.session.v1.AntigravitySessionStats
-	(v1.FailureKind)(0),                       // 237: aide.session.v1.FailureKind
-	(*v11.Signed)(nil),                        // 238: aide.identity.v1.Signed
-	(*v11.AdminCommand)(nil),                  // 239: aide.identity.v1.AdminCommand
-	(*v11.RevocationList)(nil),                // 240: aide.identity.v1.RevocationList
-	(*v11.RootChain)(nil),                     // 241: aide.identity.v1.RootChain
-	(*v1.HandoffSummary)(nil),                 // 242: aide.session.v1.HandoffSummary
+	(DSHQueueAction)(0),                       // 9: aide.machine.v1.DSHQueueAction
+	(DSHSessionState)(0),                      // 10: aide.machine.v1.DSHSessionState
+	(RoomMode)(0),                             // 11: aide.machine.v1.RoomMode
+	(RoomRun)(0),                              // 12: aide.machine.v1.RoomRun
+	(RoomDeliveryState)(0),                    // 13: aide.machine.v1.RoomDeliveryState
+	(RoomMemberProblem)(0),                    // 14: aide.machine.v1.RoomMemberProblem
+	(AutomationSchedule_Kind)(0),              // 15: aide.machine.v1.AutomationSchedule.Kind
+	(AutomationRun_Outcome)(0),                // 16: aide.machine.v1.AutomationRun.Outcome
+	(*WatchRequest)(nil),                      // 17: aide.machine.v1.WatchRequest
+	(*WatchResponse)(nil),                     // 18: aide.machine.v1.WatchResponse
+	(*PullWorkRequest)(nil),                   // 19: aide.machine.v1.PullWorkRequest
+	(*PullWorkResponse)(nil),                  // 20: aide.machine.v1.PullWorkResponse
+	(*WorkKey)(nil),                           // 21: aide.machine.v1.WorkKey
+	(*WorkSession)(nil),                       // 22: aide.machine.v1.WorkSession
+	(*WorkHour)(nil),                          // 23: aide.machine.v1.WorkHour
+	(*WorkPresence)(nil),                      // 24: aide.machine.v1.WorkPresence
+	(*WorkMeasure)(nil),                       // 25: aide.machine.v1.WorkMeasure
+	(*GetInfoRequest)(nil),                    // 26: aide.machine.v1.GetInfoRequest
+	(*GetInfoResponse)(nil),                   // 27: aide.machine.v1.GetInfoResponse
+	(*MachineStatus)(nil),                     // 28: aide.machine.v1.MachineStatus
+	(*SelfUpdate)(nil),                        // 29: aide.machine.v1.SelfUpdate
+	(*RoomOutbox)(nil),                        // 30: aide.machine.v1.RoomOutbox
+	(*ModelCatalogSync)(nil),                  // 31: aide.machine.v1.ModelCatalogSync
+	(*ScreenStatus)(nil),                      // 32: aide.machine.v1.ScreenStatus
+	(*HerStatus)(nil),                         // 33: aide.machine.v1.HerStatus
+	(*MachineProblem)(nil),                    // 34: aide.machine.v1.MachineProblem
+	(*AgentStatus)(nil),                       // 35: aide.machine.v1.AgentStatus
+	(*QuotaWarmup)(nil),                       // 36: aide.machine.v1.QuotaWarmup
+	(*QuotaWarmupRecord)(nil),                 // 37: aide.machine.v1.QuotaWarmupRecord
+	(*AgentAccount)(nil),                      // 38: aide.machine.v1.AgentAccount
+	(*ChangeAgentAccountRequest)(nil),         // 39: aide.machine.v1.ChangeAgentAccountRequest
+	(*AgentAccountLabel)(nil),                 // 40: aide.machine.v1.AgentAccountLabel
+	(*ChangeAgentAccountResponse)(nil),        // 41: aide.machine.v1.ChangeAgentAccountResponse
+	(*SignInSeen)(nil),                        // 42: aide.machine.v1.SignInSeen
+	(*AgentUpdate)(nil),                       // 43: aide.machine.v1.AgentUpdate
+	(*AgentCapabilities)(nil),                 // 44: aide.machine.v1.AgentCapabilities
+	(*AgentLogin)(nil),                        // 45: aide.machine.v1.AgentLogin
+	(*StartAgentLoginRequest)(nil),            // 46: aide.machine.v1.StartAgentLoginRequest
+	(*StartAgentLoginResponse)(nil),           // 47: aide.machine.v1.StartAgentLoginResponse
+	(*ClaudeDesktop)(nil),                     // 48: aide.machine.v1.ClaudeDesktop
+	(*AgentPause)(nil),                        // 49: aide.machine.v1.AgentPause
+	(*ClaudeUsage)(nil),                       // 50: aide.machine.v1.ClaudeUsage
+	(*UsageWindow)(nil),                       // 51: aide.machine.v1.UsageWindow
+	(*AgentModelCatalog)(nil),                 // 52: aide.machine.v1.AgentModelCatalog
+	(*AgentModel)(nil),                        // 53: aide.machine.v1.AgentModel
+	(*AgentMode)(nil),                         // 54: aide.machine.v1.AgentMode
+	(*ListProjectsRequest)(nil),               // 55: aide.machine.v1.ListProjectsRequest
+	(*Project)(nil),                           // 56: aide.machine.v1.Project
+	(*ListProjectsResponse)(nil),              // 57: aide.machine.v1.ListProjectsResponse
+	(*ExecRequest)(nil),                       // 58: aide.machine.v1.ExecRequest
+	(*ExecResponse)(nil),                      // 59: aide.machine.v1.ExecResponse
+	(*ExecRecord)(nil),                        // 60: aide.machine.v1.ExecRecord
+	(*CustomAgent)(nil),                       // 61: aide.machine.v1.CustomAgent
+	(*AgentEnv)(nil),                          // 62: aide.machine.v1.AgentEnv
+	(*ListCustomAgentsRequest)(nil),           // 63: aide.machine.v1.ListCustomAgentsRequest
+	(*ListCustomAgentsResponse)(nil),          // 64: aide.machine.v1.ListCustomAgentsResponse
+	(*SaveCustomAgentRequest)(nil),            // 65: aide.machine.v1.SaveCustomAgentRequest
+	(*SaveCustomAgentResponse)(nil),           // 66: aide.machine.v1.SaveCustomAgentResponse
+	(*RemoveCustomAgentRequest)(nil),          // 67: aide.machine.v1.RemoveCustomAgentRequest
+	(*RemoveCustomAgentResponse)(nil),         // 68: aide.machine.v1.RemoveCustomAgentResponse
+	(*TestCustomAgentRequest)(nil),            // 69: aide.machine.v1.TestCustomAgentRequest
+	(*TestCustomAgentResponse)(nil),           // 70: aide.machine.v1.TestCustomAgentResponse
+	(*ACPRegistryEntry)(nil),                  // 71: aide.machine.v1.ACPRegistryEntry
+	(*ListACPRegistryRequest)(nil),            // 72: aide.machine.v1.ListACPRegistryRequest
+	(*ListACPRegistryResponse)(nil),           // 73: aide.machine.v1.ListACPRegistryResponse
+	(*InstallACPRegistryAgentRequest)(nil),    // 74: aide.machine.v1.InstallACPRegistryAgentRequest
+	(*InstallACPRegistryAgentResponse)(nil),   // 75: aide.machine.v1.InstallACPRegistryAgentResponse
+	(*UpdateAgentRequest)(nil),                // 76: aide.machine.v1.UpdateAgentRequest
+	(*UpdateAgentResponse)(nil),               // 77: aide.machine.v1.UpdateAgentResponse
+	(*ListDSHSessionsRequest)(nil),            // 78: aide.machine.v1.ListDSHSessionsRequest
+	(*ListDSHSessionsResponse)(nil),           // 79: aide.machine.v1.ListDSHSessionsResponse
+	(*DSHBridge)(nil),                         // 80: aide.machine.v1.DSHBridge
+	(*DSHBridgeInstall)(nil),                  // 81: aide.machine.v1.DSHBridgeInstall
+	(*SetDSHTakeoverRequest)(nil),             // 82: aide.machine.v1.SetDSHTakeoverRequest
+	(*SetDSHTakeoverResponse)(nil),            // 83: aide.machine.v1.SetDSHTakeoverResponse
+	(*SendDSHMessageRequest)(nil),             // 84: aide.machine.v1.SendDSHMessageRequest
+	(*DSHModel)(nil),                          // 85: aide.machine.v1.DSHModel
+	(*DSHSessionOptionsRequest)(nil),          // 86: aide.machine.v1.DSHSessionOptionsRequest
+	(*DSHSessionOptionsResponse)(nil),         // 87: aide.machine.v1.DSHSessionOptionsResponse
+	(*DSHModelOption)(nil),                    // 88: aide.machine.v1.DSHModelOption
+	(*DSHPermissionOption)(nil),               // 89: aide.machine.v1.DSHPermissionOption
+	(*SendDSHMessageResponse)(nil),            // 90: aide.machine.v1.SendDSHMessageResponse
+	(*PrepareDSHBridgeRequest)(nil),           // 91: aide.machine.v1.PrepareDSHBridgeRequest
+	(*InstallDSHBridgeRequest)(nil),           // 92: aide.machine.v1.InstallDSHBridgeRequest
+	(*InstallDSHBridgeResponse)(nil),          // 93: aide.machine.v1.InstallDSHBridgeResponse
+	(*PrepareDSHBridgeResponse)(nil),          // 94: aide.machine.v1.PrepareDSHBridgeResponse
+	(*DSHSessionQueueRequest)(nil),            // 95: aide.machine.v1.DSHSessionQueueRequest
+	(*DSHSessionQueueResponse)(nil),           // 96: aide.machine.v1.DSHSessionQueueResponse
+	(*DSHQueuedMessage)(nil),                  // 97: aide.machine.v1.DSHQueuedMessage
+	(*UpdateDSHQueueRequest)(nil),             // 98: aide.machine.v1.UpdateDSHQueueRequest
+	(*InterruptDSHSessionRequest)(nil),        // 99: aide.machine.v1.InterruptDSHSessionRequest
+	(*InterruptDSHSessionResponse)(nil),       // 100: aide.machine.v1.InterruptDSHSessionResponse
+	(*DSHSession)(nil),                        // 101: aide.machine.v1.DSHSession
+	(*ReadDSHSessionRequest)(nil),             // 102: aide.machine.v1.ReadDSHSessionRequest
+	(*ReadDSHSessionResponse)(nil),            // 103: aide.machine.v1.ReadDSHSessionResponse
+	(*ListClaudeSessionsRequest)(nil),         // 104: aide.machine.v1.ListClaudeSessionsRequest
+	(*ListClaudeSessionsResponse)(nil),        // 105: aide.machine.v1.ListClaudeSessionsResponse
+	(*ClaudeSession)(nil),                     // 106: aide.machine.v1.ClaudeSession
+	(*ReadClaudeSessionRequest)(nil),          // 107: aide.machine.v1.ReadClaudeSessionRequest
+	(*ContinueClaudeSessionRequest)(nil),      // 108: aide.machine.v1.ContinueClaudeSessionRequest
+	(*ContinueClaudeSessionResponse)(nil),     // 109: aide.machine.v1.ContinueClaudeSessionResponse
+	(*ReadClaudeSessionResponse)(nil),         // 110: aide.machine.v1.ReadClaudeSessionResponse
+	(*ListAntigravitySessionsRequest)(nil),    // 111: aide.machine.v1.ListAntigravitySessionsRequest
+	(*ListAntigravitySessionsResponse)(nil),   // 112: aide.machine.v1.ListAntigravitySessionsResponse
+	(*AntigravitySession)(nil),                // 113: aide.machine.v1.AntigravitySession
+	(*ReadAntigravitySessionRequest)(nil),     // 114: aide.machine.v1.ReadAntigravitySessionRequest
+	(*ReadAntigravitySessionResponse)(nil),    // 115: aide.machine.v1.ReadAntigravitySessionResponse
+	(*AutomationSchedule)(nil),                // 116: aide.machine.v1.AutomationSchedule
+	(*AutomationRun)(nil),                     // 117: aide.machine.v1.AutomationRun
+	(*Automation)(nil),                        // 118: aide.machine.v1.Automation
+	(*ListAutomationsRequest)(nil),            // 119: aide.machine.v1.ListAutomationsRequest
+	(*ListAutomationsResponse)(nil),           // 120: aide.machine.v1.ListAutomationsResponse
+	(*SaveAutomationRequest)(nil),             // 121: aide.machine.v1.SaveAutomationRequest
+	(*SaveAutomationResponse)(nil),            // 122: aide.machine.v1.SaveAutomationResponse
+	(*DeleteAutomationRequest)(nil),           // 123: aide.machine.v1.DeleteAutomationRequest
+	(*DeleteAutomationResponse)(nil),          // 124: aide.machine.v1.DeleteAutomationResponse
+	(*ListAutomationRunsRequest)(nil),         // 125: aide.machine.v1.ListAutomationRunsRequest
+	(*ListAutomationRunsResponse)(nil),        // 126: aide.machine.v1.ListAutomationRunsResponse
+	(*RunAutomationRequest)(nil),              // 127: aide.machine.v1.RunAutomationRequest
+	(*RunAutomationResponse)(nil),             // 128: aide.machine.v1.RunAutomationResponse
+	(*ListExecLogRequest)(nil),                // 129: aide.machine.v1.ListExecLogRequest
+	(*ListExecLogResponse)(nil),               // 130: aide.machine.v1.ListExecLogResponse
+	(*ListReposRequest)(nil),                  // 131: aide.machine.v1.ListReposRequest
+	(*ListReposResponse)(nil),                 // 132: aide.machine.v1.ListReposResponse
+	(*Repo)(nil),                              // 133: aide.machine.v1.Repo
+	(*ListFoldersRequest)(nil),                // 134: aide.machine.v1.ListFoldersRequest
+	(*ListFoldersResponse)(nil),               // 135: aide.machine.v1.ListFoldersResponse
+	(*Folder)(nil),                            // 136: aide.machine.v1.Folder
+	(*TestAgentRequest)(nil),                  // 137: aide.machine.v1.TestAgentRequest
+	(*TestAgentResponse)(nil),                 // 138: aide.machine.v1.TestAgentResponse
+	(*ApplyAdminCommandRequest)(nil),          // 139: aide.machine.v1.ApplyAdminCommandRequest
+	(*ApplyAdminCommandResponse)(nil),         // 140: aide.machine.v1.ApplyAdminCommandResponse
+	(*PushRevocationsRequest)(nil),            // 141: aide.machine.v1.PushRevocationsRequest
+	(*PushRevocationsResponse)(nil),           // 142: aide.machine.v1.PushRevocationsResponse
+	(*ListHeldMessagesRequest)(nil),           // 143: aide.machine.v1.ListHeldMessagesRequest
+	(*ListHeldMessagesResponse)(nil),          // 144: aide.machine.v1.ListHeldMessagesResponse
+	(*HeldMessage)(nil),                       // 145: aide.machine.v1.HeldMessage
+	(*ReleaseHeldMessageRequest)(nil),         // 146: aide.machine.v1.ReleaseHeldMessageRequest
+	(*ReleaseHeldMessageResponse)(nil),        // 147: aide.machine.v1.ReleaseHeldMessageResponse
+	(*Room)(nil),                              // 148: aide.machine.v1.Room
+	(*RoomMember)(nil),                        // 149: aide.machine.v1.RoomMember
+	(*RoomDelivery)(nil),                      // 150: aide.machine.v1.RoomDelivery
+	(*RoomMessage)(nil),                       // 151: aide.machine.v1.RoomMessage
+	(*RoomHookEvent)(nil),                     // 152: aide.machine.v1.RoomHookEvent
+	(*Hook)(nil),                              // 153: aide.machine.v1.Hook
+	(*HookDeliveryView)(nil),                  // 154: aide.machine.v1.HookDeliveryView
+	(*ListHooksRequest)(nil),                  // 155: aide.machine.v1.ListHooksRequest
+	(*ListHooksResponse)(nil),                 // 156: aide.machine.v1.ListHooksResponse
+	(*CreateHookRequest)(nil),                 // 157: aide.machine.v1.CreateHookRequest
+	(*HookRef)(nil),                           // 158: aide.machine.v1.HookRef
+	(*HookSecret)(nil),                        // 159: aide.machine.v1.HookSecret
+	(*DeleteHookResponse)(nil),                // 160: aide.machine.v1.DeleteHookResponse
+	(*TestHookResult)(nil),                    // 161: aide.machine.v1.TestHookResult
+	(*ListRoomsRequest)(nil),                  // 162: aide.machine.v1.ListRoomsRequest
+	(*ListRoomsResponse)(nil),                 // 163: aide.machine.v1.ListRoomsResponse
+	(*OpenDirectRoomRequest)(nil),             // 164: aide.machine.v1.OpenDirectRoomRequest
+	(*ListRoomMessagesRequest)(nil),           // 165: aide.machine.v1.ListRoomMessagesRequest
+	(*ListRoomMessagesResponse)(nil),          // 166: aide.machine.v1.ListRoomMessagesResponse
+	(*PostRoomMessageRequest)(nil),            // 167: aide.machine.v1.PostRoomMessageRequest
+	(*CreateRoomMember)(nil),                  // 168: aide.machine.v1.CreateRoomMember
+	(*CreateRoomRequest)(nil),                 // 169: aide.machine.v1.CreateRoomRequest
+	(*UpdateRoomRequest)(nil),                 // 170: aide.machine.v1.UpdateRoomRequest
+	(*StopRoomRequest)(nil),                   // 171: aide.machine.v1.StopRoomRequest
+	(*MarkRoomSeenRequest)(nil),               // 172: aide.machine.v1.MarkRoomSeenRequest
+	(*DeleteRoomRequest)(nil),                 // 173: aide.machine.v1.DeleteRoomRequest
+	(*DeleteRoomResponse)(nil),                // 174: aide.machine.v1.DeleteRoomResponse
+	(*DeleteRoomMessageRequest)(nil),          // 175: aide.machine.v1.DeleteRoomMessageRequest
+	(*DeleteRoomMessageResponse)(nil),         // 176: aide.machine.v1.DeleteRoomMessageResponse
+	(*CheckRoomMembersRequest)(nil),           // 177: aide.machine.v1.CheckRoomMembersRequest
+	(*CheckRoomMembersResponse)(nil),          // 178: aide.machine.v1.CheckRoomMembersResponse
+	(*RoomMemberCheck)(nil),                   // 179: aide.machine.v1.RoomMemberCheck
+	(*AgentCheckFailure)(nil),                 // 180: aide.machine.v1.AgentCheckFailure
+	(*SilentBurnAlert)(nil),                   // 181: aide.machine.v1.SilentBurnAlert
+	(*SearchAntigravitySessionsRequest)(nil),  // 182: aide.machine.v1.SearchAntigravitySessionsRequest
+	(*AntigravitySearchHit)(nil),              // 183: aide.machine.v1.AntigravitySearchHit
+	(*SearchAntigravitySessionsResponse)(nil), // 184: aide.machine.v1.SearchAntigravitySessionsResponse
+	(*GetProjectIgnoreRequest)(nil),           // 185: aide.machine.v1.GetProjectIgnoreRequest
+	(*GetProjectIgnoreResponse)(nil),          // 186: aide.machine.v1.GetProjectIgnoreResponse
+	(*SetProjectIgnoreRequest)(nil),           // 187: aide.machine.v1.SetProjectIgnoreRequest
+	(*SetProjectIgnoreResponse)(nil),          // 188: aide.machine.v1.SetProjectIgnoreResponse
+	(*UpdateMachineRequest)(nil),              // 189: aide.machine.v1.UpdateMachineRequest
+	(*UpdateMachineResponse)(nil),             // 190: aide.machine.v1.UpdateMachineResponse
+	(*ContinueProject)(nil),                   // 191: aide.machine.v1.ContinueProject
+	(*PrepareContinueRequest)(nil),            // 192: aide.machine.v1.PrepareContinueRequest
+	(*PrepareContinueResponse)(nil),           // 193: aide.machine.v1.PrepareContinueResponse
+	(*CheckContinueRequest)(nil),              // 194: aide.machine.v1.CheckContinueRequest
+	(*CheckContinueResponse)(nil),             // 195: aide.machine.v1.CheckContinueResponse
+	(*ReadContinueBundleRequest)(nil),         // 196: aide.machine.v1.ReadContinueBundleRequest
+	(*ContinueChunk)(nil),                     // 197: aide.machine.v1.ContinueChunk
+	(*ContinueHeader)(nil),                    // 198: aide.machine.v1.ContinueHeader
+	(*ContinueTurn)(nil),                      // 199: aide.machine.v1.ContinueTurn
+	(*ContinueEvents)(nil),                    // 200: aide.machine.v1.ContinueEvents
+	(*ReceiveContinueResponse)(nil),           // 201: aide.machine.v1.ReceiveContinueResponse
+	(*FinishContinueRequest)(nil),             // 202: aide.machine.v1.FinishContinueRequest
+	(*FinishContinueResponse)(nil),            // 203: aide.machine.v1.FinishContinueResponse
+	(*AbortContinueRequest)(nil),              // 204: aide.machine.v1.AbortContinueRequest
+	(*AbortContinueResponse)(nil),             // 205: aide.machine.v1.AbortContinueResponse
+	(*PauseRoomRequest)(nil),                  // 206: aide.machine.v1.PauseRoomRequest
+	(*ResumeRoomRequest)(nil),                 // 207: aide.machine.v1.ResumeRoomRequest
+	(*RevealIndependentRoundRequest)(nil),     // 208: aide.machine.v1.RevealIndependentRoundRequest
+	(*QuotaRecoveryPolicy)(nil),               // 209: aide.machine.v1.QuotaRecoveryPolicy
+	(*AccountSwitchRecord)(nil),               // 210: aide.machine.v1.AccountSwitchRecord
+	(*GetQuotaRecoveryPolicyRequest)(nil),     // 211: aide.machine.v1.GetQuotaRecoveryPolicyRequest
+	(*GetQuotaRecoveryPolicyResponse)(nil),    // 212: aide.machine.v1.GetQuotaRecoveryPolicyResponse
+	(*SetQuotaRecoveryPolicyRequest)(nil),     // 213: aide.machine.v1.SetQuotaRecoveryPolicyRequest
+	(*SetQuotaRecoveryPolicyResponse)(nil),    // 214: aide.machine.v1.SetQuotaRecoveryPolicyResponse
+	(*ListAccountSwitchLogRequest)(nil),       // 215: aide.machine.v1.ListAccountSwitchLogRequest
+	(*ListAccountSwitchLogResponse)(nil),      // 216: aide.machine.v1.ListAccountSwitchLogResponse
+	(*TriggerQuotaRecoveryRequest)(nil),       // 217: aide.machine.v1.TriggerQuotaRecoveryRequest
+	(*TriggerQuotaRecoveryResponse)(nil),      // 218: aide.machine.v1.TriggerQuotaRecoveryResponse
+	(*CLISession)(nil),                        // 219: aide.machine.v1.CLISession
+	(*ListCLISessionsRequest)(nil),            // 220: aide.machine.v1.ListCLISessionsRequest
+	(*ListCLISessionsResponse)(nil),           // 221: aide.machine.v1.ListCLISessionsResponse
+	(*ImportCLISessionRequest)(nil),           // 222: aide.machine.v1.ImportCLISessionRequest
+	(*ImportCLISessionResponse)(nil),          // 223: aide.machine.v1.ImportCLISessionResponse
+	(*MachineSkill)(nil),                      // 224: aide.machine.v1.MachineSkill
+	(*MachineMCPServer)(nil),                  // 225: aide.machine.v1.MachineMCPServer
+	(*ListMachineResourcesRequest)(nil),       // 226: aide.machine.v1.ListMachineResourcesRequest
+	(*ListMachineResourcesResponse)(nil),      // 227: aide.machine.v1.ListMachineResourcesResponse
+	(*RunMiniAssistantRequest)(nil),           // 228: aide.machine.v1.RunMiniAssistantRequest
+	(*RunMiniAssistantResponse)(nil),          // 229: aide.machine.v1.RunMiniAssistantResponse
+	nil,                                       // 230: aide.machine.v1.MachineStatus.SessionsEntry
+	(v1.SessionView)(0),                       // 231: aide.session.v1.SessionView
+	(*timestamppb.Timestamp)(nil),             // 232: google.protobuf.Timestamp
+	(*v1.Session)(nil),                        // 233: aide.session.v1.Session
+	(*v1.SessionCursor)(nil),                  // 234: aide.session.v1.SessionCursor
+	(v1.SessionStatus)(0),                     // 235: aide.session.v1.SessionStatus
+	(*v11.AgentDefaults)(nil),                 // 236: aide.identity.v1.AgentDefaults
+	(v11.Workspace)(0),                        // 237: aide.identity.v1.Workspace
+	(*v1.Attachment)(nil),                     // 238: aide.session.v1.Attachment
+	(*v1.AttachmentInfo)(nil),                 // 239: aide.session.v1.AttachmentInfo
+	(v1.EventView)(0),                         // 240: aide.session.v1.EventView
+	(*v1.SessionEvent)(nil),                   // 241: aide.session.v1.SessionEvent
+	(*v1.AntigravitySessionStats)(nil),        // 242: aide.session.v1.AntigravitySessionStats
+	(v1.FailureKind)(0),                       // 243: aide.session.v1.FailureKind
+	(*v11.Signed)(nil),                        // 244: aide.identity.v1.Signed
+	(*v11.AdminCommand)(nil),                  // 245: aide.identity.v1.AdminCommand
+	(*v11.RevocationList)(nil),                // 246: aide.identity.v1.RevocationList
+	(*v11.RootChain)(nil),                     // 247: aide.identity.v1.RootChain
+	(*v1.HandoffSummary)(nil),                 // 248: aide.session.v1.HandoffSummary
 }
 var file_aide_machine_v1_machine_proto_depIdxs = []int32{
-	226, // 0: aide.machine.v1.WatchRequest.view:type_name -> aide.session.v1.SessionView
-	227, // 1: aide.machine.v1.WatchRequest.held_at:type_name -> google.protobuf.Timestamp
-	228, // 2: aide.machine.v1.WatchResponse.sessions:type_name -> aide.session.v1.Session
-	229, // 3: aide.machine.v1.WatchResponse.next:type_name -> aide.session.v1.SessionCursor
-	55,  // 4: aide.machine.v1.WatchResponse.projects:type_name -> aide.machine.v1.Project
-	27,  // 5: aide.machine.v1.WatchResponse.status:type_name -> aide.machine.v1.MachineStatus
-	227, // 6: aide.machine.v1.WatchResponse.sent_at:type_name -> google.protobuf.Timestamp
-	20,  // 7: aide.machine.v1.PullWorkResponse.keys:type_name -> aide.machine.v1.WorkKey
-	21,  // 8: aide.machine.v1.PullWorkResponse.sessions:type_name -> aide.machine.v1.WorkSession
-	22,  // 9: aide.machine.v1.PullWorkResponse.hours:type_name -> aide.machine.v1.WorkHour
-	230, // 10: aide.machine.v1.WorkSession.status:type_name -> aide.session.v1.SessionStatus
-	23,  // 11: aide.machine.v1.WorkHour.presence:type_name -> aide.machine.v1.WorkPresence
-	24,  // 12: aide.machine.v1.WorkHour.measures:type_name -> aide.machine.v1.WorkMeasure
-	27,  // 13: aide.machine.v1.GetInfoResponse.status:type_name -> aide.machine.v1.MachineStatus
-	34,  // 14: aide.machine.v1.MachineStatus.agents:type_name -> aide.machine.v1.AgentStatus
-	225, // 15: aide.machine.v1.MachineStatus.sessions:type_name -> aide.machine.v1.MachineStatus.SessionsEntry
-	33,  // 16: aide.machine.v1.MachineStatus.problems:type_name -> aide.machine.v1.MachineProblem
-	32,  // 17: aide.machine.v1.MachineStatus.her:type_name -> aide.machine.v1.HerStatus
-	31,  // 18: aide.machine.v1.MachineStatus.screen:type_name -> aide.machine.v1.ScreenStatus
-	143, // 19: aide.machine.v1.MachineStatus.rooms:type_name -> aide.machine.v1.Room
-	29,  // 20: aide.machine.v1.MachineStatus.room_outbox:type_name -> aide.machine.v1.RoomOutbox
-	30,  // 21: aide.machine.v1.MachineStatus.model_catalog:type_name -> aide.machine.v1.ModelCatalogSync
-	176, // 22: aide.machine.v1.MachineStatus.silent_burns:type_name -> aide.machine.v1.SilentBurnAlert
-	28,  // 23: aide.machine.v1.MachineStatus.self_update:type_name -> aide.machine.v1.SelfUpdate
-	227, // 24: aide.machine.v1.RoomOutbox.since:type_name -> google.protobuf.Timestamp
-	227, // 25: aide.machine.v1.ModelCatalogSync.synced_at:type_name -> google.protobuf.Timestamp
-	227, // 26: aide.machine.v1.ModelCatalogSync.last_attempt_at:type_name -> google.protobuf.Timestamp
+	231, // 0: aide.machine.v1.WatchRequest.view:type_name -> aide.session.v1.SessionView
+	232, // 1: aide.machine.v1.WatchRequest.held_at:type_name -> google.protobuf.Timestamp
+	233, // 2: aide.machine.v1.WatchResponse.sessions:type_name -> aide.session.v1.Session
+	234, // 3: aide.machine.v1.WatchResponse.next:type_name -> aide.session.v1.SessionCursor
+	56,  // 4: aide.machine.v1.WatchResponse.projects:type_name -> aide.machine.v1.Project
+	28,  // 5: aide.machine.v1.WatchResponse.status:type_name -> aide.machine.v1.MachineStatus
+	232, // 6: aide.machine.v1.WatchResponse.sent_at:type_name -> google.protobuf.Timestamp
+	21,  // 7: aide.machine.v1.PullWorkResponse.keys:type_name -> aide.machine.v1.WorkKey
+	22,  // 8: aide.machine.v1.PullWorkResponse.sessions:type_name -> aide.machine.v1.WorkSession
+	23,  // 9: aide.machine.v1.PullWorkResponse.hours:type_name -> aide.machine.v1.WorkHour
+	235, // 10: aide.machine.v1.WorkSession.status:type_name -> aide.session.v1.SessionStatus
+	24,  // 11: aide.machine.v1.WorkHour.presence:type_name -> aide.machine.v1.WorkPresence
+	25,  // 12: aide.machine.v1.WorkHour.measures:type_name -> aide.machine.v1.WorkMeasure
+	28,  // 13: aide.machine.v1.GetInfoResponse.status:type_name -> aide.machine.v1.MachineStatus
+	35,  // 14: aide.machine.v1.MachineStatus.agents:type_name -> aide.machine.v1.AgentStatus
+	230, // 15: aide.machine.v1.MachineStatus.sessions:type_name -> aide.machine.v1.MachineStatus.SessionsEntry
+	34,  // 16: aide.machine.v1.MachineStatus.problems:type_name -> aide.machine.v1.MachineProblem
+	33,  // 17: aide.machine.v1.MachineStatus.her:type_name -> aide.machine.v1.HerStatus
+	32,  // 18: aide.machine.v1.MachineStatus.screen:type_name -> aide.machine.v1.ScreenStatus
+	148, // 19: aide.machine.v1.MachineStatus.rooms:type_name -> aide.machine.v1.Room
+	30,  // 20: aide.machine.v1.MachineStatus.room_outbox:type_name -> aide.machine.v1.RoomOutbox
+	31,  // 21: aide.machine.v1.MachineStatus.model_catalog:type_name -> aide.machine.v1.ModelCatalogSync
+	181, // 22: aide.machine.v1.MachineStatus.silent_burns:type_name -> aide.machine.v1.SilentBurnAlert
+	29,  // 23: aide.machine.v1.MachineStatus.self_update:type_name -> aide.machine.v1.SelfUpdate
+	232, // 24: aide.machine.v1.RoomOutbox.since:type_name -> google.protobuf.Timestamp
+	232, // 25: aide.machine.v1.ModelCatalogSync.synced_at:type_name -> google.protobuf.Timestamp
+	232, // 26: aide.machine.v1.ModelCatalogSync.last_attempt_at:type_name -> google.protobuf.Timestamp
 	0,   // 27: aide.machine.v1.MachineProblem.kind:type_name -> aide.machine.v1.MachineProblemKind
-	52,  // 28: aide.machine.v1.AgentStatus.models:type_name -> aide.machine.v1.AgentModel
-	231, // 29: aide.machine.v1.AgentStatus.defaults:type_name -> aide.identity.v1.AgentDefaults
-	231, // 30: aide.machine.v1.AgentStatus.own:type_name -> aide.identity.v1.AgentDefaults
+	53,  // 28: aide.machine.v1.AgentStatus.models:type_name -> aide.machine.v1.AgentModel
+	236, // 29: aide.machine.v1.AgentStatus.defaults:type_name -> aide.identity.v1.AgentDefaults
+	236, // 30: aide.machine.v1.AgentStatus.own:type_name -> aide.identity.v1.AgentDefaults
 	4,   // 31: aide.machine.v1.AgentStatus.problem:type_name -> aide.machine.v1.AgentProblem
-	51,  // 32: aide.machine.v1.AgentStatus.model_catalogs:type_name -> aide.machine.v1.AgentModelCatalog
-	53,  // 33: aide.machine.v1.AgentStatus.modes:type_name -> aide.machine.v1.AgentMode
-	49,  // 34: aide.machine.v1.AgentStatus.usage:type_name -> aide.machine.v1.ClaudeUsage
-	48,  // 35: aide.machine.v1.AgentStatus.pause:type_name -> aide.machine.v1.AgentPause
-	227, // 36: aide.machine.v1.AgentStatus.auto_resumed_at:type_name -> google.protobuf.Timestamp
-	227, // 37: aide.machine.v1.AgentStatus.checked_at:type_name -> google.protobuf.Timestamp
-	47,  // 38: aide.machine.v1.AgentStatus.desktop:type_name -> aide.machine.v1.ClaudeDesktop
-	79,  // 39: aide.machine.v1.AgentStatus.dsh_bridge:type_name -> aide.machine.v1.DSHBridge
-	44,  // 40: aide.machine.v1.AgentStatus.login:type_name -> aide.machine.v1.AgentLogin
-	43,  // 41: aide.machine.v1.AgentStatus.capabilities:type_name -> aide.machine.v1.AgentCapabilities
-	42,  // 42: aide.machine.v1.AgentStatus.update:type_name -> aide.machine.v1.AgentUpdate
-	41,  // 43: aide.machine.v1.AgentStatus.sign_in_seen:type_name -> aide.machine.v1.SignInSeen
-	37,  // 44: aide.machine.v1.AgentStatus.accounts:type_name -> aide.machine.v1.AgentAccount
-	175, // 45: aide.machine.v1.AgentStatus.last_failure:type_name -> aide.machine.v1.AgentCheckFailure
-	35,  // 46: aide.machine.v1.AgentStatus.quota_warmup:type_name -> aide.machine.v1.QuotaWarmup
-	204, // 47: aide.machine.v1.AgentStatus.quota_recovery:type_name -> aide.machine.v1.QuotaRecoveryPolicy
-	227, // 48: aide.machine.v1.QuotaWarmup.next_reset_at:type_name -> google.protobuf.Timestamp
-	36,  // 49: aide.machine.v1.QuotaWarmup.records:type_name -> aide.machine.v1.QuotaWarmupRecord
-	227, // 50: aide.machine.v1.QuotaWarmup.reread_at:type_name -> google.protobuf.Timestamp
-	227, // 51: aide.machine.v1.QuotaWarmupRecord.at:type_name -> google.protobuf.Timestamp
-	227, // 52: aide.machine.v1.QuotaWarmupRecord.window_reset_at:type_name -> google.protobuf.Timestamp
+	52,  // 32: aide.machine.v1.AgentStatus.model_catalogs:type_name -> aide.machine.v1.AgentModelCatalog
+	54,  // 33: aide.machine.v1.AgentStatus.modes:type_name -> aide.machine.v1.AgentMode
+	50,  // 34: aide.machine.v1.AgentStatus.usage:type_name -> aide.machine.v1.ClaudeUsage
+	49,  // 35: aide.machine.v1.AgentStatus.pause:type_name -> aide.machine.v1.AgentPause
+	232, // 36: aide.machine.v1.AgentStatus.auto_resumed_at:type_name -> google.protobuf.Timestamp
+	232, // 37: aide.machine.v1.AgentStatus.checked_at:type_name -> google.protobuf.Timestamp
+	48,  // 38: aide.machine.v1.AgentStatus.desktop:type_name -> aide.machine.v1.ClaudeDesktop
+	80,  // 39: aide.machine.v1.AgentStatus.dsh_bridge:type_name -> aide.machine.v1.DSHBridge
+	45,  // 40: aide.machine.v1.AgentStatus.login:type_name -> aide.machine.v1.AgentLogin
+	44,  // 41: aide.machine.v1.AgentStatus.capabilities:type_name -> aide.machine.v1.AgentCapabilities
+	43,  // 42: aide.machine.v1.AgentStatus.update:type_name -> aide.machine.v1.AgentUpdate
+	42,  // 43: aide.machine.v1.AgentStatus.sign_in_seen:type_name -> aide.machine.v1.SignInSeen
+	38,  // 44: aide.machine.v1.AgentStatus.accounts:type_name -> aide.machine.v1.AgentAccount
+	180, // 45: aide.machine.v1.AgentStatus.last_failure:type_name -> aide.machine.v1.AgentCheckFailure
+	36,  // 46: aide.machine.v1.AgentStatus.quota_warmup:type_name -> aide.machine.v1.QuotaWarmup
+	209, // 47: aide.machine.v1.AgentStatus.quota_recovery:type_name -> aide.machine.v1.QuotaRecoveryPolicy
+	232, // 48: aide.machine.v1.QuotaWarmup.next_reset_at:type_name -> google.protobuf.Timestamp
+	37,  // 49: aide.machine.v1.QuotaWarmup.records:type_name -> aide.machine.v1.QuotaWarmupRecord
+	232, // 50: aide.machine.v1.QuotaWarmup.reread_at:type_name -> google.protobuf.Timestamp
+	232, // 51: aide.machine.v1.QuotaWarmupRecord.at:type_name -> google.protobuf.Timestamp
+	232, // 52: aide.machine.v1.QuotaWarmupRecord.window_reset_at:type_name -> google.protobuf.Timestamp
 	1,   // 53: aide.machine.v1.AgentAccount.sign_in:type_name -> aide.machine.v1.AgentAccountSignIn
-	227, // 54: aide.machine.v1.AgentAccount.checked_at:type_name -> google.protobuf.Timestamp
-	49,  // 55: aide.machine.v1.AgentAccount.usage:type_name -> aide.machine.v1.ClaudeUsage
-	39,  // 56: aide.machine.v1.ChangeAgentAccountRequest.rename:type_name -> aide.machine.v1.AgentAccountLabel
-	37,  // 57: aide.machine.v1.ChangeAgentAccountResponse.account:type_name -> aide.machine.v1.AgentAccount
-	227, // 58: aide.machine.v1.SignInSeen.at:type_name -> google.protobuf.Timestamp
+	232, // 54: aide.machine.v1.AgentAccount.checked_at:type_name -> google.protobuf.Timestamp
+	50,  // 55: aide.machine.v1.AgentAccount.usage:type_name -> aide.machine.v1.ClaudeUsage
+	40,  // 56: aide.machine.v1.ChangeAgentAccountRequest.rename:type_name -> aide.machine.v1.AgentAccountLabel
+	38,  // 57: aide.machine.v1.ChangeAgentAccountResponse.account:type_name -> aide.machine.v1.AgentAccount
+	232, // 58: aide.machine.v1.SignInSeen.at:type_name -> google.protobuf.Timestamp
 	2,   // 59: aide.machine.v1.AgentUpdate.state:type_name -> aide.machine.v1.AgentUpdateState
-	227, // 60: aide.machine.v1.AgentUpdate.checked_at:type_name -> google.protobuf.Timestamp
+	232, // 60: aide.machine.v1.AgentUpdate.checked_at:type_name -> google.protobuf.Timestamp
 	3,   // 61: aide.machine.v1.AgentLogin.state:type_name -> aide.machine.v1.AgentLoginState
-	227, // 62: aide.machine.v1.AgentLogin.started_at:type_name -> google.protobuf.Timestamp
-	227, // 63: aide.machine.v1.AgentLogin.ended_at:type_name -> google.protobuf.Timestamp
-	44,  // 64: aide.machine.v1.StartAgentLoginResponse.login:type_name -> aide.machine.v1.AgentLogin
-	227, // 65: aide.machine.v1.AgentPause.since:type_name -> google.protobuf.Timestamp
-	227, // 66: aide.machine.v1.AgentPause.resume_at:type_name -> google.protobuf.Timestamp
-	50,  // 67: aide.machine.v1.ClaudeUsage.windows:type_name -> aide.machine.v1.UsageWindow
-	227, // 68: aide.machine.v1.ClaudeUsage.fetched_at:type_name -> google.protobuf.Timestamp
-	227, // 69: aide.machine.v1.ClaudeUsage.last_attempt_at:type_name -> google.protobuf.Timestamp
-	227, // 70: aide.machine.v1.UsageWindow.resets_at:type_name -> google.protobuf.Timestamp
-	227, // 71: aide.machine.v1.UsageWindow.estimated_exhaustion_at:type_name -> google.protobuf.Timestamp
-	52,  // 72: aide.machine.v1.AgentModelCatalog.models:type_name -> aide.machine.v1.AgentModel
-	232, // 73: aide.machine.v1.Project.workspace:type_name -> aide.identity.v1.Workspace
-	55,  // 74: aide.machine.v1.ListProjectsResponse.projects:type_name -> aide.machine.v1.Project
-	227, // 75: aide.machine.v1.ExecResponse.started_at:type_name -> google.protobuf.Timestamp
-	227, // 76: aide.machine.v1.ExecResponse.ended_at:type_name -> google.protobuf.Timestamp
-	227, // 77: aide.machine.v1.ExecRecord.started_at:type_name -> google.protobuf.Timestamp
-	227, // 78: aide.machine.v1.ExecRecord.ended_at:type_name -> google.protobuf.Timestamp
+	232, // 62: aide.machine.v1.AgentLogin.started_at:type_name -> google.protobuf.Timestamp
+	232, // 63: aide.machine.v1.AgentLogin.ended_at:type_name -> google.protobuf.Timestamp
+	45,  // 64: aide.machine.v1.StartAgentLoginResponse.login:type_name -> aide.machine.v1.AgentLogin
+	232, // 65: aide.machine.v1.AgentPause.since:type_name -> google.protobuf.Timestamp
+	232, // 66: aide.machine.v1.AgentPause.resume_at:type_name -> google.protobuf.Timestamp
+	51,  // 67: aide.machine.v1.ClaudeUsage.windows:type_name -> aide.machine.v1.UsageWindow
+	232, // 68: aide.machine.v1.ClaudeUsage.fetched_at:type_name -> google.protobuf.Timestamp
+	232, // 69: aide.machine.v1.ClaudeUsage.last_attempt_at:type_name -> google.protobuf.Timestamp
+	232, // 70: aide.machine.v1.UsageWindow.resets_at:type_name -> google.protobuf.Timestamp
+	232, // 71: aide.machine.v1.UsageWindow.estimated_exhaustion_at:type_name -> google.protobuf.Timestamp
+	53,  // 72: aide.machine.v1.AgentModelCatalog.models:type_name -> aide.machine.v1.AgentModel
+	237, // 73: aide.machine.v1.Project.workspace:type_name -> aide.identity.v1.Workspace
+	56,  // 74: aide.machine.v1.ListProjectsResponse.projects:type_name -> aide.machine.v1.Project
+	232, // 75: aide.machine.v1.ExecResponse.started_at:type_name -> google.protobuf.Timestamp
+	232, // 76: aide.machine.v1.ExecResponse.ended_at:type_name -> google.protobuf.Timestamp
+	232, // 77: aide.machine.v1.ExecRecord.started_at:type_name -> google.protobuf.Timestamp
+	232, // 78: aide.machine.v1.ExecRecord.ended_at:type_name -> google.protobuf.Timestamp
 	5,   // 79: aide.machine.v1.ExecRecord.outcome:type_name -> aide.machine.v1.ExecOutcome
-	61,  // 80: aide.machine.v1.CustomAgent.env:type_name -> aide.machine.v1.AgentEnv
-	60,  // 81: aide.machine.v1.ListCustomAgentsResponse.agents:type_name -> aide.machine.v1.CustomAgent
-	60,  // 82: aide.machine.v1.SaveCustomAgentRequest.agent:type_name -> aide.machine.v1.CustomAgent
-	60,  // 83: aide.machine.v1.TestCustomAgentRequest.agent:type_name -> aide.machine.v1.CustomAgent
-	43,  // 84: aide.machine.v1.TestCustomAgentResponse.capabilities:type_name -> aide.machine.v1.AgentCapabilities
-	52,  // 85: aide.machine.v1.TestCustomAgentResponse.models:type_name -> aide.machine.v1.AgentModel
-	70,  // 86: aide.machine.v1.ListACPRegistryResponse.entries:type_name -> aide.machine.v1.ACPRegistryEntry
-	227, // 87: aide.machine.v1.ListACPRegistryResponse.synced_at:type_name -> google.protobuf.Timestamp
-	60,  // 88: aide.machine.v1.InstallACPRegistryAgentResponse.agent:type_name -> aide.machine.v1.CustomAgent
-	96,  // 89: aide.machine.v1.ListDSHSessionsResponse.sessions:type_name -> aide.machine.v1.DSHSession
-	79,  // 90: aide.machine.v1.ListDSHSessionsResponse.bridge:type_name -> aide.machine.v1.DSHBridge
+	62,  // 80: aide.machine.v1.CustomAgent.env:type_name -> aide.machine.v1.AgentEnv
+	61,  // 81: aide.machine.v1.ListCustomAgentsResponse.agents:type_name -> aide.machine.v1.CustomAgent
+	61,  // 82: aide.machine.v1.SaveCustomAgentRequest.agent:type_name -> aide.machine.v1.CustomAgent
+	61,  // 83: aide.machine.v1.TestCustomAgentRequest.agent:type_name -> aide.machine.v1.CustomAgent
+	44,  // 84: aide.machine.v1.TestCustomAgentResponse.capabilities:type_name -> aide.machine.v1.AgentCapabilities
+	53,  // 85: aide.machine.v1.TestCustomAgentResponse.models:type_name -> aide.machine.v1.AgentModel
+	71,  // 86: aide.machine.v1.ListACPRegistryResponse.entries:type_name -> aide.machine.v1.ACPRegistryEntry
+	232, // 87: aide.machine.v1.ListACPRegistryResponse.synced_at:type_name -> google.protobuf.Timestamp
+	61,  // 88: aide.machine.v1.InstallACPRegistryAgentResponse.agent:type_name -> aide.machine.v1.CustomAgent
+	101, // 89: aide.machine.v1.ListDSHSessionsResponse.sessions:type_name -> aide.machine.v1.DSHSession
+	80,  // 90: aide.machine.v1.ListDSHSessionsResponse.bridge:type_name -> aide.machine.v1.DSHBridge
 	8,   // 91: aide.machine.v1.DSHBridge.state:type_name -> aide.machine.v1.DSHBridgeState
-	80,  // 92: aide.machine.v1.DSHBridge.install:type_name -> aide.machine.v1.DSHBridgeInstall
-	227, // 93: aide.machine.v1.DSHBridge.outdated_since:type_name -> google.protobuf.Timestamp
+	81,  // 92: aide.machine.v1.DSHBridge.install:type_name -> aide.machine.v1.DSHBridgeInstall
+	232, // 93: aide.machine.v1.DSHBridge.outdated_since:type_name -> google.protobuf.Timestamp
 	6,   // 94: aide.machine.v1.DSHBridge.offline:type_name -> aide.machine.v1.DSHBridgeOffline
 	7,   // 95: aide.machine.v1.DSHBridgeInstall.state:type_name -> aide.machine.v1.DSHBridgeInstallState
-	227, // 96: aide.machine.v1.DSHBridgeInstall.started_at:type_name -> google.protobuf.Timestamp
-	227, // 97: aide.machine.v1.DSHBridgeInstall.reported_at:type_name -> google.protobuf.Timestamp
-	96,  // 98: aide.machine.v1.SetDSHTakeoverResponse.session:type_name -> aide.machine.v1.DSHSession
-	84,  // 99: aide.machine.v1.SendDSHMessageRequest.model:type_name -> aide.machine.v1.DSHModel
-	233, // 100: aide.machine.v1.SendDSHMessageRequest.attachments:type_name -> aide.session.v1.Attachment
-	87,  // 101: aide.machine.v1.DSHSessionOptionsResponse.models:type_name -> aide.machine.v1.DSHModelOption
-	88,  // 102: aide.machine.v1.DSHSessionOptionsResponse.permissions:type_name -> aide.machine.v1.DSHPermissionOption
-	84,  // 103: aide.machine.v1.DSHSessionOptionsResponse.current_model:type_name -> aide.machine.v1.DSHModel
-	9,   // 104: aide.machine.v1.DSHSession.state:type_name -> aide.machine.v1.DSHSessionState
-	227, // 105: aide.machine.v1.DSHSession.created_at:type_name -> google.protobuf.Timestamp
-	227, // 106: aide.machine.v1.DSHSession.last_activity_at:type_name -> google.protobuf.Timestamp
-	234, // 107: aide.machine.v1.ReadDSHSessionRequest.view:type_name -> aide.session.v1.EventView
-	96,  // 108: aide.machine.v1.ReadDSHSessionResponse.session:type_name -> aide.machine.v1.DSHSession
-	235, // 109: aide.machine.v1.ReadDSHSessionResponse.events:type_name -> aide.session.v1.SessionEvent
-	101, // 110: aide.machine.v1.ListClaudeSessionsResponse.sessions:type_name -> aide.machine.v1.ClaudeSession
-	227, // 111: aide.machine.v1.ClaudeSession.created_at:type_name -> google.protobuf.Timestamp
-	227, // 112: aide.machine.v1.ClaudeSession.last_activity_at:type_name -> google.protobuf.Timestamp
-	234, // 113: aide.machine.v1.ReadClaudeSessionRequest.view:type_name -> aide.session.v1.EventView
-	228, // 114: aide.machine.v1.ContinueClaudeSessionResponse.session:type_name -> aide.session.v1.Session
-	101, // 115: aide.machine.v1.ReadClaudeSessionResponse.session:type_name -> aide.machine.v1.ClaudeSession
-	235, // 116: aide.machine.v1.ReadClaudeSessionResponse.events:type_name -> aide.session.v1.SessionEvent
-	108, // 117: aide.machine.v1.ListAntigravitySessionsResponse.sessions:type_name -> aide.machine.v1.AntigravitySession
-	227, // 118: aide.machine.v1.AntigravitySession.created_at:type_name -> google.protobuf.Timestamp
-	227, // 119: aide.machine.v1.AntigravitySession.last_activity_at:type_name -> google.protobuf.Timestamp
-	234, // 120: aide.machine.v1.ReadAntigravitySessionRequest.view:type_name -> aide.session.v1.EventView
-	108, // 121: aide.machine.v1.ReadAntigravitySessionResponse.session:type_name -> aide.machine.v1.AntigravitySession
-	235, // 122: aide.machine.v1.ReadAntigravitySessionResponse.events:type_name -> aide.session.v1.SessionEvent
-	236, // 123: aide.machine.v1.ReadAntigravitySessionResponse.stats:type_name -> aide.session.v1.AntigravitySessionStats
-	14,  // 124: aide.machine.v1.AutomationSchedule.kind:type_name -> aide.machine.v1.AutomationSchedule.Kind
-	227, // 125: aide.machine.v1.AutomationSchedule.run_at:type_name -> google.protobuf.Timestamp
-	227, // 126: aide.machine.v1.AutomationRun.at:type_name -> google.protobuf.Timestamp
-	15,  // 127: aide.machine.v1.AutomationRun.outcome:type_name -> aide.machine.v1.AutomationRun.Outcome
-	227, // 128: aide.machine.v1.AutomationRun.scheduled_for:type_name -> google.protobuf.Timestamp
-	227, // 129: aide.machine.v1.AutomationRun.ended_at:type_name -> google.protobuf.Timestamp
-	237, // 130: aide.machine.v1.AutomationRun.failure:type_name -> aide.session.v1.FailureKind
-	111, // 131: aide.machine.v1.Automation.schedule:type_name -> aide.machine.v1.AutomationSchedule
-	227, // 132: aide.machine.v1.Automation.created_at:type_name -> google.protobuf.Timestamp
-	227, // 133: aide.machine.v1.Automation.updated_at:type_name -> google.protobuf.Timestamp
-	112, // 134: aide.machine.v1.Automation.last_run:type_name -> aide.machine.v1.AutomationRun
-	227, // 135: aide.machine.v1.Automation.next_run_at:type_name -> google.protobuf.Timestamp
-	113, // 136: aide.machine.v1.ListAutomationsResponse.automations:type_name -> aide.machine.v1.Automation
-	113, // 137: aide.machine.v1.SaveAutomationRequest.automation:type_name -> aide.machine.v1.Automation
-	113, // 138: aide.machine.v1.SaveAutomationResponse.automation:type_name -> aide.machine.v1.Automation
-	112, // 139: aide.machine.v1.ListAutomationRunsResponse.runs:type_name -> aide.machine.v1.AutomationRun
-	113, // 140: aide.machine.v1.RunAutomationResponse.automation:type_name -> aide.machine.v1.Automation
-	228, // 141: aide.machine.v1.RunAutomationResponse.session:type_name -> aide.session.v1.Session
-	59,  // 142: aide.machine.v1.ListExecLogResponse.records:type_name -> aide.machine.v1.ExecRecord
-	128, // 143: aide.machine.v1.ListReposResponse.repos:type_name -> aide.machine.v1.Repo
-	227, // 144: aide.machine.v1.Repo.last_commit:type_name -> google.protobuf.Timestamp
-	131, // 145: aide.machine.v1.ListFoldersResponse.folders:type_name -> aide.machine.v1.Folder
-	238, // 146: aide.machine.v1.ApplyAdminCommandRequest.command:type_name -> aide.identity.v1.Signed
-	239, // 147: aide.machine.v1.ApplyAdminCommandRequest.settings:type_name -> aide.identity.v1.AdminCommand
-	240, // 148: aide.machine.v1.PushRevocationsRequest.revocations:type_name -> aide.identity.v1.RevocationList
-	241, // 149: aide.machine.v1.PushRevocationsRequest.root_chain:type_name -> aide.identity.v1.RootChain
-	140, // 150: aide.machine.v1.ListHeldMessagesResponse.messages:type_name -> aide.machine.v1.HeldMessage
-	227, // 151: aide.machine.v1.HeldMessage.held_at:type_name -> google.protobuf.Timestamp
-	227, // 152: aide.machine.v1.HeldMessage.expires_at:type_name -> google.protobuf.Timestamp
-	144, // 153: aide.machine.v1.Room.members:type_name -> aide.machine.v1.RoomMember
-	227, // 154: aide.machine.v1.Room.created_at:type_name -> google.protobuf.Timestamp
-	227, // 155: aide.machine.v1.Room.updated_at:type_name -> google.protobuf.Timestamp
-	10,  // 156: aide.machine.v1.Room.mode:type_name -> aide.machine.v1.RoomMode
-	11,  // 157: aide.machine.v1.Room.run:type_name -> aide.machine.v1.RoomRun
-	238, // 158: aide.machine.v1.Room.charter:type_name -> aide.identity.v1.Signed
-	238, // 159: aide.machine.v1.Room.charter_device_cert:type_name -> aide.identity.v1.Signed
-	227, // 160: aide.machine.v1.Room.notice_at:type_name -> google.protobuf.Timestamp
-	12,  // 161: aide.machine.v1.RoomDelivery.state:type_name -> aide.machine.v1.RoomDeliveryState
-	227, // 162: aide.machine.v1.RoomMessage.at:type_name -> google.protobuf.Timestamp
-	145, // 163: aide.machine.v1.RoomMessage.deliveries:type_name -> aide.machine.v1.RoomDelivery
-	227, // 164: aide.machine.v1.RoomMessage.claimed_at:type_name -> google.protobuf.Timestamp
-	147, // 165: aide.machine.v1.RoomMessage.hook:type_name -> aide.machine.v1.RoomHookEvent
-	227, // 166: aide.machine.v1.Hook.created_at:type_name -> google.protobuf.Timestamp
-	227, // 167: aide.machine.v1.Hook.secret_at:type_name -> google.protobuf.Timestamp
-	149, // 168: aide.machine.v1.Hook.deliveries:type_name -> aide.machine.v1.HookDeliveryView
-	227, // 169: aide.machine.v1.HookDeliveryView.received_at:type_name -> google.protobuf.Timestamp
-	148, // 170: aide.machine.v1.ListHooksResponse.hooks:type_name -> aide.machine.v1.Hook
-	148, // 171: aide.machine.v1.HookSecret.hook:type_name -> aide.machine.v1.Hook
-	143, // 172: aide.machine.v1.ListRoomsResponse.rooms:type_name -> aide.machine.v1.Room
-	143, // 173: aide.machine.v1.ListRoomMessagesResponse.room:type_name -> aide.machine.v1.Room
-	146, // 174: aide.machine.v1.ListRoomMessagesResponse.messages:type_name -> aide.machine.v1.RoomMessage
-	163, // 175: aide.machine.v1.CreateRoomRequest.members:type_name -> aide.machine.v1.CreateRoomMember
-	10,  // 176: aide.machine.v1.CreateRoomRequest.mode:type_name -> aide.machine.v1.RoomMode
-	238, // 177: aide.machine.v1.CreateRoomRequest.charter:type_name -> aide.identity.v1.Signed
-	238, // 178: aide.machine.v1.CreateRoomRequest.charter_device_cert:type_name -> aide.identity.v1.Signed
-	10,  // 179: aide.machine.v1.UpdateRoomRequest.mode:type_name -> aide.machine.v1.RoomMode
-	163, // 180: aide.machine.v1.CheckRoomMembersRequest.members:type_name -> aide.machine.v1.CreateRoomMember
-	174, // 181: aide.machine.v1.CheckRoomMembersResponse.members:type_name -> aide.machine.v1.RoomMemberCheck
-	13,  // 182: aide.machine.v1.RoomMemberCheck.problem:type_name -> aide.machine.v1.RoomMemberProblem
-	227, // 183: aide.machine.v1.RoomMemberCheck.last_seen:type_name -> google.protobuf.Timestamp
-	227, // 184: aide.machine.v1.AgentCheckFailure.at:type_name -> google.protobuf.Timestamp
-	4,   // 185: aide.machine.v1.AgentCheckFailure.problem:type_name -> aide.machine.v1.AgentProblem
-	227, // 186: aide.machine.v1.SilentBurnAlert.unattended_since:type_name -> google.protobuf.Timestamp
-	227, // 187: aide.machine.v1.SilentBurnAlert.last_activity_at:type_name -> google.protobuf.Timestamp
-	227, // 188: aide.machine.v1.AntigravitySearchHit.timestamp:type_name -> google.protobuf.Timestamp
-	178, // 189: aide.machine.v1.SearchAntigravitySessionsResponse.hits:type_name -> aide.machine.v1.AntigravitySearchHit
-	186, // 190: aide.machine.v1.PrepareContinueResponse.project:type_name -> aide.machine.v1.ContinueProject
-	186, // 191: aide.machine.v1.CheckContinueRequest.project:type_name -> aide.machine.v1.ContinueProject
-	193, // 192: aide.machine.v1.ContinueChunk.header:type_name -> aide.machine.v1.ContinueHeader
-	195, // 193: aide.machine.v1.ContinueChunk.events:type_name -> aide.machine.v1.ContinueEvents
-	228, // 194: aide.machine.v1.ContinueHeader.session:type_name -> aide.session.v1.Session
-	194, // 195: aide.machine.v1.ContinueHeader.turns:type_name -> aide.machine.v1.ContinueTurn
-	242, // 196: aide.machine.v1.ContinueHeader.handoff:type_name -> aide.session.v1.HandoffSummary
-	235, // 197: aide.machine.v1.ContinueEvents.events:type_name -> aide.session.v1.SessionEvent
-	228, // 198: aide.machine.v1.ReceiveContinueResponse.session:type_name -> aide.session.v1.Session
-	228, // 199: aide.machine.v1.FinishContinueResponse.session:type_name -> aide.session.v1.Session
-	227, // 200: aide.machine.v1.QuotaRecoveryPolicy.auto_switch_enabled_at:type_name -> google.protobuf.Timestamp
-	227, // 201: aide.machine.v1.AccountSwitchRecord.at:type_name -> google.protobuf.Timestamp
-	204, // 202: aide.machine.v1.GetQuotaRecoveryPolicyResponse.policies:type_name -> aide.machine.v1.QuotaRecoveryPolicy
-	204, // 203: aide.machine.v1.SetQuotaRecoveryPolicyRequest.policy:type_name -> aide.machine.v1.QuotaRecoveryPolicy
-	204, // 204: aide.machine.v1.SetQuotaRecoveryPolicyResponse.policy:type_name -> aide.machine.v1.QuotaRecoveryPolicy
-	205, // 205: aide.machine.v1.ListAccountSwitchLogResponse.records:type_name -> aide.machine.v1.AccountSwitchRecord
-	228, // 206: aide.machine.v1.TriggerQuotaRecoveryResponse.session:type_name -> aide.session.v1.Session
-	227, // 207: aide.machine.v1.TriggerQuotaRecoveryResponse.resume_at:type_name -> google.protobuf.Timestamp
-	205, // 208: aide.machine.v1.TriggerQuotaRecoveryResponse.switch_record:type_name -> aide.machine.v1.AccountSwitchRecord
-	227, // 209: aide.machine.v1.CLISession.updated_at:type_name -> google.protobuf.Timestamp
-	214, // 210: aide.machine.v1.ListCLISessionsResponse.sessions:type_name -> aide.machine.v1.CLISession
-	228, // 211: aide.machine.v1.ImportCLISessionResponse.session:type_name -> aide.session.v1.Session
-	219, // 212: aide.machine.v1.ListMachineResourcesResponse.skills:type_name -> aide.machine.v1.MachineSkill
-	220, // 213: aide.machine.v1.ListMachineResourcesResponse.mcp_servers:type_name -> aide.machine.v1.MachineMCPServer
-	25,  // 214: aide.machine.v1.MachineService.GetInfo:input_type -> aide.machine.v1.GetInfoRequest
-	54,  // 215: aide.machine.v1.MachineService.ListProjects:input_type -> aide.machine.v1.ListProjectsRequest
-	16,  // 216: aide.machine.v1.MachineService.Watch:input_type -> aide.machine.v1.WatchRequest
-	18,  // 217: aide.machine.v1.MachineService.PullWork:input_type -> aide.machine.v1.PullWorkRequest
-	77,  // 218: aide.machine.v1.MachineService.ListDSHSessions:input_type -> aide.machine.v1.ListDSHSessionsRequest
-	97,  // 219: aide.machine.v1.MachineService.ReadDSHSession:input_type -> aide.machine.v1.ReadDSHSessionRequest
-	83,  // 220: aide.machine.v1.MachineService.SendDSHMessage:input_type -> aide.machine.v1.SendDSHMessageRequest
-	85,  // 221: aide.machine.v1.MachineService.DSHSessionOptions:input_type -> aide.machine.v1.DSHSessionOptionsRequest
-	99,  // 222: aide.machine.v1.MachineService.ListClaudeSessions:input_type -> aide.machine.v1.ListClaudeSessionsRequest
-	57,  // 223: aide.machine.v1.MachineOpsService.Exec:input_type -> aide.machine.v1.ExecRequest
-	157, // 224: aide.machine.v1.MachineAdminService.ListRooms:input_type -> aide.machine.v1.ListRoomsRequest
-	159, // 225: aide.machine.v1.MachineAdminService.OpenDirectRoom:input_type -> aide.machine.v1.OpenDirectRoomRequest
-	160, // 226: aide.machine.v1.MachineAdminService.ListRoomMessages:input_type -> aide.machine.v1.ListRoomMessagesRequest
-	162, // 227: aide.machine.v1.MachineAdminService.PostRoomMessage:input_type -> aide.machine.v1.PostRoomMessageRequest
-	164, // 228: aide.machine.v1.MachineAdminService.CreateRoom:input_type -> aide.machine.v1.CreateRoomRequest
-	165, // 229: aide.machine.v1.MachineAdminService.UpdateRoom:input_type -> aide.machine.v1.UpdateRoomRequest
-	166, // 230: aide.machine.v1.MachineAdminService.StopRoom:input_type -> aide.machine.v1.StopRoomRequest
-	167, // 231: aide.machine.v1.MachineAdminService.MarkRoomSeen:input_type -> aide.machine.v1.MarkRoomSeenRequest
-	168, // 232: aide.machine.v1.MachineAdminService.DeleteRoom:input_type -> aide.machine.v1.DeleteRoomRequest
-	170, // 233: aide.machine.v1.MachineAdminService.DeleteRoomMessage:input_type -> aide.machine.v1.DeleteRoomMessageRequest
-	172, // 234: aide.machine.v1.MachineAdminService.CheckRoomMembers:input_type -> aide.machine.v1.CheckRoomMembersRequest
-	150, // 235: aide.machine.v1.MachineAdminService.ListHooks:input_type -> aide.machine.v1.ListHooksRequest
-	152, // 236: aide.machine.v1.MachineAdminService.CreateHook:input_type -> aide.machine.v1.CreateHookRequest
-	153, // 237: aide.machine.v1.MachineAdminService.RenewHookSecret:input_type -> aide.machine.v1.HookRef
-	153, // 238: aide.machine.v1.MachineAdminService.DeleteHook:input_type -> aide.machine.v1.HookRef
-	153, // 239: aide.machine.v1.MachineAdminService.TestHook:input_type -> aide.machine.v1.HookRef
-	134, // 240: aide.machine.v1.MachineAdminService.ApplyAdminCommand:input_type -> aide.machine.v1.ApplyAdminCommandRequest
-	136, // 241: aide.machine.v1.MachineAdminService.PushRevocations:input_type -> aide.machine.v1.PushRevocationsRequest
-	126, // 242: aide.machine.v1.MachineAdminService.ListRepos:input_type -> aide.machine.v1.ListReposRequest
-	129, // 243: aide.machine.v1.MachineAdminService.ListFolders:input_type -> aide.machine.v1.ListFoldersRequest
-	45,  // 244: aide.machine.v1.MachineAdminService.StartAgentLogin:input_type -> aide.machine.v1.StartAgentLoginRequest
-	38,  // 245: aide.machine.v1.MachineAdminService.ChangeAgentAccount:input_type -> aide.machine.v1.ChangeAgentAccountRequest
-	132, // 246: aide.machine.v1.MachineAdminService.TestAgent:input_type -> aide.machine.v1.TestAgentRequest
-	124, // 247: aide.machine.v1.MachineAdminService.ListExecLog:input_type -> aide.machine.v1.ListExecLogRequest
-	77,  // 248: aide.machine.v1.MachineAdminService.ListDSHSessions:input_type -> aide.machine.v1.ListDSHSessionsRequest
-	97,  // 249: aide.machine.v1.MachineAdminService.ReadDSHSession:input_type -> aide.machine.v1.ReadDSHSessionRequest
-	85,  // 250: aide.machine.v1.MachineAdminService.DSHSessionOptions:input_type -> aide.machine.v1.DSHSessionOptionsRequest
-	99,  // 251: aide.machine.v1.MachineAdminService.ListClaudeSessions:input_type -> aide.machine.v1.ListClaudeSessionsRequest
-	102, // 252: aide.machine.v1.MachineAdminService.ReadClaudeSession:input_type -> aide.machine.v1.ReadClaudeSessionRequest
-	103, // 253: aide.machine.v1.MachineAdminService.ContinueClaudeSession:input_type -> aide.machine.v1.ContinueClaudeSessionRequest
-	106, // 254: aide.machine.v1.MachineAdminService.ListAntigravitySessions:input_type -> aide.machine.v1.ListAntigravitySessionsRequest
-	109, // 255: aide.machine.v1.MachineAdminService.ReadAntigravitySession:input_type -> aide.machine.v1.ReadAntigravitySessionRequest
-	177, // 256: aide.machine.v1.MachineAdminService.SearchAntigravitySessions:input_type -> aide.machine.v1.SearchAntigravitySessionsRequest
-	180, // 257: aide.machine.v1.MachineAdminService.GetProjectIgnore:input_type -> aide.machine.v1.GetProjectIgnoreRequest
-	182, // 258: aide.machine.v1.MachineAdminService.SetProjectIgnore:input_type -> aide.machine.v1.SetProjectIgnoreRequest
-	114, // 259: aide.machine.v1.MachineAdminService.ListAutomations:input_type -> aide.machine.v1.ListAutomationsRequest
-	116, // 260: aide.machine.v1.MachineAdminService.SaveAutomation:input_type -> aide.machine.v1.SaveAutomationRequest
-	118, // 261: aide.machine.v1.MachineAdminService.DeleteAutomation:input_type -> aide.machine.v1.DeleteAutomationRequest
-	122, // 262: aide.machine.v1.MachineAdminService.RunAutomation:input_type -> aide.machine.v1.RunAutomationRequest
-	120, // 263: aide.machine.v1.MachineAdminService.ListAutomationRuns:input_type -> aide.machine.v1.ListAutomationRunsRequest
-	138, // 264: aide.machine.v1.MachineAdminService.ListHeldMessages:input_type -> aide.machine.v1.ListHeldMessagesRequest
-	141, // 265: aide.machine.v1.MachineAdminService.ReleaseHeldMessage:input_type -> aide.machine.v1.ReleaseHeldMessageRequest
-	81,  // 266: aide.machine.v1.MachineAdminService.SetDSHTakeover:input_type -> aide.machine.v1.SetDSHTakeoverRequest
-	83,  // 267: aide.machine.v1.MachineAdminService.SendDSHMessage:input_type -> aide.machine.v1.SendDSHMessageRequest
-	94,  // 268: aide.machine.v1.MachineAdminService.InterruptDSHSession:input_type -> aide.machine.v1.InterruptDSHSessionRequest
-	90,  // 269: aide.machine.v1.MachineAdminService.PrepareDSHBridge:input_type -> aide.machine.v1.PrepareDSHBridgeRequest
-	91,  // 270: aide.machine.v1.MachineAdminService.InstallDSHBridge:input_type -> aide.machine.v1.InstallDSHBridgeRequest
-	62,  // 271: aide.machine.v1.MachineAdminService.ListCustomAgents:input_type -> aide.machine.v1.ListCustomAgentsRequest
-	64,  // 272: aide.machine.v1.MachineAdminService.SaveCustomAgent:input_type -> aide.machine.v1.SaveCustomAgentRequest
-	66,  // 273: aide.machine.v1.MachineAdminService.RemoveCustomAgent:input_type -> aide.machine.v1.RemoveCustomAgentRequest
-	68,  // 274: aide.machine.v1.MachineAdminService.TestCustomAgent:input_type -> aide.machine.v1.TestCustomAgentRequest
-	71,  // 275: aide.machine.v1.MachineAdminService.ListACPRegistry:input_type -> aide.machine.v1.ListACPRegistryRequest
-	73,  // 276: aide.machine.v1.MachineAdminService.InstallACPRegistryAgent:input_type -> aide.machine.v1.InstallACPRegistryAgentRequest
-	75,  // 277: aide.machine.v1.MachineAdminService.UpdateAgent:input_type -> aide.machine.v1.UpdateAgentRequest
-	184, // 278: aide.machine.v1.MachineAdminService.UpdateMachine:input_type -> aide.machine.v1.UpdateMachineRequest
-	187, // 279: aide.machine.v1.MachineAdminService.PrepareContinue:input_type -> aide.machine.v1.PrepareContinueRequest
-	189, // 280: aide.machine.v1.MachineAdminService.CheckContinue:input_type -> aide.machine.v1.CheckContinueRequest
-	191, // 281: aide.machine.v1.MachineAdminService.ReadContinueBundle:input_type -> aide.machine.v1.ReadContinueBundleRequest
-	192, // 282: aide.machine.v1.MachineAdminService.ReceiveContinue:input_type -> aide.machine.v1.ContinueChunk
-	197, // 283: aide.machine.v1.MachineAdminService.FinishContinue:input_type -> aide.machine.v1.FinishContinueRequest
-	199, // 284: aide.machine.v1.MachineAdminService.AbortContinue:input_type -> aide.machine.v1.AbortContinueRequest
-	201, // 285: aide.machine.v1.MachineAdminService.PauseRoom:input_type -> aide.machine.v1.PauseRoomRequest
-	202, // 286: aide.machine.v1.MachineAdminService.ResumeRoom:input_type -> aide.machine.v1.ResumeRoomRequest
-	203, // 287: aide.machine.v1.MachineAdminService.RevealIndependentRound:input_type -> aide.machine.v1.RevealIndependentRoundRequest
-	206, // 288: aide.machine.v1.MachineAdminService.GetQuotaRecoveryPolicy:input_type -> aide.machine.v1.GetQuotaRecoveryPolicyRequest
-	208, // 289: aide.machine.v1.MachineAdminService.SetQuotaRecoveryPolicy:input_type -> aide.machine.v1.SetQuotaRecoveryPolicyRequest
-	210, // 290: aide.machine.v1.MachineAdminService.ListAccountSwitchLog:input_type -> aide.machine.v1.ListAccountSwitchLogRequest
-	212, // 291: aide.machine.v1.MachineAdminService.TriggerQuotaRecovery:input_type -> aide.machine.v1.TriggerQuotaRecoveryRequest
-	215, // 292: aide.machine.v1.MachineAdminService.ListCLISessions:input_type -> aide.machine.v1.ListCLISessionsRequest
-	217, // 293: aide.machine.v1.MachineAdminService.ImportCLISession:input_type -> aide.machine.v1.ImportCLISessionRequest
-	221, // 294: aide.machine.v1.MachineAdminService.ListMachineResources:input_type -> aide.machine.v1.ListMachineResourcesRequest
-	223, // 295: aide.machine.v1.MachineAdminService.RunMiniAssistant:input_type -> aide.machine.v1.RunMiniAssistantRequest
-	26,  // 296: aide.machine.v1.MachineService.GetInfo:output_type -> aide.machine.v1.GetInfoResponse
-	56,  // 297: aide.machine.v1.MachineService.ListProjects:output_type -> aide.machine.v1.ListProjectsResponse
-	17,  // 298: aide.machine.v1.MachineService.Watch:output_type -> aide.machine.v1.WatchResponse
-	19,  // 299: aide.machine.v1.MachineService.PullWork:output_type -> aide.machine.v1.PullWorkResponse
-	78,  // 300: aide.machine.v1.MachineService.ListDSHSessions:output_type -> aide.machine.v1.ListDSHSessionsResponse
-	98,  // 301: aide.machine.v1.MachineService.ReadDSHSession:output_type -> aide.machine.v1.ReadDSHSessionResponse
-	89,  // 302: aide.machine.v1.MachineService.SendDSHMessage:output_type -> aide.machine.v1.SendDSHMessageResponse
-	86,  // 303: aide.machine.v1.MachineService.DSHSessionOptions:output_type -> aide.machine.v1.DSHSessionOptionsResponse
-	100, // 304: aide.machine.v1.MachineService.ListClaudeSessions:output_type -> aide.machine.v1.ListClaudeSessionsResponse
-	58,  // 305: aide.machine.v1.MachineOpsService.Exec:output_type -> aide.machine.v1.ExecResponse
-	158, // 306: aide.machine.v1.MachineAdminService.ListRooms:output_type -> aide.machine.v1.ListRoomsResponse
-	143, // 307: aide.machine.v1.MachineAdminService.OpenDirectRoom:output_type -> aide.machine.v1.Room
-	161, // 308: aide.machine.v1.MachineAdminService.ListRoomMessages:output_type -> aide.machine.v1.ListRoomMessagesResponse
-	146, // 309: aide.machine.v1.MachineAdminService.PostRoomMessage:output_type -> aide.machine.v1.RoomMessage
-	143, // 310: aide.machine.v1.MachineAdminService.CreateRoom:output_type -> aide.machine.v1.Room
-	143, // 311: aide.machine.v1.MachineAdminService.UpdateRoom:output_type -> aide.machine.v1.Room
-	143, // 312: aide.machine.v1.MachineAdminService.StopRoom:output_type -> aide.machine.v1.Room
-	143, // 313: aide.machine.v1.MachineAdminService.MarkRoomSeen:output_type -> aide.machine.v1.Room
-	169, // 314: aide.machine.v1.MachineAdminService.DeleteRoom:output_type -> aide.machine.v1.DeleteRoomResponse
-	171, // 315: aide.machine.v1.MachineAdminService.DeleteRoomMessage:output_type -> aide.machine.v1.DeleteRoomMessageResponse
-	173, // 316: aide.machine.v1.MachineAdminService.CheckRoomMembers:output_type -> aide.machine.v1.CheckRoomMembersResponse
-	151, // 317: aide.machine.v1.MachineAdminService.ListHooks:output_type -> aide.machine.v1.ListHooksResponse
-	154, // 318: aide.machine.v1.MachineAdminService.CreateHook:output_type -> aide.machine.v1.HookSecret
-	154, // 319: aide.machine.v1.MachineAdminService.RenewHookSecret:output_type -> aide.machine.v1.HookSecret
-	155, // 320: aide.machine.v1.MachineAdminService.DeleteHook:output_type -> aide.machine.v1.DeleteHookResponse
-	156, // 321: aide.machine.v1.MachineAdminService.TestHook:output_type -> aide.machine.v1.TestHookResult
-	135, // 322: aide.machine.v1.MachineAdminService.ApplyAdminCommand:output_type -> aide.machine.v1.ApplyAdminCommandResponse
-	137, // 323: aide.machine.v1.MachineAdminService.PushRevocations:output_type -> aide.machine.v1.PushRevocationsResponse
-	127, // 324: aide.machine.v1.MachineAdminService.ListRepos:output_type -> aide.machine.v1.ListReposResponse
-	130, // 325: aide.machine.v1.MachineAdminService.ListFolders:output_type -> aide.machine.v1.ListFoldersResponse
-	46,  // 326: aide.machine.v1.MachineAdminService.StartAgentLogin:output_type -> aide.machine.v1.StartAgentLoginResponse
-	40,  // 327: aide.machine.v1.MachineAdminService.ChangeAgentAccount:output_type -> aide.machine.v1.ChangeAgentAccountResponse
-	133, // 328: aide.machine.v1.MachineAdminService.TestAgent:output_type -> aide.machine.v1.TestAgentResponse
-	125, // 329: aide.machine.v1.MachineAdminService.ListExecLog:output_type -> aide.machine.v1.ListExecLogResponse
-	78,  // 330: aide.machine.v1.MachineAdminService.ListDSHSessions:output_type -> aide.machine.v1.ListDSHSessionsResponse
-	98,  // 331: aide.machine.v1.MachineAdminService.ReadDSHSession:output_type -> aide.machine.v1.ReadDSHSessionResponse
-	86,  // 332: aide.machine.v1.MachineAdminService.DSHSessionOptions:output_type -> aide.machine.v1.DSHSessionOptionsResponse
-	100, // 333: aide.machine.v1.MachineAdminService.ListClaudeSessions:output_type -> aide.machine.v1.ListClaudeSessionsResponse
-	105, // 334: aide.machine.v1.MachineAdminService.ReadClaudeSession:output_type -> aide.machine.v1.ReadClaudeSessionResponse
-	104, // 335: aide.machine.v1.MachineAdminService.ContinueClaudeSession:output_type -> aide.machine.v1.ContinueClaudeSessionResponse
-	107, // 336: aide.machine.v1.MachineAdminService.ListAntigravitySessions:output_type -> aide.machine.v1.ListAntigravitySessionsResponse
-	110, // 337: aide.machine.v1.MachineAdminService.ReadAntigravitySession:output_type -> aide.machine.v1.ReadAntigravitySessionResponse
-	179, // 338: aide.machine.v1.MachineAdminService.SearchAntigravitySessions:output_type -> aide.machine.v1.SearchAntigravitySessionsResponse
-	181, // 339: aide.machine.v1.MachineAdminService.GetProjectIgnore:output_type -> aide.machine.v1.GetProjectIgnoreResponse
-	183, // 340: aide.machine.v1.MachineAdminService.SetProjectIgnore:output_type -> aide.machine.v1.SetProjectIgnoreResponse
-	115, // 341: aide.machine.v1.MachineAdminService.ListAutomations:output_type -> aide.machine.v1.ListAutomationsResponse
-	117, // 342: aide.machine.v1.MachineAdminService.SaveAutomation:output_type -> aide.machine.v1.SaveAutomationResponse
-	119, // 343: aide.machine.v1.MachineAdminService.DeleteAutomation:output_type -> aide.machine.v1.DeleteAutomationResponse
-	123, // 344: aide.machine.v1.MachineAdminService.RunAutomation:output_type -> aide.machine.v1.RunAutomationResponse
-	121, // 345: aide.machine.v1.MachineAdminService.ListAutomationRuns:output_type -> aide.machine.v1.ListAutomationRunsResponse
-	139, // 346: aide.machine.v1.MachineAdminService.ListHeldMessages:output_type -> aide.machine.v1.ListHeldMessagesResponse
-	142, // 347: aide.machine.v1.MachineAdminService.ReleaseHeldMessage:output_type -> aide.machine.v1.ReleaseHeldMessageResponse
-	82,  // 348: aide.machine.v1.MachineAdminService.SetDSHTakeover:output_type -> aide.machine.v1.SetDSHTakeoverResponse
-	89,  // 349: aide.machine.v1.MachineAdminService.SendDSHMessage:output_type -> aide.machine.v1.SendDSHMessageResponse
-	95,  // 350: aide.machine.v1.MachineAdminService.InterruptDSHSession:output_type -> aide.machine.v1.InterruptDSHSessionResponse
-	93,  // 351: aide.machine.v1.MachineAdminService.PrepareDSHBridge:output_type -> aide.machine.v1.PrepareDSHBridgeResponse
-	92,  // 352: aide.machine.v1.MachineAdminService.InstallDSHBridge:output_type -> aide.machine.v1.InstallDSHBridgeResponse
-	63,  // 353: aide.machine.v1.MachineAdminService.ListCustomAgents:output_type -> aide.machine.v1.ListCustomAgentsResponse
-	65,  // 354: aide.machine.v1.MachineAdminService.SaveCustomAgent:output_type -> aide.machine.v1.SaveCustomAgentResponse
-	67,  // 355: aide.machine.v1.MachineAdminService.RemoveCustomAgent:output_type -> aide.machine.v1.RemoveCustomAgentResponse
-	69,  // 356: aide.machine.v1.MachineAdminService.TestCustomAgent:output_type -> aide.machine.v1.TestCustomAgentResponse
-	72,  // 357: aide.machine.v1.MachineAdminService.ListACPRegistry:output_type -> aide.machine.v1.ListACPRegistryResponse
-	74,  // 358: aide.machine.v1.MachineAdminService.InstallACPRegistryAgent:output_type -> aide.machine.v1.InstallACPRegistryAgentResponse
-	76,  // 359: aide.machine.v1.MachineAdminService.UpdateAgent:output_type -> aide.machine.v1.UpdateAgentResponse
-	185, // 360: aide.machine.v1.MachineAdminService.UpdateMachine:output_type -> aide.machine.v1.UpdateMachineResponse
-	188, // 361: aide.machine.v1.MachineAdminService.PrepareContinue:output_type -> aide.machine.v1.PrepareContinueResponse
-	190, // 362: aide.machine.v1.MachineAdminService.CheckContinue:output_type -> aide.machine.v1.CheckContinueResponse
-	192, // 363: aide.machine.v1.MachineAdminService.ReadContinueBundle:output_type -> aide.machine.v1.ContinueChunk
-	196, // 364: aide.machine.v1.MachineAdminService.ReceiveContinue:output_type -> aide.machine.v1.ReceiveContinueResponse
-	198, // 365: aide.machine.v1.MachineAdminService.FinishContinue:output_type -> aide.machine.v1.FinishContinueResponse
-	200, // 366: aide.machine.v1.MachineAdminService.AbortContinue:output_type -> aide.machine.v1.AbortContinueResponse
-	143, // 367: aide.machine.v1.MachineAdminService.PauseRoom:output_type -> aide.machine.v1.Room
-	143, // 368: aide.machine.v1.MachineAdminService.ResumeRoom:output_type -> aide.machine.v1.Room
-	143, // 369: aide.machine.v1.MachineAdminService.RevealIndependentRound:output_type -> aide.machine.v1.Room
-	207, // 370: aide.machine.v1.MachineAdminService.GetQuotaRecoveryPolicy:output_type -> aide.machine.v1.GetQuotaRecoveryPolicyResponse
-	209, // 371: aide.machine.v1.MachineAdminService.SetQuotaRecoveryPolicy:output_type -> aide.machine.v1.SetQuotaRecoveryPolicyResponse
-	211, // 372: aide.machine.v1.MachineAdminService.ListAccountSwitchLog:output_type -> aide.machine.v1.ListAccountSwitchLogResponse
-	213, // 373: aide.machine.v1.MachineAdminService.TriggerQuotaRecovery:output_type -> aide.machine.v1.TriggerQuotaRecoveryResponse
-	216, // 374: aide.machine.v1.MachineAdminService.ListCLISessions:output_type -> aide.machine.v1.ListCLISessionsResponse
-	218, // 375: aide.machine.v1.MachineAdminService.ImportCLISession:output_type -> aide.machine.v1.ImportCLISessionResponse
-	222, // 376: aide.machine.v1.MachineAdminService.ListMachineResources:output_type -> aide.machine.v1.ListMachineResourcesResponse
-	224, // 377: aide.machine.v1.MachineAdminService.RunMiniAssistant:output_type -> aide.machine.v1.RunMiniAssistantResponse
-	296, // [296:378] is the sub-list for method output_type
-	214, // [214:296] is the sub-list for method input_type
-	214, // [214:214] is the sub-list for extension type_name
-	214, // [214:214] is the sub-list for extension extendee
-	0,   // [0:214] is the sub-list for field type_name
+	232, // 96: aide.machine.v1.DSHBridgeInstall.started_at:type_name -> google.protobuf.Timestamp
+	232, // 97: aide.machine.v1.DSHBridgeInstall.reported_at:type_name -> google.protobuf.Timestamp
+	101, // 98: aide.machine.v1.SetDSHTakeoverResponse.session:type_name -> aide.machine.v1.DSHSession
+	85,  // 99: aide.machine.v1.SendDSHMessageRequest.model:type_name -> aide.machine.v1.DSHModel
+	238, // 100: aide.machine.v1.SendDSHMessageRequest.attachments:type_name -> aide.session.v1.Attachment
+	88,  // 101: aide.machine.v1.DSHSessionOptionsResponse.models:type_name -> aide.machine.v1.DSHModelOption
+	89,  // 102: aide.machine.v1.DSHSessionOptionsResponse.permissions:type_name -> aide.machine.v1.DSHPermissionOption
+	85,  // 103: aide.machine.v1.DSHSessionOptionsResponse.current_model:type_name -> aide.machine.v1.DSHModel
+	97,  // 104: aide.machine.v1.DSHSessionQueueResponse.items:type_name -> aide.machine.v1.DSHQueuedMessage
+	239, // 105: aide.machine.v1.DSHQueuedMessage.attachments:type_name -> aide.session.v1.AttachmentInfo
+	9,   // 106: aide.machine.v1.UpdateDSHQueueRequest.action:type_name -> aide.machine.v1.DSHQueueAction
+	10,  // 107: aide.machine.v1.DSHSession.state:type_name -> aide.machine.v1.DSHSessionState
+	232, // 108: aide.machine.v1.DSHSession.created_at:type_name -> google.protobuf.Timestamp
+	232, // 109: aide.machine.v1.DSHSession.last_activity_at:type_name -> google.protobuf.Timestamp
+	240, // 110: aide.machine.v1.ReadDSHSessionRequest.view:type_name -> aide.session.v1.EventView
+	101, // 111: aide.machine.v1.ReadDSHSessionResponse.session:type_name -> aide.machine.v1.DSHSession
+	241, // 112: aide.machine.v1.ReadDSHSessionResponse.events:type_name -> aide.session.v1.SessionEvent
+	106, // 113: aide.machine.v1.ListClaudeSessionsResponse.sessions:type_name -> aide.machine.v1.ClaudeSession
+	232, // 114: aide.machine.v1.ClaudeSession.created_at:type_name -> google.protobuf.Timestamp
+	232, // 115: aide.machine.v1.ClaudeSession.last_activity_at:type_name -> google.protobuf.Timestamp
+	240, // 116: aide.machine.v1.ReadClaudeSessionRequest.view:type_name -> aide.session.v1.EventView
+	233, // 117: aide.machine.v1.ContinueClaudeSessionResponse.session:type_name -> aide.session.v1.Session
+	106, // 118: aide.machine.v1.ReadClaudeSessionResponse.session:type_name -> aide.machine.v1.ClaudeSession
+	241, // 119: aide.machine.v1.ReadClaudeSessionResponse.events:type_name -> aide.session.v1.SessionEvent
+	113, // 120: aide.machine.v1.ListAntigravitySessionsResponse.sessions:type_name -> aide.machine.v1.AntigravitySession
+	232, // 121: aide.machine.v1.AntigravitySession.created_at:type_name -> google.protobuf.Timestamp
+	232, // 122: aide.machine.v1.AntigravitySession.last_activity_at:type_name -> google.protobuf.Timestamp
+	240, // 123: aide.machine.v1.ReadAntigravitySessionRequest.view:type_name -> aide.session.v1.EventView
+	113, // 124: aide.machine.v1.ReadAntigravitySessionResponse.session:type_name -> aide.machine.v1.AntigravitySession
+	241, // 125: aide.machine.v1.ReadAntigravitySessionResponse.events:type_name -> aide.session.v1.SessionEvent
+	242, // 126: aide.machine.v1.ReadAntigravitySessionResponse.stats:type_name -> aide.session.v1.AntigravitySessionStats
+	15,  // 127: aide.machine.v1.AutomationSchedule.kind:type_name -> aide.machine.v1.AutomationSchedule.Kind
+	232, // 128: aide.machine.v1.AutomationSchedule.run_at:type_name -> google.protobuf.Timestamp
+	232, // 129: aide.machine.v1.AutomationRun.at:type_name -> google.protobuf.Timestamp
+	16,  // 130: aide.machine.v1.AutomationRun.outcome:type_name -> aide.machine.v1.AutomationRun.Outcome
+	232, // 131: aide.machine.v1.AutomationRun.scheduled_for:type_name -> google.protobuf.Timestamp
+	232, // 132: aide.machine.v1.AutomationRun.ended_at:type_name -> google.protobuf.Timestamp
+	243, // 133: aide.machine.v1.AutomationRun.failure:type_name -> aide.session.v1.FailureKind
+	116, // 134: aide.machine.v1.Automation.schedule:type_name -> aide.machine.v1.AutomationSchedule
+	232, // 135: aide.machine.v1.Automation.created_at:type_name -> google.protobuf.Timestamp
+	232, // 136: aide.machine.v1.Automation.updated_at:type_name -> google.protobuf.Timestamp
+	117, // 137: aide.machine.v1.Automation.last_run:type_name -> aide.machine.v1.AutomationRun
+	232, // 138: aide.machine.v1.Automation.next_run_at:type_name -> google.protobuf.Timestamp
+	118, // 139: aide.machine.v1.ListAutomationsResponse.automations:type_name -> aide.machine.v1.Automation
+	118, // 140: aide.machine.v1.SaveAutomationRequest.automation:type_name -> aide.machine.v1.Automation
+	118, // 141: aide.machine.v1.SaveAutomationResponse.automation:type_name -> aide.machine.v1.Automation
+	117, // 142: aide.machine.v1.ListAutomationRunsResponse.runs:type_name -> aide.machine.v1.AutomationRun
+	118, // 143: aide.machine.v1.RunAutomationResponse.automation:type_name -> aide.machine.v1.Automation
+	233, // 144: aide.machine.v1.RunAutomationResponse.session:type_name -> aide.session.v1.Session
+	60,  // 145: aide.machine.v1.ListExecLogResponse.records:type_name -> aide.machine.v1.ExecRecord
+	133, // 146: aide.machine.v1.ListReposResponse.repos:type_name -> aide.machine.v1.Repo
+	232, // 147: aide.machine.v1.Repo.last_commit:type_name -> google.protobuf.Timestamp
+	136, // 148: aide.machine.v1.ListFoldersResponse.folders:type_name -> aide.machine.v1.Folder
+	244, // 149: aide.machine.v1.ApplyAdminCommandRequest.command:type_name -> aide.identity.v1.Signed
+	245, // 150: aide.machine.v1.ApplyAdminCommandRequest.settings:type_name -> aide.identity.v1.AdminCommand
+	246, // 151: aide.machine.v1.PushRevocationsRequest.revocations:type_name -> aide.identity.v1.RevocationList
+	247, // 152: aide.machine.v1.PushRevocationsRequest.root_chain:type_name -> aide.identity.v1.RootChain
+	145, // 153: aide.machine.v1.ListHeldMessagesResponse.messages:type_name -> aide.machine.v1.HeldMessage
+	232, // 154: aide.machine.v1.HeldMessage.held_at:type_name -> google.protobuf.Timestamp
+	232, // 155: aide.machine.v1.HeldMessage.expires_at:type_name -> google.protobuf.Timestamp
+	149, // 156: aide.machine.v1.Room.members:type_name -> aide.machine.v1.RoomMember
+	232, // 157: aide.machine.v1.Room.created_at:type_name -> google.protobuf.Timestamp
+	232, // 158: aide.machine.v1.Room.updated_at:type_name -> google.protobuf.Timestamp
+	11,  // 159: aide.machine.v1.Room.mode:type_name -> aide.machine.v1.RoomMode
+	12,  // 160: aide.machine.v1.Room.run:type_name -> aide.machine.v1.RoomRun
+	244, // 161: aide.machine.v1.Room.charter:type_name -> aide.identity.v1.Signed
+	244, // 162: aide.machine.v1.Room.charter_device_cert:type_name -> aide.identity.v1.Signed
+	232, // 163: aide.machine.v1.Room.notice_at:type_name -> google.protobuf.Timestamp
+	13,  // 164: aide.machine.v1.RoomDelivery.state:type_name -> aide.machine.v1.RoomDeliveryState
+	232, // 165: aide.machine.v1.RoomMessage.at:type_name -> google.protobuf.Timestamp
+	150, // 166: aide.machine.v1.RoomMessage.deliveries:type_name -> aide.machine.v1.RoomDelivery
+	232, // 167: aide.machine.v1.RoomMessage.claimed_at:type_name -> google.protobuf.Timestamp
+	152, // 168: aide.machine.v1.RoomMessage.hook:type_name -> aide.machine.v1.RoomHookEvent
+	232, // 169: aide.machine.v1.Hook.created_at:type_name -> google.protobuf.Timestamp
+	232, // 170: aide.machine.v1.Hook.secret_at:type_name -> google.protobuf.Timestamp
+	154, // 171: aide.machine.v1.Hook.deliveries:type_name -> aide.machine.v1.HookDeliveryView
+	232, // 172: aide.machine.v1.HookDeliveryView.received_at:type_name -> google.protobuf.Timestamp
+	153, // 173: aide.machine.v1.ListHooksResponse.hooks:type_name -> aide.machine.v1.Hook
+	153, // 174: aide.machine.v1.HookSecret.hook:type_name -> aide.machine.v1.Hook
+	148, // 175: aide.machine.v1.ListRoomsResponse.rooms:type_name -> aide.machine.v1.Room
+	148, // 176: aide.machine.v1.ListRoomMessagesResponse.room:type_name -> aide.machine.v1.Room
+	151, // 177: aide.machine.v1.ListRoomMessagesResponse.messages:type_name -> aide.machine.v1.RoomMessage
+	168, // 178: aide.machine.v1.CreateRoomRequest.members:type_name -> aide.machine.v1.CreateRoomMember
+	11,  // 179: aide.machine.v1.CreateRoomRequest.mode:type_name -> aide.machine.v1.RoomMode
+	244, // 180: aide.machine.v1.CreateRoomRequest.charter:type_name -> aide.identity.v1.Signed
+	244, // 181: aide.machine.v1.CreateRoomRequest.charter_device_cert:type_name -> aide.identity.v1.Signed
+	11,  // 182: aide.machine.v1.UpdateRoomRequest.mode:type_name -> aide.machine.v1.RoomMode
+	168, // 183: aide.machine.v1.CheckRoomMembersRequest.members:type_name -> aide.machine.v1.CreateRoomMember
+	179, // 184: aide.machine.v1.CheckRoomMembersResponse.members:type_name -> aide.machine.v1.RoomMemberCheck
+	14,  // 185: aide.machine.v1.RoomMemberCheck.problem:type_name -> aide.machine.v1.RoomMemberProblem
+	232, // 186: aide.machine.v1.RoomMemberCheck.last_seen:type_name -> google.protobuf.Timestamp
+	232, // 187: aide.machine.v1.AgentCheckFailure.at:type_name -> google.protobuf.Timestamp
+	4,   // 188: aide.machine.v1.AgentCheckFailure.problem:type_name -> aide.machine.v1.AgentProblem
+	232, // 189: aide.machine.v1.SilentBurnAlert.unattended_since:type_name -> google.protobuf.Timestamp
+	232, // 190: aide.machine.v1.SilentBurnAlert.last_activity_at:type_name -> google.protobuf.Timestamp
+	232, // 191: aide.machine.v1.AntigravitySearchHit.timestamp:type_name -> google.protobuf.Timestamp
+	183, // 192: aide.machine.v1.SearchAntigravitySessionsResponse.hits:type_name -> aide.machine.v1.AntigravitySearchHit
+	191, // 193: aide.machine.v1.PrepareContinueResponse.project:type_name -> aide.machine.v1.ContinueProject
+	191, // 194: aide.machine.v1.CheckContinueRequest.project:type_name -> aide.machine.v1.ContinueProject
+	198, // 195: aide.machine.v1.ContinueChunk.header:type_name -> aide.machine.v1.ContinueHeader
+	200, // 196: aide.machine.v1.ContinueChunk.events:type_name -> aide.machine.v1.ContinueEvents
+	233, // 197: aide.machine.v1.ContinueHeader.session:type_name -> aide.session.v1.Session
+	199, // 198: aide.machine.v1.ContinueHeader.turns:type_name -> aide.machine.v1.ContinueTurn
+	248, // 199: aide.machine.v1.ContinueHeader.handoff:type_name -> aide.session.v1.HandoffSummary
+	241, // 200: aide.machine.v1.ContinueEvents.events:type_name -> aide.session.v1.SessionEvent
+	233, // 201: aide.machine.v1.ReceiveContinueResponse.session:type_name -> aide.session.v1.Session
+	233, // 202: aide.machine.v1.FinishContinueResponse.session:type_name -> aide.session.v1.Session
+	232, // 203: aide.machine.v1.QuotaRecoveryPolicy.auto_switch_enabled_at:type_name -> google.protobuf.Timestamp
+	232, // 204: aide.machine.v1.AccountSwitchRecord.at:type_name -> google.protobuf.Timestamp
+	209, // 205: aide.machine.v1.GetQuotaRecoveryPolicyResponse.policies:type_name -> aide.machine.v1.QuotaRecoveryPolicy
+	209, // 206: aide.machine.v1.SetQuotaRecoveryPolicyRequest.policy:type_name -> aide.machine.v1.QuotaRecoveryPolicy
+	209, // 207: aide.machine.v1.SetQuotaRecoveryPolicyResponse.policy:type_name -> aide.machine.v1.QuotaRecoveryPolicy
+	210, // 208: aide.machine.v1.ListAccountSwitchLogResponse.records:type_name -> aide.machine.v1.AccountSwitchRecord
+	233, // 209: aide.machine.v1.TriggerQuotaRecoveryResponse.session:type_name -> aide.session.v1.Session
+	232, // 210: aide.machine.v1.TriggerQuotaRecoveryResponse.resume_at:type_name -> google.protobuf.Timestamp
+	210, // 211: aide.machine.v1.TriggerQuotaRecoveryResponse.switch_record:type_name -> aide.machine.v1.AccountSwitchRecord
+	232, // 212: aide.machine.v1.CLISession.updated_at:type_name -> google.protobuf.Timestamp
+	219, // 213: aide.machine.v1.ListCLISessionsResponse.sessions:type_name -> aide.machine.v1.CLISession
+	233, // 214: aide.machine.v1.ImportCLISessionResponse.session:type_name -> aide.session.v1.Session
+	224, // 215: aide.machine.v1.ListMachineResourcesResponse.skills:type_name -> aide.machine.v1.MachineSkill
+	225, // 216: aide.machine.v1.ListMachineResourcesResponse.mcp_servers:type_name -> aide.machine.v1.MachineMCPServer
+	26,  // 217: aide.machine.v1.MachineService.GetInfo:input_type -> aide.machine.v1.GetInfoRequest
+	55,  // 218: aide.machine.v1.MachineService.ListProjects:input_type -> aide.machine.v1.ListProjectsRequest
+	17,  // 219: aide.machine.v1.MachineService.Watch:input_type -> aide.machine.v1.WatchRequest
+	19,  // 220: aide.machine.v1.MachineService.PullWork:input_type -> aide.machine.v1.PullWorkRequest
+	78,  // 221: aide.machine.v1.MachineService.ListDSHSessions:input_type -> aide.machine.v1.ListDSHSessionsRequest
+	102, // 222: aide.machine.v1.MachineService.ReadDSHSession:input_type -> aide.machine.v1.ReadDSHSessionRequest
+	84,  // 223: aide.machine.v1.MachineService.SendDSHMessage:input_type -> aide.machine.v1.SendDSHMessageRequest
+	86,  // 224: aide.machine.v1.MachineService.DSHSessionOptions:input_type -> aide.machine.v1.DSHSessionOptionsRequest
+	104, // 225: aide.machine.v1.MachineService.ListClaudeSessions:input_type -> aide.machine.v1.ListClaudeSessionsRequest
+	58,  // 226: aide.machine.v1.MachineOpsService.Exec:input_type -> aide.machine.v1.ExecRequest
+	162, // 227: aide.machine.v1.MachineAdminService.ListRooms:input_type -> aide.machine.v1.ListRoomsRequest
+	164, // 228: aide.machine.v1.MachineAdminService.OpenDirectRoom:input_type -> aide.machine.v1.OpenDirectRoomRequest
+	165, // 229: aide.machine.v1.MachineAdminService.ListRoomMessages:input_type -> aide.machine.v1.ListRoomMessagesRequest
+	167, // 230: aide.machine.v1.MachineAdminService.PostRoomMessage:input_type -> aide.machine.v1.PostRoomMessageRequest
+	169, // 231: aide.machine.v1.MachineAdminService.CreateRoom:input_type -> aide.machine.v1.CreateRoomRequest
+	170, // 232: aide.machine.v1.MachineAdminService.UpdateRoom:input_type -> aide.machine.v1.UpdateRoomRequest
+	171, // 233: aide.machine.v1.MachineAdminService.StopRoom:input_type -> aide.machine.v1.StopRoomRequest
+	172, // 234: aide.machine.v1.MachineAdminService.MarkRoomSeen:input_type -> aide.machine.v1.MarkRoomSeenRequest
+	173, // 235: aide.machine.v1.MachineAdminService.DeleteRoom:input_type -> aide.machine.v1.DeleteRoomRequest
+	175, // 236: aide.machine.v1.MachineAdminService.DeleteRoomMessage:input_type -> aide.machine.v1.DeleteRoomMessageRequest
+	177, // 237: aide.machine.v1.MachineAdminService.CheckRoomMembers:input_type -> aide.machine.v1.CheckRoomMembersRequest
+	155, // 238: aide.machine.v1.MachineAdminService.ListHooks:input_type -> aide.machine.v1.ListHooksRequest
+	157, // 239: aide.machine.v1.MachineAdminService.CreateHook:input_type -> aide.machine.v1.CreateHookRequest
+	158, // 240: aide.machine.v1.MachineAdminService.RenewHookSecret:input_type -> aide.machine.v1.HookRef
+	158, // 241: aide.machine.v1.MachineAdminService.DeleteHook:input_type -> aide.machine.v1.HookRef
+	158, // 242: aide.machine.v1.MachineAdminService.TestHook:input_type -> aide.machine.v1.HookRef
+	139, // 243: aide.machine.v1.MachineAdminService.ApplyAdminCommand:input_type -> aide.machine.v1.ApplyAdminCommandRequest
+	141, // 244: aide.machine.v1.MachineAdminService.PushRevocations:input_type -> aide.machine.v1.PushRevocationsRequest
+	131, // 245: aide.machine.v1.MachineAdminService.ListRepos:input_type -> aide.machine.v1.ListReposRequest
+	134, // 246: aide.machine.v1.MachineAdminService.ListFolders:input_type -> aide.machine.v1.ListFoldersRequest
+	46,  // 247: aide.machine.v1.MachineAdminService.StartAgentLogin:input_type -> aide.machine.v1.StartAgentLoginRequest
+	39,  // 248: aide.machine.v1.MachineAdminService.ChangeAgentAccount:input_type -> aide.machine.v1.ChangeAgentAccountRequest
+	137, // 249: aide.machine.v1.MachineAdminService.TestAgent:input_type -> aide.machine.v1.TestAgentRequest
+	129, // 250: aide.machine.v1.MachineAdminService.ListExecLog:input_type -> aide.machine.v1.ListExecLogRequest
+	78,  // 251: aide.machine.v1.MachineAdminService.ListDSHSessions:input_type -> aide.machine.v1.ListDSHSessionsRequest
+	102, // 252: aide.machine.v1.MachineAdminService.ReadDSHSession:input_type -> aide.machine.v1.ReadDSHSessionRequest
+	86,  // 253: aide.machine.v1.MachineAdminService.DSHSessionOptions:input_type -> aide.machine.v1.DSHSessionOptionsRequest
+	104, // 254: aide.machine.v1.MachineAdminService.ListClaudeSessions:input_type -> aide.machine.v1.ListClaudeSessionsRequest
+	107, // 255: aide.machine.v1.MachineAdminService.ReadClaudeSession:input_type -> aide.machine.v1.ReadClaudeSessionRequest
+	108, // 256: aide.machine.v1.MachineAdminService.ContinueClaudeSession:input_type -> aide.machine.v1.ContinueClaudeSessionRequest
+	111, // 257: aide.machine.v1.MachineAdminService.ListAntigravitySessions:input_type -> aide.machine.v1.ListAntigravitySessionsRequest
+	114, // 258: aide.machine.v1.MachineAdminService.ReadAntigravitySession:input_type -> aide.machine.v1.ReadAntigravitySessionRequest
+	182, // 259: aide.machine.v1.MachineAdminService.SearchAntigravitySessions:input_type -> aide.machine.v1.SearchAntigravitySessionsRequest
+	185, // 260: aide.machine.v1.MachineAdminService.GetProjectIgnore:input_type -> aide.machine.v1.GetProjectIgnoreRequest
+	187, // 261: aide.machine.v1.MachineAdminService.SetProjectIgnore:input_type -> aide.machine.v1.SetProjectIgnoreRequest
+	119, // 262: aide.machine.v1.MachineAdminService.ListAutomations:input_type -> aide.machine.v1.ListAutomationsRequest
+	121, // 263: aide.machine.v1.MachineAdminService.SaveAutomation:input_type -> aide.machine.v1.SaveAutomationRequest
+	123, // 264: aide.machine.v1.MachineAdminService.DeleteAutomation:input_type -> aide.machine.v1.DeleteAutomationRequest
+	127, // 265: aide.machine.v1.MachineAdminService.RunAutomation:input_type -> aide.machine.v1.RunAutomationRequest
+	125, // 266: aide.machine.v1.MachineAdminService.ListAutomationRuns:input_type -> aide.machine.v1.ListAutomationRunsRequest
+	143, // 267: aide.machine.v1.MachineAdminService.ListHeldMessages:input_type -> aide.machine.v1.ListHeldMessagesRequest
+	146, // 268: aide.machine.v1.MachineAdminService.ReleaseHeldMessage:input_type -> aide.machine.v1.ReleaseHeldMessageRequest
+	82,  // 269: aide.machine.v1.MachineAdminService.SetDSHTakeover:input_type -> aide.machine.v1.SetDSHTakeoverRequest
+	84,  // 270: aide.machine.v1.MachineAdminService.SendDSHMessage:input_type -> aide.machine.v1.SendDSHMessageRequest
+	99,  // 271: aide.machine.v1.MachineAdminService.InterruptDSHSession:input_type -> aide.machine.v1.InterruptDSHSessionRequest
+	95,  // 272: aide.machine.v1.MachineAdminService.DSHSessionQueue:input_type -> aide.machine.v1.DSHSessionQueueRequest
+	98,  // 273: aide.machine.v1.MachineAdminService.UpdateDSHQueue:input_type -> aide.machine.v1.UpdateDSHQueueRequest
+	91,  // 274: aide.machine.v1.MachineAdminService.PrepareDSHBridge:input_type -> aide.machine.v1.PrepareDSHBridgeRequest
+	92,  // 275: aide.machine.v1.MachineAdminService.InstallDSHBridge:input_type -> aide.machine.v1.InstallDSHBridgeRequest
+	63,  // 276: aide.machine.v1.MachineAdminService.ListCustomAgents:input_type -> aide.machine.v1.ListCustomAgentsRequest
+	65,  // 277: aide.machine.v1.MachineAdminService.SaveCustomAgent:input_type -> aide.machine.v1.SaveCustomAgentRequest
+	67,  // 278: aide.machine.v1.MachineAdminService.RemoveCustomAgent:input_type -> aide.machine.v1.RemoveCustomAgentRequest
+	69,  // 279: aide.machine.v1.MachineAdminService.TestCustomAgent:input_type -> aide.machine.v1.TestCustomAgentRequest
+	72,  // 280: aide.machine.v1.MachineAdminService.ListACPRegistry:input_type -> aide.machine.v1.ListACPRegistryRequest
+	74,  // 281: aide.machine.v1.MachineAdminService.InstallACPRegistryAgent:input_type -> aide.machine.v1.InstallACPRegistryAgentRequest
+	76,  // 282: aide.machine.v1.MachineAdminService.UpdateAgent:input_type -> aide.machine.v1.UpdateAgentRequest
+	189, // 283: aide.machine.v1.MachineAdminService.UpdateMachine:input_type -> aide.machine.v1.UpdateMachineRequest
+	192, // 284: aide.machine.v1.MachineAdminService.PrepareContinue:input_type -> aide.machine.v1.PrepareContinueRequest
+	194, // 285: aide.machine.v1.MachineAdminService.CheckContinue:input_type -> aide.machine.v1.CheckContinueRequest
+	196, // 286: aide.machine.v1.MachineAdminService.ReadContinueBundle:input_type -> aide.machine.v1.ReadContinueBundleRequest
+	197, // 287: aide.machine.v1.MachineAdminService.ReceiveContinue:input_type -> aide.machine.v1.ContinueChunk
+	202, // 288: aide.machine.v1.MachineAdminService.FinishContinue:input_type -> aide.machine.v1.FinishContinueRequest
+	204, // 289: aide.machine.v1.MachineAdminService.AbortContinue:input_type -> aide.machine.v1.AbortContinueRequest
+	206, // 290: aide.machine.v1.MachineAdminService.PauseRoom:input_type -> aide.machine.v1.PauseRoomRequest
+	207, // 291: aide.machine.v1.MachineAdminService.ResumeRoom:input_type -> aide.machine.v1.ResumeRoomRequest
+	208, // 292: aide.machine.v1.MachineAdminService.RevealIndependentRound:input_type -> aide.machine.v1.RevealIndependentRoundRequest
+	211, // 293: aide.machine.v1.MachineAdminService.GetQuotaRecoveryPolicy:input_type -> aide.machine.v1.GetQuotaRecoveryPolicyRequest
+	213, // 294: aide.machine.v1.MachineAdminService.SetQuotaRecoveryPolicy:input_type -> aide.machine.v1.SetQuotaRecoveryPolicyRequest
+	215, // 295: aide.machine.v1.MachineAdminService.ListAccountSwitchLog:input_type -> aide.machine.v1.ListAccountSwitchLogRequest
+	217, // 296: aide.machine.v1.MachineAdminService.TriggerQuotaRecovery:input_type -> aide.machine.v1.TriggerQuotaRecoveryRequest
+	220, // 297: aide.machine.v1.MachineAdminService.ListCLISessions:input_type -> aide.machine.v1.ListCLISessionsRequest
+	222, // 298: aide.machine.v1.MachineAdminService.ImportCLISession:input_type -> aide.machine.v1.ImportCLISessionRequest
+	226, // 299: aide.machine.v1.MachineAdminService.ListMachineResources:input_type -> aide.machine.v1.ListMachineResourcesRequest
+	228, // 300: aide.machine.v1.MachineAdminService.RunMiniAssistant:input_type -> aide.machine.v1.RunMiniAssistantRequest
+	27,  // 301: aide.machine.v1.MachineService.GetInfo:output_type -> aide.machine.v1.GetInfoResponse
+	57,  // 302: aide.machine.v1.MachineService.ListProjects:output_type -> aide.machine.v1.ListProjectsResponse
+	18,  // 303: aide.machine.v1.MachineService.Watch:output_type -> aide.machine.v1.WatchResponse
+	20,  // 304: aide.machine.v1.MachineService.PullWork:output_type -> aide.machine.v1.PullWorkResponse
+	79,  // 305: aide.machine.v1.MachineService.ListDSHSessions:output_type -> aide.machine.v1.ListDSHSessionsResponse
+	103, // 306: aide.machine.v1.MachineService.ReadDSHSession:output_type -> aide.machine.v1.ReadDSHSessionResponse
+	90,  // 307: aide.machine.v1.MachineService.SendDSHMessage:output_type -> aide.machine.v1.SendDSHMessageResponse
+	87,  // 308: aide.machine.v1.MachineService.DSHSessionOptions:output_type -> aide.machine.v1.DSHSessionOptionsResponse
+	105, // 309: aide.machine.v1.MachineService.ListClaudeSessions:output_type -> aide.machine.v1.ListClaudeSessionsResponse
+	59,  // 310: aide.machine.v1.MachineOpsService.Exec:output_type -> aide.machine.v1.ExecResponse
+	163, // 311: aide.machine.v1.MachineAdminService.ListRooms:output_type -> aide.machine.v1.ListRoomsResponse
+	148, // 312: aide.machine.v1.MachineAdminService.OpenDirectRoom:output_type -> aide.machine.v1.Room
+	166, // 313: aide.machine.v1.MachineAdminService.ListRoomMessages:output_type -> aide.machine.v1.ListRoomMessagesResponse
+	151, // 314: aide.machine.v1.MachineAdminService.PostRoomMessage:output_type -> aide.machine.v1.RoomMessage
+	148, // 315: aide.machine.v1.MachineAdminService.CreateRoom:output_type -> aide.machine.v1.Room
+	148, // 316: aide.machine.v1.MachineAdminService.UpdateRoom:output_type -> aide.machine.v1.Room
+	148, // 317: aide.machine.v1.MachineAdminService.StopRoom:output_type -> aide.machine.v1.Room
+	148, // 318: aide.machine.v1.MachineAdminService.MarkRoomSeen:output_type -> aide.machine.v1.Room
+	174, // 319: aide.machine.v1.MachineAdminService.DeleteRoom:output_type -> aide.machine.v1.DeleteRoomResponse
+	176, // 320: aide.machine.v1.MachineAdminService.DeleteRoomMessage:output_type -> aide.machine.v1.DeleteRoomMessageResponse
+	178, // 321: aide.machine.v1.MachineAdminService.CheckRoomMembers:output_type -> aide.machine.v1.CheckRoomMembersResponse
+	156, // 322: aide.machine.v1.MachineAdminService.ListHooks:output_type -> aide.machine.v1.ListHooksResponse
+	159, // 323: aide.machine.v1.MachineAdminService.CreateHook:output_type -> aide.machine.v1.HookSecret
+	159, // 324: aide.machine.v1.MachineAdminService.RenewHookSecret:output_type -> aide.machine.v1.HookSecret
+	160, // 325: aide.machine.v1.MachineAdminService.DeleteHook:output_type -> aide.machine.v1.DeleteHookResponse
+	161, // 326: aide.machine.v1.MachineAdminService.TestHook:output_type -> aide.machine.v1.TestHookResult
+	140, // 327: aide.machine.v1.MachineAdminService.ApplyAdminCommand:output_type -> aide.machine.v1.ApplyAdminCommandResponse
+	142, // 328: aide.machine.v1.MachineAdminService.PushRevocations:output_type -> aide.machine.v1.PushRevocationsResponse
+	132, // 329: aide.machine.v1.MachineAdminService.ListRepos:output_type -> aide.machine.v1.ListReposResponse
+	135, // 330: aide.machine.v1.MachineAdminService.ListFolders:output_type -> aide.machine.v1.ListFoldersResponse
+	47,  // 331: aide.machine.v1.MachineAdminService.StartAgentLogin:output_type -> aide.machine.v1.StartAgentLoginResponse
+	41,  // 332: aide.machine.v1.MachineAdminService.ChangeAgentAccount:output_type -> aide.machine.v1.ChangeAgentAccountResponse
+	138, // 333: aide.machine.v1.MachineAdminService.TestAgent:output_type -> aide.machine.v1.TestAgentResponse
+	130, // 334: aide.machine.v1.MachineAdminService.ListExecLog:output_type -> aide.machine.v1.ListExecLogResponse
+	79,  // 335: aide.machine.v1.MachineAdminService.ListDSHSessions:output_type -> aide.machine.v1.ListDSHSessionsResponse
+	103, // 336: aide.machine.v1.MachineAdminService.ReadDSHSession:output_type -> aide.machine.v1.ReadDSHSessionResponse
+	87,  // 337: aide.machine.v1.MachineAdminService.DSHSessionOptions:output_type -> aide.machine.v1.DSHSessionOptionsResponse
+	105, // 338: aide.machine.v1.MachineAdminService.ListClaudeSessions:output_type -> aide.machine.v1.ListClaudeSessionsResponse
+	110, // 339: aide.machine.v1.MachineAdminService.ReadClaudeSession:output_type -> aide.machine.v1.ReadClaudeSessionResponse
+	109, // 340: aide.machine.v1.MachineAdminService.ContinueClaudeSession:output_type -> aide.machine.v1.ContinueClaudeSessionResponse
+	112, // 341: aide.machine.v1.MachineAdminService.ListAntigravitySessions:output_type -> aide.machine.v1.ListAntigravitySessionsResponse
+	115, // 342: aide.machine.v1.MachineAdminService.ReadAntigravitySession:output_type -> aide.machine.v1.ReadAntigravitySessionResponse
+	184, // 343: aide.machine.v1.MachineAdminService.SearchAntigravitySessions:output_type -> aide.machine.v1.SearchAntigravitySessionsResponse
+	186, // 344: aide.machine.v1.MachineAdminService.GetProjectIgnore:output_type -> aide.machine.v1.GetProjectIgnoreResponse
+	188, // 345: aide.machine.v1.MachineAdminService.SetProjectIgnore:output_type -> aide.machine.v1.SetProjectIgnoreResponse
+	120, // 346: aide.machine.v1.MachineAdminService.ListAutomations:output_type -> aide.machine.v1.ListAutomationsResponse
+	122, // 347: aide.machine.v1.MachineAdminService.SaveAutomation:output_type -> aide.machine.v1.SaveAutomationResponse
+	124, // 348: aide.machine.v1.MachineAdminService.DeleteAutomation:output_type -> aide.machine.v1.DeleteAutomationResponse
+	128, // 349: aide.machine.v1.MachineAdminService.RunAutomation:output_type -> aide.machine.v1.RunAutomationResponse
+	126, // 350: aide.machine.v1.MachineAdminService.ListAutomationRuns:output_type -> aide.machine.v1.ListAutomationRunsResponse
+	144, // 351: aide.machine.v1.MachineAdminService.ListHeldMessages:output_type -> aide.machine.v1.ListHeldMessagesResponse
+	147, // 352: aide.machine.v1.MachineAdminService.ReleaseHeldMessage:output_type -> aide.machine.v1.ReleaseHeldMessageResponse
+	83,  // 353: aide.machine.v1.MachineAdminService.SetDSHTakeover:output_type -> aide.machine.v1.SetDSHTakeoverResponse
+	90,  // 354: aide.machine.v1.MachineAdminService.SendDSHMessage:output_type -> aide.machine.v1.SendDSHMessageResponse
+	100, // 355: aide.machine.v1.MachineAdminService.InterruptDSHSession:output_type -> aide.machine.v1.InterruptDSHSessionResponse
+	96,  // 356: aide.machine.v1.MachineAdminService.DSHSessionQueue:output_type -> aide.machine.v1.DSHSessionQueueResponse
+	96,  // 357: aide.machine.v1.MachineAdminService.UpdateDSHQueue:output_type -> aide.machine.v1.DSHSessionQueueResponse
+	94,  // 358: aide.machine.v1.MachineAdminService.PrepareDSHBridge:output_type -> aide.machine.v1.PrepareDSHBridgeResponse
+	93,  // 359: aide.machine.v1.MachineAdminService.InstallDSHBridge:output_type -> aide.machine.v1.InstallDSHBridgeResponse
+	64,  // 360: aide.machine.v1.MachineAdminService.ListCustomAgents:output_type -> aide.machine.v1.ListCustomAgentsResponse
+	66,  // 361: aide.machine.v1.MachineAdminService.SaveCustomAgent:output_type -> aide.machine.v1.SaveCustomAgentResponse
+	68,  // 362: aide.machine.v1.MachineAdminService.RemoveCustomAgent:output_type -> aide.machine.v1.RemoveCustomAgentResponse
+	70,  // 363: aide.machine.v1.MachineAdminService.TestCustomAgent:output_type -> aide.machine.v1.TestCustomAgentResponse
+	73,  // 364: aide.machine.v1.MachineAdminService.ListACPRegistry:output_type -> aide.machine.v1.ListACPRegistryResponse
+	75,  // 365: aide.machine.v1.MachineAdminService.InstallACPRegistryAgent:output_type -> aide.machine.v1.InstallACPRegistryAgentResponse
+	77,  // 366: aide.machine.v1.MachineAdminService.UpdateAgent:output_type -> aide.machine.v1.UpdateAgentResponse
+	190, // 367: aide.machine.v1.MachineAdminService.UpdateMachine:output_type -> aide.machine.v1.UpdateMachineResponse
+	193, // 368: aide.machine.v1.MachineAdminService.PrepareContinue:output_type -> aide.machine.v1.PrepareContinueResponse
+	195, // 369: aide.machine.v1.MachineAdminService.CheckContinue:output_type -> aide.machine.v1.CheckContinueResponse
+	197, // 370: aide.machine.v1.MachineAdminService.ReadContinueBundle:output_type -> aide.machine.v1.ContinueChunk
+	201, // 371: aide.machine.v1.MachineAdminService.ReceiveContinue:output_type -> aide.machine.v1.ReceiveContinueResponse
+	203, // 372: aide.machine.v1.MachineAdminService.FinishContinue:output_type -> aide.machine.v1.FinishContinueResponse
+	205, // 373: aide.machine.v1.MachineAdminService.AbortContinue:output_type -> aide.machine.v1.AbortContinueResponse
+	148, // 374: aide.machine.v1.MachineAdminService.PauseRoom:output_type -> aide.machine.v1.Room
+	148, // 375: aide.machine.v1.MachineAdminService.ResumeRoom:output_type -> aide.machine.v1.Room
+	148, // 376: aide.machine.v1.MachineAdminService.RevealIndependentRound:output_type -> aide.machine.v1.Room
+	212, // 377: aide.machine.v1.MachineAdminService.GetQuotaRecoveryPolicy:output_type -> aide.machine.v1.GetQuotaRecoveryPolicyResponse
+	214, // 378: aide.machine.v1.MachineAdminService.SetQuotaRecoveryPolicy:output_type -> aide.machine.v1.SetQuotaRecoveryPolicyResponse
+	216, // 379: aide.machine.v1.MachineAdminService.ListAccountSwitchLog:output_type -> aide.machine.v1.ListAccountSwitchLogResponse
+	218, // 380: aide.machine.v1.MachineAdminService.TriggerQuotaRecovery:output_type -> aide.machine.v1.TriggerQuotaRecoveryResponse
+	221, // 381: aide.machine.v1.MachineAdminService.ListCLISessions:output_type -> aide.machine.v1.ListCLISessionsResponse
+	223, // 382: aide.machine.v1.MachineAdminService.ImportCLISession:output_type -> aide.machine.v1.ImportCLISessionResponse
+	227, // 383: aide.machine.v1.MachineAdminService.ListMachineResources:output_type -> aide.machine.v1.ListMachineResourcesResponse
+	229, // 384: aide.machine.v1.MachineAdminService.RunMiniAssistant:output_type -> aide.machine.v1.RunMiniAssistantResponse
+	301, // [301:385] is the sub-list for method output_type
+	217, // [217:301] is the sub-list for method input_type
+	217, // [217:217] is the sub-list for extension type_name
+	217, // [217:217] is the sub-list for extension extendee
+	0,   // [0:217] is the sub-list for field type_name
 }
 
 func init() { file_aide_machine_v1_machine_proto_init() }
@@ -18645,8 +19053,8 @@ func file_aide_machine_v1_machine_proto_init() {
 		(*ChangeAgentAccountRequest_Select)(nil),
 		(*ChangeAgentAccountRequest_Remove)(nil),
 	}
-	file_aide_machine_v1_machine_proto_msgTypes[149].OneofWrappers = []any{}
-	file_aide_machine_v1_machine_proto_msgTypes[176].OneofWrappers = []any{
+	file_aide_machine_v1_machine_proto_msgTypes[153].OneofWrappers = []any{}
+	file_aide_machine_v1_machine_proto_msgTypes[180].OneofWrappers = []any{
 		(*ContinueChunk_Header)(nil),
 		(*ContinueChunk_Bundle)(nil),
 		(*ContinueChunk_Events)(nil),
@@ -18656,8 +19064,8 @@ func file_aide_machine_v1_machine_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_aide_machine_v1_machine_proto_rawDesc), len(file_aide_machine_v1_machine_proto_rawDesc)),
-			NumEnums:      16,
-			NumMessages:   210,
+			NumEnums:      17,
+			NumMessages:   214,
 			NumExtensions: 0,
 			NumServices:   3,
 		},

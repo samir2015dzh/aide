@@ -1206,7 +1206,8 @@ service MachineAdminService {
   // messages and stops its turn through the Aide bridge plugin in DSH
   // Desktop, which hands them to the DSH Host that owns the session: a
   // message sent while a turn runs waits for the next turn there, as one
-  // typed in DSH would. Owner only. Turning it off changes nothing in DSH.
+  // typed in DSH would, or goes into that turn (SendDSHMessageRequest.steer).
+  // Owner only. Turning it off changes nothing in DSH.
   rpc SetDSHTakeover(SetDSHTakeoverRequest) returns (SetDSHTakeoverResponse) {
     option (aide.options.v1.access) = ACCESS_WRITE;
   }
@@ -1219,8 +1220,23 @@ service MachineAdminService {
     option (aide.options.v1.access) = ACCESS_WRITE;
   }
   // Stops the current turn of a taken-over DSH session that runs in DSH
-  // Desktop.
+  // Desktop. What waits in its queue stays there, as after DSH's own stop
+  // (a plugin before 0.10.0 cleared it).
   rpc InterruptDSHSession(InterruptDSHSessionRequest) returns (InterruptDSHSessionResponse) {
+    option (aide.options.v1.access) = ACCESS_WRITE;
+  }
+  // The messages a taken-over DSH session has not taken yet, in the order
+  // it will: those steered into the turn that runs, then those waiting for
+  // a turn of their own; the owner's, their agents' and those typed in DSH.
+  // Empty where DSH Desktop does not have the session open. Only where
+  // DSHBridge.queue: FAILED_PRECONDITION otherwise. Owner only.
+  rpc DSHSessionQueue(DSHSessionQueueRequest) returns (DSHSessionQueueResponse) {
+    option (aide.options.v1.access) = ACCESS_READ;
+  }
+  // Changes one of them: its words, sent now, or taken back. NOT_FOUND
+  // (reason dsh_queue_item_gone) once DSH took it up. Answers the queue as
+  // it is then. Owner only.
+  rpc UpdateDSHQueue(UpdateDSHQueueRequest) returns (DSHSessionQueueResponse) {
     option (aide.options.v1.access) = ACCESS_WRITE;
   }
   // Prepares installing the bridge plugin, which DSH Desktop's own plugin
@@ -1544,6 +1560,11 @@ message DSHBridge {
   // plugin answers and can take them. False from an older plugin, and from a
   // machine of before this field.
   bool attachments = 11;
+  // A message may be steered into the turn that runs, and those that wait can
+  // be listed, changed, sent now and taken back (DSHSessionQueue,
+  // UpdateDSHQueue): the plugin answers and can. False from an older plugin
+  // (before 0.10.0), and from a machine of before this field.
+  bool queue = 12;
 }
 
 // DSHBridgeOffline is why an installed plugin does not answer (工单 #307).
@@ -1635,6 +1656,10 @@ message SendDSHMessageRequest {
   // refused (reason dsh_attachments_unsupported) and nothing goes, but a
   // machine of before this field drops them, so ask no such one.
   repeated aide.session.v1.Attachment attachments = 6;
+  // Into the turn that runs, at the agent's next step, instead of waiting for
+  // a turn of its own; no turn running, it starts one either way. Only where
+  // DSHBridge.queue: it waits otherwise (SendDSHMessageResponse.steered says).
+  bool steer = 7;
 }
 
 // DSHModel is a model as DSH names it: its provider, the model, and the
@@ -1673,6 +1698,8 @@ message DSHPermissionOption {
 
 message SendDSHMessageResponse {
   string request_id = 1;
+  // It went into the turn that ran.
+  bool steered = 2;
 }
 
 message PrepareDSHBridgeRequest {}
@@ -1699,6 +1726,55 @@ message PrepareDSHBridgeResponse {
   // with the rest); false: it is elsewhere or not made yet (open DSH
   // Desktop once), and was not backed up.
   bool desktop_profile = 5;
+}
+
+message DSHSessionQueueRequest {
+  string session_id = 1;
+}
+
+message DSHSessionQueueResponse {
+  repeated DSHQueuedMessage items = 1;
+  // A turn of it runs in DSH Desktop now: a message can be steered into it.
+  bool running = 2;
+}
+
+// DSHQueuedMessage is a message a DSH session has not taken yet.
+message DSHQueuedMessage {
+  // DSH's own id for it, which UpdateDSHQueue names.
+  string item_id = 1;
+  // As UserMessage's.
+  string text = 2;
+  repeated aide.session.v1.AttachmentInfo attachments = 3;
+  // As UserMessage's: "owner", an agent's client id, or "" when it was typed
+  // in DSH.
+  string from = 4;
+  string from_name = 5;
+  // SendDSHMessageRequest.request_id, when Aide sent it.
+  string request_id = 6;
+  // It goes into the turn that runs, at the agent's next step; false: it
+  // waits for a turn of its own.
+  bool steering = 7;
+  // Its words can be changed: it is not an agent's, and holds only words.
+  bool editable = 8;
+}
+
+enum DSHQueueAction {
+  DSH_QUEUE_ACTION_UNSPECIFIED = 0;
+  // Its words become text.
+  DSH_QUEUE_ACTION_EDIT = 1;
+  // Into the turn that runs, at the agent's next step; when none runs (the
+  // last was stopped), DSH goes on with what waits.
+  DSH_QUEUE_ACTION_SEND_NOW = 2;
+  // Taken back: the session never gets it.
+  DSH_QUEUE_ACTION_REMOVE = 3;
+}
+
+message UpdateDSHQueueRequest {
+  string session_id = 1;
+  string item_id = 2;
+  DSHQueueAction action = 3;
+  // For EDIT; at most 100 KiB.
+  string text = 4;
 }
 
 message InterruptDSHSessionRequest {

@@ -261,6 +261,10 @@ service LocalService {
   rpc SetDSHTakeover(SetDSHTakeoverRequest) returns (aide.machine.v1.SetDSHTakeoverResponse);
   rpc SendDSHMessage(SendDSHMessageRequest) returns (aide.machine.v1.SendDSHMessageResponse);
   rpc InterruptDSHSession(InterruptDSHSessionRequest) returns (aide.machine.v1.InterruptDSHSessionResponse);
+  // What waits in it (aide.machine.v1.MachineAdminService.DSHSessionQueue,
+  // UpdateDSHQueue).
+  rpc DSHSessionQueue(DSHSessionQueueRequest) returns (aide.machine.v1.DSHSessionQueueResponse);
+  rpc UpdateDSHQueue(UpdateDSHQueueRequest) returns (aide.machine.v1.DSHSessionQueueResponse);
   rpc PrepareDSHBridge(PrepareDSHBridgeRequest) returns (aide.machine.v1.PrepareDSHBridgeResponse);
   // Hands installing the bridge plugin to DSH on the machine (工单 #59).
   rpc InstallDSHBridge(InstallDSHBridgeRequest) returns (aide.machine.v1.InstallDSHBridgeResponse);
@@ -1852,6 +1856,20 @@ message SendDSHMessageRequest {
   aide.machine.v1.DSHModel model = 5;
   string permission = 6;
   repeated aide.session.v1.Attachment attachments = 7;
+  bool steer = 8;
+}
+
+message DSHSessionQueueRequest {
+  string machine_id = 1;
+  string session_id = 2;
+}
+
+message UpdateDSHQueueRequest {
+  string machine_id = 1;
+  string session_id = 2;
+  string item_id = 3;
+  aide.machine.v1.DSHQueueAction action = 4;
+  string text = 5;
 }
 
 message DSHSessionOptionsRequest {

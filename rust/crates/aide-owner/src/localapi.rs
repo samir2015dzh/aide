@@ -1002,6 +1002,15 @@ impl LocalService for LocalSvc {
                 .await
             }, |o| o.interrupt_dsh_session(&r).await)
         };
+        dsh_session_queue(lv1::DSHSessionQueueRequest) -> mv1::DSHSessionQueueResponse |s, r| {
+            either!(s, |m| {
+                m.dsh_session_queue(mv1::DSHSessionQueueRequest { session_id: r.session_id.clone(), ..Default::default() })
+                    .await
+            }, |o| o.dsh_session_queue(&r).await)
+        };
+        update_dsh_queue(lv1::UpdateDSHQueueRequest) -> mv1::DSHSessionQueueResponse |s, r| {
+            either!(s, |m| m.update_dsh_queue(crate::features::dsh_queue_update(&r)).await, |o| o.update_dsh_queue(&r).await)
+        };
         dsh_session_options(lv1::DSHSessionOptionsRequest) -> mv1::DSHSessionOptionsResponse |s, r| {
             either!(s, |m| {
                 m.dsh_session_options(mv1::DSHSessionOptionsRequest { session_id: r.session_id.clone(), ..Default::default() })

@@ -39,6 +39,7 @@ pub const ERR_NOT_RUNNING: &str =
     "the Aide plugin in DSH Desktop does not answer: open DSH Desktop (and check the plugin is on in its Plugins page)";
 pub const ERR_TOO_OLD: &str = "the Aide plugin in DSH Desktop is older than this Aide and can't set a session's model or permissions: install the new one (准备安装…), then restart DSH Desktop";
 pub const ERR_NO_IMAGES: &str = "the Aide plugin in DSH Desktop is too old to take files with a message: install the new one (准备安装…), then restart DSH Desktop";
+pub const ERR_NO_QUEUE: &str = "the Aide plugin in DSH Desktop is too old to show and change what waits in a session: install the new one (准备安装…), then restart DSH Desktop";
 pub const ERR_NO_NATIVE: &str = "the Aide plugin in DSH Desktop can't run Aide's sessions there: install the one this Aide brings (Connect page, or `aided dsh-bridge prepare`), then restart DSH Desktop; if it is that one already, update DSH Desktop";
 
 /// What a call to the bridge failed with: Go's sentinel errors,
@@ -56,6 +57,8 @@ pub enum BridgeErr {
     TooOld,
     /// `ErrBridgeNoImages`.
     NoImages,
+    /// A bridge before 0.10.0: no steering, no queue.
+    NoQueue,
     /// `ErrBridgeNoNative`.
     NoNative,
     /// `BridgeError`: a refusal the bridge (or DSH behind it) answered
@@ -96,6 +99,7 @@ impl std::fmt::Display for BridgeErr {
             BridgeErr::Offline(why) => f.write_str(&crate::dshbridgeoffline::offline_text(*why)),
             BridgeErr::TooOld => f.write_str(ERR_TOO_OLD),
             BridgeErr::NoImages => f.write_str(ERR_NO_IMAGES),
+            BridgeErr::NoQueue => f.write_str(ERR_NO_QUEUE),
             BridgeErr::NoNative => f.write_str(ERR_NO_NATIVE),
             BridgeErr::Refused { message, .. } => f.write_str(message),
             BridgeErr::Incompatible(r) | BridgeErr::Other(r) => f.write_str(r),
@@ -215,6 +219,31 @@ pub struct From {
     pub address: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub name: String,
+}
+
+/// What a taken-over session has not taken yet (plugin 0.10.0 on).
+#[derive(Deserialize, Default, Debug)]
+#[serde(default)]
+pub struct Queue {
+    #[serde(deserialize_with = "nullable")]
+    pub items: Vec<Queued>,
+    pub running: bool,
+}
+
+#[derive(Deserialize, Default, Debug)]
+#[serde(default)]
+pub struct Queued {
+    pub id: String,
+    #[serde(rename = "requestId")]
+    pub request_id: String,
+    pub text: String,
+    /// What it holds besides words, by DSH's name for it ("image").
+    #[serde(deserialize_with = "nullable")]
+    pub parts: Vec<String>,
+    /// Into the turn that runs, at its next step.
+    pub steering: bool,
+    /// Its text is longer than the plugin says.
+    pub cut: bool,
 }
 
 /// `Send`: one send a session asked for through Aide (its model called
@@ -345,7 +374,10 @@ impl Bridge {
 
     /// `Prompt`: queues text, with images, as the next message in the
     /// session, named by request_id (DSH drops a second one with the same
-    /// id), after setting the model and permission preset sel names.
+    /// id), after setting the model and permission preset sel names; with
+    /// steer, into the turn that runs, where the bridge can. Whether it
+    /// went there.
+    #[allow(clippy::too_many_arguments)]
     pub async fn prompt(
         &mut self,
         wait: Duration,
@@ -354,8 +386,9 @@ impl Bridge {
         text: &str,
         sel: &Selections,
         images: &[Image],
-    ) -> Result<(), BridgeErr> {
-        self.prompt_with_from(wait, session_id, request_id, text, sel, &From::default(), "", images).await
+        steer: bool,
+    ) -> Result<bool, BridgeErr> {
+        self.put(wait, session_id, request_id, text, sel, &From::default(), "", images, steer).await
     }
 
     /// `PromptFrom`: Prompt of a message from an agent: the session's
@@ -387,6 +420,22 @@ impl Bridge {
         message_id: &str,
         images: &[Image],
     ) -> Result<(), BridgeErr> {
+        self.put(wait, session_id, request_id, text, sel, from, message_id, images, false).await.map(|_| ())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn put(
+        &mut self,
+        wait: Duration,
+        session_id: &str,
+        request_id: &str,
+        text: &str,
+        sel: &Selections,
+        from: &From,
+        message_id: &str,
+        images: &[Image],
+        steer: bool,
+    ) -> Result<bool, BridgeErr> {
         let mut p = serde_json::json!({"sessionId": session_id, "requestId": request_id, "text": text});
         if sel.model.is_some() || !sel.permission.is_empty() {
             if !self.hello.has("selections") {
@@ -411,7 +460,41 @@ impl Bridge {
                 p["messageId"] = message_id.into();
             }
         }
-        self.call::<serde_json::Value>(wait, "prompt", p).await.map(|_| ())
+        if steer && self.hello.has("queue") {
+            p["mode"] = "steer".into();
+        }
+        let r = self.call::<serde_json::Value>(wait, "prompt", p).await?;
+        Ok(r.is_some_and(|r| r["mode"] == "steer"))
+    }
+
+    /// What the session has not taken yet. NoQueue from a bridge without
+    /// "queue".
+    pub async fn queue(&mut self, wait: Duration, session_id: &str) -> Result<Queue, BridgeErr> {
+        self.queue_call(wait, "queue", serde_json::json!({"sessionId": session_id})).await
+    }
+
+    /// Changes one of them ("edit" to text, "send" it now, "remove" it):
+    /// the queue as it is then.
+    pub async fn change_queue(
+        &mut self,
+        wait: Duration,
+        session_id: &str,
+        item_id: &str,
+        action: &str,
+        text: &str,
+    ) -> Result<Queue, BridgeErr> {
+        let mut p = serde_json::json!({"sessionId": session_id, "itemId": item_id, "action": action});
+        if action == "edit" {
+            p["text"] = text.into();
+        }
+        self.queue_call(wait, "queueChange", p).await
+    }
+
+    async fn queue_call(&mut self, wait: Duration, method: &str, p: serde_json::Value) -> Result<Queue, BridgeErr> {
+        if !self.hello.has("queue") {
+            return Err(BridgeErr::NoQueue);
+        }
+        Ok(self.call(wait, method, p).await?.unwrap_or_default())
     }
 
     /// `Outbox`: waits up to wait_for for the sessions' sends (none when it

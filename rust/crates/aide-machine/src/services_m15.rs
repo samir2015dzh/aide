@@ -240,6 +240,8 @@ impl MachineAdminService for AdminSvc {
         unary set_dsh_takeover(mv1::SetDSHTakeoverRequest) -> mv1::SetDSHTakeoverResponse => rpc_set_dsh_takeover;
         unary send_dsh_message(mv1::SendDSHMessageRequest) -> mv1::SendDSHMessageResponse => rpc_send_dsh_message;
         unary interrupt_dsh_session(mv1::InterruptDSHSessionRequest) -> mv1::InterruptDSHSessionResponse => rpc_interrupt_dsh_session;
+        unary dsh_session_queue(mv1::DSHSessionQueueRequest) -> mv1::DSHSessionQueueResponse => rpc_dsh_session_queue;
+        unary update_dsh_queue(mv1::UpdateDSHQueueRequest) -> mv1::DSHSessionQueueResponse => rpc_update_dsh_queue;
         unary prepare_dsh_bridge(mv1::PrepareDSHBridgeRequest) -> mv1::PrepareDSHBridgeResponse => rpc_prepare_dsh_bridge;
         unary install_dsh_bridge(mv1::InstallDSHBridgeRequest) -> mv1::InstallDSHBridgeResponse => rpc_install_dsh_bridge;
         unary list_custom_agents(mv1::ListCustomAgentsRequest) -> mv1::ListCustomAgentsResponse => rpc_list_custom_agents;
