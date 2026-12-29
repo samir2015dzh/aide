@@ -33,6 +33,8 @@ pub mod agyfixture;
 mod db;
 mod search;
 mod stats;
+#[cfg(test)]
+mod tests;
 mod transcript;
 mod wire;
 
