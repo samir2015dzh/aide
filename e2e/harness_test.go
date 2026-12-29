@@ -41,14 +41,19 @@ func repoRoot() string {
 // binaries builds aide-relay, aided and aide once per test run, or reuses
 // prebuilt binaries from AIDE_E2E_BIN_DIR when CI compiles them once upfront (#127).
 // AIDE_E2E_AIDED names a Rust aided to run in Go's place (e2e/rust-aided.txt
-// lists the tests it passes).
+// lists the tests it passes), AIDE_E2E_CLI a Rust aide (e2e/rust-cli.txt).
 func binaries(t *testing.T) string {
 	t.Helper()
 	buildOnce.Do(func() {
 		buildErr = buildBinaries()
-		// The Rust aided in the place of Go's (工单 #320 M1.7, opt-in).
-		if rs := os.Getenv("AIDE_E2E_AIDED"); rs != "" && buildErr == nil {
-			binDir, buildErr = withAided(binDir, rs)
+		// The Rust aided and aide in the place of Go's (工单 #320 M1.7 and
+		// C1, opt-in).
+		for _, rs := range []struct{ env, name string }{{"AIDE_E2E_AIDED", "aided"}, {"AIDE_E2E_CLI", "aide"}} {
+			if prog := os.Getenv(rs.env); prog != "" && buildErr == nil {
+				if binDir, buildErr = withProgram(binDir, rs.name, prog); buildErr != nil {
+					buildErr = fmt.Errorf("%s=%q: %w", rs.env, prog, buildErr)
+				}
+			}
 		}
 	})
 	if buildErr != nil {
@@ -83,16 +88,16 @@ func buildBinaries() error {
 	return nil
 }
 
-// withAided is a copy of the bin directory dir with its aided replaced by
-// the program at aided, the Rust aided (工单 #320 M1.7, opt-in): a link to
-// each of dir's programs, and to aided (a copy on Windows, where a link
+// withProgram is a copy of the bin directory dir with its program name
+// replaced by the one at prog, the Rust one (工单 #320, opt-in): a link to
+// each of dir's programs, and to prog (a copy on Windows, where a link
 // needs rights a test hasn't).
-func withAided(dir, aided string) (string, error) {
-	if abs, err := filepath.Abs(aided); err == nil {
-		aided = abs
+func withProgram(dir, name, prog string) (string, error) {
+	if abs, err := filepath.Abs(prog); err == nil {
+		prog = abs
 	}
-	if _, err := os.Stat(aided); err != nil {
-		return "", fmt.Errorf("AIDE_E2E_AIDED=%q: %w", aided, err)
+	if _, err := os.Stat(prog); err != nil {
+		return "", err
 	}
 	out, err := os.MkdirTemp("", "aide-e2e-bin-rust")
 	if err != nil {
@@ -114,8 +119,8 @@ func withAided(dir, aided string) (string, error) {
 	}
 	for _, e := range entries {
 		from := filepath.Join(dir, e.Name())
-		if e.Name() == "aided"+exe {
-			from = aided
+		if e.Name() == name+exe {
+			from = prog
 		}
 		if err := link(from, filepath.Join(out, e.Name())); err != nil {
 			return "", err
