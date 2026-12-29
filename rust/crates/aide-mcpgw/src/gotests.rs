@@ -446,7 +446,12 @@ async fn a_revoked_agent_ends_its_connection() {
     let c = f.g.db.get_connection(&conn.id).unwrap().unwrap();
     assert_eq!((c.state.as_str(), c.sealed_key.is_none()), (STATE_REVOKED, true));
     assert_eq!(f.rpc(&token, "", &[], r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#).await.status, 401);
-    assert!(f.relay.revoked.lock().unwrap().contains(&conn.grant_id));
+    // The connection is recorded ended before its grant is revoked at the
+    // relay (工单 #239 G-03), so that comes a moment later.
+    eventually("the revoked agent's grant to be revoked at the relay", || {
+        f.relay.revoked.lock().unwrap().contains(&conn.grant_id)
+    })
+    .await;
 }
 
 /// `TestG239CloseWaitsForARevokedAgentsEnd`: the connection a revocation
