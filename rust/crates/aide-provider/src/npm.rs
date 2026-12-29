@@ -1,20 +1,15 @@
 //! `NPMLatest` (update.go): the version npm's registry tags latest for a
 //! package, the channel Claude Code's and Codex's own updaters read
 //! (工单 #178). One GET over HTTP/1.1 (TLS for https), through the proxy
-//! the environment names as Go's `http.DefaultClient` does
-//! (HTTPS_PROXY / HTTP_PROXY, NO_PROXY; an http:// proxy).
+//! the environment names as Go's `http.DefaultClient` does.
 
-use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use aide_base::gourl::Url;
-use aide_base::proxy::Proxy;
 use http_body_util::{BodyExt, Full};
 use hyper::body::Bytes;
 use hyper_util::rt::TokioIo;
 use serde::Deserialize;
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
-use tokio::net::TcpStream;
 
 use crate::Error;
 
@@ -76,9 +71,6 @@ fn path_escape(s: &str) -> String {
     out
 }
 
-trait Io: AsyncRead + AsyncWrite + Send + Unpin {}
-impl<T: AsyncRead + AsyncWrite + Send + Unpin> Io for T {}
-
 /// GETs url: its status and at most MAX_BODY of its body; none but a
 /// 200's.
 async fn get(url: &str) -> Result<(u16, Vec<u8>), String> {
@@ -117,26 +109,8 @@ pub(crate) async fn request(
         "" => 80,
         p => p.parse::<u16>().map_err(|_| format!("invalid port {p:?}"))?,
     };
-    let proxy = aide_base::proxy::for_host(https, &host, port);
-    let mut uri = u.request_uri();
-    let stream: Box<dyn Io> = match &proxy {
-        None => {
-            let tcp = TcpStream::connect((host.as_str(), port)).await.map_err(|e| format!("dial tcp: {e}"))?;
-            if https { Box::new(tls(tcp, &host).await?) } else { Box::new(tcp) }
-        }
-        Some(p) => {
-            let mut tcp = TcpStream::connect((p.host.as_str(), p.port))
-                .await
-                .map_err(|e| format!("proxyconnect tcp: dial tcp: {e}"))?;
-            if https {
-                connect_tunnel(&mut tcp, &host, port, p).await?;
-                Box::new(tls(tcp, &host).await?)
-            } else {
-                uri = url.to_string(); // a proxy is asked the whole URL
-                Box::new(tcp)
-            }
-        }
-    };
+    let (stream, proxy) = aide_net::for_request(https, &host, port, TIMEOUT).await.map_err(|e| e.to_string())?;
+    let uri = if proxy.is_some() { url.to_string() } else { u.request_uri() }; // a proxy is asked the whole URL
     let (mut send, conn) =
         hyper::client::conn::http1::handshake(TokioIo::new(stream)).await.map_err(|e| e.to_string())?;
     tokio::spawn(async move {
@@ -150,10 +124,8 @@ pub(crate) async fn request(
     for (k, v) in headers {
         req = req.header(*k, *v);
     }
-    if let (Some(p), false) = (&proxy, https)
-        && let Some(auth) = &p.auth
-    {
-        req = req.header(hyper::header::PROXY_AUTHORIZATION, auth.as_str());
+    if let Some(auth) = proxy.and_then(|p| p.auth()) {
+        req = req.header(hyper::header::PROXY_AUTHORIZATION, auth);
     }
     let req = req.body(Full::new(Bytes::from(body))).map_err(|e| e.to_string())?;
     let res = send.send_request(req).await.map_err(|e| e.to_string())?;
@@ -177,53 +149,10 @@ pub(crate) async fn request(
     Ok(Response { status, content_type, body: out })
 }
 
-/// Asks the proxy for a tunnel to host:port (CONNECT).
-async fn connect_tunnel(tcp: &mut TcpStream, host: &str, port: u16, p: &Proxy) -> Result<(), String> {
-    let target = if host.contains(':') { format!("[{host}]:{port}") } else { format!("{host}:{port}") };
-    let mut req = format!("CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n");
-    if let Some(a) = &p.auth {
-        req.push_str(&format!("Proxy-Authorization: {a}\r\n"));
-    }
-    req.push_str("\r\n");
-    tcp.write_all(req.as_bytes()).await.map_err(|e| format!("proxyconnect: {e}"))?;
-    let mut head = Vec::new();
-    let mut b = [0u8; 1];
-    while !head.ends_with(b"\r\n\r\n") {
-        if head.len() > 16 << 10 || tcp.read(&mut b).await.map_err(|e| format!("proxyconnect: {e}"))? == 0 {
-            return Err("proxyconnect: the proxy closed the connection".into());
-        }
-        head.push(b[0]);
-    }
-    let line = String::from_utf8_lossy(&head);
-    let status = line.split_whitespace().nth(1).unwrap_or("");
-    if status != "200" {
-        return Err(format!("proxyconnect: {}", line.lines().next().unwrap_or("").trim()));
-    }
-    Ok(())
-}
-
-async fn tls(tcp: TcpStream, host: &str) -> Result<tokio_rustls::client::TlsStream<TcpStream>, String> {
-    let name = rustls::pki_types::ServerName::try_from(host.to_string()).map_err(|e| e.to_string())?;
-    tokio_rustls::TlsConnector::from(tls_config()).connect(name, tcp).await.map_err(|e| format!("tls: {e}"))
-}
-
-fn tls_config() -> Arc<rustls::ClientConfig> {
-    static CFG: OnceLock<Arc<rustls::ClientConfig>> = OnceLock::new();
-    CFG.get_or_init(|| {
-        let roots = rustls::RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() };
-        let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-        let cfg = rustls::ClientConfig::builder_with_provider(provider)
-            .with_safe_default_protocol_versions()
-            .expect("TLS versions")
-            .with_root_certificates(roots)
-            .with_no_client_auth();
-        Arc::new(cfg)
-    })
-    .clone()
-}
-
 #[cfg(test)]
 mod tests {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
     use super::*;
 
     #[test]

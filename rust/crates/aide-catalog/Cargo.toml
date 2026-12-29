@@ -9,6 +9,7 @@ description = "The official ACP Registry's agents and the open model catalog (Go
 
 [dependencies]
 aide-base = { path = "../aide-base" }
+aide-net = { path = "../aide-net" }
 aide-provider = { path = "../aide-provider" }
 bytes = "1"
 # Registry downloads: .tar.bz2 (a pure-Rust decoder), .tar.gz and .zip.
@@ -20,15 +21,12 @@ hyper = { version = "1", features = ["client", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 jiff = { version = "0.2", default-features = false, features = ["std"] }
 regex = "1"
-rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12", "logging"] }
 serde.workspace = true
 serde_json = { workspace = true, features = ["raw_value"] }
 sha2 = "0.10"
 tar = { version = "0.4", default-features = false }
 tempfile = "3.27.0"
 tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "rt", "sync", "time"] }
-tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs", "tls12", "logging"] }
-webpki-roots = "1.0.12"
 zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2"] }
 
 [dev-dependencies]
