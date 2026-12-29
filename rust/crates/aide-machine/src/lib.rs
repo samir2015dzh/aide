@@ -97,7 +97,6 @@ mod pending_m53;
 mod services_m15;
 // M1.5: the stand-ins later batches replace.
 mod pending_m33;
-mod pending_m52;
 // M1.6
 mod drafts;
 mod outputs;
@@ -105,6 +104,9 @@ mod services_m16;
 mod shown;
 // M1.6b
 mod agentsteady;
+// M5.2
+mod agysessions;
+mod services_m52;
 
 pub use checks::{AGENTS_FRESH, AGENTS_ONCE, Checked, wait_checked};
 pub use config::{
