@@ -62,6 +62,11 @@ pub(crate) struct Acc {
     pub(crate) acct_reads: HashMap<String, crate::accountusage::AccountRead>,
     pub(crate) acct_no_usage: HashMap<String, bool>,
     pub(crate) acct_round: bool,
+    /// Tests' `accountReadGap` and `accountOutEvery`.
+    #[cfg(test)]
+    pub(crate) acct_gap: Option<std::time::Duration>,
+    #[cfg(test)]
+    pub(crate) acct_out_every: Option<std::time::Duration>,
 
     // agentlogin.go
     /// `logins`: the sign-ins from Aide, by agent.

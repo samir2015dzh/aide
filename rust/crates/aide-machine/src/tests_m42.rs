@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 use aide_proto::aide::machine::v1::{
-    AgentAccountLabel, AgentAccountSignIn, ChangeAgentAccountRequest, change_agent_account_request::Change,
+    AgentAccountLabel, AgentAccountSignIn, AgentStatus, ChangeAgentAccountRequest, change_agent_account_request::Change,
 };
 use aide_proto::aide::session::v1::FailureKind;
 use aide_provider::claude::{CACHE_NONE, CLI_SESSION_ONLY, Usage, Window};
@@ -15,6 +15,7 @@ use crate::Machine;
 use crate::agentaccounts::{account_dir, account_key, login_command};
 use crate::claudeusage::{CacheUsageSource, CliUsageSource, Sources, UsageFuture, UsageSource, fetched_at};
 use crate::machine::{Providers, test_machine, test_machine_with};
+use crate::sessions::tests_m16::wait_for;
 
 /// A coding agent that takes an account folder (Antigravity's, Codex's).
 #[derive(Default)]
@@ -205,8 +206,11 @@ async fn stale_check_not_taken() {
     assert!(!n.still(&c2));
 }
 
-#[test]
-fn account_dirs_and_commands() {
+/// TestCodexAccountSignsInByCommand (工单 #191): Codex is not signed in from
+/// Aide; an account of it says the command the owner runs on the machine,
+/// with its folder.
+#[tokio::test]
+async fn account_dirs_and_commands() {
     let root = std::path::Path::new("/data/accounts");
     assert!(account_dir(root, "codex", "0123456789abcdef").is_ok());
     for (agent, id) in [
@@ -222,13 +226,16 @@ fn account_dirs_and_commands() {
     assert_eq!(login_command("codex", "C:\\a'b", "windows"), "$env:CODEX_HOME='C:\\a''b'; codex login");
     assert_eq!(login_command("claude", "/a", "linux"), "");
     assert_eq!(login_command("codex", "", "linux"), "");
+    let (_dir, n) = test_machine();
+    let e = n.start_agent_login_to("codex", "", false, "", false).await.unwrap_err();
+    assert_eq!(e.code, connectrpc::ErrorCode::Unimplemented, "Codex's sign-in from Aide: {e}");
 }
 
 /// The usage endpoint, answering in turn (the last one again after).
 #[derive(Default)]
-struct FakeUsage {
-    out: Mutex<Vec<Usage>>,
-    calls: Mutex<usize>,
+pub(crate) struct FakeUsage {
+    pub(crate) out: Mutex<Vec<Usage>>,
+    pub(crate) calls: Mutex<usize>,
 }
 
 impl UsageSource for FakeUsage {
@@ -242,8 +249,8 @@ impl UsageSource for FakeUsage {
 }
 
 #[derive(Default)]
-struct FakeCache {
-    out: Mutex<Usage>,
+pub(crate) struct FakeCache {
+    pub(crate) out: Mutex<Usage>,
 }
 
 impl CacheUsageSource for FakeCache {
@@ -253,9 +260,9 @@ impl CacheUsageSource for FakeCache {
 }
 
 #[derive(Default)]
-struct FakeCli {
-    out: Mutex<Usage>,
-    calls: Mutex<usize>,
+pub(crate) struct FakeCli {
+    pub(crate) out: Mutex<Usage>,
+    pub(crate) calls: Mutex<usize>,
 }
 
 impl CliUsageSource for FakeCli {
@@ -462,4 +469,310 @@ async fn sign_in_kept_for_its_account() {
     let acc = n.acc();
     let s = acc.accounts["antigravity"].list[0].seen.clone().unwrap();
     assert_eq!(s.sign_in, AgentAccountSignIn::AGENT_ACCOUNT_SIGN_IN_SIGNED_OUT as i32);
+}
+
+/// TestStatusAttachesUsage: the first status has a reading fetched, and
+/// shows it once there; within USAGE_EVERY no other is, however often the
+/// status is read.
+#[tokio::test]
+async fn status_attaches_usage() {
+    let (_dir, n) = with_claude().await;
+    let api = Arc::new(FakeUsage::default());
+    let five = Window { resets_at: Some(SystemTime::now() + Duration::from_secs(3600)), ..win("five_hour", 20.0) };
+    *api.out.lock().unwrap() = vec![Usage {
+        windows: vec![five, win("seven_day", 59.0)],
+        fetched_at: Some(SystemTime::now()),
+        ..Default::default()
+    }];
+    *n.m4_2.sources.lock().unwrap() = Sources { src: Some(api.clone()), ..Default::default() };
+    let mut u = None;
+    wait_for("the usage on Claude Code's row", || {
+        u = row(&n, "claude").and_then(|a| a.usage.into_option());
+        u.is_some()
+    })
+    .await;
+    let u = u.unwrap();
+    assert!(u.windows.len() == 2 && u.windows[0].key == "five_hour" && u.unavailable.is_empty(), "{u:?}");
+    for _ in 0..5 {
+        n.status();
+    }
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    assert_eq!(*api.calls.lock().unwrap(), 1, "fetched again within USAGE_EVERY");
+}
+
+/// `openTestMachine`: a machine whose Claude Code is not found, listed all
+/// the same.
+async fn with_claude() -> (tempfile::TempDir, Arc<Machine>) {
+    let claude = aide_provider::claude::Provider { binary: "/nonexistent/claude".into(), ..Default::default() };
+    let mut p = Providers::new();
+    p.insert("claude".into(), Arc::new(claude));
+    let (dir, n) = test_machine_with(p);
+    n.discover_all().await;
+    (dir, n)
+}
+
+/// An agent's row in the status.
+fn row(n: &Arc<Machine>, agent: &str) -> Option<AgentStatus> {
+    n.status().agents.into_iter().find(|a| a.name == agent)
+}
+
+/// TestUsageThroughClaudeCode (工单 #86): plan usage first through Claude
+/// Code signed in here: its reading is the one shown, the endpoint not
+/// asked; answering without a reading keeps the last one, stale, and the
+/// endpoint is still not asked; a version without /usage outside a terminal
+/// falls back to the endpoint, and is not asked again; the last good
+/// reading outlives a restart, stale.
+#[tokio::test]
+async fn usage_through_claude_code() {
+    let (_dir, n) = test_machine();
+    let info = Info {
+        name: "claude".into(),
+        available: true,
+        logged_in: true,
+        binary: "/opt/claude".into(),
+        version: "2.1.300".into(),
+        ..Default::default()
+    };
+    n.mu.lock().unwrap().infos.insert("claude".into(), info);
+    let reading = |w: Vec<Window>| Usage { windows: w, fetched_at: Some(SystemTime::now()), ..Default::default() };
+    let api = Arc::new(FakeUsage::default());
+    *api.out.lock().unwrap() = vec![reading(vec![win("five_hour", 1.0)])];
+    let cli = Arc::new(FakeCli::default());
+    *cli.out.lock().unwrap() = reading(vec![win("five_hour", 20.0), win("seven_day", 59.0)]);
+    *n.m4_2.sources.lock().unwrap() = Sources { src: Some(api.clone()), cli: Some(cli.clone()), cache: None };
+    let again = async || {
+        n.acc().usage_fetch = true; // no status meanwhile starts one of its own
+        n.refresh_usage().await;
+        n.acc().usage.clone().unwrap()
+    };
+    let asked = || *api.calls.lock().unwrap();
+
+    let u = again().await;
+    assert!(
+        u.source == "claude_code" && !u.stale && u.windows.len() == 2 && u.windows[0].utilization == 20.0,
+        "through Claude Code: {u:?}"
+    );
+    assert_eq!(asked(), 0, "the endpoint was asked though Claude Code answered");
+
+    *cli.out.lock().unwrap() = Usage {
+        unavailable: aide_provider::claude::CLI_NO_READING.into(),
+        detail: "claude -p /usage: no plan usage in its answer".into(),
+        fetched_at: Some(SystemTime::now()),
+        ..Default::default()
+    };
+    let u = again().await;
+    assert!(
+        u.stale && u.windows.len() == 2 && u.windows[0].utilization == 20.0 && u.fetched_at.is_set(),
+        "no reading: {u:?}, want the last one, stale, with when it was read"
+    );
+    assert_eq!(asked(), 0, "the endpoint was asked after Claude Code had no reading");
+
+    // A restart: the last good reading is there at once, stale.
+    n.acc().usage = None;
+    n.load_usage_sources();
+    let u = n.acc().usage.clone().expect("nothing after a restart");
+    assert!(u.stale && u.windows.len() == 2 && u.windows[0].utilization == 20.0, "after a restart: {u:?}");
+
+    *cli.out.lock().unwrap() = Usage {
+        unavailable: aide_provider::claude::CLI_UNSUPPORTED.into(),
+        fetched_at: Some(SystemTime::now()),
+        ..Default::default()
+    };
+    let u = again().await;
+    assert!(u.source == "api" && !u.stale && u.windows[0].utilization == 1.0, "fallback: {u:?}");
+    let calls = *cli.calls.lock().unwrap();
+    again().await;
+    assert_eq!(*cli.calls.lock().unwrap(), calls, "a Claude Code without /usage was asked again");
+    assert_eq!(asked(), 2);
+}
+
+/// `askingAgent`: an agent whose check answers its plan usage when the
+/// check may ask it, and says whether it was.
+struct AskingAgent {
+    name: &'static str,
+    usage: PlanUsage,
+    asked: Mutex<Vec<bool>>,
+}
+
+impl AskingAgent {
+    fn new(name: &'static str, plan: &str, windows: Vec<Window>) -> Arc<AskingAgent> {
+        let usage = PlanUsage { plan: plan.into(), at: Some(SystemTime::now()), windows, ..Default::default() };
+        Arc::new(AskingAgent { name, usage, asked: Mutex::default() })
+    }
+}
+
+#[async_trait::async_trait]
+impl Provider for AskingAgent {
+    fn name(&self) -> String {
+        self.name.into()
+    }
+    async fn discover(&self, c: aide_provider::Check) -> Info {
+        let asked = c.ask_usage && c.on_purpose;
+        self.asked.lock().unwrap().push(asked);
+        Info {
+            name: self.name.into(),
+            available: true,
+            logged_in: true,
+            version: "1.0.0".into(),
+            plan_usage: asked.then(|| self.usage.clone()),
+            ..Default::default()
+        }
+    }
+    async fn start(&self, _spec: StartSpec) -> Result<Started, aide_provider::Error> {
+        Err(aide_provider::Error::new("not here"))
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+/// The machine of dir with this agent, reading plan usage (nothing of this
+/// computer's) or not.
+fn asking(dir: &std::path::Path, a: &Arc<AskingAgent>, reads: bool) -> Arc<Machine> {
+    let mut p = Providers::new();
+    p.insert(a.name.into(), a.clone() as Arc<dyn Provider>);
+    let n = Machine::open_for_test(crate::Config {
+        data_dir: dir.to_path_buf(),
+        log: Some(Arc::new(|_, _, _| {})),
+        providers: p,
+        ..Default::default()
+    })
+    .unwrap()
+    .shared();
+    if reads {
+        *n.m4_2.sources.lock().unwrap() = Sources { src: Some(Arc::new(FakeUsage::default())), ..Default::default() };
+        n.load_usage_sources();
+    }
+    n
+}
+
+fn checked(n: &Machine, agent: &str, u: PlanUsage) {
+    n.checked_usage(&n.account_now(agent), &Info { plan_usage: Some(u), ..Default::default() });
+}
+
+/// TestCheckedClaudeUsage (工单 #143): what Claude Code's check answered of
+/// its plan usage is taken as the reading: the status says it with its
+/// source, and the next refresh waits its quarter of an hour from it. An
+/// answer older than the reading held, or one without windows, changes
+/// nothing.
+#[tokio::test]
+async fn checked_claude_usage() {
+    let (_dir, n) = with_claude().await;
+    let api = Arc::new(FakeUsage::default());
+    *api.out.lock().unwrap() =
+        vec![Usage { windows: vec![win("five_hour", 1.0)], fetched_at: Some(SystemTime::now()), ..Default::default() }];
+    *n.m4_2.sources.lock().unwrap() = Sources { src: Some(api.clone()), ..Default::default() };
+    let at = SystemTime::now();
+    let five = Window { resets_at: Some(at + Duration::from_secs(3600)), ..win("five_hour", 39.0) };
+    let windows = vec![five, win("seven_day", 64.0)];
+    checked(&n, "claude", PlanUsage { plan: "max".into(), at: Some(at), windows, ..Default::default() });
+    let usage = || row(&n, "claude").and_then(|a| a.usage.into_option());
+    let u = usage().expect("no usage");
+    assert!(
+        u.source == "claude_code_check"
+            && u.plan == "max"
+            && u.windows.len() == 2
+            && u.windows[0].utilization == 39.0
+            && !u.stale,
+        "{u:?}"
+    );
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    assert_eq!(*api.calls.lock().unwrap(), 0, "the endpoint asked past a fresh reading");
+    let older = PlanUsage {
+        at: Some(at - Duration::from_secs(60)),
+        windows: vec![win("five_hour", 5.0)],
+        ..Default::default()
+    };
+    checked(&n, "claude", older);
+    let none = PlanUsage { at: Some(SystemTime::now()), unavailable: USAGE_NONE.into(), ..Default::default() };
+    checked(&n, "claude", none);
+    let u = usage().unwrap();
+    assert!(u.windows[0].utilization == 39.0 && u.unavailable.is_empty(), "changed by an older or empty answer: {u:?}");
+}
+
+/// TestCheckedAgentUsage (工单 #143): Codex's plan usage is what its checks
+/// answered: unset until one with windows; a failed ask keeps the last,
+/// stale; one with no window clears it; kept across a restart, stale until
+/// asked again.
+#[tokio::test]
+async fn checked_agent_usage() {
+    let dir = tempfile::tempdir().unwrap();
+    let codex = AskingAgent::new("codex", "pro", vec![win("seven_day", 61.0)]);
+    let n = asking(dir.path(), &codex, true);
+    let failed =
+        |detail: &str| PlanUsage { unavailable: USAGE_FAILED.into(), detail: detail.into(), ..Default::default() };
+    checked(&n, "codex", failed(""));
+    n.discover_all().await; // passive, its first: on purpose once, and asked
+    assert_eq!(*codex.asked.lock().unwrap(), [true]);
+    let usage = |n: &Arc<Machine>| row(n, "codex").and_then(|a| a.usage.into_option());
+    let u = usage(&n).expect("no usage");
+    assert!(
+        u.source == "codex_check"
+            && u.plan == "pro"
+            && u.windows.len() == 1
+            && u.windows[0].key == "seven_day"
+            && !u.stale,
+        "{u:?}"
+    );
+    n.discover_all().await; // passive, a version asked before: not asked
+    assert_eq!(*codex.asked.lock().unwrap(), [true, false], "asked passively");
+    checked(&n, "codex", failed("codex account/rateLimits/read: timed out"));
+    let u = usage(&n).unwrap();
+    assert!(u.stale && u.windows[0].utilization == 61.0 && !u.detail.is_empty(), "after a failed ask: {u:?}");
+    n.close();
+
+    let n = asking(dir.path(), &codex, true);
+    let u = n.acc().agent_usage.get("codex").cloned().expect("not kept across a restart");
+    assert!(u.stale && u.windows[0].utilization == 61.0, "kept across a restart: {u:?}");
+    checked(&n, "codex", PlanUsage { unavailable: USAGE_NONE.into(), ..Default::default() });
+    n.discover_all().await;
+    assert_eq!(usage(&n), None, "after an answer with no window");
+    n.close();
+    let n = asking(dir.path(), &codex, true);
+    assert_eq!(n.acc().agent_usage.get("codex"), None, "a cleared reading came back");
+    n.close();
+}
+
+/// TestCheckAsksUsageOnlyWhenRead: a machine that does not read plan usage
+/// (aided's switch off) does not ask an agent's check for it.
+#[tokio::test]
+async fn check_asks_usage_only_when_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let codex = AskingAgent::new("codex", "", Vec::new());
+    let n = asking(dir.path(), &codex, false);
+    let mut done = n.check_agents_on_purpose();
+    done.wait_for(|d| *d).await.unwrap();
+    assert_eq!(*codex.asked.lock().unwrap(), [false]);
+    assert!(!row(&n, "codex").unwrap().usage.is_set());
+    n.close();
+}
+
+/// TestUsageSources (工单 #86): plan usage is read for the agents with a
+/// usage source: what another agent's check answers of it is not kept.
+#[tokio::test]
+async fn usage_sources() {
+    assert_eq!(crate::claudeusage::USAGE_SOURCES, ["claude", "codex", "antigravity"]);
+    let dir = tempfile::tempdir().unwrap();
+    let n = asking(dir.path(), &AskingAgent::new("codex", "", Vec::new()), true);
+    let u = PlanUsage { at: Some(SystemTime::now()), windows: vec![win("five_hour", 9.0)], ..Default::default() };
+    checked(&n, "gemini", u);
+    assert_eq!(n.acc().agent_usage.get("gemini"), None, "kept for an agent with no usage source");
+    n.close();
+}
+
+/// TestAntigravityCheckedUsage (工单 #185): Antigravity's plan usage is what
+/// its checks answer, as Codex's; each window keeps the group of models it
+/// is of.
+#[tokio::test]
+async fn antigravity_checked_usage() {
+    let dir = tempfile::tempdir().unwrap();
+    let group = |label: &str, used: f64| Window { label: label.into(), ..win("seven_day", used) };
+    let windows = vec![group("Gemini Models", 9.0), group("Claude and GPT models", 0.0)];
+    let n = asking(dir.path(), &AskingAgent::new("antigravity", "Google AI Pro", windows), true);
+    n.discover_all().await;
+    let u = row(&n, "antigravity").and_then(|a| a.usage.into_option()).expect("no usage");
+    let labels: Vec<&str> = u.windows.iter().map(|w| w.label.as_str()).collect();
+    assert!(u.source == "antigravity_check" && u.plan == "Google AI Pro", "{u:?}");
+    assert_eq!(labels, ["Gemini Models", "Claude and GPT models"]);
+    n.close();
 }

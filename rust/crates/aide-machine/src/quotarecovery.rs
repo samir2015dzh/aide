@@ -51,13 +51,13 @@ pub(crate) struct Qr {
     pub(crate) resume_turn: HashMap<String, u32>,
     /// The wall clock, and how long a resume's timer waits at most before
     /// it looks again (tests).
-    pub(crate) now: Option<fn() -> SystemTime>,
+    pub(crate) now: Option<Arc<dyn Fn() -> SystemTime + Send + Sync>>,
     pub(crate) look: Option<Duration>,
 }
 
 impl Qr {
     fn clock(&self) -> SystemTime {
-        self.now.map_or_else(SystemTime::now, |f| f())
+        self.now.as_ref().map_or_else(SystemTime::now, |f| f())
     }
 }
 
