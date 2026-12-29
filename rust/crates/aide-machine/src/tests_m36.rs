@@ -881,3 +881,6 @@ async fn crash_news() {
         "news of the crashed turn: {n:?}"
     );
 }
+
+#[path = "acks_tests.rs"]
+mod acks_tests;
