@@ -3,6 +3,7 @@
 //! `machine`, [`MachineHost`]): nothing of it runs in this crate, and with
 //! none this device is one that cannot run agents (`errNoLocalMachine`).
 
+use aide_cli::public::hostname;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -199,24 +200,5 @@ impl Owner {
     /// Logs what a stopped run of the machine said (go_text of it).
     pub(crate) fn warn_err(&self, msg: &str, e: &crate::Error) {
         self.warn(msg, &[("err", go_text(e))]);
-    }
-}
-
-/// `os.Hostname()`.
-pub(crate) fn hostname() -> String {
-    #[cfg(unix)]
-    {
-        let mut buf = [0u8; 256];
-        // SAFETY: gethostname writes at most buf.len() bytes into buf.
-        let r = unsafe { libc::gethostname(buf.as_mut_ptr().cast(), buf.len()) };
-        if r == 0 {
-            let n = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
-            return String::from_utf8_lossy(&buf[..n]).into_owned();
-        }
-        String::new()
-    }
-    #[cfg(not(unix))]
-    {
-        std::env::var("COMPUTERNAME").unwrap_or_default()
     }
 }

@@ -7,9 +7,9 @@ use std::io::Read;
 
 use aide_machine::{ConfigChange, ConfigError, ConfigFile, ConfigResult, control_request};
 
-use crate::cli::{Args, Cmd, Ctx, Fail, Flag};
 use crate::project::go;
 use crate::{machine_dir, open_machine, rt};
+use aide_cli::cobra::{Args, Cmd, Ctx, Fail, Flag};
 
 /// `configHeader`: what opens an exported file.
 const CONFIG_HEADER: &str = "# This machine's Aide configuration (aided config export).
@@ -246,13 +246,13 @@ pub fn config_command() -> Cmd {
         "This machine's configuration as a file: projects, workspace roots, agent defaults, custom agents",
     )
     .persistent(Flag::str("output", default, "text or json").short('o'))
-    .sub(
+    .child(
         Cmd::new("export", "Print this machine's configuration as YAML, for a version control repository (no secrets)")
             .example("  aided config export > aide-machine.yaml\n  aided config apply -f aide-machine.yaml --dry-run")
             .args(Args::None)
             .run(export),
     )
-    .sub(
+    .child(
         Cmd::new(
             "apply -f <file>",
             "Make this machine's projects and workspace roots what the file says (again and again: the same result)",

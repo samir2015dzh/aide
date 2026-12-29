@@ -3,7 +3,6 @@
 //! role, with the commands that set them up. The same flags, texts, exit
 //! codes and files as the Go aided.
 
-mod cli;
 mod config;
 mod dshbridge;
 mod erase;
@@ -19,12 +18,12 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
+use aide_cli::cobra::{self, Args, Cmd, Ctx, Fail, Flag};
 use aide_machine::{Check, CheckAgent, Config, Machine, Providers, control_request};
 use aide_provider::Provider;
 use aide_sys::service;
 use tokio_util::sync::CancellationToken;
 
-use cli::{Args, Cmd, Ctx, Fail, Flag};
 use logfile::{log_hint, logger, open_log_file};
 
 /// The runtime every command's async work runs on.
@@ -742,15 +741,17 @@ service on Linux (with lingering, so it starts at boot with nobody logged
 in), a LaunchAgent on macOS, a Task Scheduler logon task on Windows.
 \"aided login\" installs it.",
         )
-        .sub(Cmd::new("status", "Whether the service runs, starts at boot, and where its log is").args(Args::None).run(
-            |ctx| {
-                if !service_line(&data_dir(ctx), false) {
-                    return Err(Fail::Exit(1));
-                }
-                Ok(())
-            },
-        ))
-        .sub(
+        .child(
+            Cmd::new("status", "Whether the service runs, starts at boot, and where its log is").args(Args::None).run(
+                |ctx| {
+                    if !service_line(&data_dir(ctx), false) {
+                        return Err(Fail::Exit(1));
+                    }
+                    Ok(())
+                },
+            ),
+        )
+        .child(
             Cmd::new("install", "Install and start the service (again)")
                 .args(Args::None)
                 .flag(Flag::bool("owner", "also run the owner role").hidden())
@@ -761,12 +762,12 @@ in), a LaunchAgent on macOS, a Task Scheduler logon task on Windows.
                     Ok(())
                 }),
         )
-        .sub(Cmd::new("restart", "Restart the service (after an update)").args(Args::None).run(|_| {
+        .child(Cmd::new("restart", "Restart the service (after an update)").args(Args::None).run(|_| {
             service::restart()?;
             println!("✓ Restarted");
             Ok(())
         }))
-        .sub(
+        .child(
             Cmd::new("uninstall", "Stop the service and stop starting it; the login and projects stay")
                 .args(Args::None)
                 .run(|_| {
@@ -791,7 +792,7 @@ Aide also updates itself when no session is running, unless
         .flag(Flag::bool("check", "only say whether a newer version exists"))
         .flag(Flag::bool("yes", "update without asking, even when that stops a session"))
         .run(|_| Err(Fail::Msg(update::NOT_PORTED.into())))
-        .sub(Cmd::new("auto [on|off]", "Turn automatic updates on or off, or say which").args(Args::Max(1)).run(
+        .child(Cmd::new("auto [on|off]", "Turn automatic updates on or off, or say which").args(Args::Max(1)).run(
             |ctx| {
                 let s = update::auto(&data_dir(ctx), &ctx.args.join("")).map_err(Fail::Msg)?;
                 print!("{s}");
@@ -868,22 +869,22 @@ A computer that runs no coding agents can approve instead: aided device.",
         )
         .persistent(Flag::str("data-dir", aide_base::paths::data_dir(), "data directory"))
         .persistent(Flag::bool("verbose", "debug logging").short('v'))
-        .sub(erase::erase_command())
-        .sub(erase::uninstall_command())
-        .sub(dshbridge::dsh_bridge_command())
-        .sub(run_command())
-        .sub(login_command())
-        .sub(
+        .child(erase::erase_command())
+        .child(erase::uninstall_command())
+        .child(dshbridge::dsh_bridge_command())
+        .child(run_command())
+        .child(login_command())
+        .child(
             Cmd::new("doctor", "Check this machine's setup, and say what to fix")
                 .long("Check the login, the coding agents, the background service and the connection to the server. It exits 1 when something needs fixing, and says how.")
                 .args(Args::None)
                 .run(doctor),
         )
-        .sub(Cmd::new("status", "Show this machine: its name, whether it is connected, the service and its projects").args(Args::None).run(status))
-        .sub(Cmd::new("audit-verify", "Verify the tamper-evident audit log").run(audit_verify))
-        .sub(service_command())
-        .sub(update_command())
-        .sub(Cmd::new("spawn-helper", "").hidden().args(Args::None).run(|_| {
+        .child(Cmd::new("status", "Show this machine: its name, whether it is connected, the service and its projects").args(Args::None).run(status))
+        .child(Cmd::new("audit-verify", "Verify the tamper-evident audit log").run(audit_verify))
+        .child(service_command())
+        .child(update_command())
+        .child(Cmd::new("spawn-helper", "").hidden().args(Args::None).run(|_| {
             #[cfg(unix)]
             {
                 use std::os::fd::FromRawFd;
@@ -895,10 +896,10 @@ A computer that runs no coding agents can approve instead: aided device.",
             #[cfg(not(unix))]
             Err(Fail::Msg("spawn-helper is for macOS".into()))
         }))
-        .sub(Cmd::new("message-mcp", "").hidden().args(Args::None).run(|_| {
+        .child(Cmd::new("message-mcp", "").hidden().args(Args::None).run(|_| {
             rt().block_on(aide_machine::messagemcp::serve_message_mcp()).map_err(Fail::Msg)
         }))
-        .sub(Cmd::new("user-path add|remove <dir>", "").hidden().args(Args::Exact(2)).run(|ctx| {
+        .child(Cmd::new("user-path add|remove <dir>", "").hidden().args(Args::Exact(2)).run(|ctx| {
             let (op, dir) = (ctx.args[0].clone(), ctx.args[1].clone());
             if op != "add" && op != "remove" {
                 return Err(Fail::Msg(format!("user-path: add or remove, not {op:?}")));
@@ -906,22 +907,23 @@ A computer that runs no coding agents can approve instead: aided device.",
             aide_proc::shellenv::on_user_path(&dir, op == "add")?;
             Ok(())
         }))
-        .sub(Cmd::new("completion", "Generate the autocompletion script for the specified shell").run(|_| {
+        .child(Cmd::new("completion", "Generate the autocompletion script for the specified shell").run(|_| {
             Err(Fail::Msg("shell completion is not in this aided yet".into()))
         }))
-        .sub(project::project_command())
-        .sub(project::roots_command())
-        .sub(config::config_command())
-        .sub(Cmd::new("version", "Print the version").args(Args::None).run(|_| {
+        .child(project::project_command())
+        .child(project::roots_command())
+        .child(config::config_command())
+        .child(Cmd::new("version", "Print the version").args(Args::None).run(|_| {
             println!("{}", aide_cli::VERSION);
             Ok(())
         }))
+        .with_help()
 }
 
 fn main() {
     let _guard = rt().enter();
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let code = cli::execute(&root_command(), &args);
+    let code = cobra::execute(&root_command(), &args);
     std::process::exit(code);
 }
 

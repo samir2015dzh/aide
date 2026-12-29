@@ -12,7 +12,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use aide_cli::json::Json;
+use crate::json::Json;
 
 /// `keep`: how long a conversation stays recorded after its last start.
 const KEEP: Duration = Duration::from_secs(90 * 24 * 3600);
@@ -67,7 +67,7 @@ impl Report {
                 (k.clone(), Json::Str(jiff::Timestamp::try_from(*t).map(|t| t.to_string()).unwrap_or_default()))
             })
             .collect();
-        let j = aide_cli::obj! {"agent" => self.agent.as_str(), "conversations" => Json::Obj(cs)};
+        let j = crate::obj! {"agent" => self.agent.as_str(), "conversations" => Json::Obj(cs)};
         j.compact().replace('<', "\\u003c").replace('>', "\\u003e").replace('&', "\\u0026")
     }
 

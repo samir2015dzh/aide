@@ -1,6 +1,6 @@
 [package]
 name = "aide-cli"
-description = "The aide command's tool commands (internal/cli), for the MCP gateway"
+description = "The aide command (internal/cli): the program, and its tool commands for the MCP gateway"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 aide-base = { path = "../aide-base" }
 aide-identity = { path = "../aide-identity" }
+aide-local = { path = "../aide-local" }
 aide-peer = { path = "../aide-peer" }
 aide-proto = { path = "../aide-proto" }
 base64 = "0.22"
@@ -20,12 +21,23 @@ connectrpc = { workspace = true, features = ["client"] }
 http = "1"
 http-body-util = "0.1"
 hyper = { version = "1", features = ["client", "http1"] }
+futures-util = "0.3"
 hyper-util = { version = "0.1", features = ["tokio"] }
+# The bundled database is for Windows, which has none to read.
+jiff = { version = "0.2", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-concatenated", "tzdb-bundle-platform"] }
 regex = "1"
 sha2 = "0.10"
 rand_core = { version = "0.6", features = ["getrandom"] }
 serde.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
 tokio = { version = "1", features = ["full"] }
+tokio-util = { version = "0.7.20", features = ["rt"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Globalization", "Win32_System_Console", "Win32_System_Threading"] }
 
 [dev-dependencies]
+tempfile = "3"

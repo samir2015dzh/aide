@@ -14,13 +14,12 @@ use aide_proto::aide::relay::v1::{
     GetInfoRequest, GetMCPRequest, OwnerControlServiceClient, RelayPublicServiceClient, Role,
 };
 use buffa::{Message as _, MessageField};
-use bytes::Bytes;
 use connectrpc::ErrorCode;
-use connectrpc::client::{ClientBody, ClientConfig, ClientTransport};
-use futures_util::future::BoxFuture;
-use http_body_util::BodyExt as _;
+use connectrpc::client::ClientConfig;
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
+
+use aide_cli::public::PublicTransport;
 
 use crate::owner::{K_ACCOUNT, K_DEVICE_CERT, K_OWNER_ID, K_RELAY_URL, K_ROOT_CHAIN, K_ROOT_PUB, K_SIGNED_OUT, Owner};
 use crate::{Error, Result, go_text, peer_err, plain};
@@ -747,98 +746,6 @@ fn go_ms(d: Duration) -> String {
         t.pop();
     }
     format!("{t}s")
-}
-
-/// `cfg.HTTPClient` for the relay's public service: one HTTP/1.1
-/// connection a call, over the network (TLS for https) or to the relay in
-/// this process.
-#[derive(Clone)]
-pub(crate) struct PublicTransport {
-    pub connector: aide_peer::Connector,
-}
-
-impl ClientTransport for PublicTransport {
-    type ResponseBody = http_body_util::combinators::BoxBody<Bytes, hyper::Error>;
-    type Error = Error;
-
-    fn send(
-        &self,
-        req: http::Request<ClientBody>,
-    ) -> BoxFuture<'static, std::result::Result<http::Response<Self::ResponseBody>, Error>> {
-        let connector = self.connector.clone();
-        Box::pin(async move {
-            let url = req.uri().to_string();
-            let authority = req.uri().authority().map(|a| a.to_string()).unwrap_or_default();
-            // Go's net/http: `Post "url": err`.
-            let fail = |e: String| Error::new(ErrorCode::Unavailable, format!("Post \"{url}\": {e}"));
-            let io = aide_peer::relayconn::connect_io(&connector, &url)
-                .await
-                .map_err(|e| fail(dial_text(&authority, &url, &e)))?;
-            let (mut send, conn) = hyper::client::conn::http1::handshake(hyper_util::rt::TokioIo::new(io))
-                .await
-                .map_err(|e| fail(e.to_string()))?;
-            tokio::spawn(async move {
-                let _ = conn.await;
-            });
-            let (mut parts, body) = req.into_parts();
-            let path = parts.uri.path_and_query().map(|p| p.as_str().to_string()).unwrap_or_else(|| "/".into());
-            parts.uri = path.parse().map_err(|e: http::uri::InvalidUri| fail(e.to_string()))?;
-            parts
-                .headers
-                .insert(http::header::HOST, http::HeaderValue::from_str(&authority).map_err(|e| fail(e.to_string()))?);
-            let res =
-                send.send_request(http::Request::from_parts(parts, body)).await.map_err(|e| fail(e.to_string()))?;
-            if let Some(e) = not_connect(&res) {
-                return Err(e);
-            }
-            Ok(res.map(|b| b.boxed()))
-        })
-    }
-}
-
-/// connect-go's error for a response that is not the relay's: one that
-/// failed with anything but a Connect error's JSON (a proxy's page, say)
-/// is its HTTP status ("403 Forbidden"), coded as connect-go codes it.
-fn not_connect<B>(res: &http::Response<B>) -> Option<Error> {
-    let st = res.status();
-    if st == http::StatusCode::OK {
-        return None;
-    }
-    let ct = res.headers().get(http::header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("");
-    if ct == "application/json" || ct == "application/json; charset=utf-8" {
-        return None;
-    }
-    let reason = res
-        .extensions()
-        .get::<hyper::ext::ReasonPhrase>()
-        .map(|r| String::from_utf8_lossy(r.as_bytes()).into_owned())
-        .or_else(|| st.canonical_reason().map(str::to_string))
-        .unwrap_or_default();
-    let code = match st.as_u16() {
-        400 => ErrorCode::Internal,
-        401 => ErrorCode::Unauthenticated,
-        403 => ErrorCode::PermissionDenied,
-        404 => ErrorCode::Unimplemented,
-        429 | 502 | 503 | 504 => ErrorCode::Unavailable,
-        _ => ErrorCode::Unknown,
-    };
-    Some(Error::new(code, format!("{} {reason}", st.as_u16())))
-}
-
-/// Go's words for a failed dial (`dial tcp host:port: connect: connection
-/// refused`), where the io error says no more.
-fn dial_text(authority: &str, url: &str, e: &std::io::Error) -> String {
-    let tls = url.starts_with("https://");
-    let addr = if authority.rsplit_once(':').is_some_and(|(_, p)| p.parse::<u16>().is_ok()) && !authority.ends_with(']')
-    {
-        authority.to_string()
-    } else {
-        format!("{authority}:{}", if tls { 443 } else { 80 })
-    };
-    match e.kind() {
-        std::io::ErrorKind::ConnectionRefused => format!("dial tcp {addr}: connect: connection refused"),
-        _ => e.to_string(),
-    }
 }
 
 #[cfg(test)]

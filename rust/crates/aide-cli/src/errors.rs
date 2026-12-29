@@ -264,6 +264,11 @@ pub(crate) fn deadline_exceeded() -> Failure {
     Failure { msg: "context deadline exceeded".into(), class: Class::Deadline, connect_message: None, exit: None }
 }
 
+/// context.Canceled, as a call that was under way says it.
+pub(crate) fn canceled() -> Failure {
+    Failure { msg: "context canceled".into(), class: Class::Plain, connect_message: None, exit: None }
+}
+
 /// errRevoked.
 pub(crate) fn revoked() -> Failure {
     Failure {

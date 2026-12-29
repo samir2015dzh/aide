@@ -6,16 +6,14 @@
 //! session lists, `internal/workstats`). The owner depends on it, and so
 //! does the machine, so neither depends on the other.
 
-pub mod convreport;
 pub mod machineviews;
 pub mod seam;
 pub mod sessionlist;
-pub mod sessionstate;
 pub mod workstats;
 
-/// The CLI's message boundary and chain checks, which the owner and the
-/// machine share (aide-cli has them for the tool commands).
-pub use aide_cli::{boundary, msgchain};
+/// What the CLI has too: the message boundary and chain checks, the limits
+/// of a session's state and the conversation reports.
+pub use aide_cli::{boundary, convreport, msgchain, sessionstate};
 
 use std::time::SystemTime;
 
