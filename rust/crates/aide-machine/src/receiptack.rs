@@ -114,6 +114,14 @@ impl ReceiptAcks {
         due
     }
 
+    /// Every session waited on is due now (tests).
+    #[cfg(test)]
+    pub(crate) fn all_due(&self) {
+        for a in self.wait.lock().unwrap().values_mut() {
+            a.next = SystemTime::UNIX_EPOCH;
+        }
+    }
+
     /// Whether session id is waited on (tests).
     #[cfg(test)]
     pub(crate) fn waits(&self, id: &str) -> bool {
