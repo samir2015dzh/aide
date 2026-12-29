@@ -449,7 +449,13 @@ fn run(ctx: &mut Ctx) -> Result<(), Fail> {
     };
     let debug = ctx.str("debug-addr");
     if !debug.is_empty() {
-        log("WARN", "debug server stopped", &[("err", "the Rust aided serves no /metrics or /debug/pprof".into())]);
+        aide_machine::metrics();
+        aide_owner::metrics();
+        let log = log.clone();
+        rt().spawn(async move {
+            let e = aide_peer::debug::serve(&debug).await;
+            log("WARN", "debug server stopped", &[("err", e)]);
+        });
     }
     if ctx.bool("owner") {
         // The app's own machine updates with the app; one run by hand, by
@@ -860,7 +866,7 @@ fn run_command() -> Cmd {
         .flag(Flag::bool("owner", "run the owner role for the Aide app (serves the local API)"))
         .flag(Flag::str("socket", "", "local API socket path (owner role)"))
         .flag(Flag::bool("no-machine", "with --owner: never run a machine here"))
-        .flag(Flag::str("debug-addr", debug, "serve /metrics and /debug/pprof on this loopback address"))
+        .flag(Flag::str("debug-addr", debug, "serve /metrics on this loopback address"))
         .flag(
             Flag::bool("supervise", "run the daemon as a child, and start it again whenever it exits but for a clean stop (Windows)")
                 .hidden(),

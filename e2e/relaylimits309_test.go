@@ -25,7 +25,8 @@ import (
 // is too large, with a reason the apps have words for, once in the relay's
 // log however often it is asked, and everything goes on after it (工单 #309);
 // what it says to a machine is not the relay's to measure: a message with as
-// many bytes of attachments as a machine takes goes through whole.
+// many bytes of attachments as a machine takes goes through whole, and comes
+// back so.
 func TestRelayLimits(t *testing.T) {
 	if testing.Short() {
 		t.Skip("e2e")
@@ -81,6 +82,10 @@ func TestRelayLimits(t *testing.T) {
 	}
 	if b, err := os.ReadFile(saved.Path); err != nil || !bytes.Equal(b, data) {
 		t.Fatalf("the file kept: %d bytes, %v", len(b), err)
+	}
+	// And back whole, in one answer.
+	if res, err := phone.ReadAttachment(ctx, &sessionv1.ReadAttachmentRequest{SessionId: started.Session.SessionId, Sha256: saved.Sha256}); err != nil || !bytes.Equal(res.Data, data) {
+		t.Fatalf("the file read back: %d bytes, %v", len(res.GetData()), err)
 	}
 	if out := w.relay.output(); strings.Contains(out, "dropped=") {
 		t.Fatal("the relay dropped a connection")

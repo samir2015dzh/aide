@@ -13,9 +13,10 @@
 //! contexts are the sources' cancellation token, and a caller's is its
 //! future: one that leaves drops it.
 
+use aide_base::metrics::Counter;
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, Weak};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock, Weak};
 use std::time::{Duration, Instant, SystemTime};
 
 use aide_proto::aide::local::v1::{
@@ -73,9 +74,20 @@ const SCREEN_WAIT: Duration = Duration::from_secs(2);
 /// How followed machines' watches started (Go's
 /// `aide_owner_machine_watches_total{start=…}`): afresh, resumed from
 /// where they were, or afresh because the machine refused the token.
-pub(crate) static WATCHES_FRESH: AtomicU64 = AtomicU64::new(0);
-pub(crate) static WATCHES_RESUMED: AtomicU64 = AtomicU64::new(0);
-pub(crate) static WATCHES_REFUSED: AtomicU64 = AtomicU64::new(0);
+static WATCHES_FRESH: LazyLock<Arc<Counter>> = LazyLock::new(|| watches("fresh"));
+static WATCHES_RESUMED: LazyLock<Arc<Counter>> = LazyLock::new(|| watches("resumed"));
+static WATCHES_REFUSED: LazyLock<Arc<Counter>> = LazyLock::new(|| watches("refused"));
+
+fn watches(start: &str) -> Arc<Counter> {
+    aide_base::metrics::DEFAULT.counter(&format!("aide_owner_machine_watches_total{{start=\"{start}\"}}"))
+}
+
+/// The counters, from 0 on.
+pub fn metrics() {
+    for c in [&WATCHES_FRESH, &WATCHES_RESUMED, &WATCHES_REFUSED] {
+        LazyLock::force(c);
+    }
+}
 
 /// Something that happens once (Go's channel that is closed): fired, every
 /// waiter, also a later one, goes on.
@@ -1409,11 +1421,11 @@ impl Owner {
             return (false, late(None));
         }
         if !first.reset {
-            WATCHES_RESUMED.fetch_add(1, Ordering::Relaxed);
+            WATCHES_RESUMED.inc();
         } else if resumed {
-            WATCHES_REFUSED.fetch_add(1, Ordering::Relaxed); // the machine started again
+            WATCHES_REFUSED.inc(); // the machine started again
         } else {
-            WATCHES_FRESH.fetch_add(1, Ordering::Relaxed);
+            WATCHES_FRESH.inc();
         }
         self.machine_changed(&fw.s, &fw.id, fw.generation, first);
         {

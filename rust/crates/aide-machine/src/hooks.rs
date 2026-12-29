@@ -22,7 +22,6 @@ use aide_proto::aide::relay::v1::{
 use base64::Engine as _;
 use buffa::MessageField;
 use connectrpc::ErrorCode;
-use connectrpc::client::ClientConfig;
 use rand_core::RngCore as _;
 use serde::{Deserialize, Serialize};
 use sha2::Digest as _;
@@ -600,5 +599,5 @@ impl Machine {
 
 async fn hook_service_of(conn: &RelayConn) -> Result<HookClient> {
     let h = conn.control().await.map_err(|e| crate::plain(e.to_string()))?;
-    Ok(HookServiceClient::new(h, ClientConfig::new("http://relay".parse().unwrap())))
+    Ok(HookServiceClient::new(h, aide_peer::client_config("http://relay".parse().unwrap())))
 }

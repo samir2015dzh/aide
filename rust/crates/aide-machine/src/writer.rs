@@ -15,12 +15,13 @@
 use std::sync::mpsc::{Receiver, SyncSender, TrySendError, sync_channel};
 use std::sync::{Arc, Mutex, RwLock};
 use std::thread::JoinHandle;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use aide_proto::aide::session::v1::SessionEvent;
 use tokio::sync::oneshot;
 
 use crate::machine::Log;
+use crate::metrics::M;
 use crate::store::{ProjectMerge, SessionRow, Store};
 use crate::workcount::WorkWho;
 use crate::{Error, Result, go_text};
@@ -158,7 +159,9 @@ impl<L: Send + Sync + 'static> Writer<L> {
         match ch.try_send(op) {
             Ok(()) => {}
             Err(TrySendError::Full(op)) => {
+                let start = Instant::now();
                 let _ = ch.send(op); // backpressure: the writer is behind
+                M.write_wait.since(start);
             }
             Err(TrySendError::Disconnected(_)) => {}
         }
@@ -219,6 +222,7 @@ fn run<L>(
         }
         let mut err: Option<Error> = None;
         if stores(&batch) {
+            let start = Instant::now();
             let mut res = write(&batch);
             for wait in &retries {
                 let Err(e) = &res else { break };
@@ -227,6 +231,7 @@ fn run<L>(
                     "persist batch, trying again",
                     &[("ops", batch.len().to_string()), ("in", format!("{wait:?}")), ("err", go_text(e))],
                 );
+                M.batch_retries.inc();
                 std::thread::sleep(*wait);
                 res = write(&batch);
             }
@@ -238,6 +243,9 @@ fn run<L>(
                 );
                 err = Some(e);
             }
+            M.batch.since(start);
+            M.batches.inc();
+            M.batch_ops.add(batch.len() as i64);
         }
         // The ops (a tool's whole output among them) go now, not when the
         // next batch writes over them (work order #40).

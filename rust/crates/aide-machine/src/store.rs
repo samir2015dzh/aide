@@ -9,7 +9,7 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use aide_proto::aide::identity::v1::{AgentSpeed, Workspace};
 use aide_proto::aide::session::v1::{
@@ -18,6 +18,7 @@ use aide_proto::aide::session::v1::{
 use aide_sqlite::rusqlite::{self, Connection, OptionalExtension, ToSql, params};
 use buffa::{EnumValue, Message};
 
+use crate::metrics::M;
 use crate::workcount::{WorkState, WorkTx};
 use crate::writer::WriteOp;
 use crate::{Result, plain};
@@ -334,7 +335,17 @@ impl Store {
     pub fn open(path: &Path) -> Result<Store> {
         let db = aide_sqlite::open(path, &migrations()).map_err(plain)?;
         let reader = aide_sqlite::open_reader(path).map_err(plain)?;
-        let ckpt = aide_sqlite::start_checkpointer(path, &db, CHECKPOINT_EVERY, None).map_err(plain)?;
+        let ckpt =
+            aide_sqlite::start_checkpointer(path, &db, CHECKPOINT_EVERY, Some(Box::new(|d| M.checkpoint.observe(d))))
+                .map_err(plain)?;
+        static WAL: std::sync::Once = std::sync::Once::new();
+        let mut wal = path.as_os_str().to_owned();
+        wal.push("-wal");
+        WAL.call_once(|| {
+            aide_base::metrics::DEFAULT.gauge_fn("aide_machine_wal_bytes", move || {
+                std::fs::metadata(&wal).map(|m| m.len() as i64).unwrap_or(0)
+            })
+        });
         let st = Store {
             path: path.to_path_buf(),
             w: Mutex::new(Some(WriterConn { db, work: WorkState::default() })),
@@ -695,9 +706,11 @@ impl Store {
     pub(crate) fn write_batch<L>(&self, ops: &[WriteOp<L>]) -> Result<()> {
         #[cfg(test)]
         let _held = self.batches.lock().unwrap();
+        let begin = Instant::now();
         let committed = self.with_writer(|w| {
             let WriterConn { db, work } = w;
             let tx = db.transaction().map_err(sql)?;
+            M.batch_begin.since(begin);
             let now = now_unix();
             let mut wt = WorkTx::new(work, &tx);
             let mut rows: Vec<&SessionRow> = Vec::new();
@@ -752,7 +765,9 @@ impl Store {
             }
             wt.finish()?;
             let done = wt.into_done();
+            let commit = Instant::now();
             tx.commit().map_err(sql)?;
+            M.batch_commit.since(commit);
             done.apply(work);
             Ok(work.seq)
         })?;

@@ -16,12 +16,13 @@ use aide_proto::aide::relay::v1::__buffa::oneof::machine_update::Update;
 use aide_proto::aide::relay::v1::{
     MachineControlServiceClient, MachineUpdate, ReportStatusRequest, Role, StreamKind, WatchUpdatesRequest,
 };
-use connectrpc::client::ClientConfig;
-use connectrpc::{ConnectError, ConnectRpcService, ErrorCode, Interceptor, RequestHead};
+use connectrpc::interceptor::{UnaryRequest, UnaryResponse};
+use connectrpc::{ConnectError, ConnectRpcService, ErrorCode, Interceptor, Next, RequestHead};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio_util::sync::CancellationToken;
 
 use crate::audit::AuditRecord;
+use crate::metrics::M;
 use crate::open::{K_MACHINE_CERT, K_ROOT_CHAIN, gone};
 use crate::sessions::{Principal, PrincipalKind};
 use crate::{Machine, Result, cerr, plain, text};
@@ -242,7 +243,7 @@ impl Machine {
 
     pub(crate) async fn control(conn: &RelayConn) -> Result<MachineControlServiceClient<aide_peer::h2::H2Client>> {
         let h = conn.control().await.map_err(|e| plain(e.to_string()))?;
-        Ok(MachineControlServiceClient::new(h, ClientConfig::new("http://relay".parse().unwrap())))
+        Ok(MachineControlServiceClient::new(h, aide_peer::client_config("http://relay".parse().unwrap())))
     }
 
     /// `reportStatus`: tells the relay the machine's name and version when
@@ -386,6 +387,7 @@ impl Machine {
     {
         let Some(trust) = self.mu.lock().unwrap().trust.clone() else { return };
         let creds = self.credentials();
+        let began = Instant::now();
         let hs = tokio::select! {
             _ = ctx.cancelled() => return,
             r = aide_peer::e2e::server_handshake(raw, &self.key, &creds, &trust, self.accept(), HANDSHAKE_WITHIN) => r,
@@ -403,6 +405,8 @@ impl Machine {
                 return;
             }
         };
+        M.handshake.since(began);
+        let _active = crate::metrics::up(&M.tunnels);
         let mut p = Principal::owner();
         match sub.kind {
             SubjectKind::OwnerDevice => {
@@ -453,6 +457,9 @@ impl Machine {
     fn tunnel_service(self: &Arc<Self>) -> ConnectRpcService<connectrpc::Router> {
         ConnectRpcService::new(self.tunnel_router())
             .with_compression(connectrpc::CompressionRegistry::new()) // transport.NoCompression
+            // A message comes with its attachments; what is too much of
+            // them is the handler's to say, as in Go.
+            .with_limits(connectrpc::Limits::unlimited())
             .with_interceptor(Auth(self.clone()))
     }
 
@@ -549,6 +556,18 @@ impl Interceptor for Auth {
     async fn intercept_head(&self, head: &mut RequestHead<'_>) -> std::result::Result<(), ConnectError> {
         let p = head.extensions().get::<Principal>().cloned();
         self.0.authorize(p.as_ref(), head.path())
+    }
+
+    async fn intercept_unary(
+        &self,
+        req: UnaryRequest,
+        next: Next<'_>,
+    ) -> std::result::Result<UnaryResponse, ConnectError> {
+        let method = req.ctx.path().unwrap_or_default().rsplit('/').next().unwrap_or_default().to_string();
+        let start = Instant::now();
+        let res = next.run(req).await;
+        crate::metrics::RPC.of(&method).since(start);
+        res
     }
 }
 
