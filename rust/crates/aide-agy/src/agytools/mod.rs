@@ -13,7 +13,7 @@
 //! timeout.
 
 mod edits;
-mod gojson;
+pub(crate) mod gojson;
 mod gore;
 mod outline;
 mod search;
