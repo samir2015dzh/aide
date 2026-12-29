@@ -44,7 +44,7 @@ impl Sessions {
             return Err(cerr(ErrorCode::FailedPrecondition, format!("session {id} is archived")));
         };
         self.interrupt(&l, &format!("interrupted by {}", p.id()));
-        crate::pending_m41::quota_resume_off(id, false);
+        self.quota_resume_off(id, false);
         self.controlled_for(&l, p, &r, "interrupt");
         let detail = if self.release_idle(&l) { "idle agent process let go" } else { "" };
         self.burn_ack(id);
@@ -250,7 +250,7 @@ impl Sessions {
             detail: kept,
             ..Default::default()
         });
-        crate::pending_m41::quota_resume_off(id, true);
+        self.quota_resume_off(id, true);
         // Its review, made now and kept (docs/session-insights.md), off the
         // archive's own path.
         self.insights_archived(&row);

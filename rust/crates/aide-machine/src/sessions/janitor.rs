@@ -64,7 +64,7 @@ impl Sessions {
         for l in self.all_live() {
             let (st, ps, idle_since, background, stop_start, prep_started, auto_warm, warming) = {
                 let mut g = l.mu.lock().unwrap();
-                let auto = g.continuing.is_empty() && crate::pending_m41::maybe_auto_warm_locked(self, &mut g, now);
+                let auto = g.continuing.is_empty() && self.maybe_auto_warm_locked(&mut g, now);
                 (
                     g.row.status,
                     g.sess.clone(),
@@ -77,7 +77,7 @@ impl Sessions {
                 )
             };
             if auto_warm {
-                crate::pending_m41::run_auto_warm(self, &l);
+                self.run_auto_warm(&l);
                 continue;
             }
             let since = |t: SystemTime| now.duration_since(t).unwrap_or_default();
