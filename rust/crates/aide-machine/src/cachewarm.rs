@@ -441,9 +441,15 @@ impl Sessions {
                         None => std::future::pending().await,
                     }
                 };
+                let given_up = async {
+                    tokio::select! {
+                        _ = timed_out => "context deadline exceeded",
+                        _ = crate::call::caller_gone() => "context canceled",
+                    }
+                };
                 tokio::select! {
                     _ = wc.done.cancelled() => {}
-                    _ = timed_out => {
+                    why = given_up => {
                         // Let go of the process before the session takes
                         // turns again, so the warm-up's late output cannot
                         // leak into the next one.
@@ -460,7 +466,7 @@ impl Sessions {
                         if detach {
                             let _ = ps.close().await;
                         }
-                        wc.set_err_if_empty("context deadline exceeded");
+                        wc.set_err_if_empty(why);
                         wc.finish();
                     }
                 }

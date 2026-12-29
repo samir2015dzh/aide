@@ -224,19 +224,26 @@ impl Machine {
         {
             bridge = Some(self.dsh_bridge_state(&home).await);
         }
-        let mut c = self.mu.lock().unwrap();
-        let current = self.still(&ck);
-        if current && self.provider(agent).is_some_and(|q| Arc::ptr_eq(&q, &p)) {
-            self.checked_offers(&mut c, agent, &info);
-            let i = with_offers(&c, agent, info);
-            c.infos.insert(agent.into(), i);
-            if agent == crate::defaults::DSH_AGENT {
-                self.dsh.mu.lock().unwrap().bridge = bridge;
+        {
+            let mut c = self.mu.lock().unwrap();
+            let current = self.still(&ck);
+            if current && self.provider(agent).is_some_and(|q| Arc::ptr_eq(&q, &p)) {
+                self.checked_offers(&mut c, agent, &info);
+                let i = with_offers(&c, agent, info.clone());
+                c.infos.insert(agent.into(), i);
+                if agent == crate::defaults::DSH_AGENT {
+                    self.dsh.mu.lock().unwrap().bridge = bridge;
+                }
+            }
+            if current && c.checking.is_none() {
+                c.pending.remove(agent);
             }
         }
-        if current && c.checking.is_none() {
-            c.pending.remove(agent);
+        if agent == "claude" && self.usage_on() && info.plan_usage.is_none() {
+            self.refresh_usage().await;
         }
+        self.read_release(agent, p.as_ref(), &info, true).await;
+        self.kick_status();
         Ok(())
     }
 

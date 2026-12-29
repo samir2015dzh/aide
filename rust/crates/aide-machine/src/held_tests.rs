@@ -125,6 +125,9 @@ async fn held_messages() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     assert!(n.held_messages().messages.is_empty(), "still held once released");
+    // The post office learns it, and that it is handled once its turn ends.
+    let acked = || n.chains.acked.lock().unwrap().clone();
+    assert_eq!(acked()[0], ("msg_01a".to_string(), "handed"));
     let e = n.release_held_message("msg_01a", true).await.unwrap_err();
     assert_eq!(e.code, ErrorCode::NotFound);
     // A sender whose grant is gone: discarded.
@@ -132,6 +135,7 @@ async fn held_messages() {
     let e = n.release_held_message("msg_01x", true).await.unwrap_err();
     assert_eq!(e.code, ErrorCode::FailedPrecondition);
     assert_eq!(crate::text(&e), "its sender's grant no longer covers this machine: discarded");
+    assert!(!acked().iter().any(|(id, _)| id == "msg_01x"), "it did not come from the post office");
 
     // Discarded: gone.
     n.hold(&letter("msg_01g", "c_old", "say discarded", 3), "c_old", "Old", "long_chain", "hop 3", false).unwrap();

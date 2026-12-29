@@ -485,6 +485,25 @@ async fn git_wait_ends_with_its_context() {
     assert!(r.is_err(), "ran without a slot");
 }
 
+/// A move waits for the turn no longer than its caller does, and leaves the
+/// session as it was.
+#[tokio::test]
+async fn continue_given_up_while_the_turn_runs() {
+    let (a, _b, _t) = continue_pair();
+    let src = a.start("sleep 30s").await;
+    a.wait(&src, SessionStatus::SESSION_STATUS_RUNNING).await;
+    let req = mv1::PrepareContinueRequest {
+        session_id: src.clone(),
+        continue_id: crate::sessions::new_ulid(),
+        ..Default::default()
+    };
+    let owner = Principal::owner();
+    let call = crate::call::cut_after(Duration::from_millis(300), a.s().prepare_continue(&owner, &req));
+    let r = tokio::time::timeout(Duration::from_secs(10), call).await.expect("still waiting for the turn");
+    assert_eq!(r.unwrap_err().message.unwrap_or_default(), "context canceled");
+    assert_eq!(a.s().live(&src).unwrap().mu.lock().unwrap().continuing, "", "frozen still");
+}
+
 /// 工单 #297 #22: the same move received twice at once (a client's retry
 /// while the first is under way) makes one session, not two.
 /// TestContinueReceivedTwiceAtOnce.

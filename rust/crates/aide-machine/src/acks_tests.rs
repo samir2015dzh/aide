@@ -486,3 +486,23 @@ async fn shells_of_dsh_sessions_discarded() {
     assert_eq!(discarded(), ["r_old", "r_busy"]);
     assert_eq!(notes(), ["r_new"]);
 }
+
+/// `turnEnded`: the messages from the post office a session's turn took are
+/// acknowledged handled once it ends, not before.
+#[tokio::test(flavor = "multi_thread")]
+async fn taken_messages_handled_once_the_turn_ends() {
+    let (h, _) = ack_harness("Muse", vec![]);
+    let id = h.start("say one").await;
+    h.ended(&id, 1).await;
+    h.n.handed_to_turn(&id, "msg_taken");
+    assert!(h.n.chains.acked.lock().unwrap().is_empty());
+    h.n.sessions.send(&h.p, &id, "say two", &[]).await.unwrap();
+    h.ended(&id, 2).await;
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while h.n.chains.acked.lock().unwrap().is_empty() {
+        assert!(Instant::now() < deadline, "never acknowledged");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(*h.n.chains.acked.lock().unwrap(), [("msg_taken".to_string(), "handled")]);
+    assert!(h.n.handed(&id).is_empty());
+}

@@ -303,7 +303,11 @@ impl Sessions {
                 go(async move { s.abort_from(&undo_cid).await });
             }
         }));
-        self.settle_for_continue(&l, req.interrupt, "owner: moving to another machine").await;
+        if let Err(e) = self.settle_for_continue(&l, req.interrupt, "owner: moving to another machine").await {
+            undo.done();
+            self.abort_from(&cid).await;
+            return Err(e);
+        }
         let r = clone_row(&l.mu.lock().unwrap().row);
         // Refused: unfrozen before the refusal is answered (the guard is for
         // a call given up on mid-way).
@@ -342,18 +346,22 @@ impl Sessions {
     }
 
     /// `settleForContinue`: waits until the session's turn has ended,
-    /// interrupting it when interrupt, for the reason by.
-    async fn settle_for_continue(&self, l: &Arc<Live>, interrupt: bool, by: &str) {
+    /// interrupting it when interrupt, for the reason by; no longer than the
+    /// caller does.
+    async fn settle_for_continue(&self, l: &Arc<Live>, interrupt: bool, by: &str) -> Result<()> {
         let mut asked: Option<std::time::Instant> = None;
         loop {
             if idle_for_continue(&l.mu.lock().unwrap()) {
-                return;
+                return Ok(());
             }
             if interrupt && asked.is_none_or(|a| a.elapsed() > Duration::from_secs(2)) {
                 self.interrupt(l, by);
                 asked = Some(std::time::Instant::now());
             }
-            tokio::time::sleep(Duration::from_millis(100)).await;
+            tokio::select! {
+                _ = tokio::time::sleep(Duration::from_millis(100)) => {}
+                _ = crate::call::caller_gone() => return Err(crate::plain("context canceled")),
+            }
         }
     }
 

@@ -419,8 +419,7 @@ impl Machine {
     /// The rest of the notice hook (machine.go's `n.sessions.notice`): a
     /// receipt in its automation's run history (工单 #275, M3.5), the
     /// owner's notices (M3.5), the news for its agents (M3.6), and what a
-    /// session that talks for a room said (M3.1). Usage notes (M4.x) join
-    /// here as that batch comes.
+    /// session that talks for a room said (M3.1).
     pub(crate) fn notice(self: &Arc<Self>, ns: &NoticeSession, e: &SessionEvent, oc: Option<OutputCheck>) {
         if is_receipt(e) {
             self.automation_run_ended(ns, e);
@@ -430,6 +429,7 @@ impl Machine {
         crate::sessions::go(async move { n.session_news(&ns2, &e2, oc.as_ref()).await });
         self.room_turn(ns, e); // a session that talks for a room (rooms.rs)
         if let Some(Kind::TurnCompleted(tc)) = &e.kind {
+            self.turn_ended(&ns.id);
             // M4.2, M4.1: the usage read again after it, and the window it
             // starts (工单 #222).
             let mut tot = tc.usage.as_option().map_or(0, |u| u.input_tokens + u.output_tokens);

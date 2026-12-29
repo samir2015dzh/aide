@@ -18,7 +18,9 @@ struct OpsSvc(Arc<Machine>);
 impl MachineOpsService for OpsSvc {
     async fn exec(&self, ctx: RequestContext, req: ServiceRequest<'_, ExecRequest>) -> ServiceResult<ExecResponse> {
         let p = ctx.extensions().get::<Principal>().cloned();
-        Response::ok(self.0.exec(p.as_ref(), &req.to_owned_message()).await?)
+        let (n, req) = (self.0.clone(), req.to_owned_message());
+        // To its end, the command stopped and recorded, though its caller leaves.
+        Response::ok(crate::call::outlives(async move { n.exec(p.as_ref(), &req).await }).await?)
     }
 }
 
