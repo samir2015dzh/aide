@@ -1,0 +1,166 @@
+name: rust-programs
+# aided, aide and aide-relay in Rust as a release would have them (工单 #320
+# S2; scripts/build-programs.sh), for every system a release has: static on
+# Linux, needing nothing installed on Windows. Releases still carry Go's.
+#   - By hand: with the Windows and Mac apps carrying them, to try on real
+#     computers. They are this run's artifacts, not a release: nothing
+#     installed takes them, and the next release updates over them.
+#   - On a pull request that changes how they are built: Linux and Windows
+#     only (macOS runners stay out of pull requests; the owner's rule).
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: the version to build, below the next release's, e.g. v0.2.42-rust1
+        type: string
+        required: true
+  pull_request:
+    paths:
+      - .github/workflows/rust-programs.yml
+      - scripts/build-programs.sh
+      - apps/desktop/scripts/programs.mjs
+concurrency:
+  group: rust-programs-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+env:
+  VERSION: ${{ inputs.version || 'v0.0.1-ci' }}
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: rust-programs-${{ runner.os }}-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: rust-programs-${{ runner.os }}-
+      # As deploy/relay/Dockerfile.rust has them.
+      - name: zig and cargo-zigbuild
+        run: |
+          rustup toolchain install stable --profile minimal && rustup default stable
+          rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl
+          v=$(sed -n 's/^ARG ZIG=//p' deploy/relay/Dockerfile.rust) sum=$(sed -n 's/^ARG ZIG_SHA256_amd64=//p' deploy/relay/Dockerfile.rust)
+          curl -fsSL -o "$RUNNER_TEMP/zig.tar.xz" "https://ziglang.org/download/$v/zig-x86_64-linux-$v.tar.xz"
+          echo "$sum  $RUNNER_TEMP/zig.tar.xz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/zig" && tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP/zig" --strip-components=1
+          echo "$RUNNER_TEMP/zig" >> "$GITHUB_PATH"
+          cargo install --locked "$(grep -o 'cargo-zigbuild@[0-9.]*' deploy/relay/Dockerfile.rust)"
+      - run: for arch in amd64 arm64; do scripts/build-programs.sh linux $arch programs; done
+      - name: static, and they start
+        run: |
+          for f in programs/*; do file "$f" | grep -qE 'static(-pie|ally) linked' || { file "$f"; exit 1; }; done
+          for p in aided aide; do test "$("programs/$p-linux-amd64" version)" = "${VERSION#v}"; done
+          ls -l programs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: programs-linux
+          path: programs/
+          retention-days: 14
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: rust-programs-${{ runner.os }}-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: rust-programs-${{ runner.os }}-
+      - run: |
+          rustup toolchain install stable --profile minimal && rustup default stable
+          rustup target add x86_64-pc-windows-msvc aarch64-pc-windows-msvc
+      - run: for arch in amd64 arm64; do scripts/build-programs.sh windows $arch programs; done
+      - name: they start, and need nothing installed
+        run: |
+          for p in aided aide; do test "$("programs/$p-windows-amd64.exe" version | tr -d '\r')" = "${VERSION#v}"; done
+          python3 - programs/*.exe <<'PY'
+          import struct, sys
+          for f in sys.argv[1:]:
+              b = open(f, "rb").read()
+              assert b"VCRUNTIME140.dll" not in b, f"{f} needs Visual C++'s runtime"
+              pe = struct.unpack_from("<I", b, 0x3C)[0]
+              subsystem = struct.unpack_from("<H", b, pe + 24 + 68)[0]
+              assert subsystem == (2 if "aidedw" in f else 3), f"{f}: subsystem {subsystem}"
+          PY
+          ls -l programs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: programs-windows
+          path: programs/
+          retention-days: 14
+  macos:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          rustup toolchain install stable --profile minimal && rustup default stable
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - run: for arch in amd64 arm64; do scripts/build-programs.sh darwin $arch programs; done
+      - name: they start
+        run: |
+          for p in aided aide; do test "$("programs/$p-darwin-arm64" version)" = "${VERSION#v}"; done
+          ls -l programs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: programs-darwin
+          path: programs/
+          retention-days: 14
+  windows-app:
+    if: github.event_name == 'workflow_dispatch'
+    needs: windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: programs-windows
+          path: programs
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: build
+        shell: bash
+        run: VERSION="${VERSION#v}" AIDE_PREBUILT="$PWD/programs" node apps/desktop/scripts/package-win.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-windows-x64
+          path: dist/Aide-windows-x64-setup.exe
+          retention-days: 14
+  mac-app:
+    if: github.event_name == 'workflow_dispatch'
+    needs: macos
+    strategy:
+      matrix:
+        arch: [arm64, x64]
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: programs-darwin
+          path: programs
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: build
+        run: VERSION="${VERSION#v}" AIDE_ARCH=${{ matrix.arch }} AIDE_PREBUILT="$PWD/programs" node apps/desktop/scripts/package-mac.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-macos-${{ matrix.arch }}
+          path: dist/Aide-macos-${{ matrix.arch }}.dmg
+          retention-days: 14

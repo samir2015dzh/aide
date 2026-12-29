@@ -96,6 +96,9 @@ Apache-2.0; bzip2-rs is a pure-Rust decoder, so no bzip2-licensed C code
 is built); DSH's session logs (`aide-provider`) are read with **ruzstd**
 (MIT).
 
+How the programs reach the web (`aide-net`) adds **rustls-platform-verifier**
+(MIT OR Apache-2.0), which asks Windows, macOS and iOS whom they trust.
+
 The machine's configuration file (`aide-machine`, `aided config`) is read and
 written with **yaml-rust2** (MIT OR Apache-2.0).
 

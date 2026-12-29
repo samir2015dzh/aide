@@ -27,6 +27,15 @@ lto = true
 codegen-units = 1
 strip = true
 
+# aided and aide as a release has them (scripts/build-programs.sh): small,
+# for they are downloaded with every update and mostly wait.
+[profile.programs]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+
 # Argon2id at Go's cost (64 MiB) takes seconds a hash unoptimized, and the
 # account tests hash many passwords.
 [profile.dev.package.argon2]

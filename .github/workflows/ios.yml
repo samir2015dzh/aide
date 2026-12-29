@@ -10,9 +10,17 @@ on:
       - internal/mobile/**
       - .github/workflows/ios.yml
   workflow_dispatch:
+    inputs:
+      core:
+        description: which core the app carries, Go's or the Rust one (工单 #320)
+        type: choice
+        options: [go, rust]
+        default: go
 concurrency:
   group: ios-${{ github.ref }}
   cancel-in-progress: true
+env:
+  AIDE_CORE: ${{ inputs.core || 'go' }}
 jobs:
   app:
     runs-on: macos-latest
@@ -21,6 +29,10 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - if: env.AIDE_CORE == 'rust'
+        run: |
+          rustup toolchain install stable --profile minimal && rustup default stable
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
       - name: the core
         run: VERSION=0.0.1-ci apps/ios/scripts/build-core.sh
       - name: the project
