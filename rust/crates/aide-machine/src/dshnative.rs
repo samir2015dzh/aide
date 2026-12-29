@@ -15,7 +15,7 @@ use async_trait::async_trait;
 use crate::Machine;
 use crate::dshbridge::{BridgeErr, bridge_dir, dial_bridge};
 use crate::dshbridgeinstall::{bridge_installed, shipped_version};
-use crate::dshinstall::DSH_BRIDGE_DIAL;
+use crate::dshinstall::dsh_bridge_dial;
 use crate::dshoutdated::newer_version;
 
 /// `dshStarting`: how long a plugin that answers without "native" may
@@ -56,7 +56,7 @@ impl Machine {
 async fn dsh_ready(home: &str) -> Result<(), BridgeErr> {
     let began = Instant::now();
     loop {
-        let err = match dial_bridge(home, DSH_BRIDGE_DIAL).await {
+        let err = match dial_bridge(home, dsh_bridge_dial()).await {
             // It is: gone with DSH Desktop, closed.
             Err(BridgeErr::NotInstalled) => return Err(BridgeErr::NotRunning(String::new())),
             Ok(b) => {

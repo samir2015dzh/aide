@@ -27,7 +27,22 @@ use crate::{Machine, Result, cerr};
 pub(crate) use crate::dshbridge::bridge_dir;
 
 /// `dshBridgeDial`: bounds finding and greeting the bridge, and each quick call.
-pub(crate) const DSH_BRIDGE_DIAL: std::time::Duration = std::time::Duration::from_secs(3);
+const DSH_BRIDGE_DIAL: std::time::Duration = std::time::Duration::from_secs(3);
+
+// A test's own waits for the bridge: a quick call's, and a prompt's.
+#[cfg(test)]
+thread_local! {
+    pub(crate) static BRIDGE_DIAL: std::cell::Cell<Option<std::time::Duration>> = const { std::cell::Cell::new(None) };
+    pub(crate) static PROMPT_WAIT: std::cell::Cell<Option<std::time::Duration>> = const { std::cell::Cell::new(None) };
+}
+
+pub(crate) fn dsh_bridge_dial() -> std::time::Duration {
+    #[cfg(test)]
+    if let Some(d) = BRIDGE_DIAL.get() {
+        return d;
+    }
+    DSH_BRIDGE_DIAL
+}
 
 /// `bridgeProject`: AIDE_BRIDGE_PROJECT in dir, the plugin's folder.
 pub(crate) fn bridge_project(dir: &str) -> Project {
@@ -42,7 +57,7 @@ pub(crate) fn bridge_project(dir: &str) -> Project {
 }
 
 /// `installing`: the DSH session is still at it (or waits on the owner).
-fn installing(s: &Session) -> bool {
+pub(crate) fn installing(s: &Session) -> bool {
     matches!(
         s.status.as_known(),
         Some(
@@ -72,7 +87,7 @@ pub(crate) async fn dsh_bridge(home: &str) -> DSHBridge {
 }
 
 async fn dial_dsh_bridge(home: &str) -> DSHBridge {
-    match dial_bridge(home, DSH_BRIDGE_DIAL).await {
+    match dial_bridge(home, dsh_bridge_dial()).await {
         Ok(b) => DSHBridge {
             state: BS::DSH_BRIDGE_STATE_RUNNING.into(),
             version: b.hello.version.clone(),

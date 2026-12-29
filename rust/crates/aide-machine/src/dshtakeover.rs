@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::audit::AuditRecord;
 use crate::dshbridge::{Bridge, BridgeErr, Image, Model, Selections, dial_bridge};
-use crate::dshinstall::DSH_BRIDGE_DIAL;
+use crate::dshinstall::dsh_bridge_dial;
 use crate::dshsessions::{with_real, within};
 use crate::message::Message;
 use crate::sessions::{Principal, PrincipalKind};
@@ -27,10 +27,18 @@ pub(crate) const MAX_DSH_MESSAGE: usize = 100 << 10;
 
 /// `dshFilesKept`: how long the files sent into a DSH session stay once
 /// DSH has the session no more.
-const DSH_FILES_KEPT: Duration = Duration::from_secs(7 * 24 * 3600);
+pub(crate) const DSH_FILES_KEPT: Duration = Duration::from_secs(7 * 24 * 3600);
 
 /// `dshPromptWait`: bounds DSH taking a message (the bridge gives up at 20 s).
-pub(crate) const DSH_PROMPT_WAIT: Duration = Duration::from_secs(25);
+const DSH_PROMPT_WAIT: Duration = Duration::from_secs(25);
+
+pub(crate) fn dsh_prompt_wait() -> Duration {
+    #[cfg(test)]
+    if let Some(d) = crate::dshinstall::PROMPT_WAIT.get() {
+        return d;
+    }
+    DSH_PROMPT_WAIT
+}
 
 fn dsh_takeover_key(id: &str) -> String {
     format!("dsh-takeover/{id}")
@@ -156,7 +164,7 @@ impl Machine {
     /// taken-over session, through the bridge.
     pub(crate) async fn dsh_session_options(&self, id: &str) -> Result<mv1::DSHSessionOptionsResponse> {
         let (_, mut b) = self.dsh_takeover_bridge(id).await?;
-        let o = b.options(DSH_PROMPT_WAIT, id).await.map_err(dsh_bridge_err)?;
+        let o = b.options(dsh_prompt_wait(), id).await.map_err(dsh_bridge_err)?;
         let mut res =
             mv1::DSHSessionOptionsResponse { current_permission: o.current.permission.clone(), ..Default::default() };
         // Each model once, by a name that reads (工单 #226): never its route.
@@ -309,7 +317,7 @@ impl Machine {
         // The session's Agent runs in DSH Desktop, or no DSH process has it:
         // DSH Desktop takes the message. Held by another, it would refuse,
         // or hang: say so now.
-        let (live, _) = b.state(DSH_BRIDGE_DIAL, &req.session_id).await.map_err(dsh_bridge_err)?;
+        let (live, _) = b.state(dsh_bridge_dial(), &req.session_id).await.map_err(dsh_bridge_err)?;
         if !live && matches!(dshnative::held(&home, &req.session_id), Ok((true, _))) {
             return Err(cerr(
                 ErrorCode::FailedPrecondition,
@@ -335,10 +343,10 @@ impl Machine {
             detail += &format!(" permission={}", sel.permission);
         }
         let sent = if p.kind == PrincipalKind::Owner {
-            b.prompt(DSH_PROMPT_WAIT, &req.session_id, &req_id, &msg.text, &sel, &images).await
+            b.prompt(dsh_prompt_wait(), &req.session_id, &req_id, &msg.text, &sel, &images).await
         } else {
             let from = crate::dshbridge::From { address: p.id(), name: p.name() };
-            b.prompt_with_from(DSH_PROMPT_WAIT, &req.session_id, &req_id, &msg.text, &sel, &from, "", &images).await
+            b.prompt_with_from(dsh_prompt_wait(), &req.session_id, &req_id, &msg.text, &sel, &from, "", &images).await
         };
         if let Err(e) = sent {
             // Refused, it is nowhere; out of time or cut off, DSH may still have it, and its files with it.
@@ -420,9 +428,9 @@ impl Machine {
         let (_, mut b) = self.dsh_takeover_bridge(&req.session_id).await?;
         // A turn that already ended is not stopped again (工单 #171).
         let mut ok = false;
-        match b.state(DSH_BRIDGE_DIAL, &req.session_id).await {
+        match b.state(dsh_bridge_dial(), &req.session_id).await {
             Ok((live, status)) if live && status != "idle" => {
-                ok = b.cancel(DSH_BRIDGE_DIAL, &req.session_id).await.map_err(dsh_bridge_err)?;
+                ok = b.cancel(dsh_bridge_dial(), &req.session_id).await.map_err(dsh_bridge_err)?;
             }
             Ok(_) => {}
             Err(e) => return Err(dsh_bridge_err(e)),
@@ -446,7 +454,7 @@ impl Machine {
         if !self.dsh_taken_over(id) {
             return Err(cerr(ErrorCode::FailedPrecondition, "turn on takeover for this DSH session first"));
         }
-        match dial_bridge(&home, DSH_BRIDGE_DIAL).await {
+        match dial_bridge(&home, dsh_bridge_dial()).await {
             Ok(b) => Ok((home, b)),
             Err(e) => {
                 self.info("DSH's Aide plugin can't be reached", &[("session", id.to_string()), ("err", e.to_string())]);
@@ -462,7 +470,7 @@ fn drop_dir(d: &std::path::Path) {
 
 /// `pruneDSHFiles`: removes the files of the sessions DSH has no more, a
 /// while after the last was sent.
-fn prune_dsh_files(root: &std::path::Path, home: &str) {
+pub(crate) fn prune_dsh_files(root: &std::path::Path, home: &str) {
     let Ok(rd) = std::fs::read_dir(root) else { return };
     for e in rd.flatten() {
         let Some(id) = crate::shown::path_unescape(&e.file_name().to_string_lossy()) else { continue };

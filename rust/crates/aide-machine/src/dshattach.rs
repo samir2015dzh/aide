@@ -31,14 +31,14 @@ pub(crate) struct DshAttacher {
 
 /// `dshUnplaced`: a DSH session Aide started and DSH Desktop's sidebar does
 /// not have yet.
-struct Unplaced {
-    r#ref: String,
+pub(crate) struct Unplaced {
+    pub(crate) r#ref: String,
     project_id: String,
     worktree: String,
 }
 
 impl Store {
-    fn dsh_unplaced(&self) -> crate::Result<Vec<Unplaced>> {
+    pub(crate) fn dsh_unplaced(&self) -> crate::Result<Vec<Unplaced>> {
         self.read(|db| {
             let mut s = db.prepare(
                 "SELECT provider_ref, project_id, worktree FROM sessions
