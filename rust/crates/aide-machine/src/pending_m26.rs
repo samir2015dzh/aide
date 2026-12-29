@@ -70,17 +70,6 @@ pub(crate) fn default_steer(agent: &str) -> bool {
     matches!(agent, "claude" | "codex" | "fake")
 }
 
-/// `agentPausedUntil` (pausedagents.go): the owner paused agent here, until
-/// a time when it resumes by itself (None: until they resume it). No agent
-/// is paused before M2.6.
-pub(crate) fn agent_paused(_agent: &str) -> (bool, Option<std::time::SystemTime>) {
-    (false, None)
-}
-
-/// `rescanHidden` (hiddenagents.go): the agents the owner hid are looked
-/// for again (M2.6).
-pub(crate) fn rescan_hidden(_n: &crate::Machine) {}
-
 #[allow(unused_imports)]
 use aide_proto::aide::{machine::v1 as mv1, session::v1 as sv1};
 
@@ -92,10 +81,4 @@ crate::services_m15::unported_rpcs! { "M2.6";
     unary rpc_test_custom_agent(mv1::TestCustomAgentRequest) -> mv1::TestCustomAgentResponse;
     unary rpc_list_acp_registry(mv1::ListACPRegistryRequest) -> mv1::ListACPRegistryResponse;
     unary rpc_install_acp_registry_agent(mv1::InstallACPRegistryAgentRequest) -> mv1::InstallACPRegistryAgentResponse;
-}
-
-/// `isHiddenLocked` (hiddenagents.go): the owner hid agent here. No agent
-/// is hidden before M2.6.
-pub(crate) fn is_hidden(_n: &crate::Machine, _agent: &str) -> bool {
-    false
 }

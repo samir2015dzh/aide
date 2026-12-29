@@ -252,3 +252,5 @@ mod quotawarm;
 mod services_m41;
 #[cfg(test)]
 mod tests_m41;
+// M2.6, the machine's side: paused, hidden, filed as, client names.
+mod agentsettings;

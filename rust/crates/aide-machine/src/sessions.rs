@@ -884,7 +884,10 @@ impl Sessions {
     /// `agentPausedUntil`: the owner paused the agent here, until a time
     /// when it resumes by itself (None: until they resume it).
     pub(crate) fn agent_paused_until(&self, agent: &str) -> (bool, Option<SystemTime>) {
-        crate::pending_m26::agent_paused(agent)
+        match self.machine() {
+            Some(n) => n.agent_paused(agent),
+            None => (false, None),
+        }
     }
 
     /// `record`: adds an event to a live session's conversation (a message

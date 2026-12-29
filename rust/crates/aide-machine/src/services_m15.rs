@@ -533,7 +533,7 @@ impl Machine {
                 }
                 if req.rescan_hidden {
                     // The owner rescans on purpose.
-                    crate::pending_m26::rescan_hidden(self);
+                    self.rescan_hidden();
                 }
             }
             PrincipalKind::Client => crate::wait_checked(self.check_agents(false, crate::AGENTS_FRESH)).await,
