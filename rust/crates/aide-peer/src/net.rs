@@ -1,5 +1,6 @@
 //! The way out to a relay, as Go's `http.DefaultTransport` takes it: through
-//! the proxy the environment names, trusting the system's roots.
+//! the proxy the environment names, trusting the system's roots. Failures
+//! are in Go's words.
 
 use std::io;
 use std::sync::{Arc, OnceLock};
@@ -20,11 +21,47 @@ fn joined(host: &str, port: u16) -> String {
     if host.contains(':') { format!("[{host}]:{port}") } else { format!("{host}:{port}") }
 }
 
+/// Dials host's addresses in turn; the first one's failure is told.
 async fn tcp(host: &str, port: u16) -> io::Result<TcpStream> {
-    let dial = tokio::time::timeout(Duration::from_secs(5), TcpStream::connect((host, port))).await;
+    let lost = |e: io::Error| io::Error::new(e.kind(), format!("dial tcp: lookup {host}: no such host"));
+    let dial = async {
+        let mut first = None;
+        for at in tokio::net::lookup_host((host, port)).await.map_err(lost)? {
+            match TcpStream::connect(at).await {
+                Ok(tcp) => return Ok(tcp),
+                Err(e) => {
+                    first.get_or_insert(io::Error::new(e.kind(), format!("dial tcp {at}: connect: {}", said(&e))))
+                }
+            };
+        }
+        Err(first.unwrap_or_else(|| lost(io::ErrorKind::NotFound.into())))
+    };
+    let dial = tokio::time::timeout(Duration::from_secs(5), dial).await;
     let tcp = dial.map_err(|_| timed_out(format!("dial tcp {}: i/o timeout", joined(host, port))))??;
     let _ = tcp.set_nodelay(true);
     Ok(tcp)
+}
+
+/// The system's error as Go says it, where Rust does otherwise.
+fn said(e: &io::Error) -> String {
+    match e.kind() {
+        io::ErrorKind::ConnectionRefused if cfg!(unix) => "connection refused".into(),
+        io::ErrorKind::NetworkUnreachable if cfg!(unix) => "network is unreachable".into(),
+        io::ErrorKind::HostUnreachable if cfg!(unix) => "no route to host".into(),
+        _ => e.to_string(),
+    }
+}
+
+/// A failed TLS handshake.
+fn untrusted(e: io::Error) -> io::Error {
+    let why = match e.get_ref().and_then(|e| e.downcast_ref::<rustls::Error>()) {
+        Some(rustls::Error::InvalidCertificate(rustls::CertificateError::UnknownIssuer)) => {
+            "failed to verify certificate: x509: certificate signed by unknown authority".into()
+        }
+        Some(e) => e.to_string(),
+        None => return e,
+    };
+    io::Error::new(e.kind(), format!("tls: {why}"))
 }
 
 /// A connection to host, TLS or not. Through a proxy both are tunnels
@@ -34,8 +71,9 @@ pub(crate) async fn connect(tls: bool, host: &str, port: u16) -> io::Result<BoxI
     let tcp = match aide_base::proxy::for_host(tls, host, port) {
         None => tcp(host, port).await?,
         Some(p) => {
-            let through = async { tunnel(tcp(&p.host, p.port).await?, &joined(host, port), &p).await };
-            through.await.map_err(|e| io::Error::new(e.kind(), format!("proxyconnect tcp: {e}")))?
+            let proxied = tcp(&p.host, p.port).await;
+            let proxied = proxied.map_err(|e| io::Error::new(e.kind(), format!("proxyconnect tcp: {e}")))?;
+            tunnel(proxied, &joined(host, port), &p).await?
         }
     };
     if !tls {
@@ -45,7 +83,8 @@ pub(crate) async fn connect(tls: bool, host: &str, port: u16) -> io::Result<BoxI
     let shake = tokio_rustls::TlsConnector::from(tls_config()?).connect(name, tcp);
     let tls = tokio::time::timeout(Duration::from_secs(5), shake)
         .await
-        .map_err(|_| timed_out("net/http: TLS handshake timeout".into()))??;
+        .map_err(|_| timed_out("net/http: TLS handshake timeout".into()))?
+        .map_err(untrusted)?;
     Ok(Box::new(tls))
 }
 

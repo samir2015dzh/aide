@@ -137,7 +137,11 @@ pub async fn connect_io(connector: &Connector, url: &str) -> io::Result<BoxIo> {
 /// One WebSocket dial (`websocket.Dial`), and whether the relay answered
 /// (it refused the upgrade): such a failure is not tried again.
 async fn dial_websocket_once(connector: &Connector, url: &str) -> Result<WsIo<BoxIo>, (Error, bool)> {
-    let io = connect_io(connector, url).await.map_err(|e| (Error::from(e), false))?;
+    let unsent = |e: io::Error| {
+        let url = url.replacen("ws", "http", 1);
+        format!("failed to WebSocket dial: failed to send handshake request: Get \"{url}\": {e}")
+    };
+    let io = connect_io(connector, url).await.map_err(|e| (Error::other(unsent(e)), false))?;
     let mut req = url.into_client_request().map_err(|e| (Error::other(e.to_string()), true))?;
     req.headers_mut().insert("Sec-WebSocket-Protocol", http::HeaderValue::from_static(SUBPROTOCOL));
     match tokio_tungstenite::client_async_with_config(req, io, Some(ws_config())).await {
