@@ -164,7 +164,12 @@ impl Sessions {
             // on in this worktree instead of failing to make it again.
             self.store_quietly(&l);
             if !copy_from.is_empty()
-                && let Err(e) = crate::pending_m33::copy_working_tree_changes(&copy_from, &self.ws_path(&id)).await
+                && let Err(e) = crate::fork::copy_working_tree_changes(
+                    &crate::workspace::Ctx::none(),
+                    &copy_from,
+                    &self.ws_path(&id),
+                )
+                .await
             {
                 self.warn("copying dirty workspace files", &[("session", id.clone()), ("err", go_text(&e))]);
             }
@@ -1369,7 +1374,7 @@ impl Sessions {
                 turn: Some(crate::writer::TurnRec { session_id: id.clone(), turn, commit: commit.clone() }),
                 ..Default::default()
             });
-            crate::pending_m33::write_checkpoint(self, &repo, &id, turn, &commit).await;
+            self.write_checkpoint(&repo, &id, turn, &commit).await;
         }
         let owner_following = self.following(&id, "owner");
         let now = SystemTime::now();

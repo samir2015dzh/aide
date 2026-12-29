@@ -1687,6 +1687,30 @@ async fn handoff_keeps_committed_work() {
     assert_eq!(d.stat.files_changed, 1, "the target's own diff: {:?}", d.stat);
 }
 
+/// TestHandoffKeepsUncommittedWork: changes no turn committed (made by
+/// hand after it) come over too, and the source keeps them.
+#[tokio::test]
+async fn handoff_keeps_uncommitted_work() {
+    let h = handoff_harness();
+    let src = h.start("write made.txt hello").await;
+    h.wait(&src, IDLE).await;
+    let wt = h.s().ws_path(&src);
+    let at = |f: &str| std::path::Path::new(&wt).join(f);
+    std::fs::write(at("made.txt"), "by hand\n").unwrap();
+    std::fs::write(at("new.txt"), "new\n").unwrap();
+    std::fs::remove_file(at("a.txt")).unwrap();
+
+    let res = h.handoff(&src).await;
+    let to = h.s().ws_path(&res.target_session.session_id);
+    file_is(&to, "made.txt", "by hand\n");
+    file_is(&to, "new.txt", "new\n");
+    file_is(&to, "a.txt", "");
+    file_is(&wt, "new.txt", "new\n");
+    let want = "Not committed yet (3):\nD a.txt\nM made.txt\n?? new.txt";
+    let ws = &res.summary.workspace_state;
+    assert!(ws.contains(want), "the note does not say {want:?}:\n{ws}");
+}
+
 /// TestHandoffKeepsTheStoppedTurnsWork: a turn under way is stopped, and
 /// what it had written comes over: the handoff waits until the turn's end
 /// has committed it.
@@ -2019,8 +2043,7 @@ async fn archive_sync() {
 /// M3.4), with the fake agent for Antigravity's: the rescued session works
 /// in a worktree of its own with the original's committed files, its
 /// package's secrets redacted and within budget, and says where it came
-/// from. (The uncommitted file the Go test also expects comes over with
-/// M3.3's copy of a worktree's changes.)
+/// from, with the file the original's worktree had not committed.
 #[tokio::test]
 async fn session_rescue() {
     let mut h = harness(Limits::default_limits());
@@ -2029,6 +2052,8 @@ async fn session_rescue() {
     let s1 = h.start(&format!("write saved.txt step1\nsay finished step 1 with {secret}")).await;
     h.wait(&s1, IDLE).await;
     let orig_wt = h.s().ws_path(&s1);
+    // An uncommitted file in s1's worktree before rescuing.
+    std::fs::write(std::path::Path::new(&orig_wt).join("wip.txt"), "half-written\n").unwrap();
     let req = aide_proto::aide::session::v1::RescueSessionRequest {
         session_id: s1.clone(),
         idempotency_key: "rescue-key-1".into(),
@@ -2041,6 +2066,7 @@ async fn session_rescue() {
     let new_wt = h.s().ws_path(&rescued.session_id);
     assert_ne!(new_wt, orig_wt, "the rescued session's worktree is its own");
     file_is(&new_wt, "saved.txt", "step1\n");
+    file_is(&new_wt, "wip.txt", "half-written\n");
     let spec = h.rec.starts.lock().unwrap()[starts].clone();
     assert!(!spec.prompt.contains(secret), "secret leaked into rescue prompt:\n{}", spec.prompt);
     assert!(
@@ -2057,8 +2083,8 @@ async fn session_rescue() {
     assert_eq!(h.s().rescue(&h.p, &req).await.unwrap().session_id, rescued.session_id);
 }
 
-/// TestRollbackRefused's parts that come before M3.3's plan (M3.4): to
-/// the last turn, while a turn runs, and in place, refused; the in-place
+/// TestRollbackRefused: to the last turn, while a turn runs, and in
+/// place, refused; to the base, every turn's file gone; the in-place
 /// folder untouched.
 #[tokio::test]
 async fn rollback_refused() {
@@ -2081,6 +2107,8 @@ async fn rollback_refused() {
     );
     h.s().interrupt_session(&h.p, &id).unwrap();
     h.wait(&id, IDLE).await;
+    rollback(&id, 0).await.expect("to the base");
+    file_is(&h.s().ws_path(&id), "n.txt", "");
 
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().to_string_lossy().into_owned();
@@ -2109,3 +2137,8 @@ async fn rollback_refused() {
 // M3.7
 #[path = "tests_m37.rs"]
 mod m37;
+
+// M3.3: continue_test, fork_test, checkpoints_test, rollbackplan_test,
+// inplacediff_test, diffbinary_test and TestRollbackSnapshotReadErrors.
+#[path = "tests_m33.rs"]
+mod m33;

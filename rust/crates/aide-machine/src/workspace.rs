@@ -328,7 +328,19 @@ pub(crate) fn git_plain(dir: &str, args: &[&str], timeout: Duration) -> std::res
 /// skip on, at most max bytes (diff_page's cut), and whether there was
 /// more. A command is stopped once the page is in (`pageWriter`).
 pub(crate) async fn git_pages(dir: &str, skip: u64, max: usize, cmds: &[Vec<String>]) -> Result<(String, bool)> {
-    let ctx = Ctx::none().timeout(GIT_TIMEOUT);
+    git_pages_in(&Ctx::none(), dir, skip, max, cmds).await
+}
+
+/// git_pages under ctx: its environment too (inplacediff.rs's shadow
+/// index).
+pub(crate) async fn git_pages_in(
+    ctx: &Ctx,
+    dir: &str,
+    skip: u64,
+    max: usize,
+    cmds: &[Vec<String>],
+) -> Result<(String, bool)> {
+    let ctx = ctx.timeout(GIT_TIMEOUT);
     let _permit = tokio::select! {
         p = GIT_SEM.acquire() => p.expect("the git semaphore is never closed"),
         why = ctx.done() => return Err(plain(why)),
@@ -337,7 +349,7 @@ pub(crate) async fn git_pages(dir: &str, skip: u64, max: usize, cmds: &[Vec<Stri
     for args in cmds {
         let a: Vec<&str> = args.iter().map(String::as_str).collect();
         let res = tokio::select! {
-            r = page_command(dir, &a, &mut w) => r,
+            r = page_command(&ctx, dir, &a, &mut w) => r,
             why = ctx.done() => Err((why.to_string(), String::new())),
         };
         if w.full {
@@ -384,14 +396,19 @@ impl PageWriter {
 }
 
 /// One of git_pages' commands, its stdout into w; killed once w is full.
-async fn page_command(dir: &str, args: &[&str], w: &mut PageWriter) -> std::result::Result<(), (String, String)> {
+async fn page_command(
+    ctx: &Ctx,
+    dir: &str,
+    args: &[&str],
+    w: &mut PageWriter,
+) -> std::result::Result<(), (String, String)> {
     use tokio::io::AsyncReadExt as _;
     let mut cmd = tokio::process::Command::new(git_bin());
     if !dir.is_empty() {
         cmd.current_dir(dir);
     }
     cmd.env_clear();
-    for kv in git_environ(&Ctx::none(), os_environ()) {
+    for kv in git_environ(ctx, os_environ()) {
         if let Some((k, v)) = kv.split_once('=') {
             cmd.env(k, v);
         }
@@ -1214,21 +1231,31 @@ impl Workspace {
     }
 
     /// `Reset`: the worktree and the session branch back at the plan's
-    /// commit (a rollback): tracked files as the commit has them; the files
-    /// no snapshot holds gone only when delete_fresh. (M3.3's plan also
-    /// names the untracked files the plan removes, the staged ones and
-    /// those in the way.)
+    /// commit (a rollback): tracked files as the commit has them, the
+    /// untracked files the plan removes gone, and those no snapshot holds
+    /// gone only when delete_fresh (else taken out of the index, which a
+    /// checkout would delete them with).
     pub(crate) async fn reset(
         &self,
         ctx: &Ctx,
         repo: &str,
         id: &str,
-        plan: &crate::pending_m33::RollbackPlan,
+        plan: &crate::rollbackplan::RollbackPlan,
         delete_fresh: bool,
     ) -> Result<()> {
         let wt = self.path(id);
         let branch = session_branch(ctx, repo, id).await;
-        let gone: &[String] = if delete_fresh { &plan.fresh } else { &[] };
+        let mut gone = plan.removed.clone();
+        if delete_fresh {
+            gone.extend(plan.fresh.iter().cloned());
+        } else {
+            let staged: Vec<String> = plan.fresh.iter().filter(|f| f.staged).map(|f| f.path.clone()).collect();
+            for batch in crate::rollbackplan::in_batches(&staged) {
+                let mut args = vec!["update-index", "--force-remove", "--"];
+                args.extend(batch.iter().map(String::as_str));
+                git(ctx, &wt, &args).await?;
+            }
+        }
         // -B also brings HEAD back to the branch if the agent moved it.
         if let Err(e) = git(ctx, &wt, &["checkout", "-q", "-f", "-B", &branch, &plan.commit]).await {
             // git moves the branch before it writes the files: one it could
@@ -1241,7 +1268,8 @@ impl Workspace {
             return Err(e.into());
         }
         let root = Path::new(&wt);
-        for f in gone {
+        for f in gone.iter().filter(|f| !f.in_the_way).map(|f| &f.path) {
+            // One in the way: the checkout wrote over it.
             let Some(p) = inside(root, f) else { continue };
             if let Err(e) = remove_one(&p)
                 && e.kind() != std::io::ErrorKind::NotFound
@@ -1478,10 +1506,10 @@ fn remove_all(p: &str) -> Result<()> {
 }
 
 /// `os.MkdirTemp`, removed (if still there) when dropped.
-struct TempDir(PathBuf);
+pub(crate) struct TempDir(PathBuf);
 
 impl TempDir {
-    fn new(parent: &Path, prefix: &str) -> std::io::Result<TempDir> {
+    pub(crate) fn new(parent: &Path, prefix: &str) -> std::io::Result<TempDir> {
         for _ in 0..100 {
             let mut b = [0u8; 6];
             rand_core::RngCore::fill_bytes(&mut rand_core::OsRng, &mut b);
@@ -1496,7 +1524,7 @@ impl TempDir {
         Err(std::io::Error::other("no temporary folder could be made"))
     }
 
-    fn path(&self) -> String {
+    pub(crate) fn path(&self) -> String {
         self.0.to_string_lossy().into_owned()
     }
 }

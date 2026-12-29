@@ -452,7 +452,7 @@ impl Sessions {
             && !self.ws_none()
             && let Ok(Some(proj)) = self.st.project(&r.project_id)
         {
-            crate::pending_m33::clear_checkpoints(&proj.path, id, 0).await;
+            let _ = self.ws().clear_checkpoints(&crate::workspace::Ctx::none(), &proj.path, id, 0).await;
         }
         self.st.delete_session(&r)?;
         let _ = std::fs::remove_dir_all(aide_base::paths::join(&[&self.data_dir, "sessions", id]));
