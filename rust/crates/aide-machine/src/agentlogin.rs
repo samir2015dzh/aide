@@ -43,7 +43,7 @@ pub(crate) static LOGIN_TIMEOUT_MS: AtomicU64 = AtomicU64::new(15 * 60 * 1000);
 pub(crate) static LOGIN_URL_WAIT_MS: AtomicU64 = AtomicU64::new(30 * 1000);
 
 /// `loginNoURL`: why a sign-in failed that printed no address to open.
-const LOGIN_NO_URL: &str = "Claude Code's sign-in printed no address to open";
+pub(crate) const LOGIN_NO_URL: &str = "Claude Code's sign-in printed no address to open";
 
 fn ms(a: &AtomicU64) -> Duration {
     Duration::from_millis(a.load(Ordering::Relaxed))
@@ -387,10 +387,11 @@ impl Machine {
             tokio::pin!(pumps);
             let mut waited = Box::pin(child.wait());
             tokio::pin!(url_or_wait);
-            let mut url_known = false;
+            let (mut url_known, mut read_all) = (false, false);
             let res = loop {
                 tokio::select! {
                     r = &mut waited => break r,
+                    _ = &mut pumps, if !read_all => read_all = true,
                     got = &mut url_or_wait, if !url_known => {
                         url_known = true;
                         if !got && n.acc().logins.get(&name).is_some_and(|l| l.st.url.is_empty()) {
@@ -408,7 +409,9 @@ impl Machine {
                     }
                 }
             };
-            let _ = tokio::time::timeout(Duration::from_secs(2), &mut pumps).await;
+            if !read_all {
+                let _ = tokio::time::timeout(Duration::from_secs(2), &mut pumps).await;
+            }
             if let Some(w) = &stdin {
                 let _ = w.lock().await.shutdown().await;
             }
