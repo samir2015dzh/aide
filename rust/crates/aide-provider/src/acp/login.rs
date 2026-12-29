@@ -32,7 +32,22 @@ impl Provider {
         env: &[String],
         deadline: Option<Instant>,
     ) -> Result<(), Error> {
-        self.sign_in(method, false, output, env, deadline).await
+        self.sign_in(method, false, output, env, expired(deadline)).await
+    }
+
+    /// `Login` until stop (Go's ctx cancelled): it gives up then, the
+    /// server stopped before it answers.
+    pub async fn login_until(
+        &self,
+        method: &str,
+        output: &mut (dyn Write + Send),
+        stop: impl Future<Output = ()> + Send,
+    ) -> Result<(), Error> {
+        let canceled = async {
+            stop.await;
+            "context canceled"
+        };
+        self.sign_in(method, false, output, &[], canceled).await
     }
 
     /// `Relogin`: Login after signing the agent out with ACP's logout (工单
@@ -48,7 +63,7 @@ impl Provider {
         env: &[String],
         deadline: Option<Instant>,
     ) -> Result<(), Error> {
-        self.sign_in(method, true, output, env, deadline).await
+        self.sign_in(method, true, output, env, expired(deadline)).await
     }
 
     async fn sign_in(
@@ -57,7 +72,7 @@ impl Provider {
         relogin: bool,
         output: &mut (dyn Write + Send),
         extra: &[String],
-        deadline: Option<Instant>,
+        given_up: impl Future<Output = &'static str> + Send,
     ) -> Result<(), Error> {
         let (bin, pre, mut env) = self.command();
         env.extend(extra.iter().cloned());
@@ -108,13 +123,7 @@ impl Provider {
             previous = current;
         };
         let mut tick = tokio::time::interval(Duration::from_millis(100));
-        let expired = async {
-            match deadline {
-                Some(d) => tokio::time::sleep_until(d.into()).await,
-                None => std::future::pending().await,
-            }
-        };
-        tokio::pin!(expired);
+        tokio::pin!(given_up);
         let r = loop {
             tokio::select! {
                 r = &mut work => {
@@ -122,7 +131,7 @@ impl Provider {
                     break r;
                 }
                 _ = tick.tick() => print(output),
-                _ = &mut expired => break Err(Error::new("context deadline exceeded")),
+                why = &mut given_up => break Err(Error::new(why)),
             }
         };
         cleanup.finish().await;
@@ -176,6 +185,15 @@ impl Provider {
         self.catalogs.observe(key, "isolated", "acp_session", &res, true);
         super::session::session_id_of(&res)
     }
+}
+
+/// Resolves past deadline, with why.
+async fn expired(deadline: Option<Instant>) -> &'static str {
+    match deadline {
+        Some(d) => tokio::time::sleep_until(d.into()).await,
+        None => std::future::pending().await,
+    }
+    "context deadline exceeded"
 }
 
 /// What a login leaves behind: its process stopped, and the session its

@@ -13,3 +13,8 @@ path = "src/main.rs"
 
 [dependencies]
 aide-cli = { path = "../aide-cli" }
+aide-provider = { path = "../aide-provider", features = ["acp"] }
+futures-util = { version = "0.3", default-features = false }
+
+[dev-dependencies]
+tempfile = "3"
