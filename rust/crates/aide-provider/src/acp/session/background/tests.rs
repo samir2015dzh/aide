@@ -85,8 +85,8 @@ fn fast() -> Timing {
     }
 }
 
-/// `startAntigravity`: the fake as Antigravity (its live gate is M2.6's:
-/// the session runs in the agent's own mode).
+/// `startAntigravity`: the fake as Antigravity, in danger-full-access
+/// (its commands go to the test's gate).
 async fn start_antigravity(f: &mut Fixture, prompt: &str, t: &tempfile::TempDir) -> Run {
     f.p.agent = antigravity_agent("darwin");
     f.p.binary = fake_bin();
@@ -97,6 +97,7 @@ async fn start_antigravity(f: &mut Fixture, prompt: &str, t: &tempfile::TempDir)
         prompt: prompt.into(),
         env: f.env.clone(),
         gate: Some(f.rec.gate()),
+        mode: crate::PRESET_FULL_ACCESS.into(),
         ..Default::default()
     };
     start_with(&f.p, spec).await.expect("start")

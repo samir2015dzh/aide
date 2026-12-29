@@ -213,7 +213,7 @@ impl Provider {
     /// used.
     pub(crate) async fn initialize(&self, conn: &Conn) -> Result<InitResult, CallError> {
         let res =
-            conn.call("initialize", super::initialize_params(super::PROTOCOL_VERSION, self.client_name())).await?;
+            conn.call("initialize", super::initialize_params(super::PROTOCOL_VERSION, &self.client_name())).await?;
         let mut init: InitResult = serde_json::from_slice(&res)
             .map_err(|_| CallError::Other(Error::new("its answer is not an ACP initialize result")))?;
         match init.protocol_version {

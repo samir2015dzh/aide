@@ -337,7 +337,7 @@ pub(crate) fn same_models_once(xs: &[Choice], current: &str) -> Vec<Model> {
 /// for "DeepSeek · DeepSeek Account" or "DeepSeek Account", else the vendor
 /// its ID names), without a trailing "account", so that a provider's API
 /// and account lines share one.
-fn provider_prefix(source: &str, id: &str) -> String {
+pub(super) fn provider_prefix(source: &str, id: &str) -> String {
     if !source.is_empty() {
         let mut first = String::new();
         for g in source.split(" · ") {
@@ -417,7 +417,7 @@ pub fn normalize_models(ms: &[Model], current: &str) -> Vec<Model> {
 
 /// `modelParts`: the provider and the model a model ID names: DSH's
 /// ["provider","model"], or provider/model; else no provider.
-fn model_parts(id: &str) -> (String, String) {
+pub(super) fn model_parts(id: &str) -> (String, String) {
     if let Ok(pair) = serde_json::from_str::<Vec<String>>(id)
         && pair.len() >= 2
     {
