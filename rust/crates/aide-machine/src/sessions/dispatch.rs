@@ -1,7 +1,8 @@
 //! `sessions.go` 3222–3336: dispatch, which starts queued sessions while
-//! slots are free, and the hold while the system is short of memory. What
-//! a start does (prepare) is M1.6's: before it, dispatch claims a session
-//! only where a test watches it (Sessions.preparing_hook).
+//! slots are free, and the hold while the system is short of memory. A
+//! claimed session's start is prepare's (sessions/turns.rs); M1.4's and
+//! M1.5's tests turn it off (Sessions.prepares), claiming a session only
+//! where one watches it (Sessions.preparing_hook).
 
 use std::sync::atomic::Ordering;
 
@@ -24,8 +25,9 @@ impl Sessions {
             return;
         }
         let hook = self.preparing_hook.lock().unwrap().clone();
-        if !crate::pending_m16::PREPARES && hook.is_none() {
-            return; // nothing starts an agent before M1.6
+        let prepares = self.prepares.load(Ordering::SeqCst);
+        if !prepares && hook.is_none() {
+            return; // a test's sessions that start no agent
         }
         let mut retry = self.dispatch_mu.lock().unwrap();
         let mut queued = Vec::new();
@@ -84,10 +86,8 @@ impl Sessions {
                 self.status_changed(&l, PREPARING, "");
             }
             running += 1;
-            if crate::pending_m16::PREPARES
-                && let Some(s) = self.arc()
-            {
-                go(crate::pending_m16::prepare(s, l));
+            if prepares && let Some(s) = self.arc() {
+                go(self.preparing.track_future(s.prepare(l)));
             }
         }
     }

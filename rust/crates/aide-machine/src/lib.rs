@@ -84,7 +84,6 @@ mod receiptack;
 mod sessionmeta;
 mod sessions;
 // M1.4: the stand-ins later batches replace.
-mod pending_m16;
 mod pending_m32;
 mod pending_m36;
 mod pending_m37;
@@ -97,6 +96,13 @@ mod services_m15;
 // M1.5: the stand-ins later batches replace.
 mod pending_m33;
 mod pending_m52;
+// M1.6
+mod drafts;
+mod outputs;
+mod services_m16;
+mod shown;
+// M1.6b
+mod agentsteady;
 
 pub use checks::{AGENTS_FRESH, AGENTS_ONCE, Checked, wait_checked};
 pub use config::{

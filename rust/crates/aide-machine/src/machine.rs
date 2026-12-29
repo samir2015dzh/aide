@@ -91,6 +91,8 @@ pub(crate) struct Core {
     /// What the last check of each coding agent found.
     pub(crate) infos: HashMap<String, Info>,
     pub(crate) defaults: HashMap<String, AgentDefaults>,
+    /// The checks of each agent that failed in a row (agentsteady.rs).
+    pub(crate) runs: HashMap<String, crate::agentsteady::CheckRun>,
     pub(crate) connected: bool,
     /// The relay refused admission when last connecting.
     pub(crate) refused: bool,
@@ -252,9 +254,19 @@ impl Machine {
     /// store closes and the data folder is free again.
     pub fn close(&self) {
         self.link.stop.cancel();
+        self.sessions.detach_processes();
         self.sessions.close();
         self.st.close();
         self.lock.lock().unwrap().take();
+    }
+
+    /// `Close` as aided ends: the agents still running stop, and the
+    /// starts being prepared end, before what close does (Go's Close waits
+    /// for them; close, which cannot wait, only lets them go).
+    pub async fn shutdown(&self) {
+        self.link.stop.cancel();
+        self.sessions.close_processes().await;
+        self.close();
     }
 
     /// `MachineID`.

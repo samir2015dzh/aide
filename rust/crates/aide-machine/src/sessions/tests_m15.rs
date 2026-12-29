@@ -22,6 +22,8 @@ fn harness() -> (tempfile::TempDir, Arc<Machine>) {
     let mut ps = Providers::new();
     ps.insert("fake".into(), Arc::new(aide_provider::fake::Provider));
     let (d, n) = test_machine_with(ps);
+    // Its sessions stay queued: they start no agent (M1.6's tests do).
+    n.sessions.prepares.store(false, std::sync::atomic::Ordering::SeqCst);
     let dir = d.path().join("demo");
     std::fs::create_dir_all(&dir).unwrap();
     n.st.put_project(&Project { id: "demo".into(), path: dir.to_string_lossy().into_owned(), ..Default::default() })

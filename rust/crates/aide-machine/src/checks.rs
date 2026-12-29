@@ -99,6 +99,8 @@ impl Machine {
         };
         let mut i = self.discover(p.as_ref(), false).await;
         i.checked_at = Some(SystemTime::now());
+        // One check alone does not decide what shows (工单 #201).
+        let i = self.steadied(name, name, i, false);
         let mut c = self.mu.lock().unwrap();
         let i = with_offers(&c, name, i);
         c.infos.insert(name.into(), i.clone());
@@ -156,6 +158,8 @@ impl Machine {
                 checks.spawn(async move {
                     let mut info = n.discover(p.as_ref(), on_purpose).await;
                     info.checked_at = Some(SystemTime::now());
+                    // One check alone does not decide what shows (工单 #201).
+                    let info = n.steadied(&name, &name, info, on_purpose);
                     let mut c = n.mu.lock().unwrap();
                     // Not removed or changed meanwhile.
                     if n.cfg.providers.get(&name).is_some_and(|q| Arc::ptr_eq(q, &p)) {
@@ -235,6 +239,7 @@ impl Machine {
                 ..Default::default()
             };
             self.agent_models(&c, &mut a, &i);
+            a.last_failure = crate::agentsteady::check_failure_locked(&c, &name).into();
             if let Some(at) = i.checked_at {
                 a.checked_at = MessageField::some(timestamp(at));
             }

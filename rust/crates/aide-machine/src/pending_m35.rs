@@ -43,6 +43,32 @@ pub(crate) async fn answer_with_text(
 /// as Go does.
 pub(crate) fn notice_started(_s: &crate::sessions::Sessions, _l: &std::sync::Arc<crate::sessions::Live>) {}
 
+/// `ask` (questions.go): the agent's question is put to its session's
+/// people; the turn waits for the answer. Before M3.5 it is declined at
+/// once, so that the turn goes on.
+pub(crate) async fn ask(
+    _s: &crate::sessions::Sessions,
+    _l: &std::sync::Arc<crate::sessions::Live>,
+    ps: &std::sync::Arc<dyn aide_provider::Session>,
+    q: aide_provider::Question,
+) {
+    let r = aide_provider::Reply { declined: true, ..Default::default() };
+    let _ = ps.answer(&q.id, r).await;
+}
+
+/// `dropQuestions` (questions.go): the questions of the turn that ends are
+/// let go.
+pub(crate) fn drop_questions(_s: &crate::sessions::Sessions, _l: &std::sync::Arc<crate::sessions::Live>) {}
+
+/// `expireQuestions` (questions.go): questions that waited too long
+/// expire.
+pub(crate) fn expire_questions(
+    _s: &crate::sessions::Sessions,
+    _l: &std::sync::Arc<crate::sessions::Live>,
+    _now: std::time::SystemTime,
+) {
+}
+
 #[allow(unused_imports)]
 use aide_proto::aide::{machine::v1 as mv1, session::v1 as sv1};
 
