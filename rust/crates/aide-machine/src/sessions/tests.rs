@@ -321,14 +321,14 @@ async fn a_restart_requeues_a_turn_that_never_started() {
 async fn hold_send_lets_one_send_of_a_key_through_at_a_time() {
     let (_d, n) = harness();
     let s = n.sessions.clone();
-    let first = s.hold_send("k").await;
+    let first = s.hold_send("k").await.unwrap();
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
     let s2 = s.clone();
     let waiter = tokio::spawn(async move {
-        let _held = s2.hold_send("k").await;
+        let _held = s2.hold_send("k").await.unwrap();
         tx.send(()).unwrap();
     });
-    let other = s.hold_send("other").await; // another key does not wait
+    let other = s.hold_send("other").await.unwrap(); // another key does not wait
     drop(other);
     assert!(tokio::time::timeout(Duration::from_millis(100), rx.recv()).await.is_err(), "it waits");
     drop(first);

@@ -264,6 +264,12 @@ impl Machine {
         self.save_paused_agents(&g)
     }
 
+    /// name's pause ends at `at`, its timer as it was.
+    #[cfg(test)]
+    pub(crate) fn pause_until_for_test(&self, name: &str, at: SystemTime) {
+        self.agent_settings.mu.lock().unwrap().paused.get_mut(name).unwrap().resume_at = Some(at);
+    }
+
     /// `resumeByItself`: resumes an agent whose pause, until at, has come
     /// to its end, unless the owner paused it again since.
     pub(crate) fn resume_by_itself(&self, name: &str, at: SystemTime) {

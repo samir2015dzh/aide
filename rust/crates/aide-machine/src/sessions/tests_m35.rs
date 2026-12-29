@@ -17,10 +17,10 @@ use jiff::tz::TimeZone;
 use super::*;
 use crate::automations::next_automation_run;
 
-const WAITING: SessionStatus = SessionStatus::SESSION_STATUS_WAITING_INPUT;
+pub(super) const WAITING: SessionStatus = SessionStatus::SESSION_STATUS_WAITING_INPUT;
 
 impl Harness {
-    async fn start_q(&self, prompt: &str, timeout: Option<u32>) -> String {
+    pub(super) async fn start_q(&self, prompt: &str, timeout: Option<u32>) -> String {
         let req = StartSessionRequest {
             project_id: "demo".into(),
             agent: "fake".into(),
@@ -31,7 +31,7 @@ impl Harness {
         self.s().start(&self.p, &req).await.unwrap().session_id
     }
 
-    fn resolved(&self, id: &str) -> Vec<QuestionResolved> {
+    pub(super) fn resolved(&self, id: &str) -> Vec<QuestionResolved> {
         self.events(id)
             .iter()
             .filter_map(|e| match &e.kind {
@@ -42,17 +42,17 @@ impl Harness {
     }
 
     /// `sendNow`.
-    async fn send_now(&self, id: &str, text: &str) {
+    pub(super) async fn send_now(&self, id: &str, text: &str) {
         self.s().send(&self.p, id, text, &[]).await.unwrap();
     }
 
     /// `turns`: the turns completed, and the statuses gone through.
-    fn turns(&self, id: &str) -> (Vec<TurnCompleted>, Vec<EnumValue<SessionStatus>>) {
+    pub(super) fn turns(&self, id: &str) -> (Vec<TurnCompleted>, Vec<EnumValue<SessionStatus>>) {
         let ev = self.events(id);
         (ev.iter().filter_map(turn_of).cloned().collect(), ev.iter().filter_map(status_of).collect())
     }
 
-    fn audit_text(&self) -> String {
+    pub(super) fn audit_text(&self) -> String {
         let mut out = String::new();
         if let Ok(rd) = std::fs::read_dir(self._dir.path().join("audit")) {
             for e in rd.flatten() {

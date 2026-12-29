@@ -293,6 +293,12 @@ fn sessions_and_events() {
 
     assert!(!st.reserve_sent_message("c_1", "s_1", "m1", 1).unwrap());
     assert!(st.reserve_sent_message("c_1", "s_1", "m1", 1).unwrap(), "a second send is a duplicate");
+    // TestReserveSentMessagePersistsAcrossStoreReopen: known again after a
+    // restart, and free once forgotten.
+    w.close();
+    st.close();
+    let st = open(&dir);
+    assert!(st.reserve_sent_message("c_1", "s_1", "m1", 1).unwrap(), "a duplicate after the store opens again");
     st.forget_sent_message("c_1", "s_1", "m1");
     assert!(!st.reserve_sent_message("c_1", "s_1", "m1", 1).unwrap());
     assert_eq!(st.see_grant_version("g_1", 3).unwrap(), 3);

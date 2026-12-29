@@ -382,6 +382,32 @@ async fn stopped_restore_keeps_branch() {
     }
 }
 
+/// TestM03RestoringTwiceKeepsTheWorktree: a worktree restored when it is
+/// there already, or twice at once, stays whole.
+#[tokio::test(flavor = "multi_thread")]
+async fn restoring_twice_keeps_the_worktree() {
+    for at_once in [false, true] {
+        let (_t, repo) = test_repo(&[]);
+        let (_tw, w) = new_ws();
+        w.create(&ctx(), &repo, "HEAD", "s_twice").await.unwrap();
+        w.remove(&ctx(), &repo, "s_twice").await.unwrap(); // archived: the branch stays
+        let restore = || {
+            let (w, repo) = (w.clone(), repo.clone());
+            tokio::spawn(async move { w.restore(&ctx(), &repo, "s_twice").await.map_err(|e| e.to_string()) })
+        };
+        let got = if at_once {
+            let (a, b) = (restore(), restore());
+            (a.await.unwrap(), b.await.unwrap())
+        } else {
+            (restore().await.unwrap(), restore().await.unwrap())
+        };
+        assert_eq!(got, (Ok(()), Ok(())), "at once: {at_once}");
+        let wt = w.path("s_twice");
+        assert!(Path::new(&wt).join(".git").exists(), "the worktree is gone");
+        assert_eq!(git_out(&wt, &["status", "--porcelain"]), "", "the worktree is not whole");
+    }
+}
+
 /// TestSnapshotFollowsAgentBranchSwitch: an agent that switches branches
 /// (or detaches HEAD) in its worktree does not take its work off the
 /// session branch, which is what is delivered.

@@ -2155,3 +2155,19 @@ mod m31;
 // M2.6, the machine's side: pausedagents, hiddenagents, agentcategory, agentclient.
 #[path = "tests_m26m.rs"]
 mod m26m;
+
+// A message sent while the agent works.
+#[path = "steer_tests.rs"]
+mod steer_tests;
+
+// Sends and streams over a bad connection.
+#[path = "weaknet_tests.rs"]
+mod weaknet_tests;
+
+// What races a send, an archive or a start.
+#[path = "races_tests.rs"]
+mod races_tests;
+
+// What waits as aided restarts.
+#[path = "restarted_tests.rs"]
+mod restarted_tests;
