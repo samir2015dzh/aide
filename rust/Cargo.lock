@@ -59,6 +59,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "aide-agy"
+version = "0.0.0"
+dependencies = [
+ "aide-base",
+ "aide-proc",
+ "aide-provider",
+ "libc",
+ "regex",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "aide-base"
 version = "0.0.0"
 dependencies = [
