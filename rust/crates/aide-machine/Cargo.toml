@@ -47,6 +47,7 @@ tower-service = "0.3.3"
 libc = "0.2"
 
 [dev-dependencies]
+async-trait = "0.1.95"
 aide-provider = { path = "../aide-provider", features = ["fake"] }
 tempfile = "3.27.0"
 tokio = { version = "1", features = ["full"] }

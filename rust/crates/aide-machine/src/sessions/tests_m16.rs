@@ -1,0 +1,1555 @@
+//! M1.6's tests: turns that run, with aide-provider's fake agent
+//! (sessions_test.go's resume, crash, stall, liveness, refused resume,
+//! start failures, overflow, idle processes and follow-ups; retry_test,
+//! retrystop_test, preparestop_test, draft_test, drafts_test, shown_test,
+//! batch273_test's expected outputs). Those that need git worktrees and
+//! snapshots (M3.4) are left for it: here a worktree is a plain folder.
+
+use std::sync::Mutex as StdMutex;
+use std::sync::atomic::Ordering as AtomicOrdering;
+use std::time::{Duration, Instant};
+
+use aide_proto::aide::session::v1::{
+    AgentDraft, Attachment, MarkSessionSeenRequest, ReadAttachmentRequest, SetSessionDraftRequest, StartSessionRequest,
+    StreamEventsRequest, TurnCompleted,
+};
+
+use super::*;
+use crate::machine::{Config, Providers};
+use crate::store::Project;
+
+/// `recorder`: the fake agent, remembering every start; its starts can be
+/// held, fail, or hang until they are cut short (Go's recorder and
+/// startTrouble).
+#[derive(Default)]
+struct Recorder {
+    starts: StdMutex<Vec<aide_provider::StartSpec>>,
+    trouble: StdMutex<Trouble>,
+    held: StdMutex<Option<tokio::sync::watch::Receiver<bool>>>,
+}
+
+#[derive(Default)]
+struct Trouble {
+    fails: usize,
+    err: Option<aide_provider::Error>,
+    hang: bool,
+}
+
+impl Recorder {
+    fn count(&self) -> usize {
+        self.starts.lock().unwrap().len()
+    }
+
+    fn spec(&self, i: isize) -> aide_provider::StartSpec {
+        let s = self.starts.lock().unwrap();
+        let i = if i < 0 { s.len() as isize + i } else { i } as usize;
+        s[i].clone()
+    }
+
+    /// `set`: its next fails starts fail with err; while hang, a start
+    /// waits until it is cut short.
+    fn set(&self, fails: usize, err: Option<aide_provider::Error>, hang: bool) {
+        *self.trouble.lock().unwrap() = Trouble { fails, err, hang };
+    }
+
+    /// `hold`: the starts from now on wait until the sender says true.
+    fn hold(&self) -> tokio::sync::watch::Sender<bool> {
+        let (tx, rx) = tokio::sync::watch::channel(false);
+        *self.held.lock().unwrap() = Some(rx);
+        tx
+    }
+}
+
+#[async_trait::async_trait]
+impl aide_provider::Provider for Recorder {
+    fn name(&self) -> String {
+        "fake".into()
+    }
+    async fn discover(&self, c: aide_provider::Check) -> aide_provider::Info {
+        aide_provider::fake::Provider.discover(c).await
+    }
+    async fn start(
+        &self,
+        spec: aide_provider::StartSpec,
+    ) -> std::result::Result<aide_provider::Started, aide_provider::Error> {
+        let (fail, hang) = {
+            let mut t = self.trouble.lock().unwrap();
+            let fail = if t.fails > 0 {
+                t.fails -= 1;
+                t.err.clone()
+            } else {
+                None
+            };
+            (fail, t.hang)
+        };
+        if let Some(e) = fail {
+            return Err(e);
+        }
+        if hang {
+            // Until prepare cuts the start short (drops this future).
+            std::future::pending::<()>().await;
+        }
+        self.starts.lock().unwrap().push(spec.clone());
+        let held = self.held.lock().unwrap().clone();
+        if let Some(mut h) = held {
+            let _ = h.wait_for(|v| *v).await;
+        }
+        aide_provider::fake::Provider.start(spec).await
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+/// `brokenProvider`: an agent that is not logged in.
+struct Broken;
+
+#[async_trait::async_trait]
+impl aide_provider::Provider for Broken {
+    fn name(&self) -> String {
+        "broken".into()
+    }
+    async fn discover(&self, c: aide_provider::Check) -> aide_provider::Info {
+        aide_provider::fake::Provider.discover(c).await
+    }
+    async fn start(
+        &self,
+        _spec: aide_provider::StartSpec,
+    ) -> std::result::Result<aide_provider::Started, aide_provider::Error> {
+        Err(aide_provider::fail(FailureKind::FAILURE_KIND_AUTH, "Not logged in · Please run /login"))
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+struct Harness {
+    _dir: tempfile::TempDir,
+    n: Arc<Machine>,
+    rec: Arc<Recorder>,
+    p: Principal,
+    stop: tokio_util::sync::CancellationToken,
+    /// The last stored event when a message was sent: wait looks only at
+    /// statuses after it (the previous turn's idle is stale).
+    mark: StdMutex<HashMap<String, u64>>,
+}
+
+impl Drop for Harness {
+    fn drop(&mut self) {
+        self.stop.cancel();
+        self.n.close();
+    }
+}
+
+const BIG: Duration = Duration::from_secs(3600);
+
+fn limits(f: impl FnOnce(&mut Limits)) -> Limits {
+    let mut l = Limits::default_limits();
+    f(&mut l);
+    l
+}
+
+/// `newHarness`: a machine with the fake agent (and extra ones), project
+/// "demo", the janitor every 20 ms.
+fn harness_with(lim: Limits, extra: Vec<(&str, Arc<dyn aide_provider::Provider>)>) -> Harness {
+    let dir = tempfile::tempdir().unwrap();
+    let rec = Arc::new(Recorder::default());
+    let (n, stop) = open_at(dir.path(), lim, rec.clone(), extra);
+    let demo = dir.path().join("demo");
+    std::fs::create_dir_all(&demo).unwrap();
+    n.st.put_project(&Project {
+        id: "demo".into(),
+        path: demo.to_string_lossy().into_owned(),
+        default_base_ref: "HEAD".into(),
+        ..Default::default()
+    })
+    .unwrap();
+    Harness { _dir: dir, n, rec, p: test_client(), stop, mark: StdMutex::new(HashMap::new()) }
+}
+
+/// `openAt`: a machine on dir's store with the fake agent (rec) and extra
+/// ones, its janitor every 20 ms until the token is cancelled.
+fn open_at(
+    dir: &std::path::Path,
+    mut lim: Limits,
+    rec: Arc<Recorder>,
+    extra: Vec<(&str, Arc<dyn aide_provider::Provider>)>,
+) -> (Arc<Machine>, tokio_util::sync::CancellationToken) {
+    if lim.idle_process_ttl.is_zero() {
+        lim.idle_process_ttl = BIG;
+    }
+    let mut ps = Providers::new();
+    ps.insert("fake".into(), rec);
+    for (k, v) in extra {
+        ps.insert(k.into(), v);
+    }
+    let n = Machine::open_for_test(Config {
+        data_dir: dir.to_path_buf(),
+        log: Some(Arc::new(|_, _, _| {})),
+        providers: ps,
+        limits: lim,
+        ..Default::default()
+    })
+    .unwrap()
+    .shared();
+    *n.sessions.janitor_every.lock().unwrap() = Duration::from_millis(20);
+    let stop = tokio_util::sync::CancellationToken::new();
+    tokio::spawn(n.sessions.clone().janitor(stop.clone()));
+    (n, stop)
+}
+
+/// `testClient`: a client allowed everything.
+fn test_client() -> Principal {
+    let g = aide_identity::pb::Grant {
+        grant_id: "g_test".into(),
+        client_id: "c_test".into(),
+        machine_ids: vec!["*".into()],
+        project_ids: vec!["*".into()],
+        agents: vec!["*".into()],
+        ..Default::default()
+    };
+    Principal::client("c_test", g)
+}
+
+fn harness(lim: Limits) -> Harness {
+    harness_with(lim, Vec::new())
+}
+
+fn status_of(e: &SessionEvent) -> Option<EnumValue<SessionStatus>> {
+    match &e.kind {
+        Some(Kind::Status(s)) => Some(s.status),
+        _ => None,
+    }
+}
+
+fn turn_of(e: &SessionEvent) -> Option<&TurnCompleted> {
+    match &e.kind {
+        Some(Kind::TurnCompleted(t)) => Some(t),
+        _ => None,
+    }
+}
+
+fn error_of(e: &SessionEvent) -> Option<&ErrorEvent> {
+    match &e.kind {
+        Some(Kind::Error(x)) => Some(x),
+        _ => None,
+    }
+}
+
+/// Waits until ok says true, failing with what after 30 s.
+async fn wait_for(what: &str, mut ok: impl FnMut() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while !ok() {
+        assert!(Instant::now() < deadline, "waiting for {what}");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+impl Harness {
+    fn s(&self) -> &Sessions {
+        &self.n.sessions
+    }
+
+    async fn start_agent(&self, agent: &str, prompt: &str) -> String {
+        let req = StartSessionRequest {
+            project_id: "demo".into(),
+            agent: agent.into(),
+            prompt: prompt.into(),
+            ..Default::default()
+        };
+        self.s().start(&self.p, &req).await.unwrap().session_id
+    }
+
+    async fn start(&self, prompt: &str) -> String {
+        self.start_agent("fake", prompt).await
+    }
+
+    async fn send(&self, id: &str, text: &str) {
+        let at = self.events(id).last().map_or(0, |e| e.seq);
+        self.mark.lock().unwrap().insert(id.into(), at);
+        self.s().send(&self.p, id, text, &[]).await.unwrap();
+    }
+
+    /// The stored events (Stream's replay).
+    fn events(&self, id: &str) -> Vec<SessionEvent> {
+        self.n.st.events(id, 0, 1_000_000).unwrap()
+    }
+
+    fn dump(&self, id: &str) -> String {
+        self.events(id).iter().map(|e| format!("{e:?}\n")).collect()
+    }
+
+    /// `lastStatus`: the last stored status after the mark.
+    fn last_status(&self, id: &str) -> EnumValue<SessionStatus> {
+        let mark = self.mark.lock().unwrap().get(id).copied().unwrap_or(0);
+        let mut st = EnumValue::from(0);
+        for e in self.events(id) {
+            if let Some(s) = status_of(&e).filter(|_| e.seq > mark) {
+                st = s;
+            }
+        }
+        st
+    }
+
+    /// `wait`: the session once it reaches status, and its events are
+    /// stored.
+    async fn wait(&self, id: &str, status: SessionStatus) -> Session {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        loop {
+            let sess = self.s().get(&self.p, id).unwrap();
+            if sess.status == status && self.last_status(id) == status {
+                return sess;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "session is {:?}, waiting for {status:?}; events:\n{}",
+                sess.status,
+                self.dump(id)
+            );
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
+
+    fn last_turn(&self, id: &str) -> TurnCompleted {
+        self.events(id)
+            .iter()
+            .rev()
+            .find_map(turn_of)
+            .cloned()
+            .unwrap_or_else(|| panic!("no completed turn:\n{}", self.dump(id)))
+    }
+
+    /// `stopProcess`: the session's agent process stops, as the idle TTL
+    /// does.
+    async fn stop_process(&self, id: &str) {
+        let l = self.s().live(id).unwrap();
+        let ps = l.mu.lock().unwrap().sess.take();
+        if let Some(ps) = ps {
+            let _ = ps.close().await;
+        }
+    }
+
+    fn retry_notes(&self, id: &str) -> Vec<String> {
+        self.events(id)
+            .iter()
+            .filter_map(error_of)
+            .filter(|x| x.message.contains("retrying in"))
+            .map(|x| x.message.clone())
+            .collect()
+    }
+
+    fn count(&self, id: &str, is: impl Fn(&SessionEvent) -> bool) -> usize {
+        self.events(id).iter().filter(|e| is(e)).count()
+    }
+
+    /// `saidAll`: what the agent said, in order.
+    fn said_all(&self, id: &str) -> Vec<String> {
+        self.events(id)
+            .iter()
+            .filter_map(|e| match &e.kind {
+                Some(Kind::AgentMessage(m)) => Some(m.text.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    async fn wait_retry(&self, id: &str) {
+        wait_for("a retry note", || !self.retry_notes(id).is_empty()).await;
+        assert_eq!(self.last_status(id), RUNNING, "waiting to retry");
+    }
+}
+
+fn is_turn_started(e: &SessionEvent) -> bool {
+    matches!(e.kind, Some(Kind::TurnStarted(_)))
+}
+
+fn is_turn_completed(e: &SessionEvent) -> bool {
+    matches!(e.kind, Some(Kind::TurnCompleted(_)))
+}
+
+fn kind_of<P: buffa::ProtoBox<aide_proto::aide::session::v1::Failure>>(
+    f: &MessageField<aide_proto::aide::session::v1::Failure, P>,
+) -> FailureKind {
+    f.as_option().and_then(|f| f.kind.as_known()).unwrap_or(FailureKind::FAILURE_KIND_UNSPECIFIED)
+}
+
+fn message_of<P: buffa::ProtoBox<aide_proto::aide::session::v1::Failure>>(
+    f: &MessageField<aide_proto::aide::session::v1::Failure, P>,
+) -> String {
+    f.as_option().map(|f| f.message.clone()).unwrap_or_default()
+}
+
+/// TestCrashMidTurnIsResumable: a crash in the middle of a turn keeps the
+/// session; the next message resumes the same provider session.
+#[tokio::test]
+async fn crash_mid_turn_is_resumable() {
+    let h = harness(Limits::default_limits());
+    let id = h.start("say one").await;
+    let r#ref = h.wait(&id, IDLE).await.provider_session_ref;
+    h.send(&id, "write half.txt partial work\ncrash").await;
+    let sess = h.wait(&id, CRASHED).await;
+    let tc = h.last_turn(&id);
+    assert!(
+        tc.is_error
+            && kind_of(&tc.failure) == FailureKind::FAILURE_KIND_AGENT_CRASHED
+            && tc.failure.as_option().unwrap().retryable
+            && tc.turn == 2,
+        "turn: {tc:?}"
+    );
+    assert_eq!(kind_of(&sess.progress.as_option().unwrap().last_failure), FailureKind::FAILURE_KIND_AGENT_CRASHED);
+    h.send(&id, "resumed").await;
+    let sess = h.wait(&id, IDLE).await;
+    assert_eq!(h.last_turn(&id).result, format!("resumed: {}", r#ref));
+    assert!(sess.progress.as_option().unwrap().last_failure.is_unset(), "a successful turn clears the failure");
+}
+
+/// TestStalledTurnIsStopped.
+#[tokio::test]
+async fn stalled_turn_is_stopped() {
+    let h = harness(Limits {
+        first_output_timeout: BIG,
+        idle_timeout: Duration::from_millis(300),
+        tool_timeout: BIG,
+        ..Default::default()
+    });
+    let id = h.start("say working\nhang").await;
+    h.wait(&id, CRASHED).await;
+    let tc = h.last_turn(&id);
+    assert!(
+        kind_of(&tc.failure) == FailureKind::FAILURE_KIND_STALLED
+            && message_of(&tc.failure).contains("no output from the agent"),
+        "turn: {tc:?}"
+    );
+    h.send(&id, "say back").await;
+    h.wait(&id, IDLE).await;
+    assert_eq!(h.last_turn(&id).result, "back", "session did not continue after a stall");
+}
+
+/// TestRetryingAgentIsStoppedAsItsError: an agent that keeps retrying
+/// makes no progress: it is stopped after the idle window, reported as
+/// what it was stuck on.
+#[tokio::test]
+async fn retrying_agent_is_stopped_as_its_error() {
+    let h = harness(Limits {
+        first_output_timeout: BIG,
+        idle_timeout: Duration::from_millis(400),
+        tool_timeout: BIG,
+        ..Default::default()
+    });
+    let id = h
+        .start(
+            "say working\nretry-forever Reconnecting... waiting for network: Connection failed: error sending request",
+        )
+        .await;
+    h.wait(&id, CRASHED).await;
+    let tc = h.last_turn(&id);
+    let m = message_of(&tc.failure);
+    assert!(
+        kind_of(&tc.failure) == FailureKind::FAILURE_KIND_NETWORK
+            && tc.failure.as_option().unwrap().retryable
+            && m.contains("no output from the agent")
+            && m.contains("waiting for network"),
+        "turn: {tc:?}"
+    );
+}
+
+/// TestLivenessWindows: a silent tool gets the tool window, not the idle
+/// window; output that is not an event (thinking) counts as progress too.
+#[tokio::test]
+async fn liveness_windows() {
+    let ms = Duration::from_millis;
+    let h = harness(Limits { first_output_timeout: BIG, idle_timeout: ms(300), ..Default::default() });
+    let id = h.start("tool-sleep 1s\nchatter 1s\nsay done").await;
+    h.wait(&id, IDLE).await;
+    let tc = h.last_turn(&id);
+    assert!(!tc.is_error && tc.result == "done", "turn: {tc:?}");
+
+    let h =
+        harness(Limits { first_output_timeout: BIG, idle_timeout: BIG, tool_timeout: ms(300), ..Default::default() });
+    let id = h.start("tool-sleep 30s").await;
+    h.wait(&id, CRASHED).await;
+    let tc = h.last_turn(&id);
+    assert!(
+        kind_of(&tc.failure) == FailureKind::FAILURE_KIND_STALLED
+            && message_of(&tc.failure).contains("while running Bash: sleep 30s"),
+        "turn: {tc:?}"
+    );
+
+    let h =
+        harness(Limits { first_output_timeout: ms(300), idle_timeout: BIG, tool_timeout: BIG, ..Default::default() });
+    let id = h.start("hang").await;
+    h.wait(&id, CRASHED).await;
+    let tc = h.last_turn(&id);
+    assert!(message_of(&tc.failure).contains("after starting"), "turn: {tc:?}");
+
+    let h = harness(Limits {
+        first_output_timeout: BIG,
+        idle_timeout: BIG,
+        tool_timeout: BIG,
+        turn_timeout: ms(300),
+        ..Default::default()
+    });
+    let id = h.start("chatter 30s").await;
+    h.wait(&id, CRASHED).await;
+    let tc = h.last_turn(&id);
+    assert_eq!(kind_of(&tc.failure), FailureKind::FAILURE_KIND_TIMEOUT, "turn: {tc:?}");
+    assert_eq!(message_of(&tc.failure), "the turn exceeded the 300ms limit");
+}
+
+/// TestRefusedResumeInTurnRestartsFresh: a missing transcript reported in
+/// the first turn of the resumed process: the turn re-runs once in a fresh
+/// provider session, told that the earlier conversation is lost.
+#[tokio::test]
+async fn refused_resume_in_turn_restarts_fresh() {
+    let h = harness(Limits::default_limits());
+    let id = h.start("say one").await;
+    let r#ref = h.wait(&id, IDLE).await.provider_session_ref;
+    h.stop_process(&id).await;
+    h.send(&id, "refuse-resume\nnotice\nresumed").await;
+    let sess = h.wait(&id, IDLE).await;
+    let tc = h.last_turn(&id);
+    assert!(!tc.is_error && tc.turn == 2 && tc.result == "resumed: ", "turn: {tc:?}\n{}", h.dump(&id));
+    assert_eq!(h.rec.count(), 3);
+    assert_eq!(h.rec.spec(1).resume_ref, r#ref);
+    assert_eq!(h.rec.spec(2).resume_ref, "");
+    assert_eq!(h.rec.spec(2).prompt.matches("[Aide] The earlier conversation").count(), 1);
+    assert!(!sess.provider_session_ref.is_empty() && sess.provider_session_ref != r#ref);
+    let starts = h.count(&id, is_turn_started);
+    let notes =
+        h.count(&id, |e| error_of(e).is_some_and(|x| kind_of(&x.failure) == FailureKind::FAILURE_KIND_RESUME_REJECTED));
+    assert!(starts == 2 && notes == 1, "turn starts {starts}, refused-resume notes {notes}:\n{}", h.dump(&id));
+}
+
+/// TestRefusedResumeAtStartRestartsFresh: Codex and ACP refuse the resume
+/// as the process starts.
+#[tokio::test]
+async fn refused_resume_at_start_restarts_fresh() {
+    let h = harness(Limits::default_limits());
+    let id = h.start("say one").await;
+    h.wait(&id, IDLE).await;
+    h.stop_process(&id).await;
+    h.send(&id, "resume-start-reject\nnotice").await;
+    h.wait(&id, IDLE).await;
+    assert_eq!(h.last_turn(&id).result, "notice: yes");
+}
+
+/// TestResumeErrorKeepsSession: any other resume failure (login, network)
+/// keeps the provider session for a later message.
+#[tokio::test]
+async fn resume_error_keeps_session() {
+    let p = Arc::new(Recorder::default());
+    let h = harness_with(Limits::default_limits(), vec![("flaky", p.clone())]);
+    let id = h.start_agent("flaky", "say one").await;
+    let r#ref = h.wait(&id, IDLE).await.provider_session_ref;
+    h.stop_process(&id).await;
+    p.set(1, Some(aide_provider::Error::new("API Error: 401 Invalid authentication credentials")), false);
+    h.send(&id, "say two").await;
+    let sess = h.wait(&id, CRASHED).await;
+    assert_eq!(kind_of(&sess.progress.as_option().unwrap().last_failure), FailureKind::FAILURE_KIND_AUTH);
+    assert_eq!(sess.provider_session_ref, r#ref);
+    h.send(&id, "resumed").await;
+    h.wait(&id, IDLE).await;
+    assert_eq!(h.last_turn(&id).result, format!("resumed: {}", r#ref));
+    assert_eq!(p.spec(-1).prompt, "say two\n\nresumed");
+}
+
+/// TestStartFailureKeepsPrompt.
+#[tokio::test]
+async fn start_failure_keeps_prompt() {
+    let p = Arc::new(Recorder::default());
+    p.set(1, Some(aide_provider::Error::new("codex initialize: codex exited: exit status 1")), false);
+    let h = harness_with(Limits::default_limits(), vec![("flaky", p.clone())]);
+    let id = h.start_agent("flaky", "say one").await;
+    let f = h.wait(&id, CRASHED).await.progress.as_option().unwrap().last_failure.clone();
+    assert_eq!(kind_of(&f), FailureKind::FAILURE_KIND_START_FAILED, "failure: {f:?}");
+    h.send(&id, "say two").await;
+    h.wait(&id, IDLE).await;
+    assert_eq!(p.spec(-1).prompt, "say one\n\nsay two");
+    assert_eq!(h.said_all(&id).join(","), "one,two", "{}", h.dump(&id));
+}
+
+/// TestStalledStartStops: a start that takes too long is stopped by the
+/// watchdog, as stalled, and keeps the prompt for the next message.
+#[tokio::test]
+async fn stalled_start_stops() {
+    let p = Arc::new(Recorder::default());
+    p.set(0, None, true);
+    let h = harness_with(limits(|l| l.start_timeout = Duration::from_secs(3)), vec![("flaky", p.clone())]);
+    let id = h.start_agent("flaky", "say one").await;
+    let f = h.wait(&id, CRASHED).await.progress.as_option().unwrap().last_failure.clone();
+    assert!(
+        kind_of(&f) == FailureKind::FAILURE_KIND_STALLED && message_of(&f).contains("did not finish starting in 3s"),
+        "failure: {f:?}"
+    );
+    p.set(0, None, false);
+    h.send(&id, "say two").await;
+    h.wait(&id, IDLE).await;
+    assert_eq!(p.spec(-1).prompt, "say one\n\nsay two");
+}
+
+/// TestInterruptStopsStart: interrupting a start that takes long stops it
+/// at once; what it was to run never runs.
+#[tokio::test]
+async fn interrupt_stops_start() {
+    let p = Arc::new(Recorder::default());
+    p.set(0, None, true);
+    let h = harness_with(Limits::default_limits(), vec![("flaky", p.clone())]);
+    let id = h.start_agent("flaky", "say one").await;
+    h.wait(&id, PREPARING).await;
+    let at = h.events(&id).last().map_or(0, |e| e.seq);
+    h.mark.lock().unwrap().insert(id.clone(), at);
+    let t = Instant::now();
+    h.s().interrupt_session(&h.p, &id).unwrap();
+    let f = h.wait(&id, IDLE).await.progress.as_option().unwrap().last_failure.clone();
+    assert!(
+        kind_of(&f) == FailureKind::FAILURE_KIND_INTERRUPTED && t.elapsed() < Duration::from_secs(5),
+        "failure {f:?}"
+    );
+    p.set(0, None, false);
+    h.send(&id, "say two").await;
+    h.wait(&id, IDLE).await;
+    assert_eq!(p.spec(-1).prompt, "say two");
+}
+
+/// TestS05InterruptAsTheStartEnds (preparestop_test): an interrupt while
+/// the agent's start is held stops the turn as the start ends; nothing is
+/// left to stop the next start.
+#[tokio::test]
+async fn interrupt_as_the_start_ends() {
+    let h = harness(Limits::default_limits());
+    let go_on = h.rec.hold();
+    let id = h.start("say one").await;
+    wait_for("the start", || h.rec.count() == 1).await;
+    h.s().interrupt_session(&h.p, &id).unwrap();
+    go_on.send_replace(true);
+    let sess = h.wait(&id, IDLE).await;
+    assert_eq!(kind_of(&sess.progress.as_option().unwrap().last_failure), FailureKind::FAILURE_KIND_INTERRUPTED);
+    assert!(h.said_all(&id).is_empty(), "the stopped turn ran:\n{}", h.dump(&id));
+    *h.rec.held.lock().unwrap() = None;
+    h.send(&id, "say two").await;
+    h.wait(&id, IDLE).await;
+    assert_eq!(h.last_turn(&id).result, "two");
+    assert!(h.s().live(&id).unwrap().mu.lock().unwrap().stop.is_none());
+}
+
+/// TestContextOverflowContinuesFresh.
+#[tokio::test]
+async fn context_overflow_continues_fresh() {
+    let h = harness(Limits::default_limits());
+    let id = h.start("say one").await;
+    h.wait(&id, IDLE).await;
+    h.send(&id, "overflow").await;
+    let sess = h.wait(&id, IDLE).await;
+    let tc = h.last_turn(&id);
+    assert!(
+        kind_of(&tc.failure) == FailureKind::FAILURE_KIND_CONTEXT_OVERFLOW && sess.provider_session_ref.is_empty(),
+        "turn: {tc:?}"
+    );
+    h.send(&id, "notice\nresumed").await;
+    h.wait(&id, IDLE).await;
+    assert_eq!(h.last_turn(&id).result, "resumed: ");
+    assert!(h.said_all(&id).iter().any(|s| s == "notice: yes"));
+}
+
+/// TestFirstTurnStartFailureKeepsSession.
+#[tokio::test]
+async fn first_turn_start_failure_keeps_session() {
+    let h = harness_with(Limits::default_limits(), vec![("broken", Arc::new(Broken))]);
+    let id = h.start_agent("broken", "x").await;
+    let got = h.wait(&id, CRASHED).await;
+    assert_eq!(kind_of(&got.progress.as_option().unwrap().last_failure), FailureKind::FAILURE_KIND_AUTH);
+    h.send(&id, "x again").await;
+    let got = h.wait(&id, CRASHED).await;
+    assert_eq!(kind_of(&got.progress.as_option().unwrap().last_failure), FailureKind::FAILURE_KIND_AUTH);
+}
+
+/// TestIdleSessionStaysAndResumes: a session never ends by itself: its
+/// idle agent process goes, the session stays idle, and the next message
+/// resumes the same conversation.
+#[tokio::test]
+async fn idle_session_stays_and_resumes() {
+    let h = harness(limits(|l| l.idle_process_ttl = Duration::from_millis(50)));
+    let id = h.start("say one").await;
+    let r#ref = h.wait(&id, IDLE).await.provider_session_ref;
+    let l = h.s().live(&id).unwrap();
+    wait_for("the idle agent process reclaimed", || l.mu.lock().unwrap().sess.is_none()).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(h.last_status(&id), IDLE);
+    h.send(&id, "resumed").await;
+    h.wait(&id, IDLE).await;
+    assert_eq!(h.last_turn(&id).result, format!("resumed: {}", r#ref));
+}
+
+/// TestFastFollowUpsEndIdle: each follow-up ends idle, its own turn's.
+#[tokio::test]
+async fn follow_ups_end_idle() {
+    let h = harness(Limits::default_limits());
+    let id = h.start("say hi").await;
+    h.wait(&id, IDLE).await;
+    for i in 0..3 {
+        h.send(&id, &format!("say again {i}")).await;
+        h.wait(&id, IDLE).await;
+        assert_eq!(h.last_turn(&id).result, format!("again {i}"));
+    }
+}
+
+const CAPACITY: &str = "Selected model is at capacity. Please try a different model.";
+
+fn retry_limits(delay: Duration) -> Limits {
+    limits(|l| l.retry_delay = delay)
+}
+
+/// TestRateLimitRetriesInTheSameTurn: a turn stopped by a model at
+/// capacity goes on by itself in the same conversation, still the same
+/// turn, and ends well.
+#[tokio::test]
+async fn rate_limit_retries_in_the_same_turn() {
+    let h = harness(retry_limits(Duration::from_millis(20)));
+    let id = h.start("say one").await;
+    let r#ref = h.wait(&id, IDLE).await.provider_session_ref;
+    h.send(&id, &format!("say working\nfail-times 2 {CAPACITY}\nsay done")).await;
+    let sess = h.wait(&id, IDLE).await;
+    let tc = h.last_turn(&id);
+    assert!(
+        !tc.is_error
+            && tc.turn == 2
+            && tc.result == "done"
+            && sess.progress.as_option().unwrap().last_failure.is_unset()
+            && sess.provider_session_ref == r#ref,
+        "turn {tc:?}\n{}",
+        h.dump(&id)
+    );
+    let notes = h.retry_notes(&id);
+    assert!(
+        notes.len() == 2
+            && notes[0].starts_with(&format!("{CAPACITY} (retrying in 20ms, 1 of 3)"))
+            && notes[1].starts_with(&format!("{CAPACITY} (retrying in 80ms, 2 of 3)")),
+        "retry notes: {notes:?}"
+    );
+    assert_eq!(h.count(&id, is_turn_started), 2);
+    assert_eq!(h.count(&id, is_turn_completed), 2);
+    // One process for the first two turns, then one resumed per retry.
+    assert_eq!(h.rec.count(), 3);
+    assert_eq!(h.rec.spec(1).resume_ref, r#ref);
+    assert_eq!(h.rec.spec(2).resume_ref, r#ref);
+    assert!(h.rec.spec(2).prompt.starts_with("[Aide] Your last reply was stopped by a rate limit"));
+    for e in h.events(&id) {
+        if let Some(Kind::UserMessage(m)) = &e.kind {
+            assert!(!m.text.contains("[Aide]"), "the retry note is shown as a message: {e:?}");
+        }
+    }
+}
+
+/// TestRateLimitRetriesRunOut: when the retries run out, the turn fails as
+/// a rate limit; without a retry delay it fails at once.
+#[tokio::test]
+async fn rate_limit_retries_run_out() {
+    let h = harness(retry_limits(Duration::from_millis(5)));
+    let id = h.start(&format!("fail-times 9 {CAPACITY}")).await;
+    h.wait(&id, IDLE).await;
+    let tc = h.last_turn(&id);
+    let f = tc.failure.as_option().unwrap();
+    assert!(
+        tc.is_error
+            && kind_of(&tc.failure) == FailureKind::FAILURE_KIND_RATE_LIMIT
+            && f.retryable
+            && f.message == CAPACITY
+    );
+    assert_eq!(h.retry_notes(&id).len(), 3);
+    assert_eq!(h.rec.count(), 4);
+    assert_eq!(h.count(&id, is_turn_completed), 1);
+
+    let h = harness(retry_limits(Duration::ZERO));
+    let id = h.start("fail API Error: 429 Too Many Requests").await;
+    h.wait(&id, IDLE).await;
+    let tc = h.last_turn(&id);
+    assert!(
+        kind_of(&tc.failure) == FailureKind::FAILURE_KIND_RATE_LIMIT
+            && h.retry_notes(&id).is_empty()
+            && h.rec.count() == 1
+    );
+}
+
+/// TestMessageDuringRetryWaitGoesOnNow.
+#[tokio::test]
+async fn message_during_retry_wait_goes_on_now() {
+    let h = harness(retry_limits(BIG));
+    let id = h.start("say one").await;
+    h.wait(&id, IDLE).await;
+    h.send(&id, &format!("fail-times 1 {CAPACITY}")).await;
+    h.wait_retry(&id).await;
+    h.send(&id, "say with the message").await;
+    h.wait(&id, IDLE).await;
+    let tc = h.last_turn(&id);
+    assert!(!tc.is_error && tc.turn == 2 && tc.result == "with the message", "turn: {tc:?}\n{}", h.dump(&id));
+    let p = h.rec.spec(-1).prompt;
+    assert!(p.contains("automatic retry") && p.ends_with("\n\nsay with the message"), "the agent got {p:?}");
+    let shown: Vec<String> = h
+        .events(&id)
+        .iter()
+        .filter_map(|e| match &e.kind {
+            Some(Kind::UserMessage(m)) => Some(m.text.clone()),
+            _ => None,
+        })
+        .collect();
+    assert!(shown.len() == 3 && shown[2] == "say with the message", "messages shown: {shown:?}");
+    assert_eq!(h.count(&id, is_turn_started), 2);
+}
+
+/// TestInterruptDuringRetryWait: stopped while it waits to retry, the
+/// turn ends interrupted and does not retry.
+#[tokio::test]
+async fn interrupt_during_retry_wait() {
+    let h = harness(retry_limits(BIG));
+    let id = h.start(&format!("fail-times 1 {CAPACITY}")).await;
+    h.wait_retry(&id).await;
+    h.s().interrupt_session(&h.p, &id).unwrap();
+    h.wait(&id, IDLE).await;
+    assert_eq!(kind_of(&h.last_turn(&id).failure), FailureKind::FAILURE_KIND_INTERRUPTED);
+    let waiting = h.s().live(&id).unwrap().mu.lock().unwrap().retry_timer.is_some();
+    assert!(!waiting && h.rec.count() == 1, "still waiting to retry: {waiting}, {} starts", h.rec.count());
+    h.send(&id, "say next").await;
+    h.wait(&id, IDLE).await;
+    let tc = h.last_turn(&id);
+    assert!(!tc.is_error && tc.result == "next" && h.retry_notes(&id).len() == 1, "next turn: {tc:?}");
+}
+
+const DROPPED: &str = r#"request failed: Post "https://api.example.com/v1/messages": EOF"#;
+
+/// TestNetworkRetriesInTheSameTurn (工单 #182).
+#[tokio::test]
+async fn network_retries_in_the_same_turn() {
+    let h = harness(retry_limits(Duration::from_millis(20)));
+    let id = h.start("say one").await;
+    let r#ref = h.wait(&id, IDLE).await.provider_session_ref;
+    h.send(&id, &format!("say working\nfail-times 2 {DROPPED}\nsay done")).await;
+    let sess = h.wait(&id, IDLE).await;
+    let tc = h.last_turn(&id);
+    assert!(!tc.is_error && tc.turn == 2 && tc.result == "done" && sess.provider_session_ref == r#ref, "turn {tc:?}");
+    let notes = h.retry_notes(&id);
+    assert!(
+        notes.len() == 2 && notes[0].starts_with(&format!("{DROPPED} (retrying in 20ms, 1 of 3)")),
+        "notes: {notes:?}"
+    );
+    let p = h.rec.spec(-1).prompt;
+    assert!(p.contains("network error") && p.contains("automatic retry"), "the retry told the agent: {p:?}");
+}
+
+/// TestNetworkFailureRecyclesProcess (工单 #182).
+#[tokio::test]
+async fn network_failure_recycles_process() {
+    let h = harness(retry_limits(Duration::from_millis(1)));
+    let id = h.start("say one").await;
+    let r#ref = h.wait(&id, IDLE).await.provider_session_ref;
+    h.send(&id, &format!("fail-times 9 {DROPPED}")).await;
+    h.wait(&id, IDLE).await;
+    let tc = h.last_turn(&id);
+    assert!(tc.is_error && kind_of(&tc.failure) == FailureKind::FAILURE_KIND_NETWORK && h.retry_notes(&id).len() == 3);
+    let starts = h.rec.count();
+    h.send(&id, "say back").await;
+    h.wait(&id, IDLE).await;
+    assert_eq!(h.rec.count(), starts + 1);
+    assert_eq!(h.rec.spec(-1).resume_ref, r#ref);
+    assert_eq!(h.last_turn(&id).result, "back");
+}
+
+/// TestS04InterruptedRetryEndsTheTurn (retrystop_test): a retry queued to
+/// start, interrupted, ends the turn it restarts, with its TurnCompleted.
+#[tokio::test]
+async fn interrupted_retry_ends_the_turn() {
+    let h = harness(retry_limits(Duration::from_millis(1)));
+    let id = h.start("say one").await;
+    h.wait(&id, IDLE).await;
+    let go_on = h.rec.hold();
+    h.send(&id, &format!("fail-times 1 {CAPACITY}\nsay done")).await;
+    wait_for("the retry's start", || h.rec.count() == 2).await;
+    h.s().interrupt_session(&h.p, &id).unwrap();
+    go_on.send_replace(true);
+    h.wait(&id, IDLE).await;
+    let tc = h.last_turn(&id);
+    assert!(
+        tc.turn == 2 && kind_of(&tc.failure) == FailureKind::FAILURE_KIND_INTERRUPTED,
+        "turn: {tc:?}\n{}",
+        h.dump(&id)
+    );
+    assert_eq!(h.count(&id, is_turn_completed), 2);
+}
+
+/// `follow`: a session's events as a stream gives them, drafts too when
+/// partial, until the harness goes.
+fn follow(h: &Harness, id: &str, partial: bool) -> tokio::sync::mpsc::Receiver<Result<SessionEvent>> {
+    let (tx, rx) = crate::services_m15::Sender::channel();
+    let (s, p) = (h.n.sessions.clone(), h.p.clone());
+    let req = StreamEventsRequest { session_id: id.into(), follow: true, partial, ..Default::default() };
+    let stop = h.stop.clone();
+    tokio::spawn(async move {
+        tokio::select! {
+            _ = s.stream(&p, &req, &tx) => {}
+            _ = stop.cancelled() => {}
+        }
+    });
+    rx
+}
+
+/// `screen`: what a client shows of a stream: the stored events, and the
+/// draft after them.
+#[derive(Default)]
+struct Screen {
+    stored: Vec<SessionEvent>,
+    draft: String,
+    drafts: Vec<AgentDraft>,
+}
+
+impl Screen {
+    fn apply(&mut self, e: &SessionEvent) {
+        if let Some(Kind::AgentDraft(d)) = &e.kind {
+            self.drafts.push((**d).clone());
+            if d.whole {
+                self.draft = d.text.clone();
+            } else {
+                self.draft.push_str(&d.text);
+            }
+            return;
+        }
+        self.stored.push(e.clone());
+        self.draft.clear();
+    }
+
+    /// `until`: applies a stream's events until ok says so.
+    async fn until(
+        &mut self,
+        rx: &mut tokio::sync::mpsc::Receiver<Result<SessionEvent>>,
+        what: &str,
+        mut ok: impl FnMut(&Screen, &SessionEvent) -> bool,
+    ) {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+        loop {
+            let e = match tokio::time::timeout_at(deadline, rx.recv()).await {
+                Ok(Some(Ok(e))) => e,
+                other => panic!(
+                    "waiting for {what}: {:?}; draft {:?}, {} stored",
+                    other.map(|o| o.map(|r| r.map(|_| ()))),
+                    self.draft,
+                    self.stored.len()
+                ),
+            };
+            self.apply(&e);
+            if ok(self, &e) {
+                return;
+            }
+        }
+    }
+}
+
+fn messages(evs: &[SessionEvent]) -> Vec<String> {
+    evs.iter()
+        .filter_map(|e| match &e.kind {
+            Some(Kind::AgentMessage(m)) => Some(m.text.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// TestDraftsReachPartialStreamsOnly: a reply shows as it is written to
+/// the streams that ask for drafts, and only there; the stored events are
+/// what they would be without drafts.
+#[tokio::test]
+async fn drafts_reach_partial_streams_only() {
+    let h = harness(Limits::default_limits());
+    let id = h.start("sleep 300ms\ndraft He|llo |wor|ld|, a|nd |more\nsleep 300ms\nsay Hello world, and more").await;
+    let (mut partial, mut plain) = (follow(&h, &id, true), follow(&h, &id, false));
+    let (mut p, mut q) = (Screen::default(), Screen::default());
+    let mut saw_draft = String::new();
+    p.until(&mut partial, "the turn's end", |s, e| {
+        if matches!(e.kind, Some(Kind::AgentDraft(_))) {
+            saw_draft = s.draft.clone();
+        }
+        is_turn_completed(e)
+    })
+    .await;
+    q.until(&mut plain, "the turn's end", |_, e| is_turn_completed(e)).await;
+    assert_eq!(saw_draft, "Hello world, and more", "the draft grew to less than the whole reply");
+    assert!(
+        (2..=4).contains(&p.drafts.len()) && p.drafts[0].whole && !p.drafts[1].whole,
+        "drafts: {:?} (paced at 100 ms, whole first, then additions)",
+        p.drafts
+    );
+    assert!(q.drafts.is_empty(), "a stream that did not ask got drafts: {:?}", q.drafts);
+    let stored = h.events(&id);
+    assert!(!stored.iter().any(|e| matches!(e.kind, Some(Kind::AgentDraft(_)))), "a draft was stored");
+    assert_eq!(messages(&stored), ["Hello world, and more"]);
+    assert_eq!(p.stored.len(), q.stored.len(), "both streams show the same stored events");
+}
+
+/// TestDraftJoinsMidReply: a stream that starts in the middle of a reply
+/// gets the draft so far.
+#[tokio::test]
+async fn draft_joins_mid_reply() {
+    let h = harness(Limits::default_limits());
+    let id = h.start("sleep 300ms\ndraft Hal|f way\nsleep 1s\nsay Half way there").await;
+    let mut first = follow(&h, &id, true);
+    let mut a = Screen::default();
+    a.until(&mut first, "the draft", |s, _| s.draft == "Half way").await;
+    let mut b = Screen::default();
+    b.until(&mut follow(&h, &id, true), "the draft", |_, e| matches!(e.kind, Some(Kind::AgentDraft(_)))).await;
+    let d = &b.drafts[0];
+    assert!(d.whole && d.text == "Half way", "joined mid-reply with {d:?}");
+    a.until(&mut first, "the turn's end", |_, e| is_turn_completed(e)).await;
+    let got = messages(&a.stored);
+    assert!(
+        got.last().map(String::as_str) == Some("Half way there") && a.draft.is_empty(),
+        "{got:?}, draft {:?}",
+        a.draft
+    );
+}
+
+/// TestUnfinishedDraftIsStored: a reply the agent never finished stays as
+/// far as it got: when the turn is interrupted, and when the agent moves
+/// on to a tool.
+#[tokio::test]
+async fn unfinished_draft_is_stored() {
+    let h = harness(Limits::default_limits());
+    let id = h.start("sleep 300ms\ndraft Half a rep|ly\nsleep 30s").await;
+    let mut s = Screen::default();
+    s.until(&mut follow(&h, &id, true), "the draft", |s, _| s.draft == "Half a reply").await;
+    h.s().interrupt_session(&h.p, &id).unwrap();
+    h.wait(&id, IDLE).await;
+    assert_eq!(messages(&h.events(&id)), ["Half a reply"], "an interrupted reply is stored as shown");
+
+    h.send(&id, "draft Before |the tool\nshell ls\nsay done").await;
+    h.wait(&id, IDLE).await;
+    let mark = h.mark.lock().unwrap()[&id];
+    let kinds: Vec<String> = h
+        .events(&id)
+        .iter()
+        .filter(|e| e.seq > mark)
+        .filter_map(|e| match &e.kind {
+            Some(Kind::AgentMessage(m)) => Some(format!("message:{}", m.text)),
+            Some(Kind::ToolCall(_)) => Some("tool".into()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        kinds.join(","),
+        "message:Before the tool,tool,message:done",
+        "the draft is stored before the tool call"
+    );
+}
+
+/// TestDraftGoesOnAfterStoredEvent: when a stored event comes in the
+/// middle of a reply (an agent warning), the reply goes on: the draft is
+/// sent whole again after it.
+#[tokio::test]
+async fn draft_goes_on_after_stored_event() {
+    let h = harness(Limits::default_limits());
+    let id = h.start("sleep 300ms\ndraft Hel\nsleep 300ms\nwarn retrying\ndraft lo\nsleep 300ms\nsay Hello").await;
+    let mut s = Screen::default();
+    let mut shown = String::new();
+    s.until(&mut follow(&h, &id, true), "the turn's end", |s, e| {
+        if matches!(e.kind, Some(Kind::AgentDraft(_))) {
+            shown = s.draft.clone();
+        }
+        is_turn_completed(e)
+    })
+    .await;
+    assert_eq!(shown, "Hello", "after the warning the draft showed less than the whole reply");
+}
+
+fn at_of(s: &Session) -> (i64, i32) {
+    let t = s.draft.as_option().unwrap().updated_at.as_option().unwrap();
+    (t.seconds, t.nanos)
+}
+
+/// TestSessionDraft (工单 #296): the owner's draft of a session's next
+/// message is kept with the session, later for each write, for the
+/// owner's devices alone; not activity; refused of an agent's session,
+/// past 64 KiB, and of an archived one. (Watch's part comes with M3.7.)
+#[tokio::test]
+async fn session_draft() {
+    let mut h = harness(Limits::default_limits());
+    let owner = Principal::owner();
+    let agent = std::mem::replace(&mut h.p, owner.clone()); // the harness starts and waits as the owner
+    let id = h.start("say hi").await;
+    let was = h.wait(&id, IDLE).await;
+    assert!(was.draft.is_unset(), "a draft before any: {:?}", was.draft);
+    let set = |p: &Principal, text: &str| {
+        h.s().set_draft(p, &SetSessionDraftRequest { session_id: id.clone(), text: text.into(), ..Default::default() })
+    };
+    let s1 = set(&owner, "写到一半的").unwrap();
+    assert!(
+        s1.draft.as_option().is_some_and(|d| d.text == "写到一半的" && d.updated_at.is_set()),
+        "set: {:?}",
+        s1.draft
+    );
+    assert_eq!(s1.updated_at, was.updated_at, "a draft moved updated_at");
+    // The same words again write nothing; other words are a later write,
+    // whatever the clock.
+    let same = set(&owner, "写到一半的").unwrap();
+    assert_eq!(at_of(&same), at_of(&s1), "the same words moved its time");
+    let s2 = set(&owner, "写到一半的，续上").unwrap();
+    assert!(at_of(&s2) > at_of(&s1), "a later write reads {:?}, before {:?}", at_of(&s2), at_of(&s1));
+    // Read back from the machine, as another device would.
+    assert_eq!(h.s().get(&owner, &id).unwrap().draft.as_option().unwrap().text, "写到一半的，续上");
+    let m = h.s().load_session_meta(&id);
+    assert_eq!(m.draft.as_ref().map(|d| d.text.as_str()), Some("写到一半的，续上"), "stored");
+    // Sent: "" keeps its time, so a device that held the words takes that
+    // it went.
+    let s3 = set(&owner, "").unwrap();
+    assert!(
+        s3.draft.as_option().is_some_and(|d| d.text.is_empty()) && at_of(&s3) > at_of(&s2),
+        "cleared: {:?}",
+        s3.draft
+    );
+
+    // Never an agent's: it neither writes nor reads the owner's words.
+    set(&owner, "私下的话").unwrap();
+    assert_eq!(set(&agent, "x").unwrap_err().code, ErrorCode::PermissionDenied, "an agent writes");
+    let shown = crate::drafts::owners_only(
+        &agent,
+        Session {
+            session_id: id.clone(),
+            draft: MessageField::some(aide_proto::aide::session::v1::SessionDraft {
+                text: "私下的话".into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        },
+    );
+    assert!(shown.draft.is_unset(), "an agent reads: {:?}", shown.draft);
+    let agents = h
+        .s()
+        .start(
+            &agent,
+            &StartSessionRequest {
+                project_id: "demo".into(),
+                agent: "fake".into(),
+                prompt: "say mine".into(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap()
+        .session_id;
+    h.wait(&agents, IDLE).await;
+    let e = h
+        .s()
+        .set_draft(&owner, &SetSessionDraftRequest { session_id: agents, text: "x".into(), ..Default::default() })
+        .unwrap_err();
+    assert_eq!(e.code, ErrorCode::PermissionDenied, "an agent's session");
+    let e = set(&owner, &"字".repeat(crate::drafts::MAX_DRAFT / 3 + 1)).unwrap_err();
+    assert_eq!(e.code, ErrorCode::InvalidArgument, "too long");
+
+    // Archived: read-only.
+    h.s().archive(&owner, &id).await.unwrap();
+    assert_eq!(set(&owner, "late").unwrap_err().code, ErrorCode::FailedPrecondition, "archived");
+}
+
+fn png() -> Vec<u8> {
+    let mut b = b"\x89PNG\r\n\x1a\n".to_vec();
+    b.extend_from_slice(b"\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\x08\x06\0\0\0\x1f\x15\xc4\x89");
+    b
+}
+
+fn sha_of(b: &[u8]) -> String {
+    use sha2::Digest as _;
+    sha2::Sha256::digest(b).iter().map(|x| format!("{x:02x}")).collect()
+}
+
+/// TestReadAttachment (工单 #156/#158): a session gives back what a user
+/// message attached and the pictures its replies showed (kept when the
+/// turn ends), by SHA-256, and nothing else.
+#[tokio::test]
+async fn read_attachment() {
+    let h = harness(Limits::default_limits());
+    let pic = png();
+    let req = StartSessionRequest {
+        project_id: "demo".into(),
+        agent: "fake".into(),
+        prompt: "images".into(),
+        attachments: vec![
+            Attachment { name: "shot.png".into(), data: pic.clone(), ..Default::default() },
+            Attachment { name: "notes.txt".into(), data: b"notes".to_vec(), ..Default::default() },
+        ],
+        ..Default::default()
+    };
+    let id = h.s().start(&h.p, &req).await.unwrap().session_id;
+    h.wait(&id, IDLE).await;
+    let read = |p: &Principal, sha: &str, path: &str| {
+        h.s().read_attachment(
+            p,
+            &ReadAttachmentRequest {
+                session_id: id.clone(),
+                sha256: sha.into(),
+                path: path.into(),
+                ..Default::default()
+            },
+        )
+    };
+    let not_found = |r: Result<aide_proto::aide::session::v1::ReadAttachmentResponse>| {
+        assert_eq!(r.map(|r| r.name).unwrap_err().code, ErrorCode::NotFound);
+    };
+    let res = read(&h.p, &sha_of(&pic), "").unwrap();
+    assert!(res.data == pic && res.name == "shot.png" && res.media_type == "image/png");
+    assert_eq!(read(&h.p, &sha_of(b"notes"), "").unwrap().data, b"notes");
+    not_found(read(&h.p, &sha_of(b"never sent"), ""));
+    assert_eq!(read(&h.p, "../../etc/passwd", "").unwrap_err().code, ErrorCode::InvalidArgument);
+
+    // The pictures a reply shows are kept when the turn ends: only inside
+    // the session's workspace, the same file once, never a web address,
+    // never a file that is not a picture.
+    let dir = std::path::PathBuf::from(h.s().ws_path(&id));
+    let p = |name: &str| dir.join(name).to_string_lossy().into_owned();
+    let (shot, secret, other, escape) = (p("screen.png"), p("secret.txt"), p("other.png"), p("escape.png"));
+    let outside_dir = tempfile::tempdir().unwrap();
+    let outside = outside_dir.path().join("host-secret.png").to_string_lossy().into_owned();
+    std::fs::write(&shot, &pic).unwrap();
+    std::fs::write(&secret, b"the secret is 42").unwrap();
+    std::fs::write(&other, &pic).unwrap();
+    std::fs::write(&outside, &pic).unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&outside, &escape).unwrap();
+    let later = p("later.png");
+    h.send(
+        &id,
+        &format!(
+            "say look ![screen]({shot}) again ![same]({shot}) ![s]({secret}) ![out]({outside}) ![esc]({escape}) ![w](https://example.com/x.png) ![later]({later})"
+        ),
+    )
+    .await;
+    h.wait(&id, IDLE).await;
+    let tc = h.last_turn(&id);
+    assert_eq!(tc.shown.len(), 1, "shown: {:?}", tc.shown);
+    let s0 = &tc.shown[0];
+    assert!(s0.path == shot && s0.sha256 == sha_of(&pic) && s0.name == "screen.png" && s0.image, "shown: {s0:?}");
+    // Kept as the turn left it: changed on disk, it is still there.
+    std::fs::write(&shot, b"\x89PNG\r\n\x1a\nchanged").unwrap();
+    assert_eq!(read(&h.p, &s0.sha256, "").unwrap().data, pic);
+    assert_eq!(read(&h.p, "", &shot).unwrap().data, pic);
+    assert_eq!(read(&h.p, "", &shot.replace('/', "%2F")).unwrap().data, pic);
+
+    // A picture a reply showed that no turn kept: the owner only, as it is
+    // now.
+    std::fs::write(&later, &pic).unwrap();
+    not_found(read(&h.p, "", &later));
+    let owner = Principal::owner();
+    let res = read(&owner, "", &later).unwrap();
+    assert!(res.data == pic && res.sha256 == sha_of(&pic));
+    // Never a file outside the workspace, a symlink escape, a file no
+    // reply showed, nor one that is not a picture.
+    not_found(read(&owner, "", &outside));
+    not_found(read(&owner, "", &escape));
+    not_found(read(&owner, "", &other));
+    not_found(read(&owner, "", &secret));
+
+    // Another session's files are not this one's.
+    let id2 = h.start("say hi").await;
+    h.wait(&id2, IDLE).await;
+    let e = h
+        .s()
+        .read_attachment(&h.p, &ReadAttachmentRequest { session_id: id2, sha256: sha_of(&pic), ..Default::default() })
+        .unwrap_err();
+    assert_eq!(e.code, ErrorCode::NotFound);
+}
+
+/// TestReadLinkedPage (工单 #295): a web page a reply handed over as a
+/// link is read back by its path, as it is now, for the owner's preview.
+#[tokio::test]
+async fn read_linked_page() {
+    let h = harness(Limits::default_limits());
+    let owner = Principal::owner();
+    let id = h.start("say hi").await;
+    h.wait(&id, IDLE).await;
+    let dir = std::path::PathBuf::from(h.s().ws_path(&id));
+    std::fs::create_dir_all(dir.join("out")).unwrap();
+    let page = dir.join("out/report.html");
+    std::fs::write(&page, "<h1>周报</h1>").unwrap();
+    std::fs::write(dir.join("out/unlinked.html"), "<p>x</p>").unwrap();
+    std::fs::write(dir.join("notes.txt"), "secret").unwrap();
+    std::fs::write(dir.join("big.html"), vec![b'a'; crate::shown::MAX_SHOWN_PICTURE as usize + 1]).unwrap();
+    let outside_dir = tempfile::tempdir().unwrap();
+    let outside = outside_dir.path().join("host.html").to_string_lossy().into_owned();
+    std::fs::write(&outside, "<p>host</p>").unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&outside, dir.join("escape.html")).unwrap();
+    h.send(
+        &id,
+        &format!(
+            "say 好了：[周报](out/report.html)、[笔记](notes.txt)、[大](big.html)、[外]({outside})、[逃](escape.html)"
+        ),
+    )
+    .await;
+    h.wait(&id, IDLE).await;
+    let read = |p: &Principal, path: &str| {
+        h.s().read_attachment(
+            p,
+            &ReadAttachmentRequest { session_id: id.clone(), path: path.into(), ..Default::default() },
+        )
+    };
+    let res = read(&owner, "out/report.html").unwrap();
+    assert!(res.data == "<h1>周报</h1>".as_bytes() && res.media_type == "text/html" && res.name == "report.html");
+    std::fs::write(&page, "<h1>周报 v2</h1>").unwrap();
+    assert_eq!(read(&owner, "out/report.html").unwrap().data, "<h1>周报 v2</h1>".as_bytes());
+    for p in ["out/unlinked.html", "notes.txt", "big.html", outside.as_str(), "escape.html"] {
+        assert_eq!(read(&owner, p).unwrap_err().code, ErrorCode::NotFound, "{p}");
+    }
+    assert_eq!(read(&h.p, "out/report.html").unwrap_err().code, ErrorCode::NotFound, "an agent reads a page");
+}
+
+/// TestExpectedOutputs (batch273_test): at each turn's end the expected
+/// outputs are checked and the result kept with the session.
+#[tokio::test]
+async fn expected_outputs_are_checked_at_the_turn_end() {
+    use aide_proto::aide::session::v1::output_check::State;
+    let h = harness(Limits::default_limits());
+    let req = StartSessionRequest {
+        project_id: "demo".into(),
+        agent: "fake".into(),
+        prompt: "write out/a.md made".into(),
+        expected_outputs: vec!["out/a.md".into(), "out/b.md".into()],
+        ..Default::default()
+    };
+    let id = h.s().start(&h.p, &req).await.unwrap().session_id;
+    h.wait(&id, IDLE).await;
+    wait_for("the check", || h.s().get(&h.p, &id).unwrap().output_check.is_set()).await;
+    let oc = h.s().get(&h.p, &id).unwrap().output_check.as_option().cloned().unwrap();
+    assert!(
+        oc.state == State::STATE_MISSING && oc.missing == ["out/b.md"] && oc.turn == 1 && oc.checked_at.is_set(),
+        "{oc:?}"
+    );
+    h.send(&id, "write out/b.md made too").await;
+    h.wait(&id, IDLE).await;
+    wait_for("the second check", || {
+        h.s().get(&h.p, &id).unwrap().output_check.as_option().is_some_and(|c| c.turn == 2)
+    })
+    .await;
+    let oc = h.s().get(&h.p, &id).unwrap().output_check.as_option().cloned().unwrap();
+    assert!(oc.state == State::STATE_COMPLETE && oc.missing.is_empty(), "{oc:?}");
+}
+
+/// TestMissingOutputs.
+#[test]
+fn missing_outputs() {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(d.path().join("a")).unwrap();
+    std::fs::write(d.path().join("a/x.md"), "x").unwrap();
+    let exp = vec!["a/x.md".to_string(), "a/y.md".to_string()];
+    assert_eq!(crate::outputs::missing_outputs(&d.path().to_string_lossy(), &exp), ["a/y.md"]);
+    assert_eq!(crate::outputs::missing_outputs("", &exp), exp);
+}
+
+/// Closing stops the agents and waits for the starts being prepared.
+#[tokio::test]
+async fn closing_stops_the_agents() {
+    let h = harness(Limits::default_limits());
+    let id = h.start("say one").await;
+    h.wait(&id, IDLE).await;
+    let ps = h.s().live(&id).unwrap().mu.lock().unwrap().sess.clone().expect("an agent process");
+    h.s().close_processes().await;
+    assert!(ps.done().is_done(), "the agent still runs");
+    assert!(h.s().closing.load(AtomicOrdering::SeqCst));
+    assert!(h.s().live(&id).unwrap().mu.lock().unwrap().sess.is_none());
+}
+
+/// `said`: waits until the agent said text.
+impl Harness {
+    async fn said(&self, id: &str, text: &str) {
+        wait_for(text, || self.said_all(id).iter().any(|s| s == text)).await;
+    }
+}
+
+/// TestAttachmentsAreSavedAndShown: attached files are saved outside the
+/// worktree and listed in the prompt; images (only real ones) are also
+/// given to the agent as images. (Its diff check comes with M3.4.)
+#[tokio::test]
+async fn attachments_are_saved_and_shown() {
+    let h = harness(Limits::default_limits());
+    let att = |name: &str, data: &[u8]| Attachment { name: name.into(), data: data.to_vec(), ..Default::default() };
+    let req = StartSessionRequest {
+        project_id: "demo".into(),
+        agent: "fake".into(),
+        prompt: "images".into(),
+        attachments: vec![
+            att("shot.png", &png()),
+            att("../../notes.txt", b"the secret is 42\n"),
+            att("fake.png", b"not an image"),
+            att("notes.txt", b"second notes"),
+        ],
+        ..Default::default()
+    };
+    let id = h.s().start(&h.p, &req).await.unwrap().session_id;
+    h.wait(&id, IDLE).await;
+    assert_eq!(h.last_turn(&id).result, "images: shot.png");
+    let um = h
+        .events(&id)
+        .iter()
+        .rev()
+        .find_map(|e| match &e.kind {
+            Some(Kind::UserMessage(u)) => Some((**u).clone()),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(um.attachments.len(), 4, "attachments: {:?}", um.attachments);
+    let dir = format!("{}{}", h.s().attachments_dir(&id), std::path::MAIN_SEPARATOR);
+    for (i, (f, name)) in um.attachments.iter().zip(["shot.png", "notes.txt", "fake.png", "notes-2.txt"]).enumerate() {
+        assert!(
+            f.name == name && um.text.contains(&f.path) && f.image == (i == 0),
+            "attachment {i}: {f:?}\n{}",
+            um.text
+        );
+        assert!(f.path.starts_with(&dir), "saved at {}", f.path);
+    }
+    assert_eq!(std::fs::read(&um.attachments[1].path).unwrap(), b"the secret is 42\n");
+    assert_eq!(um.attachments[1].media_type, "text/plain");
+    assert_eq!(um.text.matches("shown as an image").count(), 1, "prompt: {}", um.text);
+
+    // The other files go to the agent too, each by name.
+    h.s().send(&h.p, &id, "files", &[att("song.mp3", b"ID3fake"), att("pic.png", &png())]).await.unwrap();
+    wait_for("the second turn", || h.events(&id).iter().filter_map(turn_of).any(|t| t.turn == 2)).await;
+    h.wait(&id, IDLE).await;
+    let tc = h.last_turn(&id);
+    assert!(tc.turn == 2 && tc.result == "files: song.mp3", "files the agent got: {tc:?}");
+
+    // With a message, steered into a running turn, and with no text.
+    h.send(&id, "say one\nsleep 2s\nimages").await;
+    h.said(&id, "one").await;
+    h.s().send(&h.p, &id, "", &[att("more.png", &png())]).await.unwrap();
+    h.wait(&id, IDLE).await;
+    let tc = h.last_turn(&id);
+    assert!(tc.turn == 3 && tc.result == "images: more.png", "turn: {tc:?}\n{}", h.dump(&id));
+}
+
+/// TestSL01MessageWhileFinishingStartsNoRetry (工单 #239 S-L01): a
+/// message that comes while a turn waiting to retry is being finished does
+/// not start the retry: the turn ends once, and the retry never runs.
+#[tokio::test]
+async fn message_while_finishing_starts_no_retry() {
+    let h = harness(retry_limits(BIG));
+    let id = h.start(&format!("fail-times 1 {CAPACITY}")).await;
+    h.wait_retry(&id).await;
+    let l = h.s().live(&id).unwrap();
+    // As stop_turn leaves it, before its finish_turn runs.
+    l.mu.lock().unwrap().finishing = true;
+    h.send(&id, "say late").await;
+    let f = aide_provider::Failure {
+        kind: FailureKind::FAILURE_KIND_INTERRUPTED,
+        message: "interrupted".into(),
+        ..Default::default()
+    };
+    let e = aide_provider::Event {
+        kind: aide_provider::EventKind::TurnCompleted,
+        is_error: true,
+        text: f.message.clone(),
+        failure: Some(f),
+        ..Default::default()
+    };
+    h.s().finish_turn(&l, e, IDLE).await;
+    h.wait(&id, IDLE).await;
+    let n = h.count(&id, is_turn_completed);
+    assert!(
+        n == 1 && h.rec.count() == 1 && h.last_status(&id) == IDLE,
+        "{n} turns completed, {} starts:\n{}",
+        h.rec.count(),
+        h.dump(&id)
+    );
+}
+
+/// TestS04RetryThatCannotStartEndsTheTurn (工单 #239 S-04): a turn that
+/// went on by itself after a rate limit and whose agent then fails to start
+/// ends, failed, with its TurnCompleted, no longer in progress.
+#[tokio::test]
+async fn retry_that_cannot_start_ends_the_turn() {
+    let p = Arc::new(Recorder::default());
+    let h = harness_with(retry_limits(Duration::from_millis(300)), vec![("flaky", p.clone())]);
+    let id = h.start_agent("flaky", &format!("fail-times 1 {CAPACITY}")).await;
+    h.wait_retry(&id).await;
+    p.set(1, Some(aide_provider::Error::new("the agent's binary is gone")), false);
+    let sess = h.wait(&id, CRASHED).await;
+    let tc = h.last_turn(&id);
+    assert!(tc.turn == 1 && tc.is_error && h.count(&id, is_turn_completed) == 1, "turn: {tc:?}\n{}", h.dump(&id));
+    let pr = sess.progress.as_option().unwrap();
+    assert!(pr.turn_started_at.is_unset() && pr.turn_count == 1, "progress: {pr:?}");
+    h.send(&id, "say next").await;
+    h.wait(&id, IDLE).await;
+    let tc = h.last_turn(&id);
+    assert!(!tc.is_error && tc.turn == 2 && tc.result == "next", "next turn: {tc:?}");
+}
+
+/// TestActiveSessionsCountTurnsInProgress.
+#[tokio::test]
+async fn active_sessions_count_turns_in_progress() {
+    let h = harness(Limits::default_limits());
+    let id = h.start("sleep 2s\nsay done").await;
+    wait_for("a running turn counted", || h.s().active_by_project().get("demo") == Some(&1)).await;
+    h.wait(&id, IDLE).await;
+    assert_eq!(h.s().active_by_project().get("demo").copied().unwrap_or(0), 0, "an idle session is counted");
+}
+
+/// TestRestartKeepsSessionsLater (工单 #285 ②): read back after a restart,
+/// a session is no earlier a state than the one the owner's devices held
+/// before it, events after its last stored row included; so what the
+/// owner then sees of it is taken by them. (sessionstate's verdicts come
+/// with its port; here what they rest on: the turns seen.)
+#[tokio::test]
+async fn restart_keeps_sessions_later() {
+    fn later_or_same(a: &Session, b: &Session) -> bool {
+        let (pa, pb) = (a.progress.as_option().unwrap(), b.progress.as_option().unwrap());
+        if pa.last_event_seq != pb.last_event_seq {
+            return pa.last_event_seq > pb.last_event_seq;
+        }
+        let (ta, tb) = (a.updated_at.as_option().unwrap(), b.updated_at.as_option().unwrap());
+        (ta.seconds, ta.nanos) >= (tb.seconds, tb.nanos)
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let demo = dir.path().join("demo");
+    std::fs::create_dir_all(&demo).unwrap();
+    let owner = Principal::owner();
+    let (n, stop) = open_at(dir.path(), Limits::default_limits(), Arc::new(Recorder::default()), Vec::new());
+    n.st.put_project(&Project { id: "demo".into(), path: demo.to_string_lossy().into_owned(), ..Default::default() })
+        .unwrap();
+    let req = StartSessionRequest {
+        project_id: "demo".into(),
+        agent: "fake".into(),
+        prompt: "say one".into(),
+        ..Default::default()
+    };
+    let id = n.sessions.start(&test_client(), &req).await.unwrap().session_id;
+    wait_for("an idle session", || n.sessions.live(&id).unwrap().mu.lock().unwrap().row.status == IDLE).await;
+    // Said after the turn, as an agent's output between turns: an event
+    // with no row stored after it.
+    let l = n.sessions.live(&id).unwrap();
+    n.sessions.emit(
+        &l,
+        SessionEvent {
+            kind: Some(Kind::Error(Box::new(ErrorEvent {
+                message: "said between turns".into(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        },
+    );
+    n.sessions.sync(WriteOp::default()).await.unwrap();
+    let held = n.sessions.get(&owner, &id).unwrap();
+    assert!(
+        held.seen.as_option().map_or(0, |s| s.turns) < held.progress.as_option().unwrap().turn_count,
+        "held: done, unseen"
+    );
+    stop.cancel();
+    n.shutdown().await;
+    drop(l);
+    drop(n);
+
+    let (n, stop) = open_at(dir.path(), Limits::default_limits(), Arc::new(Recorder::default()), Vec::new());
+    n.sessions.recover().unwrap();
+    let back = n.sessions.get(&owner, &id).unwrap();
+    assert!(later_or_same(&back, &held), "read back earlier than held: {:?} / {:?}", back.progress, held.progress);
+    assert_eq!(back.progress.as_option().unwrap().last_event_at, held.progress.as_option().unwrap().last_event_at);
+    let opened = n
+        .sessions
+        .mark_seen(&owner, &MarkSessionSeenRequest { session_id: id.clone(), opened: true, ..Default::default() })
+        .await
+        .unwrap();
+    assert!(later_or_same(&opened, &held), "opened after the restart: {:?}", opened.progress);
+    assert_eq!(opened.seen.as_option().unwrap().turns, 1, "done, seen");
+    stop.cancel();
+    n.shutdown().await;
+}

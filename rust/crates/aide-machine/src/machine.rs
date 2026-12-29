@@ -91,6 +91,8 @@ pub(crate) struct Core {
     /// What the last check of each coding agent found.
     pub(crate) infos: HashMap<String, Info>,
     pub(crate) defaults: HashMap<String, AgentDefaults>,
+    /// The checks of each agent that failed in a row (agentsteady.rs).
+    pub(crate) runs: HashMap<String, crate::agentsteady::CheckRun>,
     pub(crate) connected: bool,
     /// The relay refused admission when last connecting.
     pub(crate) refused: bool,
