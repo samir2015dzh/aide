@@ -6,10 +6,10 @@
 //! coding agent. They wait here until the owner releases one to its
 //! session or discards it; a day later, unreleased, they expire.
 //!
-//! What held.go asks of other batches stands at the end of this file:
-//! handing a released message to its session (letters.rs), the owner's
-//! information boundary from the contacts the post office hands, and
-//! telling the post office what became of a message (news.go, M3.6).
+//! What held.go asks of other files stands at the end of this one: handing
+//! a released message to its session and telling the post office what
+//! became of a message (letters.rs), and the owner's information boundary
+//! from the contacts the post office hands (news.rs).
 
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -293,10 +293,13 @@ impl Machine {
             return Err(e);
         }
         self.ack_held(&h, "handed");
-        // A DSH session's turn is watched for it (dshmail.go's
-        // watchDSHTurn) once DSH's mail is ported.
         if h.post_office {
-            self.handed_to_turn(&to, &m.message_id);
+            let dsh = self.dsh_of(&to);
+            if dsh.is_empty() {
+                self.handed_to_turn(&to, &m.message_id);
+            } else {
+                self.watch_dsh_turn(&dsh, &to, &m.message_id);
+            }
         }
         Ok(())
     }
@@ -362,8 +365,13 @@ impl Machine {
     }
 
     /// `ackHeld`: tells the post office what became of a held message from
-    /// it, over the relay connection's message service (news.go, M3.6).
-    fn ack_held(&self, _h: &HeldEntry, _outcome: &str) {}
+    /// it.
+    fn ack_held(&self, h: &HeldEntry, outcome: &'static str) {
+        if h.post_office {
+            let id = h.message().message_id;
+            self.ack(vec![id.clone()], outcome, "acknowledging a held message", ("message", id));
+        }
+    }
 }
 
 #[cfg(test)]

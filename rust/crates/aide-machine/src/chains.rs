@@ -24,6 +24,9 @@ struct ChainAt {
 #[derive(Default)]
 pub(crate) struct Chains {
     mu: Mutex<ChainsState>,
+    /// What the post office was told of messages, for tests: id, outcome.
+    #[cfg(test)]
+    pub(crate) acked: Mutex<Vec<(String, &'static str)>>,
 }
 
 #[derive(Default)]
