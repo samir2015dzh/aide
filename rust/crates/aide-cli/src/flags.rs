@@ -34,7 +34,7 @@ pub(crate) fn root(output: &str) -> Cmd {
     root.with_help()
 }
 
-fn command(d: &CmdDef) -> Cmd {
+pub(crate) fn command(d: &CmdDef) -> Cmd {
     let name = d.path.last().unwrap();
     let use_ = if d.takes.is_empty() { name } else { &*format!("{name} {}", d.takes).leak() };
     let mut c = Cmd::new(use_, d.short).long(d.long).args(d.args);

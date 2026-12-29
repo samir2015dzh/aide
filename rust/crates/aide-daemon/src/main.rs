@@ -960,9 +960,7 @@ A computer that runs no coding agents can approve instead: aided device.",
             aide_proc::shellenv::on_user_path(&dir, op == "add")?;
             Ok(())
         }))
-        .child(Cmd::new("completion", "Generate the autocompletion script for the specified shell").run(|_| {
-            Err(Fail::Msg("shell completion is not in this aided yet".into()))
-        }))
+        .child(aide_cli::completion::command("aided"))
         .child(project::project_command())
         .child(project::roots_command())
         .child(config::config_command())
