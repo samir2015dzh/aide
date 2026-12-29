@@ -350,3 +350,22 @@ fn zero_times() {
     let r = st.session("s_0").unwrap().unwrap();
     assert_eq!(r.created_at, go_zero_time());
 }
+
+/// As in Go, whose readers are connections of their own: a read does not
+/// wait for a write under way.
+#[test]
+fn reads_do_not_wait_for_a_write() {
+    let dir = tempfile::tempdir().unwrap();
+    let st = Arc::new(open(&dir));
+    st.set("k", b"v").unwrap();
+    let (st2, (tx, rx)) = (st.clone(), std::sync::mpsc::channel());
+    st.with_writer(|_| {
+        std::thread::spawn(move || tx.send(st2.get("k")));
+        let got = rx.recv_timeout(std::time::Duration::from_secs(10)).expect("the read waited for the write");
+        assert_eq!(got.unwrap().as_deref(), Some(&b"v"[..]));
+        Ok(())
+    })
+    .unwrap();
+    st.close();
+    assert_eq!(crate::text(&st.get("k").unwrap_err()), "sql: database is closed");
+}
