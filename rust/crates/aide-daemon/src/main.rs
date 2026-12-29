@@ -22,6 +22,7 @@ use aide_cli::cobra::{self, Args, Cmd, Ctx, Fail, Flag};
 use aide_machine::{Check, CheckAgent, Config, Machine, Providers, control_request};
 use aide_provider::Provider;
 use aide_sys::service;
+use aide_update::Updates;
 use tokio_util::sync::CancellationToken;
 
 use logfile::{log_hint, logger, open_log_file};
@@ -385,6 +386,13 @@ fn run(ctx: &mut Ctx) -> Result<(), Fail> {
         _ => {}
     }
     aide_sys::memguard::setup(Arc::new(logfile::SysLog));
+    let updates = Arc::new(Updates::new(&data, aide_cli::VERSION, Some(log.clone())));
+    let supervised = service::supervised(&data_s);
+    // A background update's version that never connected is undone here,
+    // before anything that could fail as it starts (工单 #162).
+    if supervised && rt().block_on(updates.starting()) {
+        return Ok(()); // its service starts the programs from before
+    }
     match service::reload_old_job(&data_s) {
         (_, Some(e)) => log("WARN", "updating the service's launchd job", &[("err", e.to_string())]),
         (true, None) => {
@@ -426,7 +434,10 @@ fn run(ctx: &mut Ctx) -> Result<(), Fail> {
         log("WARN", "debug server stopped", &[("err", "the Rust aided serves no /metrics or /debug/pprof yet".into())]);
     }
     if ctx.bool("owner") {
-        let mcfg = machine_config(ctx);
+        // The app's own machine updates with the app; one run by hand, by
+        // hand.
+        let mut mcfg = machine_config(ctx);
+        mcfg.updater = Some(Arc::new(update::Remote::new(updates.clone(), false, || {})));
         let no_machine = ctx.bool("no-machine");
         let ocfg = aide_owner::Config {
             data_dir: data.join("owner"),
@@ -440,6 +451,10 @@ fn run(ctx: &mut Ctx) -> Result<(), Fail> {
             let mut socket = ctx.str("socket");
             if socket.is_empty() {
                 socket = aide_base::paths::local_api(&data_s);
+            }
+            if no_machine {
+                // A Linux trusted device: no machine link to wait for.
+                update::auto(&updates, supervised, &stop, || 0, || true);
             }
             log("INFO", "serving local API", &[("socket", socket.clone())]);
             // serveUntilStopped: the owner role's run stops this
@@ -458,9 +473,15 @@ fn run(ctx: &mut Ctx) -> Result<(), Fail> {
     }
     let mut cfg = machine_config(ctx);
     cfg.self_erase = true;
-    cfg.update_failed = update::failed(&data, aide_cli::VERSION);
+    cfg.update_failed = updates.failed();
+    // Updating from the owner's devices (工单 #250): as the background
+    // updater, aided exits for its service to start the new version.
+    let restart = stop.clone();
+    cfg.updater = Some(Arc::new(update::Remote::new(updates.clone(), supervised, move || restart.cancel())));
     let n = Machine::open(cfg.clone()).map_err(|e| project::go(&e))?;
     let r = rt().block_on(async {
+        let (busy, link) = (n.clone(), n.clone());
+        update::auto(&updates, supervised, &stop, move || busy.busy(), move || link.connected());
         let r = n.run(stop.clone()).await;
         n.shutdown().await;
         r
@@ -717,7 +738,7 @@ fn status(ctx: &mut Ctx) -> Result<(), Fail> {
     }
     println!("machine   {} · {paired} · Aide {}", c.machine_id, c.version);
     service_line(&data, running);
-    println!("updates      {}", update::line(&data));
+    println!("updates      {}", Updates::new(&data, aide_cli::VERSION, None).line());
     println!();
     rt().block_on(project::list(ctx))
 }
@@ -791,12 +812,15 @@ Aide also updates itself when no session is running, unless
         .args(Args::None)
         .flag(Flag::bool("check", "only say whether a newer version exists"))
         .flag(Flag::bool("yes", "update without asking, even when that stops a session"))
-        .run(|_| Err(Fail::Msg(update::NOT_PORTED.into())))
+        .run(|ctx| {
+            let up = Updates::new(&data_dir(ctx), aide_cli::VERSION, None);
+            let (check, yes) = (ctx.bool("check"), ctx.bool("yes"));
+            rt().block_on(up.run(&mut std::io::stdout(), check, yes)).map_err(Fail::Msg)
+        })
         .child(Cmd::new("auto [on|off]", "Turn automatic updates on or off, or say which").args(Args::Max(1)).run(
             |ctx| {
-                let s = update::auto(&data_dir(ctx), &ctx.args.join("")).map_err(Fail::Msg)?;
-                print!("{s}");
-                Ok(())
+                let up = Updates::new(&data_dir(ctx), aide_cli::VERSION, None);
+                up.auto(&mut std::io::stdout(), &ctx.args.join("")).map_err(Fail::Msg)
             },
         ))
 }

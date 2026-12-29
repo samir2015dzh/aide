@@ -49,7 +49,7 @@ mod text;
 mod views;
 pub mod zone;
 
-pub use app::{Adopted, ExecOptions, Identity, InboxRegistered, VERSION};
+pub use app::{Adopted, ExecOptions, Identity, InboxRegistered, Update, VERSION};
 pub use cmd_agent::SignIn;
 pub use flags::{Tool, ToolParam, tools};
 pub use peer::Peer;

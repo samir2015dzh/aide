@@ -12,8 +12,10 @@ name = "aide"
 path = "src/main.rs"
 
 [dependencies]
+aide-base = { path = "../aide-base" }
 aide-cli = { path = "../aide-cli" }
 aide-provider = { path = "../aide-provider", features = ["acp"] }
+aide-update = { path = "../aide-update" }
 futures-util = { version = "0.3", default-features = false }
 
 [dev-dependencies]

@@ -269,6 +269,15 @@ func (r *testReleases) add(t *testing.T, v string, files map[string][]byte) {
 			t.Fatalf("build %s %s: %v %s", b, v, err, out)
 		}
 	}
+	r.sign(t, v, files)
+}
+
+// sign completes release v, its programs built: files and the version
+// beside them, the signed checksums and the install script.
+func (r *testReleases) sign(t *testing.T, v string, files map[string][]byte) {
+	t.Helper()
+	dir := filepath.Join(r.dir, v)
+	der, _ := x509.MarshalPKIXPublicKey(&r.key.PublicKey)
 	files = maps.Clone(files)
 	if files == nil {
 		files = map[string][]byte{}
