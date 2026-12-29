@@ -23,6 +23,7 @@ mod cmd_wake;
 mod cmd_work;
 pub mod cobra;
 mod commands;
+pub mod completion;
 pub mod convreport;
 mod errors;
 mod flags;

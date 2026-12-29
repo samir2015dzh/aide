@@ -538,6 +538,12 @@ pub fn execute(root: &Cmd, args: &[String]) -> i32 {
 }
 
 fn dispatch(root: &Cmd, args: &[String]) -> Result<(), Fail> {
+    if let Some(r) = complete(root, args) {
+        let (out, err) = r.map_err(|e| Fail::Msg(e.message().into()))?;
+        print!("{out}");
+        eprint!("{err}");
+        return Ok(());
+    }
     let found = resolve(root, args);
     match &found.step {
         Err(Refusal::Unknown(e)) => {
