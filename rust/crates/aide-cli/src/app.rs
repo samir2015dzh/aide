@@ -173,6 +173,9 @@ pub(crate) struct App {
     pub stdout: Stream,
     pub stderr: Stream,
     pub stop: Stop,
+    /// How `agent login` signs in; none for a caller that keeps the
+    /// credentials.
+    pub sign_in: Option<crate::cmd_agent::SignIn>,
 }
 
 /// What a machine is called while the relay knows no name for it.
@@ -317,6 +320,7 @@ impl App {
             id: None,
             inbox_waiting: 0,
             extra: Vec::new(),
+            sign_in: None,
             stdout: Stream::new(stdout),
             stderr: Stream::new(stderr),
             stop: Stop::new(),

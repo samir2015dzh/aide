@@ -63,6 +63,9 @@ name = "aide"
 version = "0.1.0"
 dependencies = [
  "aide-cli",
+ "aide-provider",
+ "futures-util",
+ "tempfile",
 ]
 
 [[package]]
