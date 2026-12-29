@@ -6,8 +6,7 @@
 //! `filepath.Join` joins and cleans them, so that what is written here
 //! names the same file Go's code names.
 
-#[cfg(not(windows))]
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::{brandenv, legacy};
 
@@ -224,6 +223,15 @@ fn short_hash(s: &str) -> String {
     use sha2::Digest;
     let h = sha2::Sha256::digest(s.as_bytes());
     h[..8].iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// `filepath.EvalSymlinks`: the path of what is at path, its links followed;
+/// on Windows as programs write it, `C:\…`, where std answers `\\?\C:\…`,
+/// which git and the agents don't take and no stored path is.
+pub fn real(path: impl AsRef<Path>) -> std::io::Result<PathBuf> {
+    #[allow(clippy::disallowed_methods)] // the one place
+    let real = std::fs::canonicalize(path)?;
+    if cfg!(windows) { Ok(crate::winpath::strip_device_prefix(&real.to_string_lossy()).into()) } else { Ok(real) }
 }
 
 /// Go's `filepath.Clean`.

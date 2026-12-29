@@ -266,7 +266,7 @@ async fn rust_dials_go() {
     assert_eq!(seen["pid"], json!(std::process::id()), "who Go saw: {body}");
     assert_eq!(seen["exe"], json!(std::env::current_exe().unwrap().to_string_lossy()));
     assert_eq!(server.pid as u32, go.0.id(), "who Rust saw: {server:?}");
-    assert_eq!(PathBuf::from(&server.executable), golocal().canonicalize().unwrap());
+    assert_eq!(PathBuf::from(&server.executable), aide_base::paths::real(golocal()).unwrap());
     let (_, status, body) = call(&path, "POST", "/echo", r#"{"projects":[]}"#).await;
     assert_eq!((status, body.as_str()), (200, r#"{"projects":[]}"#));
     go.stop();
@@ -334,7 +334,7 @@ async fn go_dials_rust() {
     assert_eq!(out["status"], json!(200), "{out}");
     let seen: Value = serde_json::from_str(out["body"].as_str().unwrap()).unwrap();
     assert_eq!(seen["pid"], json!(pid), "who Rust saw: {seen}");
-    assert_eq!(seen["exe"], json!(golocal().canonicalize().unwrap().to_string_lossy()));
+    assert_eq!(seen["exe"], json!(aide_base::paths::real(golocal()).unwrap().to_string_lossy()));
     assert_eq!(out["peer"]["pid"], json!(std::process::id()), "who Go saw: {out}");
     assert_eq!(out["peer"]["exe"], json!(std::env::current_exe().unwrap().to_string_lossy()));
     let p = path.clone();

@@ -60,7 +60,7 @@ pub(super) fn tmp() -> tempfile::TempDir {
 
 /// A folder's path with its links resolved (Go's EvalSymlinks).
 pub(super) fn real(d: &tempfile::TempDir) -> String {
-    std::fs::canonicalize(d.path()).expect("canonicalize").to_string_lossy().into_owned()
+    aide_base::paths::real(d.path()).expect("canonicalize").to_string_lossy().into_owned()
 }
 
 /// `recorder`: a gate that records what it decides.

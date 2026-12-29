@@ -1069,7 +1069,7 @@ async fn start_lists_session_in_desktop() {
     run(home.path(), spec).await;
     let b = std::fs::read_to_string(acct.join(format!("local_{ID}.json"))).expect("the record");
     let rec: aide_provider::claude::DesktopRecord = serde_json::from_str(&b).unwrap();
-    let real = s(&std::fs::canonicalize(work.path()).unwrap());
+    let real = s(&aide_base::paths::real(work.path()).unwrap());
     assert!(
         rec.cli_session_id == ID
             && rec.session_id == format!("local_{ID}")

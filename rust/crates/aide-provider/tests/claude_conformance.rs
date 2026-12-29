@@ -136,7 +136,7 @@ async fn claude_inbox_shut() {
     let st = s
         .provider
         .start(StartSpec {
-            work_dir: std::fs::canonicalize(work.path()).unwrap().to_string_lossy().into_owned(),
+            work_dir: aide_base::paths::real(work.path()).unwrap().to_string_lossy().into_owned(),
             temp_dir: tmp.path().to_string_lossy().into_owned(),
             new_ref: conformance::new_ref(),
             env: environ(),

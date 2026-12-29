@@ -366,7 +366,7 @@ fn is_system_file(p: &Path, dir: &str, ext: &str) -> bool {
 /// (.system_generated/tasks or messages): a path the agent names is not
 /// followed anywhere else.
 pub(crate) fn read_tail(path: &str, n: u64) -> Result<String, String> {
-    let real = std::fs::canonicalize(path).map_err(|e| e.to_string())?;
+    let real = aide_base::paths::real(path).map_err(|e| e.to_string())?;
     if !is_system_file(&real, "tasks", ".log") && !is_system_file(&real, "messages", ".json") {
         return Err("not a file of the agent's background tasks".into());
     }

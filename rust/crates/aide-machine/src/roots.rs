@@ -219,25 +219,12 @@ pub(crate) fn real_dir(path: &str) -> std::result::Result<String, String> {
     }
 }
 
-/// `realPath`: path with every link in it followed (`filepath.EvalSymlinks`).
-#[cfg(not(windows))]
+/// `realPath`: path with every link in it followed; on Windows short names
+/// long too, and each name as the disk has it.
 fn real_path(path: &str) -> std::io::Result<String> {
-    std::fs::canonicalize(path)
+    aide_base::paths::real(path)
         .map(|p| p.to_string_lossy().into_owned())
         .map_err(|e| std::io::Error::new(e.kind(), format!("lstat {path}: {}", aide_base::gofile::errno_text(&e))))
-}
-
-/// `realPath`: the path Windows opens for path: links and junctions
-/// followed, short names long, each name as the disk has it.
-#[cfg(windows)]
-fn real_path(path: &str) -> std::io::Result<String> {
-    // std's canonicalize is GetFinalPathNameByHandle on a handle opened
-    // with FILE_FLAG_BACKUP_SEMANTICS, as Go's realPath does.
-    let real = std::fs::canonicalize(path)?.to_string_lossy().into_owned();
-    if let Some(rest) = real.strip_prefix(r"\\?\UNC\") {
-        return Ok(format!(r"\\{rest}"));
-    }
-    Ok(real.strip_prefix(r"\\?\").map(str::to_string).unwrap_or(real))
 }
 
 #[cfg(test)]

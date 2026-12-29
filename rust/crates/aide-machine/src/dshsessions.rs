@@ -17,7 +17,7 @@ pub(crate) type Visible = Box<dyn Fn(&str) -> bool + Send + Sync>;
 /// `withReal`: dir, and where it leads when a symbolic link is on the way.
 pub(crate) fn with_real(dir: &str) -> Vec<String> {
     let mut out = vec![dir.to_string()];
-    if let Ok(real) = std::fs::canonicalize(dir) {
+    if let Ok(real) = aide_base::paths::real(dir) {
         let real = real.to_string_lossy().into_owned();
         if real != dir {
             out.push(real);
@@ -32,7 +32,7 @@ pub(crate) fn within(roots: &[String], cwd: &str) -> bool {
     if cwd.is_empty() {
         return false;
     }
-    let check = match std::fs::canonicalize(cwd) {
+    let check = match aide_base::paths::real(cwd) {
         Ok(real) => real.to_string_lossy().into_owned(),
         Err(_) => aide_base::paths::clean(cwd),
     };

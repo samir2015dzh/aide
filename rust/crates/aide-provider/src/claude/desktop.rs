@@ -265,7 +265,7 @@ pub(super) fn list_in_desktop(d: &DesktopEntry, log: &super::Log) {
         }
     };
     // The directory Claude Code names the transcript's folder after.
-    let cwd = std::fs::canonicalize(&d.work_dir)
+    let cwd = aide_base::paths::real(&d.work_dir)
         .map(|p| p.to_string_lossy().into_owned())
         .unwrap_or_else(|_| d.work_dir.clone());
     let now_ms = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|t| t.as_millis() as i64).unwrap_or(0);
