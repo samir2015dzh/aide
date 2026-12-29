@@ -110,7 +110,7 @@ pub(crate) struct AuthMethod {
 }
 
 /// `hasCap`: a capability that is there (not null, not false).
-fn has_cap(v: &Option<Value>) -> bool {
+pub(crate) fn has_cap(v: &Option<Value>) -> bool {
     !matches!(v, None | Some(Value::Null) | Some(Value::Bool(false)))
 }
 
@@ -153,7 +153,8 @@ type RpcResult = Result<Vec<u8>, CallError>;
 
 /// What waits for a response.
 enum Pending {
-    Call(oneshot::Sender<RpcResult>),
+    /// A call's: its result goes to the sender; the method it was.
+    Call(oneshot::Sender<RpcResult>, &'static str),
     /// session/prompt's: it ends the turn.
     Prompt,
 }
@@ -248,6 +249,17 @@ struct Inner {
     name: String,
     proc: Proc,
     gate: Option<Gate>,
+    /// The mode Aide's own gate enforces (Antigravity's), changed while it
+    /// runs (工单 #170).
+    live_mode: Option<Arc<Mutex<String>>>,
+    /// A one-off turn (工单 #222): Antigravity's server forgets it as it
+    /// closes.
+    ephemeral: bool,
+    /// Sees each session's answer and configuration update (Antigravity's
+    /// catalogs): its data, and whether it is a new session's.
+    catalog: Mutex<Option<Catalog>>,
+    /// Sees every session/update as it came (the plan usage's ask).
+    on_update: Mutex<Option<OnUpdate>>,
     /// The gate as the start was given it (auto-allow checks it first).
     orig_gate: Option<Gate>,
     work_dir: String,
@@ -299,6 +311,8 @@ pub(crate) struct Opts {
     pub name: String,
     pub proc: Proc,
     pub gate: Option<Gate>,
+    pub live_mode: Option<Arc<Mutex<String>>>,
+    pub ephemeral: bool,
     pub orig_gate: Option<Gate>,
     pub work_dir: String,
     pub start_mode: String,
@@ -321,6 +335,8 @@ impl Conn {
             proc,
             orig_gate: gate.clone(),
             gate,
+            live_mode: None,
+            ephemeral: false,
             work_dir: String::new(),
             start_mode: String::new(),
             fixed_mode: false,
@@ -337,6 +353,10 @@ impl Conn {
             name: o.name,
             proc: o.proc,
             gate: o.gate,
+            live_mode: o.live_mode,
+            ephemeral: o.ephemeral,
+            catalog: Mutex::new(None),
+            on_update: Mutex::new(None),
             orig_gate: o.orig_gate,
             work_dir: o.work_dir,
             start_mode: o.start_mode,
@@ -399,6 +419,42 @@ impl Conn {
     pub async fn call(&self, method: &str, params: Value) -> RpcResult {
         self.0.call(method, params).await
     }
+
+    /// Has f see each session's answer and configuration update.
+    pub fn set_catalog(&self, f: Catalog) {
+        *lock(&self.0.catalog) = Some(f);
+    }
+
+    /// Has f see every session/update as it comes.
+    pub fn set_on_update(&self, f: impl Fn(&[u8]) + Send + Sync + 'static) {
+        *lock(&self.0.on_update) = Some(Box::new(f));
+    }
+
+    /// The session's id, for what follows it.
+    pub fn set_session_id(&self, id: &str) {
+        *lock(&self.0.session_id) = id.to_string();
+    }
+
+    /// A turn is under way (its drafts are drafts).
+    pub fn set_prompting(&self, on: bool) {
+        self.0.prompting.store(on, Ordering::SeqCst);
+    }
+}
+
+/// What sees a session's offered models: its data, and whether it is a
+/// new session's.
+pub(crate) type Catalog = Arc<dyn Fn(&[u8], bool) + Send + Sync>;
+
+/// What sees each session/update as it is read (`onUpdate`).
+type OnUpdate = Box<dyn Fn(&[u8]) + Send + Sync>;
+
+/// The methods whose answer says the session's configuration (its
+/// catalog's), else "".
+fn catalog_method(method: &str) -> &'static str {
+    ["session/new", "session/fork", "session/load", "session/resume", "session/set_config_option"]
+        .into_iter()
+        .find(|m| *m == method)
+        .unwrap_or("")
 }
 
 /// `forward`: hands the queued events to the reader of events in order,
@@ -526,7 +582,7 @@ impl Inner {
 
     async fn call(&self, method: &str, params: Value) -> RpcResult {
         let (tx, rx) = oneshot::channel();
-        let id = self.request(method, params, Pending::Call(tx)).await?;
+        let id = self.request(method, params, Pending::Call(tx, catalog_method(method))).await?;
         let _guard = PendingGuard { inner: self, id };
         let exited = || {
             let why = self.proc.err().map_or_else(|| "<nil>".to_string(), |e| e.to_string());
@@ -551,7 +607,16 @@ impl Inner {
                     None => Ok(raw(&m.result).to_vec()),
                 };
                 match done {
-                    Some(Pending::Call(tx)) => {
+                    Some(Pending::Call(tx, method)) => {
+                        // Observed on the reader, before the next
+                        // notification: the caller must not overwrite a
+                        // newer config_option_update.
+                        if let (Ok(res), false) = (&r, method.is_empty()) {
+                            let f = lock(&self.catalog).clone();
+                            if let Some(f) = f {
+                                f(res, method == "session/new");
+                            }
+                        }
                         let _ = tx.send(r);
                     }
                     Some(Pending::Prompt) => self.turn_done(r),
@@ -559,8 +624,13 @@ impl Inner {
                 }
             }
             (Some(id), method) => self.handle_request(id.clone(), method, raw(&m.params)).await,
-            (None, "session/update") if !self.replaying.load(Ordering::SeqCst) => {
-                self.handle_update(raw(&m.params)).await;
+            (None, "session/update") => {
+                if let Some(f) = lock(&self.on_update).as_ref() {
+                    f(raw(&m.params));
+                }
+                if !self.replaying.load(Ordering::SeqCst) {
+                    self.handle_update(raw(&m.params)).await;
+                }
             }
             (None, "_aide/turn") if self.native => self.host_turn(raw(&m.params)),
             _ => {}
@@ -715,7 +785,21 @@ impl Inner {
                     self.stopped(&tc);
                 }
             }
-            _ => {} // config_option_update feeds Antigravity's catalogs (M2.6)
+            "config_option_update" => {
+                let f = lock(&self.catalog).clone();
+                if let Some(f) = f {
+                    #[derive(Deserialize)]
+                    #[serde(rename_all = "camelCase")]
+                    struct U {
+                        #[serde(default)]
+                        config_options: Option<Box<RawValue>>,
+                    }
+                    let opts = serde_json::from_str::<U>(u.get()).ok().and_then(|x| x.config_options);
+                    let null = RawValue::from_string("null".into()).expect("null");
+                    f(&super::models::params_for_options(opts.as_deref().unwrap_or(&null)), false);
+                }
+            }
+            _ => {}
         }
     }
 
@@ -1038,9 +1122,13 @@ impl Inner {
         }
     }
 
-    /// `currentMode`: the mode the session says it runs in, else the one it
-    /// started with (Antigravity's gate's own mode is M2.6's).
+    /// `currentMode`: the mode Aide's own gate enforces (Antigravity's),
+    /// else the one the session says it runs in, else the one it started
+    /// with.
     fn current_mode(&self) -> String {
+        if let Some(l) = &self.live_mode {
+            return lock(l).clone();
+        }
         let m = lock(&self.cfg).as_ref().map(SessionConfig::mode).unwrap_or_default();
         if m.is_empty() { self.start_mode.clone() } else { m }
     }
@@ -1054,7 +1142,7 @@ impl Inner {
         if mode == PRESET_READ_ONLY || mode == PRESET_FULL_ACCESS {
             return false;
         }
-        mode == PRESET_WORKSPACE_WRITE || mode.is_empty()
+        mode == PRESET_WORKSPACE_WRITE || (mode.is_empty() && self.live_mode.is_none())
     }
 
     fn is_session_allowed(&self, key: &str) -> bool {
@@ -1364,6 +1452,9 @@ impl Inner {
             let _ = tokio::time::timeout(CLOSE_WAIT, self.call("session/close", json!({"sessionId": id}))).await;
         }
         self.proc.stop(Duration::from_secs(3)).await;
+        if self.ephemeral && self.name == "antigravity" && !id.is_empty() {
+            super::agyusage::forget_acp_session(&self.env, &id);
+        }
         Ok(())
     }
 
@@ -1829,6 +1920,14 @@ impl ModeSetter for AcpSession {
     /// `SetMode` (工单 #170): through ACP, as the start set it; DSH's
     /// preset stays as its process started.
     async fn set_mode(&self, mode: &str) -> Result<(), Error> {
+        if let Some(l) = &self.conn.0.live_mode {
+            // Aide's own gate's, at once: its next tool call is decided by it.
+            if !super::antigravity::valid_mode(mode) {
+                return Err(Error::new(format!("mode {}: {}", go_quote(mode), super::antigravity::MODES_OFFERED)));
+            }
+            *lock(l) = if mode.is_empty() { super::antigravity::DEFAULT_MODE.into() } else { mode.into() };
+            return Ok(());
+        }
         if self.conn.0.fixed_mode {
             return Err(err_mode_fixed());
         }
@@ -1882,7 +1981,7 @@ impl Titler for AcpSession {
 
 /// Stops the process when the start is given up (Go's context.AfterFunc
 /// on the start's ctx), unless disarmed.
-struct StopOnDrop(Option<Proc>);
+pub(crate) struct StopOnDrop(pub Option<Proc>);
 
 impl Drop for StopOnDrop {
     fn drop(&mut self) {
@@ -1986,7 +2085,22 @@ pub(crate) async fn start(p: &Provider, mut spec: StartSpec) -> Result<Started, 
             spec.mode.clear(); // not set over ACP
         }
     }
-    // Antigravity's live gate is M2.6's.
+    // The mode Aide's own gate enforces, changed while it runs (工单 #170).
+    let orig_gate = spec.gate.clone();
+    let mut live = None;
+    if name == "antigravity" {
+        if !super::antigravity::valid_mode(&spec.mode) {
+            return Err(fail(
+                FailureKind::FAILURE_KIND_INVALID_REQUEST,
+                format!("{name}: mode {}: {}", go_quote(&spec.mode), super::antigravity::MODES_OFFERED),
+            ));
+        }
+        let mode = if spec.mode.is_empty() { super::antigravity::DEFAULT_MODE } else { spec.mode.as_str() };
+        let l = Arc::new(Mutex::new(mode.to_string()));
+        spec.gate = Some(super::antigravity::live_gate(l.clone(), &spec.work_dir, spec.gate.take()));
+        spec.mode.clear(); // enforced through Aide's gate while the wire's mode stays "default"
+        live = Some(l);
+    }
     let dir = if p.agent.dir.is_empty() { &spec.work_dir } else { &p.agent.dir };
     let penv = (!spec.env.is_empty()).then_some(spec.env.as_slice());
     let proc = Proc::start(&bin, &args, dir, penv)?;
@@ -1995,7 +2109,9 @@ pub(crate) async fn start(p: &Provider, mut spec: StartSpec) -> Result<Started, 
         name: name.clone(),
         proc: proc.clone(),
         gate: spec.gate.clone(),
-        orig_gate: spec.gate.clone(),
+        orig_gate,
+        live_mode: live,
+        ephemeral: spec.ephemeral,
         work_dir: spec.work_dir.clone(),
         start_mode,
         fixed_mode: own,
@@ -2005,6 +2121,18 @@ pub(crate) async fn start(p: &Provider, mut spec: StartSpec) -> Result<Started, 
         timing: p.timing,
     });
     conn.0.set_auto_allow(&spec.acp_auto_allow);
+    if name == "antigravity" {
+        let key = super::models::model_context(&bin, &spec.env);
+        let scope = if spec.model_scope.is_empty() {
+            format!("workspace:{}", super::models::model_hash(&spec.work_dir))
+        } else {
+            spec.model_scope.clone()
+        };
+        let cats = p.catalogs.clone();
+        conn.set_catalog(Arc::new(move |data: &[u8], initial: bool| {
+            cats.observe(&key, &scope, "acp_session", data, initial);
+        }));
+    }
     let r = open(p, &conn, &mut spec, presets.as_ref(), native.as_ref()).await;
     drop(overlays);
     match r {
@@ -2012,9 +2140,17 @@ pub(crate) async fn start(p: &Provider, mut spec: StartSpec) -> Result<Started, 
             guard.0 = None;
             Ok(Started { session: Arc::new(AcpSession { conn }), events })
         }
-        Err(e) => {
+        Err(mut e) => {
             guard.0 = None;
             proc.stop(Duration::from_secs(1)).await;
+            if name == "antigravity"
+                && failure_of(&e, FailureKind::FAILURE_KIND_UNKNOWN).kind == FailureKind::FAILURE_KIND_AUTH
+            {
+                e = fail(
+                    FailureKind::FAILURE_KIND_AUTH,
+                    format!("{e}; run `aide agent login antigravity` on this machine to sign in"),
+                );
+            }
             Err(e.wrap(name))
         }
     }
@@ -2106,6 +2242,13 @@ async fn open(
     } else {
         return Err(fail(FailureKind::FAILURE_KIND_RESUME_REJECTED, "the agent cannot resume sessions"));
     }
+    if p.agent.name == "antigravity" {
+        // A saved auto-edit/YOLO mode must not bypass Aide's gate, including
+        // when resuming a session whose mode was changed in another client.
+        conn.call("session/set_mode", json!({"sessionId": s.session_id(), "modeId": "default"}))
+            .await
+            .map_err(|e| e.error().wrap("set permission mode"))?;
+    }
     let mut cfg = SessionConfig::parse(&res);
     let mut offers = None;
     if spec.resume_ref.is_empty() {
@@ -2113,6 +2256,9 @@ async fn open(
         if let Some(ps) = presets {
             o.modes = ps.modes.clone();
             o.own.mode = ps.own.clone();
+        } else if p.agent.name == "antigravity" {
+            o.modes = super::antigravity::modes();
+            o.own.mode = super::antigravity::DEFAULT_MODE.into();
         }
         offers = Some(o);
     } else if p.agent.dsh_presets && cfg.option("mode").is_none() && cfg.modes.is_none() {

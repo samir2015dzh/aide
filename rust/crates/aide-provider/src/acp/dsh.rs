@@ -386,28 +386,6 @@ pub(crate) struct DshProbe {
     offers: Option<Offers>,
 }
 
-/// `modelContext`: what a probe's findings stand for: the program file as
-/// it is now and the folders it reads its account from.
-fn model_context(bin: &str, env: &[String]) -> String {
-    let mut values = std::collections::BTreeMap::new();
-    values.insert("HOME", super::home_dir());
-    let keys = ["HOME", "GEMINI_HOME", "GOOGLE_CLOUD_PROJECT", "GOOGLE_CLOUD_LOCATION", "CLOUDSDK_CONFIG"];
-    for e in env {
-        for k in keys {
-            if let Some(v) = e.strip_prefix(k).and_then(|r| r.strip_prefix('=')) {
-                values.insert(k, v.to_string());
-            }
-        }
-    }
-    let mut stamp = bin.to_string();
-    if let Ok(st) = std::fs::metadata(bin) {
-        let m =
-            st.modified().ok().and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
-        stamp.push_str(&format!(":{}:{m}", st.len()));
-    }
-    format!("{stamp}{}", serde_json::to_string(&values).unwrap_or_default())
-}
-
 impl Provider {
     /// `dshOffers`: what a new DSH session here would offer, found as
     /// above, when it was found, and what the last probe failed at; None
@@ -420,7 +398,7 @@ impl Provider {
         env: &[String],
         dump: Option<&[u8]>,
     ) -> (Option<Offers>, Option<SystemTime>, String) {
-        let key = model_context(bin, env);
+        let key = super::models::model_context(bin, env);
         let mut probe = self.probe.lock().await;
         // Found: kept, but a check on purpose past its TTL asks again. Not
         // found: a check on purpose asks again at once, others after the TTL.
@@ -484,7 +462,7 @@ impl Provider {
         let gate = Gate::new(|_| Decision { allow: false, reason: "model discovery only".into() });
         let (conn, mut events) = Conn::open(self.agent.name.clone(), proc.clone(), Some(gate));
         tokio::spawn(async move { while events.recv().await.is_some() {} });
-        let r = probe_session(&check, &conn, &work.to_string_lossy(), self.client_name()).await;
+        let r = probe_session(&check, &conn, &work.to_string_lossy(), &self.client_name()).await;
         proc.stop(Duration::from_secs(1)).await;
         r
     }

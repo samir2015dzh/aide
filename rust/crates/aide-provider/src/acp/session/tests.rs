@@ -16,6 +16,8 @@ fn quiet(work_dir: &str, gate: Option<Gate>) -> (Conn, Events) {
         proc,
         orig_gate: gate.clone(),
         gate,
+        live_mode: None,
+        ephemeral: false,
         work_dir: work_dir.into(),
         start_mode: String::new(),
         fixed_mode: false,

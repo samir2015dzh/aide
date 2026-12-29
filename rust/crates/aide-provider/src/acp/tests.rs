@@ -557,7 +557,8 @@ fn audit_auto_allow_security_bypasses() {
     assert_eq!(super::classify::command(br#"{"command":null,"CommandLine":"rm -rf /"}"#), "rm -rf /");
 }
 
-/// `TestAuditModelNameAndAsarBounds`, its model names (the asar is M2.6's).
+/// `TestAuditModelNameAndAsarBounds`, its model names (its asar's bounds:
+/// apps/tests.rs).
 #[test]
 fn audit_model_names() {
     for (id, route, model) in [
@@ -1700,15 +1701,15 @@ async fn answering(s: &mut Run, label: &str) -> (Vec<Event>, Vec<crate::Question
     }
 }
 
-/// `TestAutoAllowOnceReadGitAndOwnerPrompt`, with a plain agent (no mode:
-/// workspace-write; Antigravity's modes are M2.6's).
+/// `TestAutoAllowOnceReadGitAndOwnerPrompt`.
 #[tokio::test]
 async fn auto_allow_once_read_git_and_owner_prompt() {
-    let f = fixture(&["FAKE_ACP_ASK_ALL=1"]);
+    let mut f = fixture(&["FAKE_ACP_REQUIRE_MODE=1", "FAKE_ACP_ASK_ALL=1"]);
+    f.p.agent = agents::antigravity_agent("darwin");
     std::fs::write(Path::new(&f.dir).join("existing.txt"), "hello\n").unwrap();
     let run = |prompt: &str, label: &'static str| {
         let mut spec = f.spec(prompt);
-        spec.acp_auto_allow = "once".into();
+        (spec.acp_auto_allow, spec.mode) = ("once".into(), crate::PRESET_WORKSPACE_WRITE.into());
         let f = &f;
         async move {
             let mut s = f.run(spec).await.unwrap();
@@ -1757,13 +1758,13 @@ async fn auto_allow_once_read_git_and_owner_prompt() {
     assert!(!Path::new(&f.dir).join("denied.txt").exists(), "denied write must not create file");
 }
 
-/// `TestAutoAllowSessionMemoryDestructiveGuardAndInterrupt`, with a plain
-/// agent.
+/// `TestAutoAllowSessionMemoryDestructiveGuardAndInterrupt`.
 #[tokio::test]
 async fn auto_allow_session_memory_destructive_guard_and_interrupt() {
-    let f = fixture(&["FAKE_ACP_ASK_ALL=1"]);
+    let mut f = fixture(&["FAKE_ACP_REQUIRE_MODE=1", "FAKE_ACP_ASK_ALL=1"]);
+    f.p.agent = agents::antigravity_agent("darwin");
     let mut spec = f.spec("write first.txt one\nwrite second.txt two\nshell rm -rf scratch-nonexistent\nsay finished");
-    (spec.acp_auto_allow, spec.gate) = ("session".into(), None);
+    (spec.acp_auto_allow, spec.gate, spec.mode) = ("session".into(), None, crate::PRESET_WORKSPACE_WRITE.into());
     let mut s = f.run(spec).await.unwrap();
     let (mut calls, mut questions) = (Vec::new(), 0);
     let deadline = Instant::now() + Duration::from_secs(30);

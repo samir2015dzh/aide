@@ -20,10 +20,14 @@
 //! (`_aide/turn`, `_aide/steer`, `_aide/set_title`) and its archived
 //! sessions, with what they read of DSH's home (`dshnative`).
 //!
-//! Not here yet: Antigravity's own ways (its live gate, model catalogs,
-//! sign-in state, plan usage), Kimi's models, desktop apps' CLIs, app
-//! versions, login, client names and the ACP registry (M2.6).
+//! Its third part (M2.6): Antigravity's own ways (its live gate, model
+//! catalogs, sign-in state and plan usage), Kimi's models, desktop apps'
+//! CLIs and their versions, ACP login and client names. The ACP registry
+//! and the model catalog are the aide-catalog crate's.
 
+mod agyusage;
+mod antigravity;
+mod apps;
 mod autoallow;
 mod banner;
 mod classify;
@@ -31,6 +35,9 @@ mod config;
 mod dsh;
 mod dshnative;
 mod handshake;
+mod kimi;
+mod login;
+mod models;
 mod session;
 mod yaml;
 
@@ -48,6 +55,8 @@ pub use autoallow::{PERM_ALLOW_ONCE, PERM_ALLOW_SESSION, PERM_DENY, classify_aut
 pub use classify::{ToolCall, ToolContent, classify};
 pub use config::normalize_models;
 pub use handshake::Greeting;
+pub use login::NO_LOGOUT;
+pub use models::{client_names, enrich_antigravity_model};
 pub use session::AcpSession;
 
 use crate::{
@@ -72,7 +81,7 @@ pub struct Agent {
     /// The names its Windows installers list it by (M6's lookup).
     pub names: Vec<String>,
     /// Desktop apps whose own copy of the CLI is used when there is no
-    /// other (M2.6's lookup).
+    /// other.
     pub apps: Vec<App>,
     /// The vendor's desktop apps that don't bring this CLI: installed
     /// without it, the agent says the CLI is what is missing.
@@ -132,6 +141,16 @@ pub struct Provider {
     probe: tokio::sync::Mutex<dsh::DshProbe>,
     /// How background tasks are followed (tests make it quick).
     pub(crate) timing: session::Timing,
+    /// Antigravity's model catalogs, by context and scope (models.rs).
+    catalogs: Arc<models::Catalogs>,
+    /// The name Aide gives itself to the agent ("" its own, 工单 #187).
+    client: Mutex<String>,
+    /// The folders desktop apps are looked for in (empty: the system's;
+    /// tests set their own).
+    pub(crate) app_dirs: Vec<String>,
+    /// How long Antigravity's /usage waits for its commands (None:
+    /// agyusage::OFFERS_WAIT).
+    pub(crate) usage_offers_wait: Option<Duration>,
 }
 
 /// `Native`: a session the DSH Host in DSH Desktop runs as its own:
@@ -246,12 +265,6 @@ impl Provider {
         }
     }
 
-    /// `clientName`: what Aide calls itself to the agent (ClientNames and
-    /// SetClientName are M2.6's).
-    fn client_name(&self) -> &'static str {
-        AIDE_CLIENT_NAME
-    }
-
     /// `binary`: the agent's program ("" none found).
     pub fn find_binary(&self) -> String {
         if !self.binary.is_empty() {
@@ -296,10 +309,14 @@ impl Provider {
     }
 
     /// `command`: how to start the CLI: its binary ("" none), the
-    /// arguments ahead of the agent's own and extra environment. A desktop
-    /// app's own copy of it is M2.6's.
+    /// arguments ahead of the agent's own and extra environment: else a
+    /// desktop app's own copy of it, run as Node.
     fn command(&self) -> (String, Vec<String>, Vec<String>) {
-        (self.find_binary(), Vec::new(), Vec::new())
+        let bin = self.find_binary();
+        if !bin.is_empty() {
+            return (bin, Vec::new(), Vec::new());
+        }
+        self.app_command().unwrap_or_default()
     }
 
     /// Discover's version from the handshake, or --version.
@@ -318,9 +335,13 @@ impl Provider {
             return info;
         }
         info.binary = bin.clone();
+        let outer = check; // the plan usage ask has a bound of its own (agyusage.rs)
         let check = check.within(check_timeout());
         let mut env_all = self.probe_env();
         env_all.extend(env);
+        // With the agent's own environment, as its handshake and sessions
+        // have it (Go's takes the process's).
+        env_all.extend(self.agent.env.iter().cloned());
         // It answers ACP's initialize, which names its version (工单
         // #176). An ACP server need not take --version: it is read only for
         // a version the handshake did not give, and what it does is no
@@ -330,7 +351,10 @@ impl Provider {
             return info;
         }
         if self.agent.version_not_in_handshake {
-            info.version.clear(); // its desktop app's version is M2.6's
+            info.version.clear();
+            if let Some(script) = pre.first() {
+                info.version = apps::app_version(script); // run from its desktop app: the app's version
+            }
         }
         if info.version.is_empty() {
             let mut args = pre.clone();
@@ -343,11 +367,37 @@ impl Provider {
         // ACP has no way to ask for the sign-in before a session: not
         // confirmed (工单 #112), never a guess.
         info.login_unconfirmed = true;
+        if self.agent.name == "antigravity" {
+            // Its settings name how it signs in: configured, signed in;
+            // emptied, signed out (never resurrected by a stale agent_signin
+            // cache, 工单 #111); absent, unreadable or corrupt: unconfirmed,
+            // a session decides (工单 #180 / #108).
+            (info.logged_in, info.login_unconfirmed) = match antigravity::auth_state(&env_all) {
+                antigravity::AuthState::Configured => (true, false),
+                antigravity::AuthState::Unconfigured => (false, false),
+                antigravity::AuthState::Unconfirmed => (false, true),
+            };
+            (info.modes, info.own.mode) = (antigravity::modes(), antigravity::DEFAULT_MODE.into());
+            // Its models start it a second time: a bound of their own, not
+            // what the handshake left of the check's (工单 #201).
+            self.discover_models(&outer.within(check_timeout()), &bin, &pre, &env_all).await;
+            // Its plan usage, when the check asks it on purpose and it is
+            // signed in (工单 #185).
+            if outer.ask_usage && outer.on_purpose && info.logged_in {
+                info.plan_usage = Some(self.antigravity_usage(&outer, &info.version, &bin, &pre, &env_all).await);
+            }
+        }
         if self.agent.dsh_presets {
-            // With the agent's own environment, as its sessions have it (Go's
-            // takes the process's; DSH's definition adds none).
-            env_all.extend(self.agent.env.iter().cloned());
             dsh::discover_dsh(self, &check, &bin, &pre, &env_all, &mut info).await;
+        }
+        if self.agent.name == "kimi" && info.models.is_empty() {
+            let (models, def) = kimi::discover_kimi_models();
+            if !models.is_empty() {
+                info.models = models;
+                if !def.is_empty() {
+                    info.own.model = def;
+                }
+            }
         }
         info
     }
@@ -384,6 +434,22 @@ impl crate::Provider for Provider {
     /// `ModesFixed`: DSH's preset is chosen as its process starts and stays,
     /// a resumed session's too (工单 #170); one DSH Desktop runs takes
     /// another.
+    /// `ModelCatalogs` (models.rs).
+    fn model_catalogs(&self) -> Vec<crate::ModelCatalog> {
+        self.catalogs()
+    }
+
+    /// `ScopedModels`: Antigravity's models are per account and workspace.
+    fn scoped_models(&self) -> bool {
+        self.agent.name == "antigravity"
+    }
+
+    /// `ReadAccount` (agyusage.rs): every ACP agent's, answering for
+    /// Antigravity alone.
+    fn as_account_reader(&self) -> Option<&dyn crate::AccountReader> {
+        Some(self)
+    }
+
     fn modes_fixed(&self) -> bool {
         match &self.native {
             Some(n) if self.agent.dsh_presets => !n.in_desktop(),
