@@ -137,10 +137,13 @@ async fn registry_and_local_agents_end_to_end() {
     let entry = format!("bin/regacp{}", std::env::consts::EXE_SUFFIX);
     let (archive, sha) = zip_of(&[(&entry, &std::fs::read(&bin).unwrap())]);
     let want = sha.clone();
+    let state = tempfile::tempdir().unwrap();
+    let kept = state.path().to_string_lossy().into_owned();
+    let local_state = var("FAKE_ACP_STATE", &kept);
     let url = serve(move |path, base| match path {
         "/registry.json" => {
             let target = json!({"archive": format!("{base}/regacp.zip"), "cmd": "./bin/regacp", "args": ["--registry-flag"],
-                "env": {"FAKE_ACP_CONFIG": "1", "FAKE_ACP_MODELS": "reg-fast,reg-pro"}, "sha256": sha});
+                "env": {"FAKE_ACP_CONFIG": "1", "FAKE_ACP_MODELS": "reg-fast,reg-pro", "FAKE_ACP_STATE": kept}, "sha256": sha});
             let mut binary = serde_json::Map::new();
             binary.insert(current_platform(), target);
             let e = json!({"id": "reg-demo-acp", "name": "Registry Demo ACP", "version": "1.2.3", "license": "Apache-2.0",
@@ -174,6 +177,7 @@ async fn registry_and_local_agents_end_to_end() {
         command: bin,
         args: vec!["--local-arg".into(), "hello world".into()],
         env: vec![
+            local_state,
             var("FAKE_ACP_CONFIG", "1"),
             var("FAKE_ACP_FORK", "1"),
             var("FAKE_ACP_IMAGES", "1"),
@@ -240,6 +244,7 @@ fn install_antigravity_program() {
         .args(["--exact", "acpregistry::tests::install_antigravity_program_at_home", "--ignored", "--nocapture"])
         .env(OWN_HOME, fake_acp())
         .env("HOME", home.path())
+        .env("FAKE_ACP_STATE", home.path().join("state"))
         .env("USERPROFILE", home.path())
         .output()
         .unwrap();
