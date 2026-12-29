@@ -11,12 +11,12 @@ on:
         description: which core the app carries, Go's or the Rust one (工单 #320)
         type: choice
         options: [go, rust]
-        default: go
+        default: rust
 concurrency:
   group: android-${{ github.ref }}
   cancel-in-progress: true
 env:
-  AIDE_CORE: ${{ inputs.core || 'go' }}
+  AIDE_CORE: ${{ inputs.core || 'rust' }}
 # No build names a server (they are given to others): the login page asks for it.
 jobs:
   apk:
