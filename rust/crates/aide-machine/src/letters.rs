@@ -197,7 +197,8 @@ impl Machine {
         let to_session = m.to.as_option().map(|a| a.session.clone()).unwrap_or_default();
         if to_session.starts_with("dsh_") {
             // a DSH session the owner took over (dshmail.go, M5.3)
-            return Err(crate::pending_m53::deliver_dsh_letter());
+            let delivered = self.deliver_dsh_letter(p, m, name, atts).await?;
+            return Ok((None, delivered));
         }
         // As session send does: the macro, the sessions it references.
         let expanded = self.sessions.expand_prompt(p, &m.text)?;
@@ -488,8 +489,11 @@ impl Machine {
             return bounce(&go_text(&e));
         }
         // A DSH session's turn is watched for it (dshmail.go, M5.3).
-        if crate::pending_m53::dsh_of(self, &to_session).is_empty() {
+        let dsh = self.dsh_of(&to_session);
+        if dsh.is_empty() {
             self.handed_to_turn(&to_session, &m.message_id);
+        } else {
+            self.watch_dsh_turn(&dsh, &to_session, &m.message_id);
         }
         "handed" // handled once its turn ends (turn_ended)
     }

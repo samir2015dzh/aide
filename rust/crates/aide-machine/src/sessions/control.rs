@@ -383,8 +383,8 @@ impl Sessions {
         if r.agent == crate::defaults::DSH_AGENT {
             if !r.provider_ref.is_empty()
                 && let Err(e) = self.st.set(
-                    &crate::pending_m53::dsh_archive_key(&r.provider_ref),
-                    crate::pending_m53::dsh_archive_value(archived),
+                    &crate::dsharchive::dsh_archive_key(&r.provider_ref),
+                    crate::dsharchive::dsh_archive_value(archived),
                 )
             {
                 self.warn(

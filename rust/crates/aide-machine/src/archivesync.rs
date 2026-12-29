@@ -10,7 +10,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use aide_proto::aide::session::v1::SessionStatus;
 use tokio_util::sync::CancellationToken;
@@ -99,14 +99,16 @@ impl Sessions {
 
 impl Machine {
     /// `archiveWatch`: sync_archives every so often until ctx is done.
-    /// (archiveReadBackDSH, dshtidy.go, is M5.3's.)
     pub(crate) async fn archive_watch(self: Arc<Self>, ctx: CancellationToken) {
         let mut t = tokio::time::interval(ARCHIVE_SYNC_EVERY);
         t.tick().await; // the first tick is now
         loop {
             tokio::select! {
                 _ = ctx.cancelled() => return,
-                _ = t.tick() => self.sessions.sync_archives().await,
+                _ = t.tick() => {
+                    self.sessions.sync_archives().await;
+                    self.archive_read_back_dsh(SystemTime::now()).await; // M5.3
+                }
             }
         }
     }

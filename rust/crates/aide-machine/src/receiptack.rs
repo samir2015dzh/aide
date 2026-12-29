@@ -142,7 +142,7 @@ impl Machine {
         for l in self.sessions.all_live() {
             let due = {
                 let st = l.mu.lock().unwrap();
-                st.row.progress.turn_count > st.row.seen.turns || crate::pending_m53::dsh_dispatched(&st.row)
+                st.row.progress.turn_count > st.row.seen.turns || crate::dshtidy::dsh_dispatched(&st.row)
             };
             if due {
                 self.acks.add(&l.id, now);
@@ -251,7 +251,7 @@ impl Machine {
             turn: r.turn,
             result: r.kind == "turn_done" || r.kind == "turn_unfinished",
         };
-        let tidy = crate::pending_m53::awaits_read_back(&l.mu.lock().unwrap(), &r);
+        let tidy = crate::dshtidy::awaits_read_back(&l.mu.lock().unwrap(), &r);
         if !tidy && (r.turn <= seen || !ask.result) {
             return (Vec::new(), ask, false);
         }
