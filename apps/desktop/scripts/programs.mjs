@@ -1,8 +1,9 @@
 // The programs an app carries (aided, aide; aidedw on Windows) for one system and processor, into a folder:
-// built here from Go, or taken from the folder AIDE_PREBUILT names, where they are under a release's names
-// (aided-darwin-arm64, aidedw-windows-amd64.exe; scripts/build-programs.sh makes the Rust ones, 工单 #320).
+// built here (scripts/build-programs.sh), or taken from the folder AIDE_PREBUILT names, where they are under a
+// release's names (aided-darwin-arm64, aidedw-windows-amd64.exe), as that script leaves them.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import nodeOs from "node:os";
 import path from "node:path";
 
 const root = path.resolve(import.meta.dirname, "../../..");
@@ -17,20 +18,18 @@ export function programs({ os, arch, version, out, prebuilt = process.env.AIDE_P
   fs.mkdirSync(out, { recursive: true });
   const exe = os === "windows" ? ".exe" : "";
   const names = os === "windows" ? ["aided", "aidedw", "aide"] : ["aided", "aide"];
-  if (prebuilt) {
+  const from = prebuilt || fs.mkdtempSync(path.join(nodeOs.tmpdir(), "aide-programs-"));
+  try {
+    if (!prebuilt) {
+      const script = path.join(root, "scripts/build-programs.sh");
+      const env = { ...process.env, VERSION: version };
+      execFileSync("bash", [script, os, arch === "x64" ? "amd64" : "arm64", from], { stdio: "inherit", cwd: root, env });
+    }
     for (const name of names) {
-      fs.copyFileSync(path.join(prebuilt, releaseName(name, os, arch)), path.join(out, name + exe));
+      fs.copyFileSync(path.join(from, releaseName(name, os, arch)), path.join(out, name + exe));
       fs.chmodSync(path.join(out, name + exe), 0o755);
     }
-    return;
-  }
-  // No build names a server: logging in asks for it (docs/accounts.md).
-  const ldflags = `-s -w -X github.com/samir2015dzh/aide/internal/machine.Version=${version}`;
-  const env = { ...process.env, GOOS: os, GOARCH: arch === "x64" ? "amd64" : "arm64", CGO_ENABLED: "0" };
-  for (const name of names) {
-    const windowless = name === "aidedw";
-    const cmd = windowless ? "./cmd/aided" : `./cmd/${name}`;
-    const flags = windowless ? `${ldflags} -H windowsgui` : ldflags;
-    execFileSync("go", ["build", "-trimpath", "-ldflags", flags, "-o", path.join(out, name + exe), cmd], { stdio: "inherit", cwd: root, env });
+  } finally {
+    if (!prebuilt) fs.rmSync(from, { recursive: true, force: true });
   }
 }
