@@ -497,6 +497,12 @@ impl Machine {
         }
     }
 
+    /// Drops what is kept of an archived or deleted session's requests:
+    /// they are read again from its events.
+    pub(crate) fn forget_requests(&self, session: &str) {
+        self.m3_4.ws_reqs.lock().unwrap().remove(session);
+    }
+
     fn log_warn(&self, msg: &str, args: &[(&str, String)]) {
         self.sessions.warn(msg, args);
     }

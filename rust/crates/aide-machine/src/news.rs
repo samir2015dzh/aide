@@ -289,6 +289,20 @@ impl Machine {
         Ok(())
     }
 
+    /// `agentContacts`: the owner's agents as the post office has them now,
+    /// checked, and the names with a doorbell.
+    pub(crate) async fn agent_contacts(&self) -> crate::Result<(Vec<ContactInfo>, HashMap<String, Vec<String>>)> {
+        let Some(conn) = self.relay_conn() else {
+            return Err(crate::plain("this machine is not connected: messages wait until it is"));
+        };
+        let ms = Self::message_service(&conn).await.map_err(crate::plain)?;
+        self.fetch_contacts(&ms).await.map_err(crate::plain)?;
+        let trust = self.mu.lock().unwrap().trust.clone();
+        let b = self.m3_6.contacts.lock().unwrap();
+        let list = b.list.iter().filter_map(|c| trust.as_ref()?.verify_contact(c).ok());
+        Ok((list.filter(|i| i.kind != "machine").collect(), b.woken.clone()))
+    }
+
     fn find_contact(&self, inbox: &str) -> Option<ContactInfo> {
         let trust = self.mu.lock().unwrap().trust.clone()?;
         let b = self.m3_6.contacts.lock().unwrap();
