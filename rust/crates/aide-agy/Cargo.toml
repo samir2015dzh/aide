@@ -12,6 +12,10 @@ aide-proc = { path = "../aide-proc" }
 aide-provider = { path = "../aide-provider" }
 regex = "1"
 serde_json.workspace = true
+aide-proto = { path = "../aide-proto" }
+aide-sqlite = { path = "../aide-sqlite" }
+buffa.workspace = true
+buffa-types.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
