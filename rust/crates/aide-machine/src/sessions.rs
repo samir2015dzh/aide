@@ -2518,3 +2518,6 @@ mod tests;
 #[cfg(test)]
 #[path = "sessions/tests_m15.rs"]
 mod tests_m15;
+#[cfg(test)]
+#[path = "sessions/tests_m16.rs"]
+mod tests_m16;

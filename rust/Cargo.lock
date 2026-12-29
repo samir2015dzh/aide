@@ -185,6 +185,7 @@ dependencies = [
  "aide-session",
  "aide-sqlite",
  "aide-sys",
+ "async-trait",
  "base64 0.22.1",
  "buffa",
  "buffa-types",

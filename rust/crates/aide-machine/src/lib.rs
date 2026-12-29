@@ -101,6 +101,8 @@ mod drafts;
 mod outputs;
 mod services_m16;
 mod shown;
+// M1.6b
+mod agentsteady;
 
 pub use checks::{AGENTS_FRESH, AGENTS_ONCE, Checked, wait_checked};
 pub use config::{
