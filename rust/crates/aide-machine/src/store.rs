@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use aide_proto::aide::identity::v1::{AgentSpeed, Workspace};
@@ -267,8 +267,14 @@ pub(crate) struct WriterConn {
 pub struct Store {
     path: PathBuf,
     w: Mutex<Option<WriterConn>>,
+    /// `close` was called. A reader looks here, not at `w`, which a write
+    /// under way holds: reads do not wait for writes.
+    closed: AtomicBool,
     readers: Mutex<Vec<Connection>>,
     ckpt: Mutex<Option<aide_sqlite::Checkpointer>>,
+    /// Held by a test: the store takes no batch.
+    #[cfg(test)]
+    pub(crate) batches: Mutex<()>,
     /// `workSeqNow`: read by watchers.
     pub(crate) work_seq_now: AtomicI64,
 }
@@ -332,8 +338,11 @@ impl Store {
         let st = Store {
             path: path.to_path_buf(),
             w: Mutex::new(Some(WriterConn { db, work: WorkState::default() })),
+            closed: AtomicBool::new(false),
             readers: Mutex::new(vec![reader]),
             ckpt: Mutex::new(Some(ckpt)),
+            #[cfg(test)]
+            batches: Mutex::new(()),
             work_seq_now: AtomicI64::new(0),
         };
         if let Err(e) = st.open_work().and_then(|()| st.name_by_folder()) {
@@ -348,6 +357,7 @@ impl Store {
         if let Some(c) = self.ckpt.lock().unwrap().take() {
             c.close();
         }
+        self.closed.store(true, Ordering::SeqCst);
         self.readers.lock().unwrap().clear();
         self.w.lock().unwrap().take();
     }
@@ -373,7 +383,7 @@ impl Store {
 
     /// Runs f on a reader (Go's `rdb`): one idle, or a new one.
     pub(crate) fn read<T>(&self, f: impl FnOnce(&Connection) -> rusqlite::Result<T>) -> Result<T> {
-        if self.w.lock().unwrap().is_none() {
+        if self.closed.load(Ordering::SeqCst) {
             return Err(closed());
         }
         let c = self.readers.lock().unwrap().pop();
@@ -383,7 +393,7 @@ impl Store {
         };
         let r = f(&c).map_err(sql);
         let mut idle = self.readers.lock().unwrap();
-        if idle.len() < 8 {
+        if idle.len() < 8 && !self.closed.load(Ordering::SeqCst) {
             idle.push(c);
         }
         r
@@ -683,6 +693,8 @@ impl Store {
     /// `WriteBatch`: persists events and the latest version of each session
     /// row in one transaction. Its statements can be run again.
     pub(crate) fn write_batch<L>(&self, ops: &[WriteOp<L>]) -> Result<()> {
+        #[cfg(test)]
+        let _held = self.batches.lock().unwrap();
         let committed = self.with_writer(|w| {
             let WriterConn { db, work } = w;
             let tx = db.transaction().map_err(sql)?;
