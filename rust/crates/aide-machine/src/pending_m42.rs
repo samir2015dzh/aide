@@ -19,6 +19,20 @@ pub(crate) fn account_env(_agent: &str, _account: &str) -> crate::Result<Option<
     Ok(None)
 }
 
+/// `offTurnOutput` (burnmonitor.go): an event that spends tokens when it
+/// comes between turns.
+pub(crate) fn off_turn_output(_e: &aide_provider::Event) -> bool {
+    false
+}
+
+/// `noteOffTurn` (burnmonitor.go): the session's agent spent tokens
+/// between turns (its mu held).
+pub(crate) fn note_off_turn(_st: &mut crate::sessions::LiveState, _now: std::time::SystemTime) {}
+
+/// `signedIn` (agentaccounts.go): what a turn showed of the sign-in of
+/// agent's account.
+pub(crate) fn session_signed_in(_n: &crate::Machine, _agent: &str, _account: &str, _ok: bool, _why: &str) {}
+
 #[allow(unused_imports)]
 use aide_proto::aide::{machine::v1 as mv1, session::v1 as sv1};
 

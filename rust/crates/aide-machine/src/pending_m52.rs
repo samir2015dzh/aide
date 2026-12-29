@@ -2,6 +2,18 @@
 //! Antigravity's own sessions, which M1.5's dispatch calls. M5.2 removes
 //! this file.
 
+/// `agyapp.EstimateReferenceCost`: an Antigravity turn's cost by open
+/// reference pricing; none before M5.2.
+pub(crate) fn estimate_reference_cost(
+    _model: &str,
+    _uncached: u64,
+    _cache_read: u64,
+    _cache_write: u64,
+    _output: u64,
+) -> Option<f64> {
+    None
+}
+
 #[allow(unused_imports)]
 use aide_proto::aide::{machine::v1 as mv1, session::v1 as sv1};
 

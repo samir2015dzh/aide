@@ -29,6 +29,17 @@ pub(crate) fn receipt_delivered(
 /// and kept (M3.6).
 pub(crate) fn insights(_s: &Sessions, _r: &crate::store::SessionRow) {}
 
+/// The rest of the notice hook (machine.go): what M3.5 and M3.6 do with a
+/// session's notice (automation runs, the owner's notices, news, rooms,
+/// usage notes); oc is the receipt's output check.
+pub(crate) fn notice(
+    _s: &Sessions,
+    _ns: &crate::sessions::NoticeSession,
+    _e: &aide_proto::aide::session::v1::SessionEvent,
+    _oc: Option<aide_proto::aide::session::v1::OutputCheck>,
+) {
+}
+
 #[allow(unused_imports)]
 use aide_proto::aide::{machine::v1 as mv1, session::v1 as sv1};
 

@@ -6,6 +6,20 @@
 //! there, the session as it was. M3.3 removes this file.
 
 use aide_proto::aide::session::v1::{GetDiffRequest, GetDiffResponse, RollbackPreview};
+/// `copyWorkingTreeChanges` (continue.go): a rescue's new worktree is
+/// given the old one's uncommitted files.
+pub(crate) async fn copy_working_tree_changes(_from: &str, _to: &str) -> Result<()> {
+    Ok(())
+}
+
+/// `writeCheckpoint` (checkpoints.go): the turn's snapshot kept as its
+/// checkpoint, the oldest pruned.
+pub(crate) async fn write_checkpoint(_s: &Sessions, _repo: &str, _id: &str, _turn: u32, _commit: &str) {}
+
+/// `sweepContinues` (continue.go): moves to another machine that took too
+/// long are called off; the janitor runs it.
+pub(crate) async fn sweep_continues(_s: &Sessions, _now: std::time::SystemTime) {}
+
 #[allow(unused_imports)]
 use aide_proto::aide::{machine::v1 as mv1, session::v1 as sv1};
 use connectrpc::ErrorCode;

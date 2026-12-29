@@ -33,6 +33,16 @@ pub(crate) fn dsh_archive_value(archived: bool) -> &'static [u8] {
     if archived { b"1" } else { b"0" }
 }
 
+/// `sessionProject`'s bridge part (dshinstall.go): the bridge project a
+/// DSH session goes on in, made for its folder; none before M5.3.
+pub(crate) fn bridge_project(_s: &Sessions, _worktree: &str) -> crate::Result<Option<crate::store::Project>> {
+    Ok(None)
+}
+
+/// `noteDSHShell` (dshshell.go): the agent's conversation ref of a DSH
+/// shell, noted as it starts (made: a new one).
+pub(crate) fn note_dsh_shell(_s: &Sessions, _agent: &str, _ref: &str, _made: bool) {}
+
 #[allow(unused_imports)]
 use aide_proto::aide::{machine::v1 as mv1, session::v1 as sv1};
 
