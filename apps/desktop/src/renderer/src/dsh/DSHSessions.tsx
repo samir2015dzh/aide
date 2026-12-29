@@ -11,13 +11,15 @@ import { attachmentsOf, Composer as ChatComposer, useAttachments, type ComposerS
 import { WritesTo } from "../MachineTag";
 import { ContextStrip, RunBar, SessionHead } from "../SessionHead";
 import { useTranslation } from "react-i18next";
-import { bridgeSilentText, dateOf, failureHeadline, groupSteps, isInterruption, lostLine, modeLabel, transcript, turnTexts } from "@aide/core";
+import { bridgeSilentText, dateOf, failureHeadline, groupSteps, isInterruption, lostLine, modeLabel, transcript, turnTexts, type SendWay } from "@aide/core";
 import { FailureKind } from "@aide/proto/session";
-import { DSHBridgeInstallState, DSHSessionState, type DSHBridge, type DSHBridgeInstall, type DSHSessionOptionsResponse, type PrepareDSHBridgeResponse } from "@aide/proto/machine";
+import { DSHBridgeInstallState, DSHSessionState, type DSHBridge, type DSHBridgeInstall, type DSHSessionOptionsResponse, type DSHSessionQueueResponse, type PrepareDSHBridgeResponse } from "@aide/proto/machine";
 import type { DSHSessionEntry } from "@aide/proto/local";
 import { EventView, type SessionEvent } from "@aide/proto/session";
 import { local } from "../api";
-import { bridgeView, dshEffortFor, dshFilesNeed, dshModelChoices, dshModelValue, dshPickedModel, newRequestId, retryKeepsId } from "../dshTakeover";
+import { bridgeView, dshEffortFor, dshFilesNeed, dshJustSent, dshModelChoices, dshModelValue, dshPickedModel, dshQueueNeed, dshWaiting, newRequestId, retryKeepsId, type JustSent } from "../dshTakeover";
+import { WaitingRows } from "./WaitingRows";
+import { SendWayChooser } from "../session/SendWay";
 import { effortMark } from "../modelOptions";
 import { Switch } from "../settings/common";
 import { errorText, useNow } from "../store";
@@ -27,8 +29,8 @@ import "./dsh.css";
 // DeepSeek Harness's own sessions on the owner's machines: those opened in DSH Desktop, or by another
 // tool, which Aide did not start, listed on DSH's bot page (工单 #76, bots/OwnSessions.tsx), and here
 // what DSH wrote of each. Read only, until the owner takes one over (docs/dsh-takeover.md): then Aide
-// sends it their messages through the bridge plugin in DSH Desktop, queued after a turn that runs, as
-// DSH queues its own. A machine that can't be reached keeps its sessions as last read, lost: their
+// sends it their messages through the bridge plugin in DSH Desktop: into the turn that runs, or queued
+// after it, as DSH queues its own; what waits is shown under what was written (WaitingRows). A machine that can't be reached keeps its sessions as last read, lost: their
 // state is last known, never shown as what they do now (docs/session-states.md), and nothing can be
 // sent to them.
 
@@ -40,6 +42,9 @@ const stateClass: Record<DSHSessionState, string> = {
 };
 
 const pageSize = 200;
+
+/** How often a session taken over is read again while something of it moves: a turn, or a message that waits. */
+const followMs = 3000;
 
 /** A DSH session's state in DSH's words; its machine lost, that word as last known (docs/session-states.md). */
 export function useDSHStateText(): (e: DSHSessionEntry) => string {
@@ -173,7 +178,39 @@ export function DSHTranscript({
     if (lastSeq.current > 0n) void readOn(lastSeq.current);
     else void read(0n);
   }, [read, readOn, s.lastActivityAt?.seconds]);
-  const running = s.state === DSHSessionState.DSH_SESSION_STATE_RUNNING;
+  const [takeover, setTakeover] = useState(s.takeover);
+  // What waits in it (DSHBridge.queue), as last asked; undefined: not known, or its plugin can't say.
+  const [queue, setQueue] = useState<DSHSessionQueueResponse>();
+  const [justSent, setJustSent] = useState<JustSent>();
+  const canQueue = takeover && bridgeView(bridge).ok && !!bridge?.queue;
+  // The queue first, then what DSH wrote: a message it took up in between is seen once it is written, never lost.
+  const askQueue = useCallback(
+    async () => (canQueue ? local.dSHSessionQueue({ machineId: entry.machineId, sessionId: s.sessionId }).catch(() => undefined) : undefined),
+    [canQueue, entry.machineId, s.sessionId],
+  );
+  const follows = useCallback(async () => {
+    const q = await askQueue();
+    await (lastSeq.current > 0n ? readOn(lastSeq.current) : read(0n));
+    setQueue(q);
+  }, [askQueue, read, readOn]);
+  useEffect(() => {
+    let on = true;
+    void askQueue().then((q) => on && setQueue(q));
+    return () => void (on = false);
+  }, [askQueue, s.lastActivityAt?.seconds]);
+  const waiting = useMemo(() => dshWaiting(events, queue?.items ?? []), [events, queue]);
+  const pending = useMemo(() => dshJustSent(events, queue?.items ?? [], justSent), [events, queue, justSent]);
+  useEffect(() => {
+    if (justSent && (!pending || pending.inQueue !== justSent.inQueue)) setJustSent(pending);
+  }, [justSent, pending]);
+  // As the plugin says it of now; else as DSH's log has it.
+  const running = queue ? queue.running : s.state === DSHSessionState.DSH_SESSION_STATE_RUNNING;
+  const moves = takeover && (running || waiting.length > 0 || pending !== undefined);
+  useEffect(() => {
+    if (!moves) return;
+    const i = setInterval(() => void follows(), followMs);
+    return () => clearInterval(i);
+  }, [moves, follows]);
   // Worked out again only as events come, not as the page around them draws again (工单 #291 #31).
   const items = useMemo(() => transcript(events, running), [events, running]);
   // Each finished turn's words, as a session's page has them: Copy Turn, and what the reply handed over (工单 #248).
@@ -260,7 +297,6 @@ export function DSHTranscript({
     setEarlier(true);
     void read(events[0].seq).finally(() => ((earlierRef.current = false), setEarlier(false)));
   };
-  const [takeover, setTakeover] = useState(s.takeover);
   const [asking, setAsking] = useState(false);
   const [switchError, setSwitchError] = useState("");
   useEffect(() => setTakeover(s.takeover), [s.takeover]);
@@ -287,7 +323,10 @@ export function DSHTranscript({
           )}
           {/* Only the rows near what is in sight drawn (工单 #291 #31). */}
           <ReadRows scroller={scroller} rows={rows} row={row} />
-          {items.length === 0 && !error && <p className="dsh-empty">{t("dsh.empty")}</p>}
+          {items.length === 0 && !error && !pending && waiting.length === 0 && <p className="dsh-empty">{t("dsh.empty")}</p>}
+          {takeover && (waiting.length > 0 || (pending && !pending.inQueue)) && (
+            <WaitingRows machineId={entry.machineId} sessionId={s.sessionId} items={waiting} running={running} just={pending?.inQueue ? undefined : pending} changed={(q) => (q ? setQueue(q) : void follows())} />
+          )}
         </div>
         <ToBottomStick follow={follow} />
       </div>
@@ -295,13 +334,22 @@ export function DSHTranscript({
       <DSHComposer
         entry={entry}
         bridge={bridge}
+        running={running}
         takeover={takeover}
         asking={asking}
         switchError={switchError}
         ask={(on) => (on ? setAsking(true) : (setAsking(false), setOn(false)))}
         confirm={() => setOn(true)}
         cancel={() => setAsking(false)}
-        sent={() => (follow.toEnd(), changed(), setTimeout(() => read(0n), 1500))}
+        sent={(m) => {
+          if (m) setJustSent({ ...m, after: lastSeq.current, inQueue: false });
+          // Stopped by a plugin before 0.10.0, DSH also dropped what waited: it never comes.
+          else if (!canQueue) setJustSent(undefined);
+          follow.toEnd();
+          changed();
+          void follows();
+          setTimeout(() => void follows(), 1500);
+        }}
         failed={changed}
       />
     </>
@@ -395,13 +443,15 @@ export function Install({ machineId, onPrepared, packagePath, install, reinstall
 }
 
 /**
- * Taken over: the owner's message to the session, sent through the bridge plugin in DSH Desktop. It
- * waits for the next turn when one runs (as in DSH). A failure says what to do and keeps the text; a
- * timeout keeps the message's id too, so sending again can't make two.
+ * Taken over: the owner's message to the session, sent through the bridge plugin in DSH Desktop. While
+ * a turn runs it goes into that turn or waits for the next one, as the owner chooses (it waits, with a
+ * plugin before 0.10.0). A failure says what to do and keeps the text; a timeout keeps the message's id
+ * too, so sending again can't make two.
  */
 function DSHComposer({
   entry,
   bridge,
+  running,
   takeover,
   asking,
   switchError,
@@ -413,20 +463,29 @@ function DSHComposer({
 }: {
   entry: DSHSessionEntry;
   bridge: DSHBridge | undefined;
+  running: boolean;
   takeover: boolean;
   asking: boolean;
   switchError: string;
   ask: (on: boolean) => void;
   confirm: () => void;
   cancel: () => void;
-  sent: () => void;
+  /** m: the message that went; none: the turn was stopped. */
+  sent: (m?: Pick<JustSent, "requestId" | "text" | "files" | "steered">) => void;
   failed: () => void;
 }) {
   const { t } = useTranslation("common");
   const tf = useTranslation("firstrun").t;
+  const ts = useTranslation("session").t;
   const s = entry.session!;
-  const running = s.state === DSHSessionState.DSH_SESSION_STATE_RUNNING;
   const b = bridgeView(bridge);
+  // As in Aide's own sessions (工单 #302): into the turn unless the owner chose otherwise, which holds for that turn.
+  const [chosenWay, setWay] = useState<SendWay>();
+  useEffect(() => {
+    if (!running) setWay(undefined);
+  }, [running]);
+  const queueNeed = takeover && b.ok && bridge ? dshQueueNeed(bridge) : "";
+  const way: SendWay | undefined = takeover && b.ok && running && queueNeed === "" ? (chosenWay ?? "steer") : undefined;
   // Installed and not coming up, or not answering for all the machine can tell (工单 #307): installing it again, here;
   // an install of it under way or failed says so here too.
   const reinstall = b.key === "silent" || b.key === "noAnswer";
@@ -475,7 +534,7 @@ function DSHComposer({
     setError("");
     setNotice("");
     try {
-      await local.sendDSHMessage({
+      const r = await local.sendDSHMessage({
         machineId: entry.machineId,
         sessionId: s.sessionId,
         text,
@@ -483,13 +542,15 @@ function DSHComposer({
         model: picked,
         permission: permission && permission !== options?.currentPermission ? permission : "",
         attachments: await attachmentsOf(files),
+        steer: way === "steer",
       });
+      const went = { requestId: r.requestId || reqId.current, text, files: files.length, steered: r.steered };
       reqId.current = "";
       setText("");
       attach.clear(files.map((f) => f.id));
-      setNotice(t(running ? "dsh.queued" : "dsh.sent"));
+      setNotice(t(r.steered ? "dsh.steered" : running ? "dsh.queued" : "dsh.sent"));
       setBusy(false);
-      sent();
+      sent(went);
     } catch (e) {
       if (!retryKeepsId(e)) reqId.current = "";
       setError(t("dsh.notSent", { reason: errorText(e) }));
@@ -555,16 +616,23 @@ function DSHComposer({
           </div>
         </div>
       )}
-      {/* 运行条（统一稿 B）：接管时说新消息排在这一轮之后，可以打断；未接管只说状态。 */}
-      {running && <RunBar text={t(takeover ? "dsh.runBarQueued" : "dsh.runBar")} onStop={takeover ? interrupt : undefined} disabled={!b.ok} />}
+      {/* 运行条（统一稿 B）：接管时可以打断；只能排队的旧插件，说新消息排在这一轮之后；未接管只说状态。 */}
+      {running && <RunBar text={t(takeover && !way ? "dsh.runBarQueued" : "dsh.runBar")} onStop={takeover ? interrupt : undefined} disabled={!b.ok} />}
       <ChatComposer
         value={text}
         onChange={(v) => ((reqId.current = ""), setText(v), error && setError(""), notice && setNotice(""))}
         onSend={() => void send()}
         attach={off ? undefined : attach}
         ariaLabel={t("dsh.message")}
-        placeholder={off ? t("dsh.takeoverToSend") : t(running ? "dsh.placeholderRunning" : "dsh.placeholder")}
-        sendLabel={t("dsh.send")}
+        placeholder={off ? t("dsh.takeoverToSend") : t(running && !way ? "dsh.placeholderRunning" : "dsh.placeholder")}
+        way={
+          way ? (
+            <SendWayChooser agent="DSH" ways={{ steer: true }} way={way} choose={(w) => ((reqId.current = ""), setWay(w))} />
+          ) : running && queueNeed ? (
+            <span className="sendway-hint">{t(queueNeed === "plugin" ? "dsh.queuePluginOld" : "dsh.queueMachineOld")}</span>
+          ) : undefined
+        }
+        sendLabel={way ? ts(way === "steer" ? "way.sendSteer" : "way.sendQueue") : t("dsh.send")}
         state={composerState}
         disabled={off}
         // While it sends the box holds, keeping the focus (工单 #291 #44).

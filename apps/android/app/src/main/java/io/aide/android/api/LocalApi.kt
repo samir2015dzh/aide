@@ -91,8 +91,8 @@ class LocalApi(port: Long, token: String) {
     suspend fun readAttachment(sessionId: String, sha256: String, path: String): ReadAttachmentResponse =
         call("ReadAttachment", ReadAttachmentRequest(sessionId, sha256, path), timeoutSeconds = 60)
 
-    suspend fun readDSHSession(machineId: String, sessionId: String, beforeSeq: Long = 0): ReadDSHSessionResponse =
-        call("ReadDSHSession", ReadDSHSessionRequest(machineId, sessionId, beforeSeq), timeoutSeconds = 60)
+    suspend fun readDSHSession(machineId: String, sessionId: String, beforeSeq: Long = 0, afterSeq: Long = 0): ReadDSHSessionResponse =
+        call("ReadDSHSession", ReadDSHSessionRequest(machineId, sessionId, beforeSeq, afterSeq), timeoutSeconds = 60)
 
     /** Taking over a DSH session (docs/dsh-takeover.md). */
     suspend fun setDSHTakeover(machineId: String, sessionId: String, on: Boolean): SetDSHTakeoverResponse =
@@ -107,8 +107,15 @@ class LocalApi(port: Long, token: String) {
         model: DSHModel? = null,
         permission: String = "",
         files: List<AttachmentIn> = emptyList(),
+        steer: Boolean = false,
     ): SendDSHMessageResponse =
-        call("SendDSHMessage", SendDSHMessageRequest(machineId, sessionId, text, requestId, model, permission, files), timeoutSeconds = if (files.isEmpty()) 45 else 150)
+        call("SendDSHMessage", SendDSHMessageRequest(machineId, sessionId, text, requestId, model, permission, files, steer), timeoutSeconds = if (files.isEmpty()) 45 else 150)
+
+    suspend fun dshSessionQueue(machineId: String, sessionId: String): DSHSessionQueueResponse =
+        call("DSHSessionQueue", DSHSessionQueueRequest(machineId, sessionId), timeoutSeconds = 30)
+
+    suspend fun updateDSHQueue(machineId: String, sessionId: String, itemId: String, action: String, text: String = ""): DSHSessionQueueResponse =
+        call("UpdateDSHQueue", UpdateDSHQueueRequest(machineId, sessionId, itemId, action, text), timeoutSeconds = 45)
 
     suspend fun dshSessionOptions(machineId: String, sessionId: String): DSHSessionOptionsResponse =
         call("DSHSessionOptions", DSHSessionOptionsRequest(machineId, sessionId), timeoutSeconds = 30)

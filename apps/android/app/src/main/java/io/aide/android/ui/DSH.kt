@@ -58,11 +58,14 @@ import io.aide.android.api.DSHModel
 import io.aide.android.api.DSHSession
 import io.aide.android.api.DSHSessionEntry
 import io.aide.android.api.DSHSessionOptionsResponse
+import io.aide.android.api.DSHSessionQueueResponse
 import io.aide.android.api.SessionEvent
 import io.aide.android.model.humanError
 import io.aide.android.model.AppModel
 import io.aide.android.model.BridgeView
 import io.aide.android.model.DSH_AGENT
+import io.aide.android.model.SendWay
+import io.aide.android.model.SendWays
 import io.aide.android.model.Transcript
 import io.aide.android.model.bridgeRow
 import io.aide.android.model.bridgeSilentText
@@ -81,7 +84,8 @@ import kotlinx.coroutines.launch
 // DeepSeek Harness's own sessions on the owner's machines: those opened in DSH, or by another tool, which
 // Aide did not start, listed on DSH's bot page (工单 #76, OwnSessions.kt), and here what DSH wrote of each. Read only until the owner
 // takes one over (docs/dsh-takeover.md): then their messages go to it through the Aide plugin in DSH
-// Desktop, queued after a turn that runs, as DSH queues its own. A machine that can't be reached keeps
+// Desktop, into the turn that runs or queued after it, as DSH queues its own; what waits is shown under
+// what was written (DSHWaiting.kt). A machine that can't be reached keeps
 // its sessions here as last read, lost: their state last known, never shown as now (docs/session-states.md).
 
 /** What the page says of the bridge plugin, or null when messages can go: why it does not answer where its machine says (工单 #307). */
@@ -221,6 +225,19 @@ fun DSHSessionPage(model: AppModel, entry: DSHSessionEntry, back: () -> Unit) {
         }
         loading = false
     }
+    /** What DSH wrote since: after the last event held, so the earlier pages read stay (its log only grows). */
+    suspend fun readOn() {
+        val last = events.lastOrNull()?.seq ?: return read(0)
+        try {
+            val r = model.api?.readDSHSession(entry.machineId, session.sessionId, afterSeq = last) ?: return
+            if (r.hasMoreAfter) return read(0) // more came than a page: its last page, as when opened
+            if (r.session.sessionId.isNotEmpty()) session = r.session
+            events.lastOrNull()?.seq?.let { held -> r.events.filter { it.seq > held }.takeIf { it.isNotEmpty() }?.let { events = events + it } }
+            error = r.session.error.ifEmpty { null }
+        } catch (e: ApiError) {
+            error = humanError(e)
+        }
+    }
     LaunchedEffect(entry) { if (entry.lost) loading = false else read(0) }
     val items = remember(events) { Transcript().also { t -> events.forEach(t::add) }.items() }
     val list = rememberLazyListState()
@@ -241,6 +258,36 @@ fun DSHSessionPage(model: AppModel, entry: DSHSessionEntry, back: () -> Unit) {
         while (true) {
             readBridge()
             delay(15_000)
+        }
+    }
+    val knownBridge = bridge ?: world.machines.firstOrNull { it.machineId == entry.machineId }?.status?.agents?.firstOrNull { it.name == DSH_AGENT }?.dshBridge
+    // What waits in it, as last asked; null: not known, or its plugin can't say.
+    var queue by remember(entry) { mutableStateOf<DSHSessionQueueResponse?>(null) }
+    var justSent by remember(entry) { mutableStateOf<DSHJustSent?>(null) }
+    val canQueue = takeover && !entry.lost && knownBridge?.queue == true && dshBridgeProblem(knownBridge) == null
+    /** The queue first, then what DSH wrote: a message it took up in between is seen once it is written, never lost. */
+    suspend fun follows() {
+        val q = if (!canQueue) null else try {
+            model.api?.dshSessionQueue(entry.machineId, session.sessionId)
+        } catch (_: ApiError) {
+            null
+        }
+        readOn()
+        queue = q
+    }
+    val waiting = remember(events, queue) { dshWaiting(events, queue?.items.orEmpty()) }
+    val pending = remember(events, queue, justSent) { dshJustSent(events, queue?.items.orEmpty(), justSent) }
+    LaunchedEffect(pending) { justSent = pending }
+    // As the plugin says it of now; else as DSH's log has it.
+    val running = queue?.running ?: (session.state == "DSH_SESSION_STATE_RUNNING")
+    // Often while something of it moves, a turn or a message that waits; else as the bridge is.
+    val moves = running || takeover && (waiting.isNotEmpty() || pending != null)
+    LaunchedEffect(entry, canQueue, moves) {
+        if (entry.lost) return@LaunchedEffect
+        if (canQueue) follows()
+        while (true) {
+            delay(if (moves) 3_000 else 15_000)
+            if (!loading) follows()
         }
     }
     suspend fun setOn(on: Boolean) {
@@ -269,8 +316,8 @@ fun DSHSessionPage(model: AppModel, entry: DSHSessionEntry, back: () -> Unit) {
             WritesTo(world, entry.machineId)
             Text(
                 t(
-                    "You can send this session messages and stop its turn from Aide; they go to DSH through the Aide plugin in DSH Desktop and show there too.\n\nWhile a turn runs, a message waits for the next turn, as one typed in DSH would.\n\nTurning it off makes it read only again; the session in DSH is unaffected.",
-                    "开启后可以从 Aide 给这个会话发消息、打断它；消息经 DSH Desktop 里的 Aide 插件交给 DSH，DSH Desktop 里同步可见。\n\n会话正在运行时，消息会排到这一轮之后，和在 DSH 里输入一样。\n\n关闭接管后回到只读，DSH 里的会话不受影响。",
+                    "You can send this session messages and stop its turn from Aide; they go to DSH through the Aide plugin in DSH Desktop and show there too.\n\nWhile a turn runs, a message goes into that turn or waits for the next one, as you choose; one that waits can be changed, sent now or deleted.\n\nTurning it off makes it read only again; the session in DSH is unaffected.",
+                    "开启后可以从 Aide 给这个会话发消息、打断它；消息经 DSH Desktop 里的 Aide 插件交给 DSH，DSH Desktop 里同步可见。\n\n会话正在运行时，可以选插话（进当前这一轮）或排队（等这一轮跑完）；排队的消息可以修改、直接发送或删除。\n\n关闭接管后回到只读，DSH 里的会话不受影响。",
                 ),
                 textAlign = TextAlign.Center,
             )
@@ -313,11 +360,18 @@ fun DSHSessionPage(model: AppModel, entry: DSHSessionEntry, back: () -> Unit) {
             DSHComposer(
                 model = model,
                 entry = liveEntry,
-                bridge = bridge ?: world.machines.firstOrNull { it.machineId == entry.machineId }?.status?.agents?.firstOrNull { it.name == DSH_AGENT }?.dshBridge,
+                bridge = knownBridge,
+                running = running,
                 takeover = takeover,
                 switchError = switchError,
                 setTakeover = { on -> if (on) asking = true else scope.launch { setOn(false) } },
-                sent = { follow.toEnd(smooth = true); scope.launch { delay(1500); read(0) } },
+                sent = { m ->
+                    if (m != null) justSent = m.copy(after = events.lastOrNull()?.seq ?: 0)
+                    // Stopped by a plugin before 0.10.0, DSH also dropped what waited: it never comes.
+                    else if (!canQueue) justSent = null
+                    follow.toEnd(smooth = true)
+                    scope.launch { follows(); delay(1500); follows() }
+                },
                 failed = ::readBridge,
             )
         }
@@ -354,7 +408,7 @@ fun DSHSessionPage(model: AppModel, entry: DSHSessionEntry, back: () -> Unit) {
                                 textAlign = TextAlign.Center,
                             )
                         }
-                    } else if (items.isEmpty() && error == null) {
+                    } else if (items.isEmpty() && error == null && waiting.isEmpty() && pending == null) {
                         item(key = "empty") {
                             Text(
                                 t("Nothing written yet.", "还没有内容。"),
@@ -365,6 +419,12 @@ fun DSHSessionPage(model: AppModel, entry: DSHSessionEntry, back: () -> Unit) {
                             )
                         }
                     }
+                    if (takeover && !entry.lost) {
+                        items(waiting, key = { "waiting:${it.itemId}" }) { q ->
+                            DSHWaitingRow(model, entry.machineId, session.sessionId, q, running) { now -> if (now != null) queue = now else scope.launch { follows() } }
+                        }
+                        pending?.takeIf { !it.inQueue }?.let { item(key = "just:${it.requestId}") { DSHJustSentRow(it) } }
+                    }
                 }
                 // Over the list's foot, above the composer (the bottom bar).
                 ToBottomPill(follow, Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp))
@@ -374,8 +434,9 @@ fun DSHSessionPage(model: AppModel, entry: DSHSessionEntry, back: () -> Unit) {
 }
 
 /**
- * Taken over: the owner's message to the session, through the bridge plugin in DSH Desktop. It waits for
- * the next turn when one runs. A failure says what to do and keeps the text; a timeout keeps the message's
+ * Taken over: the owner's message to the session, through the bridge plugin in DSH Desktop. While a turn
+ * runs it goes into that turn or waits for the next one, as the owner chooses (it waits, with a plugin
+ * before 0.10.0). A failure says what to do and keeps the text; a timeout keeps the message's
  * id too, so sending again can't make two.
  */
 @Composable
@@ -383,16 +444,23 @@ private fun DSHComposer(
     model: AppModel,
     entry: DSHSessionEntry,
     bridge: DSHBridge?,
+    running: Boolean,
     takeover: Boolean,
     switchError: String?,
     setTakeover: (Boolean) -> Unit,
-    sent: () -> Unit,
+    /** The message that went; null: the turn was stopped. */
+    sent: (DSHJustSent?) -> Unit,
     failed: suspend () -> Unit,
 ) {
     val world by model.world.collectAsState()
     val s = entry.session
-    val running = s.state == "DSH_SESSION_STATE_RUNNING"
     val problem = if (takeover) dshBridgeProblem(bridge) else null
+    // As in Aide's own sessions (工单 #302): into the turn unless the owner chose otherwise, which holds for that turn.
+    var chosenWay by remember(s.sessionId) { mutableStateOf<SendWay?>(null) }
+    LaunchedEffect(running) { if (!running) chosenWay = null }
+    val queueNeed = if (!takeover || problem != null || bridge == null) DSHFilesNeed.NONE else dshQueueNeed(bridge)
+    val way = if (!running || !takeover || problem != null || bridge == null || queueNeed != DSHFilesNeed.NONE) null
+    else SendWayChoice(SendWays.STEER, chosenWay ?: SendWay.STEER) { chosenWay = it }
     // Running, but out of date (工单 #283): messages still go; not called fine, with the way to the new one.
     val old = bridge?.takeIf { takeover && problem == null && it.outdated }
     val outdated = if (old != null) {
@@ -452,12 +520,17 @@ private fun DSHComposer(
         val pickedPerm = permission.takeIf { it.isNotEmpty() && it != options?.currentPermission.orEmpty() }.orEmpty()
         scope.launch {
             try {
-                model.api?.sendDSHMessage(entry.machineId, s.sessionId, text, reqId, pickedModel, pickedPerm, attach.wire())
+                val r = model.api?.sendDSHMessage(entry.machineId, s.sessionId, text, reqId, pickedModel, pickedPerm, attach.wire(), steer = way?.way == SendWay.STEER)
+                val went = DSHJustSent(r?.requestId.orEmpty().ifEmpty { reqId }, text, attach.files.size, r?.steered == true)
                 text = ""
                 attach.clear()
                 reqId = ""
-                note = if (running) t("Queued: DSH takes it up when this turn ends.", "已排队：这一轮结束后 DSH 接着处理。") else t("Sent.", "已发送。")
-                sent()
+                note = when {
+                    went.steered -> t("Steered in: DSH sees it at its next step.", "已插话：DSH 走到下一步就会看到。")
+                    running -> t("Queued: DSH takes it up when this turn ends.", "已排队：这一轮结束后 DSH 接着处理。")
+                    else -> t("Sent.", "已发送。")
+                }
+                sent(went)
             } catch (e: ApiError) {
                 if (e.code != "deadline_exceeded") reqId = ""
                 error = humanError(e)
@@ -474,7 +547,7 @@ private fun DSHComposer(
             try {
                 val r = model.api?.interruptDSHSession(entry.machineId, s.sessionId)
                 note = if (r?.interrupted == true) t("Stopped this turn.", "已打断这一轮。") else t("This turn has already ended, so there is nothing to stop: no turn of this session runs in DSH Desktop now.", "这一轮已经结束，不用再打断：DSH Desktop 里这个会话现在没有在运行的一轮。")
-                sent()
+                sent(null)
             } catch (e: ApiError) {
                 error = humanError(e)
             }
@@ -490,13 +563,13 @@ private fun DSHComposer(
     }
     val placeholder = when {
         !takeover -> t("Turn on Take Over to send this session messages", "开启接管后可向此会话发送消息")
-        running -> t("A turn is running: this waits for the next turn", "会话正在运行：这条消息会排到这一轮之后")
+        running && way == null -> t("A turn is running: this waits for the next turn", "会话正在运行：这条消息会排到这一轮之后")
         else -> t("Message this session", "给这个会话发消息")
     }
 
     // While a turn runs, the same run bar as every session page, 打断 in it once taken over (统一稿 B).
     if (running) RunBar(
-        if (takeover) t("Running · new messages wait for this turn", "运行中 · 新消息排在这一轮之后") else t("Running", "运行中"),
+        if (takeover && way == null) t("Running · new messages wait for this turn", "运行中 · 新消息排在这一轮之后") else t("Running", "运行中"),
         if (takeover) ::interrupt else null,
         enabled = problem == null,
     )
@@ -509,6 +582,11 @@ private fun DSHComposer(
         if (at == BridgeView.INSTALLING || at == BridgeView.INSTALL_FAILED) Text("${plugin.text} ${plugin.lacks.orEmpty()}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         PluginInstall(model, m, plugin, handed = failed)
     }
+    if (running && queueNeed != DSHFilesNeed.NONE) Text(
+        if (queueNeed == DSHFilesNeed.PLUGIN) t("To steer into the running turn, or change what waits, the plugin must be updated: install the new one. Until then a message waits for the next turn.", "要插话或修改排队的消息，得先更新插件：装上新版。装好之前，消息会排到下一轮。")
+        else t("To steer into the running turn, or change what waits, update Aide on that computer, then install the DSH plugin from here once more. Until then a message waits for the next turn.", "要插话或修改排队的消息，得先更新那台电脑上的 Aide，再从这里装一次 DSH 插件。在那之前，消息会排到下一轮。"),
+        Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
     Composer(
         value = text,
         onChange = { text = it; reqId = ""; if (error != null) error = null },
@@ -543,6 +621,8 @@ private fun DSHComposer(
             WritesTo(world, entry.machineId, style = MaterialTheme.typography.labelSmall)
         },
         attach = attach.takeIf { takeover },
+        way = way?.let { { SendWayChooser("DSH", SendWayChoice(it.ways, it.way) { w -> reqId = ""; it.choose(w) }) } },
+        sendLabel = way?.label,
     )
 }
 
@@ -551,9 +631,15 @@ enum class DSHFilesNeed { NONE, PLUGIN, MACHINE }
 
 /** The plugin, when that machine's Aide brings one that takes files (0.8.0 on); else that Aide, which would drop them without a word. */
 fun dshFilesNeed(b: DSHBridge): DSHFilesNeed {
-    if (b.attachments) return DSHFilesNeed.NONE
+    return if (b.attachments) DSHFilesNeed.NONE else brings(b, 8)
+}
+
+/** The same for steering a message into the turn that runs and for changing what waits: plugin 0.10.0 on. */
+fun dshQueueNeed(b: DSHBridge): DSHFilesNeed = if (b.queue) DSHFilesNeed.NONE else brings(b, 10)
+
+private fun brings(b: DSHBridge, minor: Int): DSHFilesNeed {
     val v = b.latestVersion.split('.').map { it.toIntOrNull() ?: 0 }
-    return if (v[0] > 0 || (v.getOrNull(1) ?: 0) >= 8) DSHFilesNeed.PLUGIN else DSHFilesNeed.MACHINE
+    return if (v[0] > 0 || (v.getOrNull(1) ?: 0) >= minor) DSHFilesNeed.PLUGIN else DSHFilesNeed.MACHINE
 }
 
 /** Compact Fluent takeover switch pill inside the composer toolbar, sized to match ParamButton. */
