@@ -156,18 +156,31 @@ impl Machine {
             for (name, p) in ps {
                 let n = n.clone();
                 checks.spawn(async move {
-                    let mut info = n.discover(p.as_ref(), on_purpose).await;
+                    let (mut info, ck) = n.discover_as(&name, p.as_ref(), on_purpose).await;
                     info.checked_at = Some(SystemTime::now());
                     // One check alone does not decide what shows (工单 #201).
-                    let info = n.steadied(&name, &name, info, on_purpose);
-                    let mut c = n.mu.lock().unwrap();
-                    // Not removed or changed meanwhile.
-                    if n.cfg.providers.get(&name).is_some_and(|q| Arc::ptr_eq(q, &p)) {
-                        n.checked_offers(&mut c, &name, &info);
-                        let i = with_offers(&c, &name, info);
-                        c.infos.insert(name.clone(), i);
+                    let info = n.steadied(&name, &ck.key, info, on_purpose);
+                    let found = info.clone();
+                    {
+                        let mut c = n.mu.lock().unwrap();
+                        // Ran under an account no longer active (工单 #191):
+                        // not taken for the one active now, whose own check
+                        // (the select's) says when it is done.
+                        let current = n.still(&ck);
+                        // Not removed or changed meanwhile.
+                        if current && n.cfg.providers.get(&name).is_some_and(|q| Arc::ptr_eq(q, &p)) {
+                            n.checked_offers(&mut c, &name, &info);
+                            let i = with_offers(&c, &name, info);
+                            c.infos.insert(name.clone(), i);
+                        }
+                        if current {
+                            c.pending.remove(&name);
+                        }
                     }
-                    c.pending.remove(&name);
+                    // Its release channel, once what it found shows (M4.2).
+                    if n.read_release(&name, p.as_ref(), &found, on_purpose).await {
+                        n.kick_status();
+                    }
                 });
             }
             while checks.join_next().await.is_some() {}
@@ -251,6 +264,7 @@ impl Machine {
                     ..Default::default()
                 });
             }
+            self.m4_2_agent_status(&c, &mut a, &name, &i); // M4.2
             if name == "claude" && found.is_some() {
                 a.desktop = MessageField::some(ClaudeDesktop {
                     installed: i.desktop_installed,
@@ -261,7 +275,9 @@ impl Machine {
             st.agents.push(a);
         }
         st.problems = c.health.clone();
+        let kicks = self.m4_2_kicks(&c); // M4.2
         drop(c);
+        self.m4_2_status(&mut st, kicks); // M4.2
         st.her = MessageField::some(self.her_status()); // M3.7
         st.rooms = self.rooms_in_status(); // M3.1
         st.room_outbox = self.room_outbox_in_status();

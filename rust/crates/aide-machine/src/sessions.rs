@@ -1431,7 +1431,7 @@ impl Sessions {
         // It keeps the agent's account it starts with for its life (工单
         // #191); one Claude Code kept on its own is in its normal home's.
         if opts.ext.is_none() {
-            r.account = crate::pending_m42::active_account(&req.agent);
+            r.account = self.active_account(&req.agent);
         }
         if !opts.in_place_dir.is_empty() {
             r.workspace = Workspace::WORKSPACE_IN_PLACE.into();

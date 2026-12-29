@@ -197,9 +197,13 @@ impl Sessions {
             spec.mcp_servers.extend(saved_mcp.iter().map(|m| m.server()));
             spec.instructions = combine_instructions(&[&workspace_prompt(&proj.path), &system_prompt]);
             spec.requester = n.known_clients().get(&created_by).map(|c| c.label.clone()).unwrap_or_default();
-            if let Ok(Some(extra)) = crate::pending_m42::account_env(&agent, &account) {
-                spec.env.extend(extra);
-            }
+            let _hold = match n.account_env(&agent, &account) {
+                Ok(a) => {
+                    spec.env.extend(a.env);
+                    a.hold
+                }
+                Err(_) => Default::default(),
+            };
             match prov.start(spec).await {
                 Ok(started) => {
                     let ps = started.session.clone();

@@ -260,6 +260,7 @@ impl Machine {
         self.sessions.detach_processes();
         self.sessions.close();
         self.m3_6.news_out.close_now();
+        self.stop_event_usage_timers(); // M4.2
         self.audit.close();
         self.st.close();
         self.lock.lock().unwrap().take();

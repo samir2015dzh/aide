@@ -268,13 +268,14 @@ impl Machine {
         self.audit_log(AuditRecord { kind: "test".into(), subject: name.into(), ..Default::default() });
         // With the active account's folder (工单 #191): its sign-in is the
         // one tried.
-        let account = crate::pending_m42::active_account(name);
-        let acct = match crate::pending_m42::account_env(name, &account) {
-            Ok(a) => a.unwrap_or_default(),
-            Err(e) => return Ok(answer(crate::text(&e), start, false)),
+        let account = self.active_account(name);
+        let acct = match self.account_env(name, &account) {
+            Ok(a) => a,
+            Err(e) => return Ok(answer(e.to_string(), start, false)),
         };
+        let _hold = acct.hold;
         let mut env = aide_proc::shellenv::env(&tmp);
-        env.extend(acct);
+        env.extend(acct.env);
         let spec = StartSpec {
             work_dir: work,
             temp_dir: tmp,
@@ -327,9 +328,9 @@ impl Machine {
                                 let signed_out = NOT_SIGNED_IN_REPLY.is_match(&reply);
                                 let ok = !e.is_error && !reply.is_empty() && !signed_out;
                                 if ok {
-                                    crate::pending_m42::session_signed_in(self, name, &account, true, "");
+                                    self.session_signed_in(name, &account, true, "");
                                 } else if signed_out {
-                                    crate::pending_m42::session_signed_in(self, name, &account, false, &reply);
+                                    self.session_signed_in(name, &account, false, &reply);
                                 } else if e.is_error {
                                     self.test_saw_sign_in(name, &account, &event_failure(&e));
                                 }
@@ -350,7 +351,7 @@ impl Machine {
     /// sign-in (工单 #180): one that failed "not logged in" is signed out.
     fn test_saw_sign_in(&self, name: &str, account: &str, f: &Failure) {
         if f.kind == FailureKind::FAILURE_KIND_AUTH {
-            crate::pending_m42::session_signed_in(self, name, account, false, &f.message);
+            self.session_signed_in(name, account, false, &f.message);
         }
     }
 }

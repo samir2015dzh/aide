@@ -78,9 +78,11 @@ impl Machine {
             gate: Some(Gate::new(|_| Decision::deny("mini assistant is read-only and does not use tools"))),
             ..Default::default()
         };
-        if let Ok(extra) = crate::pending_m42::account_env(&agent, &account) {
+        let mut _hold = crate::agentaccounts::AccountHold::default();
+        if let Ok(a) = self.account_env(&agent, &account) {
             spec.env = std::env::vars().map(|(k, v)| format!("{k}={v}")).collect();
-            spec.env.extend(extra.unwrap_or_default());
+            spec.env.extend(a.env);
+            _hold = a.hold;
         }
         let start = Instant::now();
         let run = async {
