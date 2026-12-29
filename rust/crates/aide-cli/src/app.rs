@@ -3,7 +3,7 @@
 //! machine list, the document it prints.
 
 use std::collections::HashMap;
-use std::io;
+use std::io::{self, Write};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
@@ -17,6 +17,7 @@ use aide_proto::aide::relay::v1::{
 };
 use buffa::MessageField;
 use connectrpc::client::ClientConfig;
+use futures_util::future::BoxFuture;
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
@@ -176,7 +177,15 @@ pub(crate) struct App {
     /// How `agent login` signs in; none for a caller that keeps the
     /// credentials.
     pub sign_in: Option<crate::cmd_agent::SignIn>,
+    /// `aide update`; none for a caller that is not the program.
+    pub update: Option<Update>,
 }
+
+/// Updates Aide here (`aide update`), the program's too, for updating is
+/// aided's as well: whether only to say if there is a newer version, whether
+/// not to ask, and where to write.
+pub type Update =
+    for<'a> fn(check: bool, yes: bool, output: &'a mut (dyn Write + Send)) -> BoxFuture<'a, Result<(), String>>;
 
 /// What a machine is called while the relay knows no name for it.
 pub(crate) fn unnamed_machine(id: &str) -> String {
@@ -321,6 +330,7 @@ impl App {
             inbox_waiting: 0,
             extra: Vec::new(),
             sign_in: None,
+            update: None,
             stdout: Stream::new(stdout),
             stderr: Stream::new(stderr),
             stop: Stop::new(),
@@ -379,18 +389,13 @@ impl App {
     }
 
     /// Where another writes what a person reads on stderr, as note does.
-    pub fn noted(&self) -> impl std::io::Write + Send + '_ {
-        struct Noted<'a>(&'a App);
-        impl std::io::Write for Noted<'_> {
-            fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
-                self.0.stderr.write(&String::from_utf8_lossy(b), self.0.translated());
-                Ok(b.len())
-            }
-            fn flush(&mut self) -> std::io::Result<()> {
-                Ok(())
-            }
-        }
-        Noted(self)
+    pub fn noted(&self) -> impl Write + Send + '_ {
+        Written(&self.stderr, self.translated())
+    }
+
+    /// Where another writes the command's output, as print does.
+    pub fn said(&self) -> impl Write + Send + '_ {
+        Written(&self.stdout, self.translated())
     }
 
     /// Prints a line on stderr as it is, whatever the language (Go's
@@ -998,6 +1003,21 @@ pub(crate) fn explain(c: &Client, e: Failure) -> Failure {
     match c.refused() {
         Some(r) => r.into(),
         None => e,
+    }
+}
+
+/// A stream as another's output, translated or not.
+struct Written<'a>(&'a Stream, bool);
+
+impl Write for Written<'_> {
+    fn write(&mut self, b: &[u8]) -> io::Result<usize> {
+        self.0.write(&String::from_utf8_lossy(b), self.1);
+        Ok(b.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.0.flush(self.1);
+        Ok(())
     }
 }
 

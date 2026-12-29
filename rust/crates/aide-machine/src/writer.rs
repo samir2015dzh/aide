@@ -174,6 +174,7 @@ impl<L: Send + Sync + 'static> Writer<L> {
     }
 
     /// `sync` from a thread that is not async.
+    #[cfg(test)]
     pub(crate) fn sync_blocking(&self, mut op: WriteOp<L>) -> Result<()> {
         let (tx, rx) = oneshot::channel();
         op.done = Some(tx);

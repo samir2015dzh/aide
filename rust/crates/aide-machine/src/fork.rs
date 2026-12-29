@@ -269,7 +269,7 @@ pub(crate) async fn copy_working_tree_changes(ctx: &Ctx, src: &str, dst: &str) -
         if rel.is_empty() {
             continue;
         }
-        if rel == crate::pending_m51::FILE_NAME && x == b'?' && y == b'?' {
+        if rel == aide_agy::agyignore::FILE_NAME && x == b'?' && y == b'?' {
             // Left to the .antigravityignore copy and info/exclude, so an
             // untracked one never dirties git status.
             continue;

@@ -193,6 +193,12 @@ impl Device {
     }
 
     /// `owner`: the current profile.
+    /// The sessions a restart would stop: its own machine's, while it runs
+    /// one.
+    pub fn busy(&self) -> usize {
+        self.owner().local().map_or(0, |n| n.busy())
+    }
+
     pub fn owner(&self) -> Arc<Owner> {
         let g = self.inner.lock().unwrap();
         g.profiles[&g.current].clone()

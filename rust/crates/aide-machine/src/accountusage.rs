@@ -69,10 +69,6 @@ pub(crate) fn usage_key_of(agent: &str, key: &str) -> String {
     if agent == "claude" { format!("{K_CLAUDE_USAGE}{}", account_suffix(key)) } else { format!("{K_AGENT_USAGE}{key}") }
 }
 
-fn since(t: Option<SystemTime>) -> Duration {
-    t.map_or(Duration::MAX, |t| SystemTime::now().duration_since(t).unwrap_or_default())
-}
-
 impl Machine {
     /// `loadKept`: the reading kept of the account (stale), and when it
     /// was read.

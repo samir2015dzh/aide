@@ -321,6 +321,9 @@ impl Sessions {
             if let Err(e) = self.ws().copy_included(&Ctx::none(), &proj.path, id).await {
                 self.warn("copying .worktreeinclude files", &[("session", id.into()), ("err", go_text(&e))]);
             }
+            if let Err(e) = self.ws().copy_antigravity_ignore(&Ctx::none(), &proj.path, id).await {
+                self.warn("copying .antigravityignore", &[("session", id.into()), ("err", go_text(&e))]);
+            }
         }
         self.archive_in_agent(&r, false).await;
         r.meta = self.load_session_meta(id);
@@ -395,7 +398,8 @@ impl Sessions {
             return;
         }
         let Some(n) = self.machine() else { return };
-        let Some(a) = n.provider(&r.agent).and_then(|p| p.as_archiver()) else { return };
+        let Some(prov) = n.provider(&r.agent) else { return };
+        let Some(a) = prov.as_archiver() else { return };
         if r.provider_ref.is_empty() {
             return;
         }
@@ -629,7 +633,7 @@ impl Sessions {
             )
         };
         let Some(n) = self.machine() else { return Err(plain(crate::writer::ERR_WRITER_CLOSED)) };
-        if !n.provider(&r.agent).is_some_and(crate::pending_m24::is_acp) {
+        if !n.provider(&r.agent).is_some_and(|p| crate::defaults::is_acp(&*p)) {
             return Err(fixed());
         }
         if n.provider_info(&r.agent).await.capabilities.is_some_and(|c| !c.switch_model_in_session) {

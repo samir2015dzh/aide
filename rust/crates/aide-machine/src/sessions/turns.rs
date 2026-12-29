@@ -60,7 +60,7 @@ type StartFailure = Option<Failure>;
 impl Sessions {
     /// `sessionProject` (dshinstall.go): the project a session's start
     /// goes on in: its own, or the one it was merged into on the way
-    /// (工单 #298, #299); DSH's bridge project comes with M5.3.
+    /// (工单 #298, #299), or DSH's bridge project made again.
     pub(crate) fn session_project(&self, project_id: &str, worktree: &str) -> Result<Option<Project>> {
         let proj = self.st.project(project_id)?;
         if proj.is_none() && project_id != crate::projectname::AIDE_BRIDGE_PROJECT {
@@ -1695,14 +1695,8 @@ impl Machine {
                 .unwrap_or_default();
             (model, resolved)
         };
-        if let Some(e) = crate::pending_m26::catalog_lookup(&model, &resolved)
-            && (e.input_cost_per_million > 0.0 || e.output_cost_per_million > 0.0)
-        {
-            let usd =
-                (input as f64 * e.input_cost_per_million + output as f64 * e.output_cost_per_million) / 1_000_000.0;
-            if usd > 0.0 && usd.is_finite() {
-                return Some(usd);
-            }
+        if let Some(usd) = self.catalog.estimate_cost_usd(&model, &resolved, input, output) {
+            return Some(usd);
         }
         if agent == "antigravity" {
             let m = if resolved.is_empty() { &model } else { &resolved };

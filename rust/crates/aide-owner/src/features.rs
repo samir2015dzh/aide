@@ -411,11 +411,7 @@ impl Owner {
         let mut out = lv1::ListDSHSessionsResponse { unreachable: off, ..Default::default() };
         for (meta, res) in g.got {
             let entries = dsh_entries(&res, &meta.machine_id, &meta.machine_name, now);
-            self.seen
-                .lock()
-                .unwrap()
-                .dsh
-                .insert(meta.machine_id.clone(), DshSeen { at: now, entries: entries.clone() });
+            self.seen.lock().unwrap().dsh.insert(meta.machine_id.clone(), DshSeen { entries: entries.clone() });
             out.sessions.extend(entries);
             if res.bridge.is_set() || !res.dsh_home.is_empty() {
                 out.bridges.push(lv1::DSHBridgeEntry {
@@ -477,11 +473,7 @@ impl Owner {
                     ..Default::default()
                 })
                 .collect();
-            self.seen
-                .lock()
-                .unwrap()
-                .claude
-                .insert(meta.machine_id.clone(), ClaudeSeen { at: now, entries: entries.clone() });
+            self.seen.lock().unwrap().claude.insert(meta.machine_id.clone(), ClaudeSeen { entries: entries.clone() });
             out.sessions.extend(entries);
             out.indexes.push(lv1::ClaudeIndexEntry {
                 machine_id: meta.machine_id.clone(),

@@ -312,13 +312,6 @@ impl Owner {
         }
     }
 
-    /// `listedMachines` lists the owner's machines as the relay knows them.
-    /// Without the relay, they are as it last listed them, offline, with
-    /// its error.
-    pub(crate) async fn listed_machines(self: &Arc<Self>) -> (Vec<LocalMachineView>, Option<Error>) {
-        self.keep_listed(self.list_machines().await)
-    }
-
     /// `keepListed` keeps what the relay listed, offline, for when it
     /// cannot be reached; then (an error) it is what it last listed.
     pub(crate) fn keep_listed(&self, listed: Result<Vec<LocalMachineView>>) -> (Vec<LocalMachineView>, Option<Error>) {

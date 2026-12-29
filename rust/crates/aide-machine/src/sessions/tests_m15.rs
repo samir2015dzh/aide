@@ -603,10 +603,10 @@ async fn rollback_refusals_and_what_it_reads_of_the_turns() {
 #[tokio::test]
 async fn the_services_dispatch() {
     let (_d, n) = harness();
-    // A call of a later batch's.
-    let e = n.rpc_list_custom_agents(owner(), Default::default()).await.unwrap_err();
-    assert_eq!(e.code, ErrorCode::Unimplemented);
-    assert!(crate::text(&e).contains("(M2.6)"), "{e:?}");
+    // The machine's custom agents: the owner's alone.
+    assert!(n.rpc_list_custom_agents(owner(), Default::default()).await.unwrap().agents.is_empty());
+    let e = n.rpc_list_custom_agents(client("c_a"), Default::default()).await.unwrap_err();
+    assert_eq!(e.code, ErrorCode::PermissionDenied);
     // Projects: the owner's, a client's grant's.
     let all = n.rpc_list_projects(owner(), Default::default()).await.unwrap();
     assert_eq!(all.projects.iter().map(|p| p.project_id.as_str()).collect::<Vec<_>>(), vec!["demo"]);

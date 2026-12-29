@@ -10,8 +10,7 @@ use crate::machine::{Providers, test_machine_with};
 use crate::store::Project;
 use aide_identity::pb::{Grant, TaskVisibility};
 use aide_proto::aide::session::v1::{
-    Attachment, MessageReceived, SendMessageRequest, SessionStatus, SetInterruptionDismissedRequest,
-    StartSessionRequest, UserMessage,
+    Attachment, MessageReceived, SendMessageRequest, SetInterruptionDismissedRequest, StartSessionRequest, UserMessage,
 };
 
 /// A machine with the fake agent and project "demo".
@@ -46,10 +45,6 @@ fn client(id: &str) -> Principal {
 
 fn start_req(prompt: &str) -> StartSessionRequest {
     StartSessionRequest { project_id: "demo".into(), agent: "fake".into(), prompt: prompt.into(), ..Default::default() }
-}
-
-fn status(n: &Machine, id: &str) -> EnumValue<SessionStatus> {
-    n.sessions.live(id).unwrap().mu.lock().unwrap().row.status
 }
 
 #[tokio::test]

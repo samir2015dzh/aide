@@ -62,8 +62,10 @@ dependencies = [
 name = "aide"
 version = "0.1.0"
 dependencies = [
+ "aide-base",
  "aide-cli",
  "aide-provider",
+ "aide-update",
  "futures-util",
  "tempfile",
 ]
@@ -171,8 +173,10 @@ dependencies = [
  "aide-proto",
  "aide-provider",
  "aide-sys",
+ "aide-update",
  "buffa",
  "bytes",
+ "futures-util",
  "http",
  "http-body-util",
  "hyper",
@@ -229,6 +233,7 @@ dependencies = [
  "aes-gcm",
  "aide-agy",
  "aide-base",
+ "aide-catalog",
  "aide-cli",
  "aide-identity",
  "aide-local",
@@ -264,6 +269,7 @@ dependencies = [
  "tokio-util",
  "tower-service",
  "windows-sys 0.61.2",
+ "zip",
 ]
 
 [[package]]
@@ -513,6 +519,30 @@ dependencies = [
  "libc",
  "serde_json",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "aide-update"
+version = "0.1.0"
+dependencies = [
+ "aide-base",
+ "aide-local",
+ "aide-peer",
+ "aide-provider",
+ "aide-sys",
+ "base64 0.22.1",
+ "bytes",
+ "http",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "jiff",
+ "p256",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "tokio",
+ "tokio-util",
 ]
 
 [[package]]

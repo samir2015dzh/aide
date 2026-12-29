@@ -4,9 +4,8 @@
 //! shell as this user can do as much already, so only this user may
 //! connect.
 //!
-//! GET /projects (MachineService's projects, M1.5), GET /check (with the
-//! aided bin's doctor and status, M1.7), GET /power and GET /her-data come
-//! with the batches that have what they answer.
+//! GET /check is for the aided program's doctor, status and update, GET
+//! /power for scripts.
 
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -143,6 +142,9 @@ impl Machine {
                 let c = self.check().await;
                 json_line(&c)
             }
+            // What power saving does now (docs/resident.md §2.3): cheaper than
+            // /check.
+            (&Method::GET, "/power") => json_line(&CheckPower::from(aide_sys::resident::current().0)),
             (&Method::GET, "/her-data") => {
                 let kept = crate::erase::her_kept_of(self);
                 json_line(&serde_json::json!({"Home": crate::erase::her_home(), "Kept": kept}))
@@ -176,7 +178,7 @@ pub struct CheckHer {
 }
 
 /// `Check`: how the machine is, for `aided status`, `doctor` and `login`
-/// (GET /check). Power is the Windows saver's (M6), not given yet.
+/// (GET /check).
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct Check {
@@ -200,6 +202,61 @@ pub struct Check {
     pub busy: usize,
     #[serde(rename = "Her")]
     pub her: Option<CheckHer>,
+    /// The running aided's power saving.
+    #[serde(rename = "Power", skip_serializing_if = "Option::is_none")]
+    pub power: Option<CheckPower>,
+}
+
+/// `resident.State`: what power saving does, under Go's names.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct CheckPower {
+    pub supported: bool,
+    pub saving: bool,
+    /// RFC 3339, "" for never.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub since: String,
+    pub reason: String,
+    pub priority: String,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub her_pid: i32,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub error: String,
+}
+
+fn is_zero(n: &i32) -> bool {
+    *n == 0
+}
+
+impl From<aide_sys::resident::State> for CheckPower {
+    fn from(s: aide_sys::resident::State) -> CheckPower {
+        let since = s.since.and_then(|t| jiff::Timestamp::try_from(t).ok());
+        CheckPower {
+            supported: s.supported,
+            saving: s.saving,
+            since: since.map(|t| t.to_string()).unwrap_or_default(),
+            reason: s.reason,
+            priority: s.priority,
+            her_pid: s.her,
+            error: s.error,
+        }
+    }
+}
+
+/// `powerLine`: whether the running aided saves power, and why
+/// (docs/resident.md §2.3), a time in tz.
+pub fn power_line(p: &CheckPower, tz: &jiff::tz::TimeZone) -> String {
+    let mut line = match p.saving {
+        true => format!("saving: throttled, {} priority ({})", p.priority, p.reason),
+        false => format!("normal ({})", p.reason),
+    };
+    if let Ok(t) = p.since.parse::<jiff::Timestamp>() {
+        line += &format!(" since {}", t.to_zoned(tz.clone()).strftime("%H:%M:%S"));
+    }
+    if !p.error.is_empty() {
+        line += &format!(" · error: {}", p.error);
+    }
+    line
 }
 
 impl Machine {
@@ -237,6 +294,10 @@ impl Machine {
             agents,
             busy: self.busy(),
             her: Some(CheckHer { unsupported: "removed".into(), data: crate::erase::her_kept_of(self) }),
+            power: match aide_sys::resident::current() {
+                (s, true) => Some(s.into()),
+                _ => None,
+            },
         }
     }
 }
@@ -276,4 +337,24 @@ pub async fn control_request(
         return Err(plain(String::from_utf8_lossy(&out).trim().to_string()));
     }
     Ok(Some(out))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Read from Go's aided and written as it does; the line as Go's
+    /// TestPowerLine has it.
+    #[test]
+    fn power_as_go() {
+        let go = r#"{"Version":"0.2.0","Power":{"supported":true,"saving":true,"since":"2026-12-03T10:00:01.5+08:00","reason":"idle","priority":"idle","her_pid":7,"error":"no"}}"#;
+        let p = serde_json::from_str::<Check>(go).unwrap().power.unwrap();
+        let utc = jiff::tz::TimeZone::UTC;
+        assert_eq!(power_line(&p, &utc), "saving: throttled, idle priority (idle) since 02:00:01 · error: no");
+        let p = CheckPower::from(aide_sys::resident::State { reason: "not running".into(), ..Default::default() });
+        assert_eq!(power_line(&p, &utc), "normal (not running)");
+        let none = r#"{"supported":false,"saving":false,"reason":"not running","priority":""}"#;
+        assert_eq!(serde_json::to_string(&p).unwrap(), none);
+        assert!(!serde_json::to_string(&Check::default()).unwrap().contains("Power"));
+    }
 }

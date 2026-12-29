@@ -18,8 +18,8 @@ use buffa::EnumValue;
 use connectrpc::ErrorCode;
 use serde::{Deserialize, Deserializer, Serialize};
 
+use crate::customagents::{CustomAgent, looks_secret};
 use crate::machine::Machine;
-use crate::pending_m26::{CustomAgent, looks_secret};
 use crate::projectname::AIDE_BRIDGE_PROJECT;
 use crate::roots::{check_roots, expand_home, go_join, in_root, is_outside_roots, real_dir};
 use crate::services_m11::{PROJECT_ID_RE, project_agents, project_workspace};

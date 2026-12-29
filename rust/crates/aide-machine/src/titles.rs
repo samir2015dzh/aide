@@ -41,11 +41,6 @@ pub(crate) fn take_agent_title(title: &mut String, meta: &mut SessionMeta, e: &E
     Some(TookTitle { from, meta_changed })
 }
 
-/// The audit detail of a title the agent gave.
-pub(crate) fn title_detail(generated: bool) -> String {
-    format!("by=agent generated={generated}")
-}
-
 #[cfg(test)]
 mod tests {
     use aide_provider::EventKind;
@@ -71,6 +66,5 @@ mod tests {
         assert!(took.meta_changed);
         assert_eq!(title, "Renamed");
         assert!(take_agent_title(&mut title, &mut meta, &Event::default()).is_none());
-        assert_eq!(title_detail(true), "by=agent generated=true");
     }
 }

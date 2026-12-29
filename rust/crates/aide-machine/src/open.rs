@@ -109,6 +109,7 @@ impl Machine {
         let n = Machine::build(cfg, st, key, machine_id);
         *n.lock.lock().unwrap() = Some(lock);
         n.audit.open(&n.cfg.data_dir.join("audit"), Some(n.key.clone()))?;
+        n.load_custom_agents();
         n.load_state()?;
         if n.cfg.claude_usage {
             // M4.2: the plan usage, read in the background (claudeusage.rs).

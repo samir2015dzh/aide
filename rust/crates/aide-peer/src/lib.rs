@@ -16,7 +16,7 @@ mod error;
 pub mod frame;
 pub mod h2;
 pub mod limits;
-mod net;
+pub mod net;
 pub mod peer;
 pub mod reason;
 pub mod relayconn;

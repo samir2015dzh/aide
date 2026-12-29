@@ -98,7 +98,7 @@ async fn room_watch() {
     assert_eq!(state(ROOM_MAX_BUSY + 1).state, DS::ROOM_DELIVERY_STATE_QUEUED);
     // An answer: the last waiting one goes.
     let m = answer(n, &clients[0], &rooms[0].room_id, &sent_id(0), "在");
-    n.take_room_letter(&m, &from(&clients[0], "")).await;
+    n.take_room_letter(&m, &from(&clients[0])).await;
     n.drain_rooms().await;
     assert_eq!(state(0).state, DS::ROOM_DELIVERY_STATE_REPLIED);
     assert_eq!(state(ROOM_MAX_BUSY + 1).state, DS::ROOM_DELIVERY_STATE_SENT, "the last one still waits");
@@ -470,7 +470,7 @@ async fn r01_taken_copies_age_out() {
                 text: text.into(),
                 ..Default::default()
             };
-            assert_eq!(n.take_room_letter(&m, &from(c, "")).await, "handled");
+            assert_eq!(n.take_room_letter(&m, &from(c)).await, "handled");
         }
     }
     let r = n.open_direct_room(&clients[4]).unwrap();

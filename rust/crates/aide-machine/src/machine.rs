@@ -14,7 +14,7 @@ use aide_identity::{SoftwareKey, Trust};
 use aide_proto::aide::machine::v1::MachineProblem;
 use aide_provider::{Info, Offers, Provider};
 
-use crate::pending_m26::CustomAgents;
+use crate::customagents::CustomAgents;
 use crate::store::Store;
 use crate::{
     m3_1_state, m3_2_state, m3_3_state, m3_4_state, m3_5_state, m3_6_state, m3_7_state, m4_1_state, m4_2_state,
@@ -60,6 +60,9 @@ pub struct Config {
     pub claude_usage: bool,
     /// `ModelCatalogSync`: background sync of open model metadata.
     pub model_catalog_sync: bool,
+    /// `ModelCatalog`: the open model catalog to use (tests; None: the
+    /// machine's own, in its data folder).
+    pub model_catalog: Option<Arc<aide_catalog::modelcatalog::Catalog>>,
     /// `UpdateFailed`: the version this machine updated itself to and went
     /// back from (internal/update, 工单 #162).
     pub update_failed: String,
@@ -97,6 +100,9 @@ pub(crate) struct Core {
     pub(crate) defaults: HashMap<String, AgentDefaults>,
     /// The checks of each agent that failed in a row (agentsteady.rs).
     pub(crate) runs: HashMap<String, crate::agentsteady::CheckRun>,
+    /// `kept`: what a check on purpose found of each agent's models
+    /// (passive.rs).
+    pub(crate) kept: HashMap<String, crate::passive::KeptModels>,
     pub(crate) connected: bool,
     /// The relay refused admission when last connecting.
     pub(crate) refused: bool,
@@ -140,9 +146,14 @@ pub struct Machine {
     /// `defaultsMu`: writes of defaults, here and kept, one at a time
     /// (工单 #239 R-L05).
     pub(crate) defaults_mu: Mutex<()>,
-    /// `customMu` and `customs`: the agents the owner added here
-    /// (customagents.go, M2.6); never held while taking mu.
+    /// `customMu`, `customs` and `custom`: the agents the owner added here
+    /// (customagents.rs); never held while taking mu.
     pub(crate) customs: RwLock<CustomAgents>,
+    /// `acpReg`: the official ACP Registry (acpregistry.rs), made at its
+    /// first use.
+    pub(crate) acp_reg: Mutex<Option<Arc<aide_catalog::acpregistry::Registry>>>,
+    /// `catalog`: the open model catalog (modelcatalog.rs).
+    pub(crate) catalog: Arc<aide_catalog::modelcatalog::Catalog>,
 
     // The wave-3 batches' state, one slot each, named after it: a batch
     // fills its own `mX_Y_state.rs`, never this struct.
@@ -209,6 +220,13 @@ impl Machine {
             cfg.data_dir.to_string_lossy().into_owned(),
             cfg.limits,
         );
+        let catalog = cfg.model_catalog.clone().unwrap_or_else(|| {
+            Arc::new(aide_catalog::modelcatalog::Catalog::open(aide_catalog::modelcatalog::Options {
+                cache_path: Some(cfg.data_dir.join("model-catalog.json")),
+                log: Some(log.clone()),
+                ..Default::default()
+            }))
+        });
         Machine {
             cfg,
             log,
@@ -217,6 +235,8 @@ impl Machine {
             mu: Mutex::new(Core::default()),
             defaults_mu: Mutex::new(()),
             customs: RwLock::new(CustomAgents::default()),
+            acp_reg: Mutex::new(None),
+            catalog,
             m3_1: Default::default(),
             m3_2: Default::default(),
             m3_3: Default::default(),
@@ -253,6 +273,7 @@ impl Machine {
     #[cfg(test)]
     pub(crate) fn assemble(cfg: Config, st: Arc<Store>, machine_id: String) -> Machine {
         let n = Machine::build(cfg, st, SoftwareKey::generate(), machine_id);
+        n.load_custom_agents();
         n.load_defaults();
         n.load_grants();
         n.load_agent_kickoff_packs();
@@ -312,23 +333,6 @@ impl Machine {
     /// The store.
     pub fn store(&self) -> &Arc<Store> {
         &self.st
-    }
-
-    /// `providers`: the coding agents, by name (the custom ones join them
-    /// in M2.6).
-    pub(crate) fn providers(&self) -> &Providers {
-        &self.cfg.providers
-    }
-
-    /// `provider`: the coding agent of that name, if this machine has it.
-    pub(crate) fn provider(&self, name: &str) -> Option<&dyn Provider> {
-        self.cfg.providers.get(name).map(|p| p.as_ref())
-    }
-
-    /// `knownAgent` (customagents.go): a coding agent of this machine has
-    /// that name.
-    pub(crate) fn known_agent(&self, name: &str) -> bool {
-        agent_names().iter().any(|a| a == name) || self.provider(name).is_some()
     }
 
     pub(crate) fn warn(&self, msg: &str, args: &[(&str, String)]) {

@@ -269,8 +269,8 @@ impl Machine {
             cur.st.code_sent = true;
             return Ok(Some(cur.st.clone()));
         }
-        let Some(p) = self.provider(name).and_then(|p| p.as_any().downcast_ref::<aide_provider::claude::Provider>())
-        else {
+        let prov = self.provider(name);
+        let Some(p) = prov.as_ref().and_then(|p| p.as_any().downcast_ref::<aide_provider::claude::Provider>()) else {
             return Err(reason(
                 ErrorCode::NotFound,
                 "claude_not_set_up",
@@ -417,7 +417,8 @@ impl Machine {
             // account not the active one is asked alone (工单 #191).
             let (signed_in, active) = if account != n.active_account(&name) {
                 let home2 = if home.is_empty() { n.account_home(&name, &account) } else { home.clone() };
-                let p = n.provider(&name).and_then(|p| p.as_any().downcast_ref::<aide_provider::claude::Provider>());
+                let prov = n.provider(&name);
+                let p = prov.as_ref().and_then(|p| p.as_any().downcast_ref::<aide_provider::claude::Provider>());
                 let signed_in = match p {
                     Some(p) => p.signed_in(&home2).await,
                     None => false,
@@ -593,7 +594,7 @@ impl Machine {
         let timeout = ms(&LOGIN_TIMEOUT_MS);
         tokio::spawn(async move {
             let _hold: AccountHold = hold; // held until the sign-in ended
-            let Some(p) = n.cfg.providers.get(&name).cloned() else { return };
+            let Some(p) = n.provider(&name) else { return };
             let Some(acp) = p.as_any().downcast_ref::<aide_provider::acp::Provider>() else { return };
             let mut w = SharedOut(outs.clone());
             let deadline = Instant::now() + timeout;

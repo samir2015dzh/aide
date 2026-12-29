@@ -242,7 +242,7 @@ impl Machine {
                     ));
                 }
                 // Claude Code's sessions are held to it too (工单 #200): said, as a change to them.
-                let held = if crate::pending_m22::tier(&c2.dsh_preset) == c2.dsh_preset {
+                let held = if aide_provider::claude::tier(&c2.dsh_preset) == c2.dsh_preset {
                     "; Claude Code sessions start with it when none is chosen, and none goes past it"
                 } else {
                     ""

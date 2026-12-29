@@ -149,10 +149,10 @@ pub(crate) fn session_write_policy(r: &SessionRow, proj: Option<&Project>, info:
     let of = |m: &str| (m == WRITE || m == FULL, m == FULL);
     match r.agent.as_str() {
         "claude" => {
-            let mode = if r.mode.is_empty() { crate::pending_m22::DEFAULT_MODE } else { &r.mode };
-            let mut tier = crate::pending_m22::tier(mode).to_string();
+            let mode = if r.mode.is_empty() { aide_provider::claude::DEFAULT_MODE } else { &r.mode };
+            let mut tier = aide_provider::claude::tier(mode).to_string();
             let c = crate::defaults::claude_ceiling(&r.agent, proj);
-            if !c.is_empty() && !crate::pending_m22::within(&tier, &c) {
+            if !c.is_empty() && !aide_provider::claude::within(&tier, &c) {
                 tier = c;
             }
             of(&tier)
@@ -351,12 +351,6 @@ impl Machine {
             args: vec!["message-mcp".into()],
             env: [("AIDE_TOOLS_SOCKET".to_string(), t.path.clone()), ("AIDE_TOOLS_TOKEN".to_string(), tok)].into(),
         }]
-    }
-
-    /// The session a token names, for tests.
-    #[cfg(test)]
-    pub(crate) fn tools_session(&self, token: &str) -> Option<String> {
-        self.tools().tokens.get(token).cloned()
     }
 
     /// `toolWhoAmI`.

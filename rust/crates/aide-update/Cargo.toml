@@ -1,0 +1,31 @@
+[package]
+name = "aide-update"
+description = "Aide updating itself in Rust (工单 #320 S1; internal/update): signed releases, installing them, going back from one that does not connect"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+aide-base = { path = "../aide-base" }
+aide-local = { path = "../aide-local" }
+aide-peer = { path = "../aide-peer" }
+aide-provider = { path = "../aide-provider" }
+aide-sys = { path = "../aide-sys" }
+base64 = "0.22"
+bytes = "1"
+http = "1"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+jiff = { version = "0.2", default-features = false, features = ["std"] }
+p256 = { version = "0.14", features = ["ecdsa", "pkcs8", "std"] }
+serde_json.workspace = true
+sha2 = "0.10"
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "sync", "time"] }
+tokio-util = { version = "0.7.20", features = ["rt"] }
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1", features = ["full"] }

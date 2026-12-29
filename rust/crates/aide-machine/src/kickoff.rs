@@ -10,9 +10,9 @@ use std::path::Path;
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
+use aide_agy::agyignore::{self, Rules};
 use aide_identity::pb::SetAgentKickoffPack;
 
-use crate::pending_m51::{self as agyignore, Rules};
 use crate::sessionmeta::go_marshal;
 use crate::{Machine, Result, plain};
 
@@ -86,8 +86,8 @@ impl Machine {
 pub(crate) fn build_antigravity_kickoff_pack(proj_path: &str, work_dir: &str) -> String {
     const OPEN: &str = "<antigravity_kickoff_pack>\n";
     const CLOSE: &str = "\n</antigravity_kickoff_pack>";
-    let rules = agyignore::load(proj_path, work_dir);
-    let snap = build_workspace_snapshot(work_dir, rules.as_ref());
+    let rules = agyignore::load(&[proj_path, work_dir]);
+    let snap = build_workspace_snapshot(work_dir, Some(&rules));
     let mut body = String::from("# Behavior Guidance\n");
     body.push_str(ANTIGRAVITY_KICKOFF_GUIDANCE);
     if !snap.is_empty() {

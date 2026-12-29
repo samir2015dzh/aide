@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use aide_proto::aide::machine::v1::{AgentStatus, ClaudeDesktop, MachineStatus, SelfUpdate, SignInSeen};
-use aide_provider::{Check, Info, Problem, Provider};
+use aide_provider::{Info, Problem};
 use buffa::{EnumValue, MessageField};
 use buffa_types::google::protobuf::Timestamp;
 use tokio::sync::watch;
@@ -57,40 +57,41 @@ pub(crate) fn timestamp(t: SystemTime) -> Timestamp {
 
 pub(crate) use aide_cli::public::platform;
 
-impl Machine {
-    /// `discover`: what a check of the agent finds now. A check that starts
-    /// the agent asks its plan usage too when the machine reads it. (The
-    /// models an earlier check found, kept for a passive one, and the
-    /// accounts' part come with M4.2.)
-    pub(crate) async fn discover(&self, p: &dyn Provider, on_purpose: bool) -> Info {
-        let mut c = Check::default();
-        if on_purpose {
-            c = c.on_purpose();
-        }
-        if self.cfg.claude_usage {
-            c = c.ask_usage();
-        }
-        p.discover(c).await
+/// When an agent was last checked and seen signed in.
+fn checked(a: &mut AgentStatus, i: &Info) {
+    if let Some(at) = i.checked_at {
+        a.checked_at = MessageField::some(timestamp(at));
     }
+    if let Some(s) = &i.sign_in_seen {
+        a.sign_in_seen = MessageField::some(SignInSeen {
+            signed_in: s.signed_in,
+            at: s.at.map(timestamp).map(MessageField::some).unwrap_or_default(),
+            why: s.why.clone(),
+            ..Default::default()
+        });
+    }
+}
 
+impl Machine {
     /// `providerInfo`: what the last check found of a coding agent; one it
     /// found missing, or never checked, is checked again now, so a session
     /// with an agent installed since is not refused.
     pub(crate) async fn provider_info(&self, name: &str) -> Info {
         let (i, p) = {
             let c = self.mu.lock().unwrap();
-            (c.infos.get(name).cloned(), self.cfg.providers.get(name).cloned())
+            (c.infos.get(name).cloned(), self.provider(name))
         };
         let Some(p) = p.filter(|_| !i.as_ref().is_some_and(|i| i.available)) else {
             return i.unwrap_or_default();
         };
-        let mut i = self.discover(p.as_ref(), false).await;
+        let (mut i, ck) = self.discover_as(name, p.as_ref(), false).await;
         i.checked_at = Some(SystemTime::now());
-        // One check alone does not decide what shows (工单 #201).
-        let i = self.steadied(name, name, i, false);
         let mut c = self.mu.lock().unwrap();
         let i = with_offers(&c, name, i);
-        c.infos.insert(name.into(), i.clone());
+        if self.still(&ck) {
+            // else another account's now: its own check is under way (工单 #191)
+            c.infos.insert(name.into(), i.clone());
+        }
         i
     }
 
@@ -134,7 +135,7 @@ impl Machine {
         let (tx, rx) = watch::channel(false);
         c.checking = Some(rx.clone());
         c.checking_on = on_purpose;
-        let ps = self.cfg.providers.clone();
+        let ps = self.providers();
         c.pending = ps.keys().cloned().collect::<HashSet<_>>();
         drop(c);
         let n = self.clone();
@@ -145,8 +146,6 @@ impl Machine {
                 checks.spawn(async move {
                     let (mut info, ck) = n.discover_as(&name, p.as_ref(), on_purpose).await;
                     info.checked_at = Some(SystemTime::now());
-                    // One check alone does not decide what shows (工单 #201).
-                    let info = n.steadied(&name, &ck.key, info, on_purpose);
                     let found = info.clone();
                     // The plugin, with DSH: its part of whether DSH is fully
                     // connected here (工单 #46, #49; M5.3).
@@ -164,7 +163,7 @@ impl Machine {
                         // (the select's) says when it is done.
                         let current = n.still(&ck);
                         // Not removed or changed meanwhile.
-                        if current && n.cfg.providers.get(&name).is_some_and(|q| Arc::ptr_eq(q, &p)) {
+                        if current && n.provider(&name).is_some_and(|q| Arc::ptr_eq(&q, &p)) {
                             n.checked_offers(&mut c, &name, &info);
                             let i = with_offers(&c, &name, info);
                             c.infos.insert(name.clone(), i);
@@ -200,15 +199,54 @@ impl Machine {
         rx
     }
 
+    /// `CheckSingleAgentOnPurpose`: one coding agent checked again on
+    /// purpose, waited for (its plan usage too, when the machine reads it;
+    /// 工单 #217); "": all of them.
+    pub(crate) async fn check_single_agent_on_purpose(self: &Arc<Self>, agent: &str) -> crate::Result<()> {
+        let agent = agent.trim();
+        if agent.is_empty() {
+            wait_checked(self.check_agents_on_purpose()).await;
+            return Ok(());
+        }
+        let Some(p) = self.provider(agent) else {
+            return Err(crate::cerr(
+                connectrpc::ErrorCode::InvalidArgument,
+                format!("unknown agent {}", aide_base::goquote::quote(agent)),
+            ));
+        };
+        self.mu.lock().unwrap().pending.insert(agent.into());
+        let (mut info, ck) = self.discover_as(agent, p.as_ref(), true).await;
+        info.checked_at = Some(SystemTime::now());
+        let mut bridge = None;
+        if agent == crate::defaults::DSH_AGENT
+            && info.available
+            && let Ok(home) = self.dsh_home()
+        {
+            bridge = Some(self.dsh_bridge_state(&home).await);
+        }
+        let mut c = self.mu.lock().unwrap();
+        let current = self.still(&ck);
+        if current && self.provider(agent).is_some_and(|q| Arc::ptr_eq(&q, &p)) {
+            self.checked_offers(&mut c, agent, &info);
+            let i = with_offers(&c, agent, info);
+            c.infos.insert(agent.into(), i);
+            if agent == crate::defaults::DSH_AGENT {
+                self.dsh.mu.lock().unwrap().bridge = bridge;
+            }
+        }
+        if current && c.checking.is_none() {
+            c.pending.remove(agent);
+        }
+        Ok(())
+    }
+
     /// `Discover`: every coding agent checked now, and what it found.
     pub async fn discover_all(self: &Arc<Self>) -> std::collections::HashMap<String, Info> {
         wait_checked(self.check_agents(true, Duration::ZERO)).await;
         self.mu.lock().unwrap().infos.clone()
     }
 
-    /// `Status`: the machine as its owner's screens show it. What later
-    /// batches keep (sessions, accounts, usage, pauses, hidden agents,
-    /// rooms, Her, the model catalog) joins it with them.
+    /// `Status`: the machine as its owner's screens show it.
     pub fn status(self: &Arc<Self>) -> MachineStatus {
         self.fresh_health();
         let c = self.mu.lock().unwrap();
@@ -216,6 +254,7 @@ impl Machine {
             name: c.machine_name.clone(),
             protocol_version: aide_peer::relayconn::PROTOCOL_VERSION,
             platform: platform(),
+            max_sessions: self.cfg.limits.max_concurrent as u32,
             paused: c.paused,
             version: aide_cli::VERSION.to_string(),
             ..Default::default()
@@ -250,6 +289,8 @@ impl Machine {
                 signed_in_as: i.signed_in_as.clone(),
                 ..Default::default()
             };
+            let (caps, version) = self.truthful_capabilities(&name, self.cfg.providers.get(&name).map(|p| &**p), &i);
+            (a.capabilities, a.protocol_version) = (MessageField::some(caps), version);
             self.agent_models(&c, &mut a, &i);
             // M2.6: what the owner said of it.
             a.hidden = self.is_hidden(&name);
@@ -258,17 +299,7 @@ impl Machine {
             a.auto_resumed_at = resumed.map(MessageField::some).unwrap_or_default();
             (a.category, a.client_name) = self.category_and_client_name(&name);
             a.last_failure = crate::agentsteady::check_failure_locked(&c, &name).into();
-            if let Some(at) = i.checked_at {
-                a.checked_at = MessageField::some(timestamp(at));
-            }
-            if let Some(s) = &i.sign_in_seen {
-                a.sign_in_seen = MessageField::some(SignInSeen {
-                    signed_in: s.signed_in,
-                    at: s.at.map(timestamp).map(MessageField::some).unwrap_or_default(),
-                    why: s.why.clone(),
-                    ..Default::default()
-                });
-            }
+            checked(&mut a, &i);
             self.m4_2_agent_status(&c, &mut a, &name, &i); // M4.2
             if name == "claude" && found.is_some() {
                 a.desktop = MessageField::some(ClaudeDesktop {
@@ -282,6 +313,43 @@ impl Machine {
             {
                 a.dsh_bridge = MessageField::some(b.clone()); // M5.3
             }
+            if name == "antigravity" {
+                a.kickoff_pack = self.kickoff_enabled(&name);
+                a.kickoff_guidance = crate::kickoff::ANTIGRAVITY_KICKOFF_GUIDANCE.into();
+            }
+            st.agents.push(a);
+        }
+        for (name, source, registry_id, registry_version) in self.custom_metas() {
+            // Always listed: the owner added it. Never checked yet, it is
+            // about to be.
+            let found = c.infos.get(&name);
+            let i = found.cloned().unwrap_or_default();
+            let mut a = AgentStatus {
+                name: name.clone(),
+                available: i.available,
+                version: i.version.clone(),
+                logged_in: i.logged_in,
+                login_unconfirmed: i.login_unconfirmed,
+                detail: i.detail.clone(),
+                checking: found.is_none() || c.pending.contains(&name),
+                problem: EnumValue::from(i.problem.code()),
+                binary: i.binary.clone(),
+                custom: true,
+                hidden: self.is_hidden(&name),
+                source,
+                registry_id,
+                registry_version,
+                ..Default::default()
+            };
+            let (caps, version) = self.truthful_capabilities(&name, self.provider(&name).as_deref(), &i);
+            (a.capabilities, a.protocol_version) = (MessageField::some(caps), version);
+            let (pause, resumed) = self.pause_of(&name);
+            a.pause = pause.map(MessageField::some).unwrap_or_default();
+            a.auto_resumed_at = resumed.map(MessageField::some).unwrap_or_default();
+            (a.category, a.client_name) = self.category_and_client_name(&name);
+            a.last_failure = crate::agentsteady::check_failure_locked(&c, &name).into();
+            checked(&mut a, &i);
+            self.agent_models(&c, &mut a, &i);
             st.agents.push(a);
         }
         st.problems = c.health.clone();
@@ -289,9 +357,12 @@ impl Machine {
         drop(c);
         self.m4_1_status(&mut st); // M4.1
         self.m4_2_status(&mut st, kicks); // M4.2
-        st.her = MessageField::some(self.her_status()); // M3.7
-        st.rooms = self.rooms_in_status(); // M3.1
+        st.running_sessions = self.sessions.running() as u32;
+        st.sessions = self.sessions.counts().into_iter().collect();
+        st.her = MessageField::some(self.her_status());
+        st.rooms = self.rooms_in_status();
         st.room_outbox = self.room_outbox_in_status();
+        st.model_catalog = MessageField::some(self.model_catalog_status());
         st.self_update = MessageField::some(match &self.cfg.updater {
             Some(u) => u.status(),
             None => SelfUpdate { unsupported: "manual".into(), ..Default::default() },

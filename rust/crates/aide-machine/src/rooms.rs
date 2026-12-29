@@ -354,23 +354,9 @@ impl Book {
         self.rooms.get_mut(id).ok_or_else(|| no_room(id))
     }
 
-    /// A room's epoch now: 0 for none.
-    pub(crate) fn epoch_of(&self, id: &str) -> u64 {
-        self.rooms.get(id).map_or(0, |st| st.epoch)
-    }
-
     /// The room of that id, if it is still the one of epoch.
     pub(crate) fn same(&mut self, id: &str, epoch: u64) -> Option<&mut RoomState> {
         self.rooms.get_mut(id).filter(|st| st.epoch == epoch)
-    }
-
-    /// `save`.
-    pub(crate) fn save(&mut self, id: &str) -> std::io::Result<()> {
-        let dir = self.dir.clone();
-        match self.rooms.get_mut(id) {
-            Some(st) => save_room(&dir, st),
-            None => Ok(()),
-        }
     }
 
     /// `saveLinks`: writes the sessions' links.
@@ -418,6 +404,7 @@ impl Book {
 }
 
 /// `roomBook.load`: the rooms, links and replies kept in dir.
+#[cfg(test)]
 pub(crate) fn load_book(n: &Machine, dir: PathBuf) -> Book {
     Book::load(n, dir)
 }
@@ -924,7 +911,6 @@ pub(crate) fn shadow_time(received: Option<&Timestamp>, sent: Option<&Timestamp>
 #[derive(Clone, Debug, Default)]
 pub(crate) struct LetterFrom {
     pub(crate) inbox: String,
-    pub(crate) name: String,
     /// "machine" for a machine.
     pub(crate) kind: String,
 }

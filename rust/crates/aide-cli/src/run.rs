@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use crate::app::{App, ExecOptions, VERSION, write_doc};
+use crate::app::{App, ExecOptions, Update, VERSION, write_doc};
 use crate::cmd_agent::SignIn;
 use crate::cobra::{self, Cmd, Refusal, Step};
 use crate::errors::{EXIT_GENERIC, EXIT_OK, EXIT_USAGE, Failure, Result, canceled};
@@ -26,17 +26,17 @@ pub async fn exec(opts: ExecOptions, args: &[String]) -> (String, i32) {
 }
 
 /// Runs the `aide` program with args (without its name) and returns the
-/// process's exit code; sign_in is `agent login`'s.
-pub fn main(args: &[String], sign_in: SignIn) -> i32 {
+/// process's exit code; sign_in is `agent login`'s, update `aide update`.
+pub fn main(args: &[String], sign_in: SignIn, update: Update) -> i32 {
     // On a thread with room for the commands: Windows gives a program's own
     // 1 MiB.
     std::thread::scope(|s| {
-        let t = std::thread::Builder::new().stack_size(16 << 20).spawn_scoped(s, || program(args, sign_in));
+        let t = std::thread::Builder::new().stack_size(16 << 20).spawn_scoped(s, || program(args, sign_in, update));
         t.expect("a thread").join().unwrap_or(EXIT_USAGE)
     })
 }
 
-fn program(args: &[String], sign_in: SignIn) -> i32 {
+fn program(args: &[String], sign_in: SignIn, update: Update) -> i32 {
     let output = if aide_base::brandenv::get("OUTPUT") == "json" { "json" } else { "text" };
     let mut root = flags::root(output);
     // Words a person reads in their language (lang.rs); -o json never.
@@ -46,6 +46,7 @@ fn program(args: &[String], sign_in: SignIn) -> i32 {
     }
     let mut a = App::program(zh);
     a.sign_in = Some(sign_in);
+    a.update = Some(update);
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("a tokio runtime");
     let code = rt.block_on(async {
         tokio::spawn(stopped(a.stop.token.clone()));
@@ -204,10 +205,10 @@ async fn command(a: &mut App, p: &Parsed) -> Result<()> {
         ["update"] if !a.text() => {
             Err(Failure::exit(EXIT_USAGE, "usage", "aide update has no JSON output").hint("run it without -o json"))
         }
-        // internal/update is an item of its own (S1), as for `aided update`.
-        ["update"] => Err(Failure::plain(
-            "updating Aide is not in this aide yet (internal/update is not ported to Rust): install the new release by hand",
-        )),
+        ["update"] => {
+            let update = a.update.ok_or_else(|| Failure::plain("aide update is the aide program's"))?;
+            update(p.bool("check"), p.bool("yes"), &mut a.said()).await.map_err(Failure::plain)
+        }
         ref path => Err(Failure::fail(EXIT_GENERIC, format!("aide {}: no such command", path.join(" ")))),
     }
 }

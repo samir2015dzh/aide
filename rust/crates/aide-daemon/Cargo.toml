@@ -23,8 +23,10 @@ aide-proto = { path = "../aide-proto" }
 aide-identity = { path = "../aide-identity" }
 aide-provider = { path = "../aide-provider", features = ["claude", "codex", "acp", "omp", "pi", "zcode", "fake"] }
 aide-sys = { path = "../aide-sys" }
+aide-update = { path = "../aide-update" }
 buffa.workspace = true
 bytes = "1"
+futures-util = { version = "0.3", default-features = false }
 http = "1"
 http-body-util = "0.1"
 hyper = { version = "1", features = ["client", "http1"] }
