@@ -64,7 +64,11 @@ version = "0.0.0"
 dependencies = [
  "aide-base",
  "aide-proc",
+ "aide-proto",
  "aide-provider",
+ "aide-sqlite",
+ "buffa",
+ "buffa-types",
  "libc",
  "regex",
  "serde_json",
@@ -204,6 +208,7 @@ dependencies = [
 name = "aide-machine"
 version = "0.0.0"
 dependencies = [
+ "aide-agy",
  "aide-base",
  "aide-cli",
  "aide-identity",
