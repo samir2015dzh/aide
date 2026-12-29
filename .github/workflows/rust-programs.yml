@@ -52,17 +52,17 @@ jobs:
             ~/.cargo/git
           key: rust-programs-${{ runner.os }}-${{ hashFiles('rust/Cargo.lock') }}
           restore-keys: rust-programs-${{ runner.os }}-
-      # As deploy/relay/Dockerfile.rust has them.
+      # As deploy/relay/Dockerfile has them.
       - name: zig and cargo-zigbuild
         run: |
           rustup toolchain install stable --profile minimal && rustup default stable
           rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl
-          v=$(sed -n 's/^ARG ZIG=//p' deploy/relay/Dockerfile.rust) sum=$(sed -n 's/^ARG ZIG_SHA256_amd64=//p' deploy/relay/Dockerfile.rust)
+          v=$(sed -n 's/^ARG ZIG=//p' deploy/relay/Dockerfile) sum=$(sed -n 's/^ARG ZIG_SHA256_amd64=//p' deploy/relay/Dockerfile)
           curl -fsSL -o "$RUNNER_TEMP/zig.tar.xz" "https://ziglang.org/download/$v/zig-x86_64-linux-$v.tar.xz"
           echo "$sum  $RUNNER_TEMP/zig.tar.xz" | sha256sum -c -
           mkdir "$RUNNER_TEMP/zig" && tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP/zig" --strip-components=1
           echo "$RUNNER_TEMP/zig" >> "$GITHUB_PATH"
-          cargo install --locked "$(grep -o 'cargo-zigbuild@[0-9.]*' deploy/relay/Dockerfile.rust)"
+          cargo install --locked "$(grep -o 'cargo-zigbuild@[0-9.]*' deploy/relay/Dockerfile)"
       - run: for arch in amd64 arm64; do scripts/build-programs.sh linux $arch programs; done
       - name: static, and they start
         run: |

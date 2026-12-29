@@ -64,12 +64,12 @@ jobs:
       - name: unit tests
         if: needs.select.outputs.unit != ''
         run: go test ${{ needs.select.outputs.unit }} -count=1
-      # The relay image builds from its own context (.dockerignore): built here,
+      # The Go relay image builds from its own context (.dockerignore): built here,
       # not pushed, so that a package that context leaves out fails on the PR,
       # not first in relay-image (2026-11-20: apps/dsh-bridge).
-      - name: relay image
+      - name: relay image (Go's)
         if: needs.select.outputs.mode != 'docs'
-        run: docker build -f deploy/relay/Dockerfile .
+        run: docker build -f deploy/relay/Dockerfile.go .
       - name: installer terminal interaction
         if: needs.select.outputs.mode != 'docs'
         run: python3 scripts/test_install.py
@@ -153,9 +153,9 @@ jobs:
           race_flag=()
           if [ -n "${AIDE_E2E_RACE:-}" ]; then race_flag=(-race); fi
           go build "${race_flag[@]}" -o "$RUNNER_TEMP/e2e-bin/" \
-            ./cmd/aide-relay ./internal/provider/acp/fakeacp ./internal/provider/claude/fakeclaude ./bench/fakecodex
-          (cd rust && cargo build --locked -p aide-daemon -p aide --bins)
-          cp rust/target/debug/aided rust/target/debug/aide "$RUNNER_TEMP/e2e-bin/"
+            ./internal/provider/acp/fakeacp ./internal/provider/claude/fakeclaude ./bench/fakecodex
+          (cd rust && cargo build --locked -p aide-relay -p aide-daemon -p aide --bins)
+          cp rust/target/debug/aide-relay rust/target/debug/aided rust/target/debug/aide "$RUNNER_TEMP/e2e-bin/"
           "$RUNNER_TEMP/e2e-bin/e2e.test" -test.list '^Test' > "$RUNNER_TEMP/e2e-bin/e2e-tests.txt"
       - uses: actions/upload-artifact@v4
         with:
@@ -263,9 +263,9 @@ jobs:
           tags=$(git tag --list 'v*' --sort=-v:refname --merged HEAD | grep -vxF "$(git tag --points-at HEAD)" | head -3)
           echo "from: $tags" | tee -a "$GITHUB_STEP_SUMMARY"
           go test -c -o "$RUNNER_TEMP/e2e.test" ./e2e/
-          go build -o "$RUNNER_TEMP/bin-head/" ./cmd/aide-relay
-          (cd rust && cargo build --locked -p aide-daemon -p aide --bins)
-          cp rust/target/debug/aided rust/target/debug/aide "$RUNNER_TEMP/bin-head/"
+          mkdir -p "$RUNNER_TEMP/bin-head"
+          (cd rust && cargo build --locked -p aide-relay -p aide-daemon -p aide --bins)
+          cp rust/target/debug/aide-relay rust/target/debug/aided rust/target/debug/aide "$RUNNER_TEMP/bin-head/"
           for t in $tags; do
             git worktree add --detach "$RUNNER_TEMP/src-$t" "$t"
             (cd "$RUNNER_TEMP/src-$t" && go build -o "$RUNNER_TEMP/bin-$t/" ./cmd/aide-relay ./cmd/aided ./cmd/aide)
@@ -355,7 +355,7 @@ jobs:
       - run: cargo test --locked --no-fail-fast -p aide-base -p aide-net -p aide-sqlite -p aide-identity -p aide-local -p aide-proc -p aide-sys
         env:
           AWS_LC_SYS_PREBUILT_NASM: 1
-  # The Rust relay's image (deploy/relay/Dockerfile.rust), built and started
+  # The relay's image (deploy/relay/Dockerfile), built and started
   # when rust/ or what builds it changed; pushed only by relay-image.yml.
   rust-image:
     needs: select
@@ -367,7 +367,7 @@ jobs:
       - uses: docker/build-push-action@v6
         with:
           context: .
-          file: deploy/relay/Dockerfile.rust
+          file: deploy/relay/Dockerfile
           platforms: linux/amd64
           load: true
           tags: aide-relay:rust-ci
@@ -429,46 +429,6 @@ jobs:
         if: always()
         working-directory: rust
         run: cargo deny --locked check advisories
-  # The end-to-end suite on the Rust relay (工单 #320), daily and by hand: Go's
-  # aided and aide, rust/'s aide-relay, its MCP gateway (serve --mcp) included.
-  rust-e2e:
-    name: rust-e2e (${{ matrix.shard }}/3)
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-      - run: rustup toolchain install stable --profile minimal && rustup default stable
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            rust/target
-          key: rust-release-${{ runner.os }}-${{ hashFiles('rust/Cargo.lock') }}
-          restore-keys: rust-release-${{ runner.os }}-
-      - name: binaries
-        run: |
-          d="$RUNNER_TEMP/e2e-bin"; mkdir -p "$d"
-          go test -c -o "$d/e2e.test" ./e2e/
-          go build -o "$d/" ./cmd/aided ./cmd/aide ./internal/provider/acp/fakeacp ./internal/provider/claude/fakeclaude ./bench/fakecodex
-          (cd rust && cargo build --release --locked -p aide-relay)
-          cp rust/target/release/aide-relay "$d/"
-          "$d/e2e.test" -test.list '^Test' > "$d/e2e-tests.txt"
-      - name: end-to-end on the Rust relay
-        shell: bash
-        env:
-          AIDE_E2E_BIN_DIR: ${{ runner.temp }}/e2e-bin
-        run: |
-          d="$RUNNER_TEMP/e2e-bin"
-          run=$(python3 scripts/e2e_shards.py run-pattern --of ${{ strategy.job-total }} --shard ${{ matrix.shard }} "$d/e2e-tests.txt")
-          "$d/e2e.test" -test.count=1 -test.timeout=60m -test.v -test.run "$run" 2>&1 | tee "$RUNNER_TEMP/e2e.log"
   # The Aide plugin and aided on DeepSeek Harness's latest release (工单 #319), daily and by
   # hand: a DSH release that breaks them is known the day after it, not from the owner.
   dsh-latest:

@@ -1,6 +1,6 @@
 # rust/
 
-Aide's components in Rust (工单 #320). They speak the same protocol as the Go code. Releases carry `aided`, `aide` and the phone apps' core from here; the relay is on trial ([docs/rust-relay.md](../docs/rust-relay.md)). Go's end-to-end suite is what each one must pass.
+Aide's components in Rust (工单 #320). They speak the same protocol as the Go code. Releases carry what is built here: `aide-relay` ([docs/rust-relay.md](../docs/rust-relay.md)), `aided`, `aide` and the phone apps' core. Go's end-to-end suite is what each one must pass.
 
 | Crate | What it is |
 |---|---|

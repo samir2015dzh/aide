@@ -1,8 +1,9 @@
 {
   "0.2.42": {
     "improvements": [
-      "Aide's background program, its command line and the core of the iPhone and Android apps are rewritten in Rust. They do what they did before, with the same data and settings: nothing to set up again. If something behaves differently from 0.2.41, please report it.",
-      "Works with DSH 0.4 (update the Aide plugin in DSH to 0.9.1)."
+      "Aide's server, background program and command line, and the core of the iPhone and Android apps, are rewritten in Rust. They do what they did before, with the same data and settings: nothing to set up again. If something behaves differently from 0.2.41, please report it.",
+      "Works with DSH 0.4 (update the Aide plugin in DSH to 0.9.1).",
+      "On your own server: update it as usual, on the same data. With its own domain it asks for a new certificate the first time, so port 443 must be reachable from the internet. To go back, use the image ending in -go."
     ],
     "fixes": [
       "Opening a session that has just finished no longer misses its last few messages when the computer is busy.",

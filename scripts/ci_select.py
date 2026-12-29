@@ -9,8 +9,8 @@ Anything but a pull request runs everything (main's pushes, the daily run, a
 run by hand). A pull request runs everything too when it touches a file in
 FULL, or a file this script cannot place; otherwise it runs the unit tests of
 the packages its changes reach (Go's dependency graph, tests' imports
-included), the end-to-end suite when a binary it runs (aided and aide are
-Rust's, 工单 #320) or a file it reads is changed, and the race detector on
+included), the end-to-end suite when a binary it runs (aide-relay, aided and
+aide are Rust's, 工单 #320) or a file it reads is changed, and the race detector on
 every Go binary when the changes reach any of them (none when they reach
 none). When in doubt it runs more, never less.
 
@@ -52,11 +52,11 @@ E2E_READS_PREFIXES = ("apps/", "packages/")
 E2E_READS_FILES = {"package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml",
                    "tsconfig.base.json"}
 # The Go binaries ci.yml's e2e-build builds (AIDE_E2E_RACE=1 races them all).
-BINARIES = ["./cmd/aide-relay", "./internal/provider/acp/fakeacp",
+BINARIES = ["./internal/provider/acp/fakeacp",
             "./internal/provider/claude/fakeclaude", "./bench/fakecodex"]
 UNIT_ROOTS = ("cmd/", "internal/", "pkg/")  # make test's packages
 # The Rust components (工单 #320): the rust job tests them, and the
-# end-to-end suite runs the aided and aide they make. Of them,
+# end-to-end suite runs the aide-relay, aided and aide they make. Of them,
 # pkg/identity's tests read the golden samples and the Unicode tables.
 RUST_PREFIX = "rust/"
 RUST_READ_BY_IDENTITY = ("rust/crates/aide-identity/tests/golden/", "rust/crates/aide-base/src/unicode_tables.rs")

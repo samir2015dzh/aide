@@ -1,5 +1,0 @@
-# The Rust relay image (Dockerfile.rust) needs only the Rust workspace, not
-# its build output.
-*
-!rust
-rust/target
