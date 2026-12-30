@@ -320,6 +320,9 @@ pub(crate) fn now_unix() -> i64 {
     unix(SystemTime::now())
 }
 
+/// A session's id, its agent's id for it, and whether it is archived.
+pub type AgentRef = (String, String, bool);
+
 impl Store {
     /// `OpenStore`.
     pub fn open(path: &Path) -> Result<Store> {
@@ -555,6 +558,22 @@ impl Store {
             let mut s = db.prepare(&q)?;
             let rows = s.query_map(args, scan_session)?;
             rows.collect()
+        })
+    }
+
+    /// The sessions their agents know by an id of their own, by agent.
+    pub fn refs_by_agent(&self) -> Result<HashMap<String, Vec<AgentRef>>> {
+        let archived = SessionStatus::SESSION_STATUS_ARCHIVED as i32;
+        self.read(|db| {
+            let mut s = db.prepare_cached(
+                "SELECT agent, session_id, provider_ref, status = ? FROM sessions WHERE provider_ref != '' ORDER BY created_at DESC",
+            )?;
+            let mut rows = s.query([archived])?;
+            let mut out: HashMap<String, Vec<_>> = HashMap::new();
+            while let Some(r) = rows.next()? {
+                out.entry(r.get(0)?).or_default().push((r.get(1)?, r.get(2)?, r.get(3)?));
+            }
+            Ok(out)
         })
     }
 
