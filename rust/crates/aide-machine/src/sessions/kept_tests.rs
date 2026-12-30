@@ -891,3 +891,38 @@ async fn stream_waits_for_what_is_stored() {
     assert_eq!(last, 2, "turn 2 seen to end, but not the last one read");
     holding.join().unwrap();
 }
+
+/// While the writer's queue is full, an agent's events wait before any
+/// lock is taken, and everything else goes on; once the store takes what is
+/// queued, so do they.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_full_queue_holds_back_only_the_agents() {
+    let h = harness(Limits::default_limits());
+    let id = h.start("say one").await;
+    h.wait(&id, IDLE).await;
+    let l = h.s().live(&id).unwrap();
+    // Until released, the store takes nothing.
+    let (release, held) = std::sync::mpsc::channel::<()>();
+    let (stuck, is_stuck) = std::sync::mpsc::channel();
+    let st = h.n.st.clone();
+    let holding = std::thread::spawn(move || {
+        let _held = st.batches.lock().unwrap();
+        stuck.send(()).unwrap();
+        let _ = held.recv_timeout(Duration::from_secs(60));
+    });
+    is_stuck.recv_timeout(Duration::from_secs(30)).unwrap();
+    h.send(&id, "sleep 300ms\nsay two").await;
+    for _ in 0..crate::writer::QUEUE {
+        h.s().w.put(Default::default());
+    }
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert!(l.emit_mu.try_lock().is_ok(), "the session is locked while its events wait");
+    assert_eq!(h.s().get(&h.p, &id).unwrap().progress.turn_count, 1, "turn 2 ended with no room for its events");
+    release.send(()).unwrap();
+    wait_for("turn 2 to end", || {
+        let s = h.s().get(&h.p, &id).unwrap();
+        s.status == IDLE && s.progress.turn_count == 2
+    })
+    .await;
+    holding.join().unwrap();
+}

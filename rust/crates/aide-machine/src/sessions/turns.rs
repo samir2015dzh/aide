@@ -584,6 +584,7 @@ impl Sessions {
     ) {
         let running = crate::metrics::up(&M.procs);
         while let Some(e) = events.recv().await {
+            self.w.room().await;
             self.on_event(&l, &ps, e).await;
         }
         ps.done().wait().await;
