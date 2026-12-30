@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -40,11 +39,7 @@ func TestLinuxFirstInstall(t *testing.T) {
 	tmp := t.TempDir()
 	ctx := context.Background()
 	linuxBin := filepath.Join(tmp, "aided-linux")
-	cmd := exec.Command("go", "build", "-o", linuxBin, "./cmd/aided")
-	cmd.Env = append(os.Environ(), "GOOS=linux", "GOARCH="+runtime.GOARCH, "CGO_ENABLED=0")
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("%v %s", err, out)
-	}
+	linuxProgram(t, "aided", linuxBin)
 
 	port := freePort(t)
 	relayData := filepath.Join(tmp, "relay")
@@ -99,7 +94,7 @@ func TestLinuxFirstInstall(t *testing.T) {
 		}
 		sh("mkdir -p /root/.local/bin && mv /root/aided /root/.local/bin/aided && " + prepare)
 		// As scripts/install.sh pairs for root; one stream, in order.
-		p := exec.Command("docker", "exec", name, "sh", "-lc", "loginctl enable-linger root && export USER=root LOGNAME=root && /root/.local/bin/aided pair "+address+" --name "+host+" 2>&1")
+		p := exec.Command("docker", "exec", "-e", "AIDE_ACCOUNT="+testAccount, "-e", "AIDE_PASSWORD="+testPassword, name, "sh", "-lc", "loginctl enable-linger root && export USER=root LOGNAME=root && /root/.local/bin/aided pair "+address+" --name "+host+" 2>&1")
 		var out syncBuffer
 		p.Stdout, p.Stderr = &out, &out
 		if err := p.Start(); err != nil {

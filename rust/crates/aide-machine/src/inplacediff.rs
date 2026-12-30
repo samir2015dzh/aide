@@ -51,7 +51,7 @@ impl Sessions {
         let mut began = r.created_at;
         if let Some(t) = events.first().and_then(|e| e.ts.as_option()) {
             // An imported session began before its row.
-            let t = UNIX_EPOCH + std::time::Duration::new(t.seconds.max(0) as u64, t.nanos.max(0) as u32);
+            let t = aide_base::unixtime::from_unix(t.seconds.max(0), t.nanos.max(0) as u32);
             if t < began {
                 began = t;
             }

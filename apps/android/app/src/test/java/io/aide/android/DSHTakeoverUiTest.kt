@@ -30,6 +30,7 @@ import io.aide.android.api.DSHBridge
 import io.aide.android.api.DSHModel
 import io.aide.android.api.DSHModelOption
 import io.aide.android.api.DSHPermissionOption
+import io.aide.android.api.DSHQueuedMessage
 import io.aide.android.api.DSHSession
 import io.aide.android.api.DSHSessionEntry
 import io.aide.android.api.DSHSessionOptionsResponse
@@ -38,23 +39,31 @@ import io.aide.android.api.LocalApi
 import io.aide.android.api.Machine
 import io.aide.android.api.MachineStatus
 import io.aide.android.api.Project
+import io.aide.android.api.SessionEvent
+import io.aide.android.api.UserMessage
 import io.aide.android.model.AppModel
 import io.aide.android.model.World
 import io.aide.android.ui.AideTheme
 import io.aide.android.ui.ClaudeSessionPage
 import io.aide.android.ui.Attachments
 import io.aide.android.ui.DSHFilesNeed
+import io.aide.android.ui.DSHJustSent
 import io.aide.android.ui.DSHSessionPage
 import io.aide.android.ui.Draft
 import io.aide.android.ui.KeptAttachments
 import io.aide.android.ui.LocalSessions
 import io.aide.android.ui.dshEffortFor
 import io.aide.android.ui.dshFilesNeed
+import io.aide.android.ui.dshJustSent
 import io.aide.android.ui.dshModelChoices
 import io.aide.android.ui.dshPickedModel
 import io.aide.android.ui.dshPermissionOptions
+import io.aide.android.ui.dshQueueNeed
+import io.aide.android.ui.dshWaiting
 import java.time.Instant
 import java.util.Locale
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -88,6 +97,11 @@ class DSHTakeoverUiTest {
     private lateinit var world: MutableStateFlow<World>
     private var dshState = "DSH_SESSION_STATE_RUNNING"
     private var bridge = RUNS
+    private var queues = false
+    private var queue = listOf<String>()
+    /** Set: a message's answer waits for it. */
+    private var sendHeld: CountDownLatch? = null
+    private fun queued() = """{"running":${dshState == "DSH_SESSION_STATE_RUNNING"},"items":[${queue.joinToString(",")}]}"""
 
     @Before fun setUp() {
         Locale.setDefault(Locale.SIMPLIFIED_CHINESE)
@@ -121,8 +135,27 @@ class DSHTakeoverUiTest {
                         "currentModel":{"provider":"deepseek","model":"deepseek-v4","effort":""},
                         "currentPermission":"workspace-write"
                     }"""
-                    "SendDSHMessage" -> """{"requestId":"aide-ok"}"""
-                    "InterruptDSHSession" -> """{"interrupted":true}"""
+                    "SendDSHMessage" -> {
+                        sendHeld?.await(20, TimeUnit.SECONDS)
+                        val sent = Json.parseToJsonElement(body).jsonObject
+                        val id = sent.getValue("requestId").jsonPrimitive.content
+                        val steer = sent["steer"]?.jsonPrimitive?.content == "true"
+                        if (queues) queue = queue + """{"itemId":"q-${queue.size + 1}","text":${sent["text"]},"from":"owner","requestId":"$id","steering":$steer,"editable":true}"""
+                        """{"requestId":"$id","steered":$steer}"""
+                    }
+                    "DSHSessionQueue" -> queued()
+                    "UpdateDSHQueue" -> {
+                        val ask = Json.parseToJsonElement(body).jsonObject
+                        val at = queue.indexOfFirst { "\"${ask.getValue("itemId").jsonPrimitive.content}\"" in it }
+                        if (at < 0) return MockResponse().setResponseCode(404).setHeader("Content-Type", "application/json").setBody("""{"code":"not_found","message":"taken"}""")
+                        when (ask.getValue("action").jsonPrimitive.content) {
+                            "DSH_QUEUE_ACTION_EDIT" -> queue = queue.toMutableList().also { q -> q[at] = q[at].replace(Regex(""""text":"[^"]*""""), """"text":${ask["text"]}""") }
+                            "DSH_QUEUE_ACTION_SEND_NOW" -> queue = queue.toMutableList().also { q -> q[at] = q[at].replace(""""steering":false""", """"steering":true""") }
+                            else -> queue = queue - queue[at]
+                        }
+                        queued()
+                    }
+                    "InterruptDSHSession" -> { if (queues) dshState = "DSH_SESSION_STATE_IDLE"; """{"interrupted":true}""" }
                     "ReadClaudeSession" -> """{"session":{"sessionId":"c1","title":"原生 Claude 会话","cwd":"/repo/aide","repo":"aide","model":"claude-sonnet-5-5","status":"completed"},"events":[{"seq":"1","userMessage":{"text":"总结今天的改动"}},{"seq":"2","agentMessage":{"text":"已完成桌面端与安卓端接管界面统一。"}}]}"""
                     else -> "{}"
                 }
@@ -215,6 +248,7 @@ class DSHTakeoverUiTest {
 
     private companion object {
         const val RUNS = """{"state":"DSH_BRIDGE_STATE_RUNNING","version":"0.3.1","latestVersion":"0.3.1"}"""
+        const val QUEUES = """{"state":"DSH_BRIDGE_STATE_RUNNING","version":"0.10.0","latestVersion":"0.10.0","attachments":true,"queue":true}"""
         const val SILENT = ""","offline":"DSH_BRIDGE_OFFLINE_SILENT""""
     }
 
@@ -327,7 +361,28 @@ class DSHTakeoverUiTest {
         rule.waitUntil(5_000) { rule.onAllNodesWithText("已打断这一轮。").fetchSemanticsNodes().isNotEmpty() }
     }
 
+    /** Stopped while a message is still on its way: its answer, coming last, does not hide that the turn was stopped. */
+    @Test fun aStopIsNotHiddenByTheMessageBeforeIt() {
+        val held = CountDownLatch(1).also { sendHeld = it }
+        show { DSHSessionPage(model, takenOver()) {} }
+        shows("检查安卓构建脚本")
+        type("继续", "发送")
+        rule.waitUntil(5_000) { synchronized(asked) { asked["SendDSHMessage"] != null } }
+        rule.onNodeWithText("打断").performClick()
+        rule.waitUntil(5_000) { synchronized(asked) { asked["InterruptDSHSession"] != null } }
+        val answered = System.nanoTime() + 1_000_000_000
+        rule.waitUntil(5_000) { System.nanoTime() > answered }
+        held.countDown()
+        shows("已打断这一轮。")
+    }
+
     private fun takenOver() = DSHSessionEntry("m1", "workstation", DSHSession("d1", "整理发版检查清单", cwd = "/repo/aide", state = "DSH_SESSION_STATE_IDLE", takeover = true))
+
+    /** The bridge as m1's status has it. */
+    private fun machineSays(b: DSHBridge) {
+        val dsh = AgentStatus("deepseek", available = true, loggedIn = true, dshBridge = b)
+        world.value = world.value.copy(machines = world.value.machines.map { if (it.machineId == "m1") it.copy(status = MachineStatus(agents = listOf(dsh))) else it })
+    }
 
     /** A file kept in the box of the taken-over session's page (picking one needs another app): the page's own box finds it. */
     private fun attached(vararg drafts: Draft): Attachments {
@@ -344,8 +399,7 @@ class DSHTakeoverUiTest {
         dshState = "DSH_SESSION_STATE_IDLE"
         bridge = """{"state":"DSH_BRIDGE_STATE_RUNNING","version":"0.8.0","latestVersion":"0.8.0","attachments":true}"""
         // As its machine's status has it too, which the page goes by until it has asked itself.
-        val takes = AgentStatus("deepseek", available = true, loggedIn = true, dshBridge = DSHBridge("DSH_BRIDGE_STATE_RUNNING", "0.8.0", latestVersion = "0.8.0", attachments = true))
-        world.value = world.value.copy(machines = world.value.machines.map { if (it.machineId == "m1") it.copy(status = MachineStatus(agents = listOf(takes))) else it })
+        machineSays(DSHBridge("DSH_BRIDGE_STATE_RUNNING", "0.8.0", latestVersion = "0.8.0", attachments = true))
         show { DSHSessionPage(model, takenOver()) {} }
         rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("更多").fetchSemanticsNodes().isNotEmpty() }
         rule.onAllNodesWithContentDescription("更多").onLast().performClick()
@@ -385,6 +439,91 @@ class DSHTakeoverUiTest {
         rule.waitUntil(5_000) { synchronized(asked) { asked["SendDSHMessage"] != null } }
     }
 
+    private fun type(words: String, send: String) {
+        rule.onAllNodes(hasSetTextAction()).onLast().performTextReplacement(words)
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription(send).performClick()
+    }
+
+    private fun shows(words: String, substring: Boolean = true) = rule.waitUntil(10_000) { rule.onAllNodesWithText(words, substring = substring).fetchSemanticsNodes().isNotEmpty() }
+    private fun gone(words: String) = rule.waitUntil(10_000) { rule.onAllNodesWithText(words).fetchSemanticsNodes().isEmpty() }
+    private fun changes(n: Int) = synchronized(asked) { asked["UpdateDSHQueue"].orEmpty() }.also { assertEquals(n, it.size) }.last().let { Json.parseToJsonElement(it).jsonObject }
+
+    /** While a turn runs a message goes into it or waits, as chosen; what waits is shown, and changed, sent now or taken back from here. */
+    @Test fun aMessageIsSteeredInOrQueuedAndWhatWaitsIsChanged() {
+        queues = true
+        bridge = QUEUES
+        machineSays(DSHBridge("DSH_BRIDGE_STATE_RUNNING", "0.10.0", latestVersion = "0.10.0", attachments = true, queue = true))
+        show { DSHSessionPage(model, takenOver().let { it.copy(session = it.session.copy(state = dshState)) }) {} }
+        shows("插话", substring = false) // the choice, not a hint that speaks of it
+        rule.onAllNodesWithText("运行中 · 新消息排在这一轮之后").assertCountEquals(0)
+
+        // Into the turn, unless chosen otherwise.
+        type("先别动数据库", "插话发送")
+        shows("已插话 · DSH 走到下一步就会看到")
+        rule.onNodeWithText("先别动数据库").assertExists()
+        assertEquals("true", Json.parseToJsonElement(synchronized(asked) { asked.getValue("SendDSHMessage").last() }).jsonObject["steer"]?.jsonPrimitive?.content)
+        // Already going there: only to be changed or taken back.
+        rule.onAllNodesWithText("直接发送").assertCountEquals(0)
+
+        rule.onNodeWithText("排队").performClick()
+        rule.waitForIdle()
+        type("跑完发个版", "排队发送")
+        shows("排队中 · 下一轮发出")
+        assertEquals(1, rule.onAllNodesWithText("跑完发个版").fetchSemanticsNodes().size)
+        rule.onAllNodesWithText("修改").onLast().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("消息").performTextReplacement("跑完先别发版")
+        rule.onNodeWithText("保存").performClick()
+        shows("跑完先别发版")
+        gone("跑完发个版")
+        changes(1).let {
+            assertEquals("DSH_QUEUE_ACTION_EDIT", it["action"]?.jsonPrimitive?.content)
+            assertEquals("跑完先别发版", it["text"]?.jsonPrimitive?.content)
+        }
+
+        // Stopped: what waits stays, and goes when the owner says so.
+        rule.onNodeWithText("打断").performClick()
+        shows("等待中：现在没有在运行的一轮")
+        rule.onAllNodesWithText("直接发送").onLast().performClick()
+        rule.waitUntil(5_000) { synchronized(asked) { asked["UpdateDSHQueue"]?.size == 2 } }
+        assertEquals("DSH_QUEUE_ACTION_SEND_NOW", changes(2)["action"]?.jsonPrimitive?.content)
+
+        rule.waitForIdle()
+        rule.onAllNodesWithText("删除").onFirst().performClick()
+        gone("先别动数据库")
+        assertEquals("DSH_QUEUE_ACTION_REMOVE", changes(3)["action"]?.jsonPrimitive?.content)
+    }
+
+    /** A plugin too old for it: the message waits for the next turn, still shown until DSH has it, and what to update is said. */
+    @Test fun anOldPluginOnlyQueuesAndSaysSo() {
+        bridge = """{"state":"DSH_BRIDGE_STATE_RUNNING","version":"0.9.1","latestVersion":"0.10.0","attachments":true,"outdated":true}"""
+        show { DSHSessionPage(model, takenOver().let { it.copy(session = it.session.copy(state = dshState)) }) {} }
+        shows("要插话或修改排队的消息，得先更新插件")
+        rule.onAllNodesWithContentDescription("插话发送").assertCountEquals(0)
+        rule.onAllNodes(hasSetTextAction()).onLast().performTextReplacement("跑完发个版")
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("发送").performClick()
+        shows("已交给 DSH")
+        rule.onNodeWithText("跑完发个版").assertExists()
+        assertTrue(synchronized(asked) { "DSHSessionQueue" !in asked })
+    }
+
+    /** What waits, and the message just sent: each shown once, until the transcript has it. */
+    @Test fun eachMessageShowsOnce() {
+        fun user(seq: Long, text: String, ids: List<String> = emptyList(), from: String = "owner") = SessionEvent(seq = seq, userMessage = UserMessage(text, from = from, clientMessageIds = ids))
+        val just = DSHJustSent("aide-1", "继续", 0, steered = false, after = 5)
+        val waits = listOf(DSHQueuedMessage("q1", "继续", requestId = "aide-1"))
+        assertEquals(just, dshJustSent(listOf(user(3, "继续")), emptyList(), just))
+        assertEquals(just.copy(inQueue = true), dshJustSent(emptyList(), waits, just))
+        assertEquals(null, dshJustSent(emptyList(), emptyList(), just.copy(inQueue = true)))
+        assertEquals(null, dshJustSent(listOf(user(6, "继续", listOf("aide-1"))), emptyList(), just))
+        assertEquals(null, dshJustSent(listOf(user(6, "继续\n")), emptyList(), just))
+        assertEquals(just, dshJustSent(listOf(user(6, "继续", from = "")), emptyList(), just))
+        assertEquals(waits, dshWaiting(emptyList(), waits))
+        assertEquals(emptyList<DSHQueuedMessage>(), dshWaiting(listOf(user(6, "继续", listOf("aide-1"))), waits))
+    }
+
     /** What is too old to take files: the plugin where that machine's Aide brings one that does, else that Aide. */
     @Test fun whatMustBeUpdatedForFiles() {
         assertEquals(DSHFilesNeed.NONE, dshFilesNeed(DSHBridge(latestVersion = "0.8.0", attachments = true)))
@@ -392,6 +531,9 @@ class DSHTakeoverUiTest {
         assertEquals(DSHFilesNeed.PLUGIN, dshFilesNeed(DSHBridge(latestVersion = "1.0.0")))
         assertEquals(DSHFilesNeed.MACHINE, dshFilesNeed(DSHBridge(latestVersion = "0.7.0")))
         assertEquals(DSHFilesNeed.MACHINE, dshFilesNeed(DSHBridge()))
+        assertEquals(DSHFilesNeed.NONE, dshQueueNeed(DSHBridge(latestVersion = "0.10.0", queue = true)))
+        assertEquals(DSHFilesNeed.PLUGIN, dshQueueNeed(DSHBridge(latestVersion = "0.10.0")))
+        assertEquals(DSHFilesNeed.MACHINE, dshQueueNeed(DSHBridge(latestVersion = "0.9.1")))
     }
 
     @Test fun claudeNativeSessionShowsHeaderModelMachineTagAndMetaStrip() {

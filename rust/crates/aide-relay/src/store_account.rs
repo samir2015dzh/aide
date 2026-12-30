@@ -3,7 +3,7 @@
 //! the server's key, the account, logins and the password login from before
 //! accounts. The same meta keys and rows as the Go store.
 
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime};
 
 use aide_identity::SoftwareKey;
 use aide_identity::pb::RootChain;
@@ -32,11 +32,7 @@ pub(crate) fn setup_code_expired(until: Option<SystemTime>, now: SystemTime) -> 
 }
 
 fn from_unix(sec: i64) -> SystemTime {
-    if sec >= 0 {
-        UNIX_EPOCH + Duration::from_secs(sec as u64)
-    } else {
-        UNIX_EPOCH - Duration::from_secs(sec.unsigned_abs())
-    }
+    aide_base::unixtime::from_unix(sec, 0)
 }
 
 /// `parseKey`: a PKCS#8 P-256 private key.

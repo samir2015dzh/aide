@@ -6,8 +6,10 @@
 //! them (`flock`); with the parts of Go's standard library whose answers
 //! these depend on (`gourl`: net/url, `netip`: net/netip's ParseAddr,
 //! `goquote`: strconv.Quote, `unicode`: Go's Unicode tables, `gofile`:
-//! os's file operations with Go's errors); and what a process measures of
-//! itself (`metrics`: pkg/metrics).
+//! os's file operations with Go's errors, `unixtime`: time.Unix on every
+//! system's clock); and what a process measures of
+//! itself (`metrics`: pkg/metrics); and keeping its output its own
+//! (`stdio`).
 //! `tests/gobase.rs` checks them against Go.
 
 pub mod brandenv;
@@ -22,7 +24,9 @@ pub mod netif;
 pub mod netip;
 pub mod paths;
 pub mod proxy;
+pub mod stdio;
 pub mod unicode;
+pub mod unixtime;
 pub mod winpath;
 #[rustfmt::skip] // made by the Go tests, as they make it
 mod unicode_tables;

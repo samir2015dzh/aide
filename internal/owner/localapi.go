@@ -805,6 +805,15 @@ func (l *localService) SendDSHMessage(ctx context.Context, req *localv1.SendDSHM
 	return l.o().SendDSHMessage(ctx, req)
 }
 
+// DSHSessionQueue and UpdateDSHQueue are the Rust aided's alone.
+func (l *localService) DSHSessionQueue(context.Context, *localv1.DSHSessionQueueRequest) (*machinev1.DSHSessionQueueResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("only the Rust aided has a DSH session's queue"))
+}
+
+func (l *localService) UpdateDSHQueue(context.Context, *localv1.UpdateDSHQueueRequest) (*machinev1.DSHSessionQueueResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("only the Rust aided has a DSH session's queue"))
+}
+
 func (l *localService) InterruptDSHSession(ctx context.Context, req *localv1.InterruptDSHSessionRequest) (*machinev1.InterruptDSHSessionResponse, error) {
 	if m, ok, err := l.o().onlyMachine(); ok {
 		if err != nil {

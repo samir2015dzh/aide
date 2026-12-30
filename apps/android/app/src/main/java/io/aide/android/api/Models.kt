@@ -1023,6 +1023,8 @@ data class UpdateAgentResponse(val succeeded: Boolean = false, val command: Stri
     val installedVersion: String = "",
     /** Files may go with a message (工单 #315): false from an older plugin, and from an older machine. */
     val attachments: Boolean = false,
+    /** A message can be steered into the running turn, and what waits listed and changed: false from a plugin before 0.10.0, and from an older machine. */
+    val queue: Boolean = false,
 )
 
 /** How the install handed to DSH went (工单 #59): DSH_BRIDGE_INSTALL_STATE_RUNNING, _DONE, _RESTART, _FAILED. */
@@ -1056,8 +1058,26 @@ data class UpdateAgentResponse(val succeeded: Boolean = false, val command: Stri
     val model: DSHModel? = null,
     val permission: String = "",
     val attachments: List<AttachmentIn> = emptyList(),
+    val steer: Boolean = false,
 )
-@Serializable data class SendDSHMessageResponse(val requestId: String = "")
+/** steered: it went into the turn that ran. */
+@Serializable data class SendDSHMessageResponse(val requestId: String = "", val steered: Boolean = false)
+@Serializable data class DSHSessionQueueRequest(val machineId: String, val sessionId: String)
+/** action: DSH_QUEUE_ACTION_EDIT (its words become text), _SEND_NOW, _REMOVE. */
+@Serializable data class UpdateDSHQueueRequest(val machineId: String, val sessionId: String, val itemId: String, val action: String, val text: String = "")
+/** What the session has not taken yet, in the order it will; running: a turn of it runs in DSH Desktop now. */
+@Serializable data class DSHSessionQueueResponse(val items: List<DSHQueuedMessage> = emptyList(), val running: Boolean = false)
+/** from: as UserMessage's ("": typed in DSH); steering: it goes into the turn that runs; editable: only the owner's words, no files. */
+@Serializable data class DSHQueuedMessage(
+    val itemId: String = "",
+    val text: String = "",
+    val attachments: List<AttachmentInfo> = emptyList(),
+    val from: String = "",
+    val fromName: String = "",
+    val requestId: String = "",
+    val steering: Boolean = false,
+    val editable: Boolean = false,
+)
 @Serializable data class InterruptDSHSessionRequest(val machineId: String, val sessionId: String)
 @Serializable data class InterruptDSHSessionResponse(val interrupted: Boolean = false)
 /** lost: its machine can't be reached, and the session is as last read (readAt): its state last known, nothing can be sent. */
@@ -1068,10 +1088,11 @@ data class UpdateAgentResponse(val succeeded: Boolean = false, val command: Stri
     val machineId: String,
     val sessionId: String,
     @Serializable(with = Int64::class) val beforeSeq: Long = 0,
+    @Serializable(with = Int64::class) val afterSeq: Long = 0,
     @EncodeDefault val limit: Int = 200,
     @EncodeDefault val view: String = "EVENT_VIEW_FULL",
 )
-@Serializable data class ReadDSHSessionResponse(val session: DSHSession = DSHSession(), val events: List<SessionEvent> = emptyList(), val hasMoreBefore: Boolean = false)
+@Serializable data class ReadDSHSessionResponse(val session: DSHSession = DSHSession(), val events: List<SessionEvent> = emptyList(), val hasMoreBefore: Boolean = false, val hasMoreAfter: Boolean = false)
 /** A Claude Code session the Claude desktop app has on a machine, not started by Aide (aide.machine.v1.ClaudeSession). */
 @Serializable data class ClaudeSession(
     val sessionId: String = "",

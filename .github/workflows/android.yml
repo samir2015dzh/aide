@@ -11,12 +11,16 @@ on:
         description: which core the app carries, Go's or the Rust one (工单 #320)
         type: choice
         options: [go, rust]
-        default: go
+        default: rust
+      version:
+        description: "the APK's version, to install over a released app: above the installed one, below the next release's, e.g. 0.2.42-rust1"
+        type: string
+        default: ""
 concurrency:
   group: android-${{ github.ref }}
   cancel-in-progress: true
 env:
-  AIDE_CORE: ${{ inputs.core || 'go' }}
+  AIDE_CORE: ${{ inputs.core || 'rust' }}
 # No build names a server (they are given to others): the login page asks for it.
 jobs:
   apk:
@@ -67,7 +71,8 @@ jobs:
           AIDE_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           AIDE_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           AIDE_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: VERSION="0.0.0-${GITHUB_SHA::8}" apps/android/scripts/build.sh
+          APP_VERSION: ${{ inputs.version }}
+        run: VERSION="${APP_VERSION:-0.0.0-${GITHUB_SHA::8}}" apps/android/scripts/build.sh
       - name: the APK's signature
         if: env.AIDE_ANDROID_KEYSTORE != ''
         run: apps/android/scripts/check-signature.sh apps/android/build/*.apk

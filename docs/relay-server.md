@@ -1,8 +1,8 @@
 # 自建中继服务器详解（`aide-relay`）
 
-> 返回 [README](../README.md) · 相关参考：[交给 Agent 直接部署](deploy-prompts.md) · [Rust 版中继（试用）](rust-relay.md) · [账号与安全边界](accounts.md)
+> 返回 [README](../README.md) · 相关参考：[交给 Agent 直接部署](deploy-prompts.md) · [Rust 版中继与退回 Go 版](rust-relay.md) · [账号与安全边界](accounts.md)
 
-`aide-relay` 源码位于 `cmd/aide-relay`，支持 `linux/amd64` 与 `linux/arm64`。
+从 v0.2.42 起默认 `aide-relay` 为 Rust 实现（源码位于 `rust/crates/aide-relay`，原 Go 实现仍保留在 `cmd/aide-relay`），支持 `linux/amd64` 与 `linux/arm64`。
 
 **重要提醒**：请务必在 HTTPS 下运行中继服务器，并定期备份 `/data` 数据目录（其中保存着服务端根密钥、你的账号密码哈希以及 MCP 密钥库）。
 
@@ -27,14 +27,13 @@ docker run -d --name aide-relay --restart unless-stopped \
 docker logs aide-relay
 ```
 
-若希望直接从最新正式版本标签本地构建镜像：
+若希望显式锁定最新正式版本标签拉取镜像（拉不到镜像时再按下方提示从源码本地构建）：
 
 ```bash
-# 获取最新正式版本号并构建镜像（确保与最新客户端协议完全一致；也可直接使用 ghcr.io/samir2015dzh/aide-relay）
+# 获取最新正式版本号并拉取对应的镜像（与最新客户端协议完全一致）
 TAG=$(curl -fsSL https://github.com/samir2015dzh/aide/releases/latest/download/version)
-git clone --depth 1 --branch "v$TAG" https://github.com/samir2015dzh/aide.git /tmp/aide-src
-docker build -t aide-relay:latest -f /tmp/aide-src/deploy/relay/Dockerfile /tmp/aide-src
-rm -rf /tmp/aide-src
+docker pull ghcr.io/samir2015dzh/aide-relay:v$TAG
+docker tag ghcr.io/samir2015dzh/aide-relay:v$TAG aide-relay:latest
 
 # 启动中继服务器（自动向 Let's Encrypt 申请 HTTPS 证书，同时开启云端助手 MCP 网关）
 docker run -d --name aide-relay --restart unless-stopped \
@@ -44,7 +43,7 @@ docker run -d --name aide-relay --restart unless-stopped \
   aide-relay:latest
 ```
 
-> **版本对齐提示**：Aide 的服务端与客户端协议同步演进（升级版本时请将服务器、机器与应用一并更新）。每次正式发版都会自动构建并推送对应的多架构中继镜像 `ghcr.io/samir2015dzh/aide-relay:v<版本>` 并在转正时更新 `:latest`；你也可以用 `deploy/relay/Dockerfile` 基于对应版本标签本地构建，或采用下方方式 C 直接运行带签名的 `aide-relay-linux-*` 静态二进制。
+> **版本对齐提示**：Aide 的服务端与客户端协议同步演进（升级版本时请将服务器、机器与应用一并更新）。每次正式发版都会自动构建并推送对应的多架构中继镜像 `ghcr.io/samir2015dzh/aide-relay:v<版本>` 并在转正时更新 `:latest`；拉不到镜像时也可以用 `deploy/relay/Dockerfile` 基于对应版本标签本地构建（要编译 Rust，需要较多内存和时间），或采用下方方式 C 直接运行带签名的 `aide-relay-linux-*` 静态二进制。
 
 ## 方式 B：位于 Nginx / Caddy / Cloudflare Tunnel 反向代理之后
 
@@ -144,9 +143,9 @@ sudo -u aide-relay /usr/local/bin/aide-relay setup-code --data-dir /var/lib/aide
 sudo -u aide-relay /usr/local/bin/aide-relay mcp-url --data-dir /var/lib/aide-relay
 ```
 
-## 方式 D：Rust 版中继（试用）
+## 退回 Go 版中继
 
-每次发版同时推送 Rust 实现的中继镜像 `ghcr.io/samir2015dzh/aide-relay:v<版本>-rust`（协议、数据目录与 Go 版一致，同一个 `/data` 卷可以来回切换）。它**不含远程 MCP 网关**：开了 `AIDE_RELAY_MCP=1` 的服务器请继续用 Go 版镜像。默认镜像和 `:latest` 仍是 Go 版。差异与切换方法见 [rust-relay.md](rust-relay.md)。
+从 v0.2.42 起，默认中继（镜像与静态二进制）已是 Rust 实现，协议、数据目录、配置和远程 MCP 网关（`AIDE_RELAY_MCP=1`）都与原 Go 版一致，直接升级即可。如遇到问题需要换回 Go 版：每次发版同时推送 `ghcr.io/samir2015dzh/aide-relay:v<版本>-go`，用同一个 `/data` 卷和同样的参数启动即可。差异与切换方法见 [rust-relay.md](rust-relay.md)。
 
 ## 服务端运维命令与配置项速查
 

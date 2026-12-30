@@ -39,7 +39,7 @@ fn fake_install() -> Install {
     }
     #[cfg(unix)]
     std::os::unix::fs::symlink(&real, &data).unwrap();
-    real = std::fs::canonicalize(&real).unwrap();
+    real = aide_base::paths::real(&real).unwrap();
     for f in
         [real.join("logs").join("aided.log"), cli.join("client.key"), bin.clone(), bin.parent().unwrap().join("aide")]
     {

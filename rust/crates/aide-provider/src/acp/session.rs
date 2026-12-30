@@ -1993,7 +1993,7 @@ impl Drop for StopOnDrop {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))] // its agents are shell scripts, reached by links
 mod tests;
 
 /// `Provider.Start`.

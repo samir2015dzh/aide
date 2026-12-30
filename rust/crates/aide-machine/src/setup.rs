@@ -151,7 +151,7 @@ pub(crate) fn list_folders_in(home: &str, roots: &[String], path: &str, hidden: 
         Err(e) => return Err(plain(format!("open {dir}: {e}"))),
     };
     let mut res = ListFoldersResponse { path: home_path(&home, &dir), full_path: dir.clone(), ..Default::default() };
-    if let Ok(real) = std::fs::canonicalize(&dir) {
+    if let Ok(real) = aide_base::paths::real(&dir) {
         res.full_path = real.to_string_lossy().into_owned();
     }
     if let Some(r) = repo_at(&home, Path::new(&dir)) {
@@ -467,7 +467,7 @@ mod tests {
         assert_eq!(with_hidden.folders[0].name, ".cache");
 
         let repo = list_folders_in(&home, &[], &root.join("code/app").to_string_lossy(), false).unwrap();
-        let real = std::fs::canonicalize(root.join("code/app")).unwrap();
+        let real = aide_base::paths::real(root.join("code/app")).unwrap();
         assert_eq!(repo.path, "~/code/app");
         assert_eq!(repo.full_path, real.to_string_lossy());
         assert!(repo.repo && repo.branch == "feat/x" && repo.files == 1, "{repo:?}");

@@ -10,7 +10,7 @@ yanked = "deny"
 ignore = [
   # curve25519-dalek's AVX-512 backend (through hpke's x25519-dalek): in 4.x
   # it is built only on nightly, and the relay is built on stable (CI,
-  # deploy/relay/Dockerfile.rust).
+  # deploy/relay/Dockerfile).
   { id = "RUSTSEC-2026-0620", reason = "AVX-512 backend is nightly-only in curve25519-dalek 4.x; built on stable" },
 ]
 

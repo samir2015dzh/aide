@@ -156,7 +156,7 @@ fn read_small(path: &Path, empty_ok: bool) -> Option<Vec<u8>> {
 /// else, without saying why: a path that is not a picture tells nothing
 /// about the file.
 pub(crate) fn read_picture(path: &Path) -> Option<(Vec<u8>, &'static str)> {
-    let real = std::fs::canonicalize(path).ok()?;
+    let real = aide_base::paths::real(path).ok()?;
     let data = read_small(&real, false)?;
     let mt = picture_type(&data);
     (!mt.is_empty()).then_some((data, mt))
@@ -175,9 +175,9 @@ pub(crate) fn in_roots(path: &str, roots: &[String]) -> Option<PathBuf> {
     if path.is_empty() || roots.is_empty() {
         return None;
     }
-    let real = std::fs::canonicalize(path).ok()?;
+    let real = aide_base::paths::real(path).ok()?;
     for root in roots.iter().filter(|r| !r.is_empty()) {
-        let Ok(real_root) = std::fs::canonicalize(root) else { continue };
+        let Ok(real_root) = aide_base::paths::real(root) else { continue };
         if let Ok(rel) = real.strip_prefix(&real_root)
             && !rel.as_os_str().is_empty()
         {

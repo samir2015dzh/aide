@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""What a pull request's Linux line runs (work order #33): its unit tests,
-whether the end-to-end suite runs, and which of its binaries are built with
-the race detector.
+"""What a pull request's Linux line runs (work order #33): its unit tests
+and whether the end-to-end suite runs.
 
     ci_select.py --base origin/main [--event pull_request]
 
@@ -9,19 +8,12 @@ Anything but a pull request runs everything (main's pushes, the daily run, a
 run by hand). A pull request runs everything too when it touches a file in
 FULL, or a file this script cannot place; otherwise it runs the unit tests of
 the packages its changes reach (Go's dependency graph, tests' imports
-included), the end-to-end suite when a binary it builds or a file it reads is
-changed, and the race detector on every binary when the changes reach any of
-them (none when they reach none). When in doubt it runs more, never less.
-
-All or none, not binary by binary: with some binaries raced and others not,
-the slower ones change the suite's timing (2026-11-22, a pull request racing
-aide alone failed TestDSHPermissionPresets twice in a row; it passes with
-every binary raced, or none).
+included), and the end-to-end suite when the Rust programs (工单 #320), the
+suite or a file it reads is changed. When in doubt it runs more, never less.
 
 It prints what it chose and why, and writes for the workflow, in
 $GITHUB_OUTPUT: mode (full, selective, docs), unit (packages, or empty),
-e2e (true/false), race (AIDE_E2E_RACE: 1, or empty for none), rust
-(true/false: whether the Rust relay's image is built, 工单 #320);
+e2e (true/false), rust (true/false: whether the Rust relay's image is built);
 and the same report to $GITHUB_STEP_SUMMARY.
 """
 
@@ -46,15 +38,13 @@ DOCS_PREFIXES = ("docs/", "assets/")
 DOCS_FILES = {"LICENSE"}
 ANDROID_PREFIXES = ("apps/android/",)  # android.yml builds and tests it
 # Read by the end-to-end suite (the desktop app, the DSH bridge), not by
-# Go's unit tests: the suite runs, without race on their account.
+# Go's unit tests.
 E2E_READS_PREFIXES = ("apps/", "packages/")
 E2E_READS_FILES = {"package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml",
                    "tsconfig.base.json"}
-# The binaries e2e/harness_test.go builds (AIDE_E2E_RACE=1 races them all).
-BINARIES = ["./cmd/aide-relay", "./cmd/aided", "./cmd/aide",
-            "./internal/provider/acp/fakeacp", "./bench/fakecodex"]
 UNIT_ROOTS = ("cmd/", "internal/", "pkg/")  # make test's packages
-# The Rust components (工单 #320): the rust job tests them. Of them,
+# The Rust components (工单 #320): the rust job tests them, and the
+# end-to-end suite runs the aide-relay, aided and aide they make. Of them,
 # pkg/identity's tests read the golden samples and the Unicode tables.
 RUST_PREFIX = "rust/"
 RUST_READ_BY_IDENTITY = ("rust/crates/aide-identity/tests/golden/", "rust/crates/aide-base/src/unicode_tables.rs")
@@ -144,11 +134,11 @@ def choose(files, mod, dirs):
 
     if full:
         report += ["Everything runs, for:"] + ["  " + x for x in full]
-        return "full", None, True, "1", True, report
+        return "full", None, True, True, report
     if not (changed or tests_only or e2e_reads or e2e_code or rust):
         report += ["Only docs or the Android app changed: the Go tests and the end-to-end suite are skipped."]
         report += ["  " + f for f in quiet]
-        return "docs", [], False, "", False, report
+        return "docs", [], False, False, report
 
     changed_ip = {dirs[d] for d in changed}
     tests_ip = {dirs[d] for d in tests_only}
@@ -156,14 +146,8 @@ def choose(files, mod, dirs):
     graph = deps(mod, unit_all, test=True)
     unit = sorted(p for p in unit_all if graph.get(p, {p}) & changed_ip or p in tests_ip)
 
-    bins = deps(mod, BINARIES, test=False)
-    e2e_pkg = deps(mod, ["./e2e"], test=True)
-    names = {b: b.rsplit("/", 1)[1] for b in BINARIES}
-    race = [names[b] for b in BINARIES if bins.get(mod + b[1:], set()) & changed_ip]
-    e2e_deps = set().union(*bins.values(), *e2e_pkg.values())
-    e2e = bool(e2e_code or e2e_reads or e2e_deps & changed_ip)
-    if e2e_code:
-        race = list(names.values())  # the harness itself changed: all of them
+    e2e_deps = set().union(*deps(mod, ["./e2e"], test=True).values())
+    e2e = bool(e2e_code or e2e_reads or rust or e2e_deps & changed_ip)
 
     report.append("Packages changed: " + (", ".join(sorted(changed)) or "none"))
     if tests_only:
@@ -175,16 +159,12 @@ def choose(files, mod, dirs):
     if quiet:
         report.append("Not read by this line (docs, Android): " + ", ".join(quiet))
     if rust:
-        report.append("The Rust components changed (the rust job, and their image is built): %d files" % len(rust))
+        report.append("The Rust components changed (the rust job, their image is built, and the end-to-end suite runs): %d files" % len(rust))
     skipped = [p for p in unit_all if p not in unit]
     report.append("Unit tests run (%d): %s" % (len(unit), " ".join(p[len(mod) + 1:] for p in unit) or "none"))
     report.append("Unit tests skipped (%d): %s" % (len(skipped), " ".join(p[len(mod) + 1:] for p in skipped) or "none"))
-    report.append("End-to-end suite: " + ("runs, every shard" if e2e else "skipped (no binary it builds, no file it reads, changed)"))
-    if e2e:
-        report.append("Race detector: " + ("on every binary (the changes reach %s)" % ", ".join(race) if race
-                      else "off (no binary's code changed); main's push and the daily run race them all"))
-    race_env = "1" if race else ""
-    return "selective", unit, e2e, race_env, bool(rust), report
+    report.append("End-to-end suite: " + ("runs, every shard" if e2e else "skipped (no program it runs, no file it reads, changed)"))
+    return "selective", unit, e2e, bool(rust), report
 
 
 def main():
@@ -195,11 +175,11 @@ def main():
 
     mod = module()
     if a.event != "pull_request":
-        mode, unit, e2e, race, rust = "full", None, True, "1", True
-        report = ["%s: everything runs, the race detector on every binary." % a.event]
+        mode, unit, e2e, rust = "full", None, True, True
+        report = ["%s: everything runs." % a.event]
     else:
         files = run("git", "diff", "--name-only", "--no-renames", a.base + "...HEAD").split()
-        mode, unit, e2e, race, rust, report = choose(files, mod, packages(mod))
+        mode, unit, e2e, rust, report = choose(files, mod, packages(mod))
         report.insert(0, "Files changed against %s: %d" % (a.base, len(files)))
 
     unit_out = "./cmd/... ./internal/... ./pkg/..." if unit is None else " ".join(unit)
@@ -207,7 +187,7 @@ def main():
     print("\n".join(report))
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as o:
-            o.write("mode=%s\nunit=%s\ne2e=%s\nrace=%s\nrust=%s\n" % (mode, unit_out, "true" if e2e else "false", race, "true" if rust else "false"))
+            o.write("mode=%s\nunit=%s\ne2e=%s\nrust=%s\n" % (mode, unit_out, "true" if e2e else "false", "true" if rust else "false"))
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as o:
             o.write("### What this run tests (scripts/ci_select.py)\n```\n" + "\n".join(report) + "\n```\n")

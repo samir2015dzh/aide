@@ -137,7 +137,7 @@ docker run -d --name aide-relay --restart unless-stopped \
 docker logs aide-relay
 ```
 
-已有 Nginx / Caddy / Cloudflare Tunnel 占了 443、不用 Docker 想跑纯二进制 + systemd，或想试用 Rust 版中继（不含 MCP 网关），看 [自建中继服务器详解 →](docs/relay-server.md)。
+已有 Nginx / Caddy / Cloudflare Tunnel 占了 443、不用 Docker 想跑纯二进制 + systemd，或需要退回 Go 版中继，看 [自建中继服务器详解 →](docs/relay-server.md)。
 
 ### 2. 装上桌面端或手机端
 
@@ -207,7 +207,7 @@ Aide 是给单人自托管机队设计的，有哪些保障、边界在哪，直
 
 ## 更多文档与开发
 
-- **部署与运维**：[交给 Agent 自动部署](docs/deploy-prompts.md) · [自建中继详解](docs/relay-server.md) · [Rust 版中继（试用）](docs/rust-relay.md) · [命令速查](docs/commands.md) · [自动更新与回滚](docs/machine-updates.md) · [CLI 输出规范](docs/cli-output.md) · [从 Hermesh 迁移](docs/aide-rename.md)
+- **部署与运维**：[交给 Agent 自动部署](docs/deploy-prompts.md) · [自建中继详解](docs/relay-server.md) · [Rust 版中继与退回 Go 版](docs/rust-relay.md) · [命令速查](docs/commands.md) · [自动更新与回滚](docs/machine-updates.md) · [CLI 输出规范](docs/cli-output.md) · [从 Hermesh 迁移](docs/aide-rename.md)
 - **源码与平台**：[本地构建与发版](docs/development.md) · [技术设计总览](docs/technical-design.md) · [Windows 平台说明](docs/windows.md) · [品牌视觉源文件](assets/brand)
 
 > 图标叫**「副官星」**：中间的实点是你，外圈是你的轨道，缺口里那颗小星是你的副官——绕着你转，随时替你传令。

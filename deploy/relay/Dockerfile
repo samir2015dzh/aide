@@ -3,17 +3,31 @@
 #     -v aide-relay:/data -e AIDE_RELAY_DOMAIN=relay.example.com -e AIDE_RELAY_MCP=1 \
 #     ghcr.io/samir2015dzh/aide-relay
 # Without AIDE_RELAY_DOMAIN it serves plain HTTP on :8080, for a proxy
-# that serves HTTPS (then set AIDE_RELAY_PUBLIC_URL). Each AIDE_ variable
-# is read as AIDE_ too, as containers from before the rename set it.
-# Built on the build platform for each target (linux/amd64, linux/arm64).
-FROM --platform=$BUILDPLATFORM golang:1.27.5 AS build
-ARG TARGETOS TARGETARCH
-WORKDIR /src
-COPY go.mod go.sum ./
-RUN go mod download
-COPY . .
-RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -w" -o /out/bin/aide-relay ./cmd/aide-relay \
-  && mkdir /out/data
+# that serves HTTPS (then set AIDE_RELAY_PUBLIC_URL). In Rust (工单 #320,
+# rust/crates/aide-relay); Dockerfile.golang is the Go one it replaces.
+# The volume a Go relay kept opens as it is, and the Go image opens it again
+# after (no migration either way). Built on the build platform for each
+# target (linux/amd64, linux/arm64): static musl binaries, cross-compiled
+# with zig, no emulation.
+FROM --platform=$BUILDPLATFORM rust:1.97-bookworm AS build
+ARG BUILDARCH TARGETARCH
+ARG ZIG=0.17.1
+ARG ZIG_SHA256_amd64=3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a
+ARG ZIG_SHA256_arm64=a1546d5646eb184437918d6635ca6b762a0e889eac09cef720ee7a1ed3fe7795
+RUN set -eu; \
+  case "$BUILDARCH" in amd64) za=x86_64 sum=$ZIG_SHA256_amd64 ;; arm64) za=aarch64 sum=$ZIG_SHA256_arm64 ;; *) echo "build platform $BUILDARCH" >&2; exit 1 ;; esac; \
+  curl -fsSL -o /tmp/zig.tar.xz "https://ziglang.org/download/$ZIG/zig-$za-linux-$ZIG.tar.xz"; \
+  echo "$sum  /tmp/zig.tar.xz" | sha256sum -c -; \
+  mkdir /opt/zig && tar -xJf /tmp/zig.tar.xz -C /opt/zig --strip-components=1 && rm /tmp/zig.tar.xz; \
+  cargo install --locked cargo-zigbuild@0.25.1; \
+  rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl
+ENV PATH=/opt/zig:$PATH
+WORKDIR /src/rust
+COPY rust/ ./
+RUN set -eu; \
+  case "$TARGETARCH" in amd64) t=x86_64-unknown-linux-musl ;; arm64) t=aarch64-unknown-linux-musl ;; *) echo "target $TARGETARCH" >&2; exit 1 ;; esac; \
+  cargo zigbuild --release --locked -p aide-relay --target "$t"; \
+  mkdir -p /out/bin /out/data && cp "target/$t/release/aide-relay" /out/bin/
 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/bin/ /usr/local/bin/

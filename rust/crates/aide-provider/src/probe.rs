@@ -6,8 +6,6 @@ use std::time::Instant;
 
 use regex::Regex;
 
-use crate::proc::file_exists;
-
 /// `Problem`: why an agent is not available: not found, or found but
 /// unable to run, and why (Info::detail says what was printed).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -159,7 +157,12 @@ fn first_line(printed: &str, err: &crate::Error) -> String {
 
 /// `Exists`: bin is a path to a file.
 pub fn exists(bin: &str) -> bool {
-    !bin.is_empty() && file_exists(bin)
+    // On Windows a program named without its extension exists too.
+    #[cfg(windows)]
+    let there = !crate::shim::executable(bin).is_empty();
+    #[cfg(not(windows))]
+    let there = crate::proc::file_exists(bin);
+    !bin.is_empty() && there
 }
 
 /// `AppWithoutCLI`: the first of apps (bundle names) installed in

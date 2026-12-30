@@ -5,7 +5,10 @@
 // session.v4.jsonl), a prompt is also written there as DSH writes a user
 // message, its request id as the source's rpcId, and what a prompt set
 // first (the session's model, its permission preset) is appended to
-// FAKE_DSH_LOG + ".actions", one JSON per line. The tools the plugin
+// FAKE_DSH_LOG + ".actions", one JSON per line. While the file FAKE_DSH_LOG +
+// ".busy" is there, a turn runs in that session: prompts wait in its inbox, as
+// DSH keeps them, and are written once the file is gone (the turn ended); a
+// turn stopped removes the file and leaves them waiting, until resumeQueue. The tools the plugin
 // registers are kept as DSH's registry keeps them; a line {"call": {tool,
 // sessionId, args}} on stdin runs one as that session's model would call it,
 // and prints {"toolResult"} or {"toolError": {code, message}}. Ends
@@ -18,8 +21,8 @@
 // DSH_HOME/sessions/*/<id>/session.v4.jsonl (uncompressed), as DSH's session
 // store lists what another DSH process wrote. A session placed prints
 // {"workspaceAttached": {sessionId, path, title}}.
-import { appendFileSync, existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
-import { basename, join } from "node:path";
+import { appendFileSync, existsSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 const [entry] = process.argv.slice(2);
 // Before the plugin loads (TypeScript, stripped by Node): a test that waits
@@ -27,14 +30,33 @@ const [entry] = process.argv.slice(2);
 process.stdout.write(JSON.stringify({ node: process.version }) + "\n");
 const mod = await import(pathToFileURL(entry).href); // a Windows path (D:\...) is no module URL
 const log = process.env.FAKE_DSH_LOG;
-const record = (req) => {
+const append = (type, data, more) => {
   if (!log) return;
   const seqs = readFileSync(log, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l).seq).filter((s) => typeof s === "number");
   const seq = seqs.length ? Math.max(...seqs) + 1 : 0;
-  const ev = { type: "user/message", seq, time: Date.now(), surfaceOp: "append",
-    data: { id: req.requestId, role: "user", content: req.content, source: { kind: "user", rpcId: req.requestId } } };
-  appendFileSync(log, JSON.stringify(ev) + "\n");
+  appendFileSync(log, JSON.stringify({ type, seq, time: Date.now(), ...more, data }) + "\n");
 };
+const message = (req) => ({ id: req.requestId, role: "user", content: req.content, source: { kind: "user", rpcId: req.requestId } });
+const record = (m) => append("user/message", m, { surfaceOp: "append" });
+// The session FAKE_DSH_LOG is of, and the turn a test has run in it.
+const owned = log && basename(dirname(log));
+const busyFile = `${log}.busy`;
+const busy = () => !!log && existsSync(busyFile);
+const inbox = { nextTurn: [], nextStep: [] };
+let turn = 100;
+let running = false;
+let held = false; // stopped: what waits stays
+const drain = () => {
+  for (const m of [...inbox.nextStep.splice(0), ...inbox.nextTurn.splice(0)]) record(m);
+};
+const step = () => {
+  if (busy() !== running) {
+    running = !running;
+    append(running ? "turn/start" : "turn/end", running ? { turn: ++turn } : { turn, reason: held ? { kind: "aborted", reason: { kind: "user" } } : { kind: "completed" } });
+  }
+  if (!running && !held) drain();
+};
+if (log) setInterval(step, 100).unref();
 const out = (o) => process.stdout.write(JSON.stringify(o) + "\n");
 const act = (o) => {
   out(o);
@@ -44,7 +66,20 @@ const live = new Set(["s_live"]);
 // Every session's model and permission preset, as DSH's projections would tell them.
 const model = new Map();
 const permission = new Map();
-const agentOf = (id) => ({ id, status: live.has(id) ? "running" : "idle", session: { id }, cancel: (r) => out({ cancel: id, reason: r }) });
+const agentOf = (id) => ({
+  id,
+  status: live.has(id) || (id === owned && busy()) ? "running" : "idle",
+  session: { id },
+  ...(id === owned && { inbox }),
+  cancel: (r, options) => {
+    out({ cancel: id, reason: r });
+    if (id !== owned || !busy()) return;
+    held = true;
+    if (!options?.keepInbox) inbox.nextTurn.length = inbox.nextStep.length = 0;
+    rmSync(busyFile);
+    step();
+  },
+});
 const tools = new Map();
 const sessionsDir = join(process.env.DSH_HOME ?? "", "sessions");
 const written = () =>
@@ -112,8 +147,25 @@ const services = {
   sessionController: {
     prompt: async (req, signal) => {
       if (req.content[0]?.text === "hang") return new Promise(() => {}); // DSH that never takes it
-      record(req);
+      held = false; // a message wakes a stopped session, which goes on with what waits
+      if (req.sessionId === owned && busy()) inbox[req.mode === "steer" ? "nextStep" : "nextTurn"].push(message(req));
+      else record(message(req));
       out({ prompt: req, signal: signal instanceof AbortSignal });
+    },
+    updateQueue: async ({ sessionId, itemId, action }) => {
+      const at = Object.values(inbox).find((q) => q.some((m) => m.id === itemId));
+      if (sessionId !== owned || !at) throw Object.assign(new Error("no such item"), { code: "session/queue-item-not-found" });
+      const i = at.findIndex((m) => m.id === itemId);
+      if (action.kind === "edit") at[i] = { ...at[i], content: action.content };
+      else {
+        const [m] = at.splice(i, 1);
+        if (action.kind === "steer") inbox.nextStep.push(m);
+      }
+      act({ updateQueue: action.kind });
+    },
+    resumeQueue: async () => {
+      held = false;
+      step();
     },
     resolveAgent: async (id) => ({ agent: agentOf(id) }),
     list: async () => ({ items: written().map((s) => ({ sessionId: s.id, updatedAt: s.header.createdAt ?? 0, running: false })) }),
@@ -122,7 +174,7 @@ const services = {
       act({ selectModel: req });
     },
   },
-  agents: { get: (id) => (live.has(id) ? agentOf(id) : undefined) },
+  agents: { get: (id) => (live.has(id) || (id === owned && (busy() || inbox.nextTurn.length + inbox.nextStep.length > 0)) ? agentOf(id) : undefined) },
   sessions: { flush: async () => out({ flush: true }) },
   llm: {
     listProviders: () => [{ id: "deepseek", name: "DeepSeek" }],

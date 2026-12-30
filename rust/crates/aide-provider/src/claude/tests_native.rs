@@ -274,7 +274,7 @@ fn claude_sessions_msix_redirected_layout() {
     write_transcript(config.path(), "x", "c2", &conversation_lines()[..1]);
 
     let found = places_for(&[format!("APPDATA={}", s(app_data.path())), format!("LOCALAPPDATA={}", s(local.path()))]);
-    assert_eq!(found.indexes, [s(&idx)]);
+    assert_eq!(found.indexes.iter().map(PathBuf::from).collect::<Vec<_>>(), [idx]);
     assert_eq!(found.config, s(&PathBuf::from(UserDirs::from_env().home).join(".claude")));
     let p = Places { indexes: found.indexes, config: s(config.path()) };
     assert_eq!(listed_claude(&p, None), "local_1 | 整理笔记 |  | true |  | \nlocal_2 | 无 origin |  | false |  | ");

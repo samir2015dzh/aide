@@ -53,9 +53,8 @@ fn write_file(path: &str, body: &str) {
 }
 
 fn exec_file(path: &str, body: &str) {
-    use std::os::unix::fs::PermissionsExt;
-    write_file(path, body);
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::create_dir_all(Path::new(path).parent().unwrap()).unwrap();
+    crate::conformance::write_program(path, body);
 }
 
 /// `TestAppVersion` (工单 #225): an app's version is its own

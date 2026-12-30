@@ -166,7 +166,9 @@ impl Provider {
         if !home.is_empty() {
             env.push(format!("{HOME_VAR}={home}"));
         }
-        Some(LoginCommand { bin, args: vec!["auth".into(), "login".into()], env })
+        let args = vec!["auth".into(), "login".into()];
+        let (bin, args) = crate::proc::startable(&bin, &args).unwrap_or((bin, args));
+        Some(LoginCommand { bin, args, env })
     }
 
     /// `Logout`: Claude Code's own sign-out, `claude auth logout`

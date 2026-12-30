@@ -4,7 +4,7 @@
 //! let in only by the grant it presents (checkGrant, M1.3).
 
 use std::collections::HashMap;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::SystemTime;
 
 use aide_identity::pb::Grant;
 use aide_proto::aide::relay::v1::MachineGrants;
@@ -72,11 +72,7 @@ pub(crate) fn grant_problem(c: &Core, machine_id: &str, g: &Grant) -> Option<&'s
         return Some("grant superseded by a newer version");
     }
     if let Some(e) = g.expires_at.as_option() {
-        let exp = if e.seconds >= 0 {
-            UNIX_EPOCH + Duration::new(e.seconds as u64, e.nanos.max(0) as u32)
-        } else {
-            UNIX_EPOCH - Duration::from_secs(e.seconds.unsigned_abs()) + Duration::from_nanos(e.nanos.max(0) as u64)
-        };
+        let exp = aide_base::unixtime::from_unix(e.seconds, e.nanos.max(0) as u32);
         if SystemTime::now() > exp + aide_identity::CLOCK_SKEW {
             return Some("grant expired");
         }

@@ -111,15 +111,17 @@ fn checkpointer_does_not_back_off_on_same_frame_count_cycle() {
     )
     .unwrap();
     rx.recv_timeout(Duration::from_secs(5)).expect("timed out waiting for initial checkpoint");
-    for i in 0..6 {
+    for i in 0..9 {
         db.execute("INSERT INTO t VALUES (?)", [i]).unwrap();
         rx.recv_timeout(Duration::from_secs(5)).unwrap_or_else(|_| panic!("no checkpoint after write {i}"));
     }
-    let ev = ev.lock().unwrap();
-    let (a, b) = (ev[ev.len() - 2], ev[ev.len() - 1]);
-    let last_wait = (b.0 - b.1).saturating_duration_since(a.0);
-    assert!(last_wait <= Duration::from_millis(250), "backed off despite writes: last wait {last_wait:?}");
-    drop(ev);
+    let ev = ev.lock().unwrap().clone();
+    // The shortest of the last three: a wait is never shorter than it was
+    // set to, so after a false back-off all three are long (0.8 s and on),
+    // while one alone may be, on a machine that stalled.
+    let waits: Vec<Duration> =
+        ev[ev.len() - 4..].windows(2).map(|w| (w[1].0 - w[1].1).saturating_duration_since(w[0].0)).collect();
+    assert!(waits.iter().min() <= Some(&Duration::from_millis(250)), "backed off despite writes: last waits {waits:?}");
     c.close();
 }
 

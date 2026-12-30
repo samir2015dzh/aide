@@ -189,6 +189,43 @@ dependencies = [
 ]
 
 [[package]]
+name = "aide-e2e"
+version = "0.0.0"
+dependencies = [
+ "aide-base",
+ "aide-cli",
+ "aide-local",
+ "aide-peer",
+ "aide-proto",
+ "aide-session",
+ "base64 0.22.1",
+ "buffa-types",
+ "connectrpc",
+ "getrandom 0.3.4",
+ "http",
+ "libc",
+ "regex",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "aide-fakes"
+version = "0.0.0"
+dependencies = [
+ "aide-base",
+ "base64 0.22.1",
+ "ruzstd",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "yaml-rust2",
+]
+
+[[package]]
 name = "aide-identity"
 version = "0.0.0"
 dependencies = [
@@ -393,6 +430,7 @@ dependencies = [
  "rcgen",
  "rustls",
  "serde_json",
+ "socket2",
  "time",
  "tokio",
  "tokio-rustls",

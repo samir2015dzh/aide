@@ -308,6 +308,8 @@ impl Machine {
         c.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
         #[cfg(unix)]
         c.process_group(0);
+        #[cfg(windows)]
+        c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: aided has no console to share
         let mut child = c
             .spawn()
             .map_err(|e| cerr(ErrorCode::FailedPrecondition, format!("could not start Claude Code's sign-in: {e}")))?;

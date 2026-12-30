@@ -229,6 +229,18 @@ pub fn join(elems: &[&str]) -> String {
     clean(&b)
 }
 
+/// `stripWindowsDevicePrefix`: a path without its \??\ or \\?\ prefix,
+/// UNC ones as \\host\share.
+pub fn strip_device_prefix(p: &str) -> String {
+    for unc in [r"\??\UNC\", r"\\?\UNC\"] {
+        if let Some(rest) = p.strip_prefix(unc) {
+            return format!(r"\\{rest}");
+        }
+    }
+    let p = p.strip_prefix(r"\??\").unwrap_or(p);
+    p.strip_prefix(r"\\?\").unwrap_or(p).to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

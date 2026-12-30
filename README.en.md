@@ -82,7 +82,7 @@ Before running changes, check README.en.md / README.md in the repo for exact fla
 - Stages to run: [1 = deploy relay server / 2 = enroll this computer as an execution machine / 3 = set up the aide CLI for this agent / all stages in order]
 
 Follow these rules strictly:
-1. Stage 1 (Relay server): verify DNS resolution, ports 80/443, and Docker availability. Fetch the latest release tag via `https://github.com/samir2015dzh/aide/releases/latest/download/version` and build `deploy/relay/Dockerfile` from `v$TAG` (or, without Docker, download `aide-relay-linux-amd64` / `arm64`, verify `checksums.txt.sig` against `scripts/release-pubkey.pem`, and install a systemd service), persisting `/data` and enabling `AIDE_RELAY_MCP=1`. If ports 80/443 are already used by Nginx/Caddy, run on `127.0.0.1:8080` with `AIDE_RELAY_PUBLIC_URL=https://<domain>` and configure HTTP/1.1 WebSocket Upgrade passthrough. Print `setup-code` and `mcp-url`, then pause until I finish "Set Up a New Server" in the Aide app to create my account and password.
+1. Stage 1 (Relay server): verify DNS resolution, ports 80/443, and Docker availability. Fetch the latest release tag via `https://github.com/samir2015dzh/aide/releases/latest/download/version` and pull its image `ghcr.io/samir2015dzh/aide-relay:v$TAG` (or, without Docker, download `aide-relay-linux-amd64` / `arm64`, verify `checksums.txt.sig` against `scripts/release-pubkey.pem`, and install a systemd service), persisting `/data` and enabling `AIDE_RELAY_MCP=1`. If ports 80/443 are already used by Nginx/Caddy, run on `127.0.0.1:8080` with `AIDE_RELAY_PUBLIC_URL=https://<domain>` and configure HTTP/1.1 WebSocket Upgrade passthrough. Print `setup-code` and `mcp-url`, then pause until I finish "Set Up a New Server" in the Aide app to create my account and password.
 2. Stage 2 (Execution machine) & Stage 3 (CLI): always pass credentials non-interactively via environment variables or `--password-stdin` (never place plaintext passwords on command-line arguments, and unset password variables right after use).
 3. Verify every stage with built-in health checks (HTTPS check + container/systemd status on the server, `aided doctor` and `aided status` on machines, `aide auth status` and `aide project list` for the CLI) and report the summary.
 ```
@@ -98,7 +98,7 @@ Execute and verify the following steps:
 1. Preflight: check CPU architecture (amd64/arm64), verify `[relay.example.com]` resolves to this server's public IP, and inspect firewall rules plus whether ports 80 and 443 are free.
 2. Install matching the latest GitHub Release:
    - Query `TAG=$(curl -fsSL https://github.com/samir2015dzh/aide/releases/latest/download/version)`.
-   - If Docker is available (recommended): shallow-clone `https://github.com/samir2015dzh/aide.git` at tag `v$TAG` to a temporary directory, build `docker build -t aide-relay:v$TAG -t aide-relay:latest -f deploy/relay/Dockerfile .`, and remove the temporary clone.
+   - If Docker is available (recommended): `docker pull ghcr.io/samir2015dzh/aide-relay:v$TAG`, then `docker tag ghcr.io/samir2015dzh/aide-relay:v$TAG aide-relay:latest`. Only if it cannot be pulled, build it: shallow-clone `https://github.com/samir2015dzh/aide.git` at tag `v$TAG` to a temporary directory, run `docker build -t aide-relay:v$TAG -t aide-relay:latest -f deploy/relay/Dockerfile .` (it compiles Rust: slow, and it may run out of memory on a small server), and remove the temporary clone.
      - If ports 80 and 443 are free: run container `aide-relay` with `--restart unless-stopped -p 80:80 -p 443:443 -v aide-relay:/data -e AIDE_RELAY_DOMAIN=[relay.example.com] -e AIDE_RELAY_MCP=1` (automatic Let's Encrypt TLS).
      - If Nginx or Caddy already owns 80/443: run with `-p 127.0.0.1:8080:8080 -v aide-relay:/data -e AIDE_RELAY_PUBLIC_URL=https://[relay.example.com] -e AIDE_RELAY_MCP=1`, and configure the reverse proxy with HTTP/1.1 `Upgrade` / `Connection` headers and long read/send timeouts.
    - If Docker is not installed: download `aide-relay-linux-amd64` (or `arm64`), `checksums.txt`, and `checksums.txt.sig` from `https://github.com/samir2015dzh/aide/releases/download/v$TAG/` plus `scripts/release-pubkey.pem` from the repo, verify the ECDSA signature with `openssl dgst -sha256 -verify` and SHA-256 hash, install to `/usr/local/bin/aide-relay`, create `/var/lib/aide-relay` (mode 0700), and enable a `systemd` service (`aide-relay.service`) with `--mcp`.
@@ -222,12 +222,10 @@ Choose the matching path for this environment:
 Every owner runs their own `aide-relay` server (see [Run Your Own Relay Server](#run-your-own-relay-server) below for reverse-proxy and non-Docker setups):
 
 ```bash
-# Build from the latest release tag so server & client RPC protocols match exactly
-# (or pull ghcr.io/samir2015dzh/aide-relay when up to date)
+# The latest release's image, so server & client RPC protocols match exactly
 TAG=$(curl -fsSL https://github.com/samir2015dzh/aide/releases/latest/download/version)
-git clone --depth 1 --branch "v$TAG" https://github.com/samir2015dzh/aide.git /tmp/aide-src
-docker build -t aide-relay:latest -f /tmp/aide-src/deploy/relay/Dockerfile /tmp/aide-src
-rm -rf /tmp/aide-src
+docker pull ghcr.io/samir2015dzh/aide-relay:v$TAG
+docker tag ghcr.io/samir2015dzh/aide-relay:v$TAG aide-relay:latest
 
 docker run -d --name aide-relay --restart unless-stopped \
   -p 80:80 -p 443:443 -v aide-relay:/data \
@@ -322,7 +320,7 @@ docker run -d --name aide-relay --restart unless-stopped \
   ghcr.io/samir2015dzh/aide-relay
 ```
 
-> **Version alignment**: update the server, machines, and apps together. Every release publishes its multi-arch container image `ghcr.io/samir2015dzh/aide-relay:v<version>` on GHCR and updates `:latest` on promotion; you can also build `deploy/relay/Dockerfile` from the release tag or run the signed `aide-relay-linux-*` release binary.
+> **Version alignment**: update the server, machines, and apps together. Every release publishes its multi-arch container image `ghcr.io/samir2015dzh/aide-relay:v<version>` on GHCR and updates `:latest` on promotion; you can also build `deploy/relay/Dockerfile` from the release tag (it compiles Rust, which takes memory and time) or run the signed `aide-relay-linux-*` release binary. From v0.2.42 the relay is the Rust one; the Go one is pushed beside it as `:v<version>-go`, to go back to ([docs/rust-relay.md](docs/rust-relay.md)).
 
 ### Option B: Behind Nginx, Caddy, or Cloudflare Tunnel
 

@@ -11,10 +11,8 @@ fn environ() -> Vec<String> {
 
 #[cfg(unix)]
 fn script(dir: &std::path::Path, name: &str, body: &str) -> String {
-    use std::os::unix::fs::PermissionsExt;
     let p = dir.join(name);
-    std::fs::write(&p, body).unwrap();
-    std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+    crate::conformance::write_program(&p, body);
     p.to_str().unwrap().to_string()
 }
 

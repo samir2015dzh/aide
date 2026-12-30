@@ -60,7 +60,7 @@ pub(super) fn tmp() -> tempfile::TempDir {
 
 /// A folder's path with its links resolved (Go's EvalSymlinks).
 pub(super) fn real(d: &tempfile::TempDir) -> String {
-    std::fs::canonicalize(d.path()).expect("canonicalize").to_string_lossy().into_owned()
+    aide_base::paths::real(d.path()).expect("canonicalize").to_string_lossy().into_owned()
 }
 
 /// `recorder`: a gate that records what it decides.
@@ -1179,10 +1179,8 @@ async fn discover_by_handshake() {
 
     let dir = tmp();
     let script = |name: &str, body: &str| {
-        use std::os::unix::fs::PermissionsExt;
         let path = format!("{}/{name}", real(&dir));
-        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        crate::conformance::write_program(&path, &format!("#!/bin/sh\n{body}\n"));
         path
     };
     let broken = Provider {
@@ -1512,7 +1510,6 @@ async fn handshake_auth() {
 /// `TestHandshakeFails`.
 #[tokio::test]
 async fn handshake_fails() {
-    use std::os::unix::fs::PermissionsExt;
     let path = tmp();
     let p = Provider::new(
         Agent { name: "mine".into(), command: "aide-no-such-agent".into(), custom: true, ..Default::default() },
@@ -1526,8 +1523,7 @@ async fn handshake_fails() {
     let bin = tmp();
     let mk = |name: &str, body: &str| {
         let path = format!("{}/{name}", real(&bin));
-        std::fs::write(&path, body).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        crate::conformance::write_program(&path, body);
         path
     };
     let quits = mk("quits", "#!/bin/sh\necho 'unknown option: --acp' >&2\nexit 2\n");
@@ -1880,7 +1876,6 @@ async fn pl03_events_kept_when_agent_exits_before_read() {
 /// write is stuck, and its process goes.
 #[tokio::test]
 async fn p01_start_ends_while_write_stuck() {
-    use std::os::unix::fs::PermissionsExt;
     let d = tmp();
     let dir = real(&d);
     let bin = format!("{dir}/agent");
@@ -1889,8 +1884,7 @@ async fn p01_start_ends_while_write_stuck() {
         + "\nread l\n"
         + r#"echo '{"jsonrpc":"2.0","id":2,"result":{"sessionId":"s1"}}'"#
         + "\nexec sleep 1000\n";
-    std::fs::write(&bin, script).unwrap();
-    std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+    crate::conformance::write_program(&bin, &script);
     let p = Provider {
         agent: Agent { name: "fake".into(), command: "fake".into(), ..Default::default() },
         binary: bin,

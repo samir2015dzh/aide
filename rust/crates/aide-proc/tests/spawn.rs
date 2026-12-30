@@ -38,7 +38,7 @@ impl TempDir {
     fn new(name: &str) -> TempDir {
         let p = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("aide-proc-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&p).unwrap();
-        TempDir(p.canonicalize().unwrap())
+        TempDir(aide_base::paths::real(&p).unwrap())
     }
 }
 

@@ -406,7 +406,7 @@ async fn dir_refuses_the_app() {
     // The Windows app's programs, in the folder install.ps1 uses.
     let bin = programs_at("0.1.0");
     let mut up = r.at(d.path(), bin.path(), "0.1.0");
-    assert_eq!(up.dir().unwrap(), bin.path().canonicalize().unwrap());
+    assert_eq!(up.dir().unwrap(), aide_base::paths::real(bin.path()).unwrap());
     up.build.local_app_data = Some(d.path().into());
     up.dir().unwrap();
     std::fs::create_dir_all(d.path().join("AideApp")).unwrap();

@@ -52,9 +52,46 @@ export function bridgeView(b: Pick<DSHBridge, "state" | "version" | "detail"> & 
  * Aide brings one that takes them (0.8.0 on); else that Aide itself, which would drop them without a word.
  */
 export function dshFilesNeed(b: Pick<DSHBridge, "latestVersion" | "attachments">): "" | "plugin" | "machine" {
-  if (b.attachments) return "";
-  const [major, minor] = b.latestVersion.split(".").map(Number);
-  return major > 0 || minor >= 8 ? "plugin" : "machine";
+  return b.attachments ? "" : brings(b.latestVersion, 8);
+}
+
+/** The same for steering a message into the turn that runs and for changing what waits: plugin 0.10.0 on. */
+export function dshQueueNeed(b: Pick<DSHBridge, "latestVersion" | "queue">): "" | "plugin" | "machine" {
+  return b.queue ? "" : brings(b.latestVersion, 10);
+}
+
+const brings = (latest: string, wants: number): "plugin" | "machine" => {
+  const [major, minor] = latest.split(".").map(Number);
+  return major > 0 || minor >= wants ? "plugin" : "machine";
+};
+
+// What the session has not taken yet: DSH's queue of it, and before DSH shows it anywhere, the message just sent.
+
+/** A message just sent from here: after, the last event shown then; inQueue: DSH's queue has had it. */
+export type JustSent = { requestId: string; text: string; files: number; steered: boolean; after: bigint; inQueue: boolean };
+
+type Written = { seq: bigint; kind: { case?: string; value?: unknown } };
+type UserWords = { text: string; from: string; clientMessageIds: string[] };
+
+/** Whether the transcript has the message: by its id, or from a machine that does not give one, by its words since. */
+const written = (events: readonly Written[], requestId: string, just?: JustSent): boolean =>
+  events.some((e) => {
+    if (e.kind.case !== "userMessage") return false;
+    const m = e.kind.value as UserWords;
+    if (m.clientMessageIds.length > 0) return m.clientMessageIds.includes(requestId);
+    return just !== undefined && e.seq > just.after && m.from === "owner" && m.text.trim() === just.text.trim();
+  });
+
+/** The queue without what the transcript already has: DSH writes a message as it takes it up. */
+export function dshWaiting<T extends { requestId: string }>(events: readonly Written[], queue: readonly T[]): T[] {
+  return queue.filter((q) => q.requestId === "" || !written(events, q.requestId));
+}
+
+/** The message just sent, while nothing else shows it: not the transcript, and not the queue, which it left if it was there. */
+export function dshJustSent(events: readonly Written[], queue: readonly { requestId: string }[], just: JustSent | undefined): JustSent | undefined {
+  if (!just || written(events, just.requestId, just)) return undefined;
+  const queued = queue.some((q) => q.requestId === just.requestId);
+  return queued ? { ...just, inQueue: true } : just.inQueue ? undefined : just;
 }
 
 // DSH's models in the takeover composer (工单 #226): one choice a model, named provider first (工单 #117: the machine

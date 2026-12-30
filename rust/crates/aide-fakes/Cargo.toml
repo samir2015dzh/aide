@@ -1,0 +1,19 @@
+[package]
+name = "aide-fakes"
+description = "Scripted stand-ins of the coding agents Aide drives, for its tests (工单 #320 S4): fakeacp, fakeclaude and fakecodex"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+aide-base = { path = "../aide-base" }
+base64 = "0.22"
+ruzstd = "0.9.1"
+serde_json = { workspace = true, features = ["raw_value"] }
+sha2 = "0.10"
+yaml-rust2 = "0.10"
+
+[dev-dependencies]
+tempfile = "3"

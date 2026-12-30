@@ -52,7 +52,7 @@ libc = "0.2"
 
 [dev-dependencies]
 async-trait = "0.1.95"
-aide-provider = { path = "../aide-provider", features = ["codex", "fake"] }
+aide-provider = { path = "../aide-provider", features = ["codex", "fake", "testkit"] }
 tempfile = "3.27.0"
 zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2"] }
 tokio = { version = "1", features = ["full"] }

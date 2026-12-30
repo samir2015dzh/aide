@@ -22,10 +22,8 @@ fn s(p: &Path) -> String {
 
 /// Writes the fake CLI at dir/claude: a shell script.
 fn fake(dir: &Path, script: &str) -> String {
-    use std::os::unix::fs::PermissionsExt;
     let bin = dir.join("claude");
-    std::fs::write(&bin, script).unwrap();
-    std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+    aide_provider::conformance::write_program(&bin, script);
     s(&bin)
 }
 
@@ -1069,7 +1067,7 @@ async fn start_lists_session_in_desktop() {
     run(home.path(), spec).await;
     let b = std::fs::read_to_string(acct.join(format!("local_{ID}.json"))).expect("the record");
     let rec: aide_provider::claude::DesktopRecord = serde_json::from_str(&b).unwrap();
-    let real = s(&std::fs::canonicalize(work.path()).unwrap());
+    let real = s(&aide_base::paths::real(work.path()).unwrap());
     assert!(
         rec.cli_session_id == ID
             && rec.session_id == format!("local_{ID}")

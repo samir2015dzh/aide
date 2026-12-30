@@ -233,7 +233,7 @@ async fn information_waiting_outlasts_restart() {
 
 /// TestFYIWaitsForTheNextTurn: a message for information only starts no
 /// turn: it waits, and the next turn, whoever's, takes it, as that turn's
-/// asker's.
+/// asker's: the agent, still running, is given both.
 #[tokio::test]
 async fn fyi_waits_for_the_next_turn() {
     let h = harness(Limits::default_limits());
@@ -242,7 +242,7 @@ async fn fyi_waits_for_the_next_turn() {
     let deliver = async |text: &str, fyi: bool| {
         h.s().deliver_message(&h.p, &id, "", text, information(text), &[], fyi).await.unwrap().1
     };
-    assert_eq!(deliver("note the build moved to ci-2", true).await, "queued");
+    assert_eq!(deliver("say noted", true).await, "queued");
     h.s().sync(WriteOp::default()).await.unwrap();
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert!(h.last_status(&id) == IDLE && h.count(&id, is_turn_started) == 1, "an fyi started a turn");
@@ -252,6 +252,7 @@ async fn fyi_waits_for_the_next_turn() {
     h.mark.lock().unwrap().insert(id.clone(), at);
     assert_eq!(deliver("say done", false).await, "turn");
     h.wait(&id, IDLE).await;
+    assert_eq!(messages(&h.events(&id)), ["hi", "noted", "done"]);
     let st = l.mu.lock().unwrap();
     assert!(st.fyi.is_empty() && st.asker == h.p.id(), "after the next turn: {:?}, asker {:?}", st.fyi, st.asker);
 }

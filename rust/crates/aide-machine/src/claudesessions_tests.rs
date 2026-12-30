@@ -41,7 +41,7 @@ async fn continue_claude_session() {
     let h = harness_with(Limits::default_limits(), vec![("claude", claude.clone())]);
     let tmp = tempfile::tempdir().unwrap();
     // As canonical names it: macOS' temporary folder is a link.
-    let tmp_path = std::fs::canonicalize(tmp.path()).unwrap();
+    let tmp_path = aide_base::paths::real(tmp.path()).unwrap();
     let (app_data, config) = (tmp_path.join("appdata"), tmp_path.join("config"));
     TEST_ENV.lock().unwrap().push((
         h.n.sessions.data_dir.clone(),

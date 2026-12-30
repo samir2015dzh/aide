@@ -9,8 +9,9 @@
 //
 // Methods: hello; state {sessionId}; prompt {sessionId, requestId, text,
 // model?: {provider, model, effort?}, permission?, images?: [{path,
-// mediaType}]}; options {sessionId};
-// cancel {sessionId}; outbox {waitMs}; outboxDone {id, ok, messageId?, to?,
+// mediaType}], mode?: "queue" | "steer"}; options {sessionId};
+// queue {sessionId}; queueChange {sessionId, itemId, action: "edit" | "send"
+// | "remove", text?}; cancel {sessionId}; outbox {waitMs}; outboxDone {id, ok, messageId?, to?,
 // error?}; attach {sessionId, title?}; archive {sessionId, archived};
 // discard {sessionId}; acp. hello
 // lists the features beyond the first version ("options", "selections";
@@ -19,6 +20,9 @@
 // through Aide, which aided takes with outbox and answers with outboxDone;
 // "images": a prompt may name pictures aided saved on this computer, which
 // go to the session's model with the text, 工单 #315;
+// "queue": a prompt may go into the turn that runs (mode "steer"; its answer
+// says which it was), and what waits can be read (queue), and changed, sent
+// now or taken back (queueChange);
 // "attach": a session an older Aide started in a DSH process of its own goes
 // in DSH Desktop's sidebar, 工单 #279;
 // "archive": a session archived in Aide is archived in DSH Desktop through
@@ -37,7 +41,7 @@ import { open } from "node:fs/promises";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync, chmodSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
 import { isAbsolute, join } from "node:path";
-import { BridgeError, type Host, type Image, type Selections } from "./host.ts";
+import { BridgeError, type Host, type Image, type QueueChange, type Selections } from "./host.ts";
 import type { NativeConnection, NativeSessions } from "./native.ts";
 import { Outbox } from "./outbox.ts";
 
@@ -53,6 +57,7 @@ const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp
 const MAX_ID = 200;
 const MAX_OUTBOX_WAIT = 25_000;
 const MAX_TITLE = 100;
+const MAX_QUEUE = 20;
 
 export interface Options {
   /** Where bridge.json (and on Unix the socket) go. */
@@ -211,7 +216,7 @@ export class BridgeServer {
   private async call(method: string, p: Record<string, unknown>, connSignal: AbortSignal): Promise<unknown> {
     switch (method) {
       case "hello":
-        return { protocol: PROTOCOL, version: this.opts.version, pid: process.pid, services: this.host.services(), features: ["options", "selections", "from", "outbox", "attach", "archive", "discard", "images", ...(this.opts.native?.available() ? ["native"] : [])] };
+        return { protocol: PROTOCOL, version: this.opts.version, pid: process.pid, services: this.host.services(), features: ["options", "selections", "from", "outbox", "attach", "archive", "discard", "images", "queue", ...(this.opts.native?.available() ? ["native"] : [])] };
       case "attach": {
         return await this.host.attach(id(p.sessionId, "sessionId"), titleOf(p.title));
       }
@@ -235,6 +240,8 @@ export class BridgeServer {
         const selections = selectionsOf(p);
         const said = fromOf(p);
         const images = await imagesOf(p.images);
+        if (p.mode !== undefined && p.mode !== "queue" && p.mode !== "steer") throw new BridgeError("bad-request", "bad mode");
+        const mode = p.mode ?? "queue";
         const ac = new AbortController();
         const onConnAbort = () => ac.abort();
         if (connSignal.aborted) ac.abort();
@@ -242,20 +249,27 @@ export class BridgeServer {
         this.inflight.add(ac);
         const timer = setTimeout(() => ac.abort(), this.opts.promptTimeoutMs);
         try {
-          await Promise.race([
-            this.host.prompt(sessionId, requestId, said ? said + text : text, ac.signal, selections, images),
+          const went = await Promise.race([
+            this.host.prompt(sessionId, requestId, said ? said + text : text, ac.signal, selections, images, mode),
             // A Host that ignores the signal still doesn't hold the caller.
             new Promise<never>((_, reject) => {
               if (ac.signal.aborted) reject(new BridgeError("timeout", "DSH did not accept the message in time"));
               else ac.signal.addEventListener("abort", () => reject(new BridgeError("timeout", "DSH did not accept the message in time")), { once: true });
             }),
           ]);
+          return { accepted: true, mode: went };
         } finally {
           clearTimeout(timer);
           connSignal.removeEventListener("abort", onConnAbort);
           this.inflight.delete(ac);
         }
-        return { accepted: true };
+      }
+      case "queue":
+        return queueLine(this.host.queue(id(p.sessionId, "sessionId")));
+      case "queueChange": {
+        const sessionId = id(p.sessionId, "sessionId");
+        await this.host.changeQueue(sessionId, id(p.itemId, "itemId"), changeOf(p));
+        return queueLine(this.host.queue(sessionId));
       }
       case "cancel":
         return { cancelled: this.host.cancel(id(p.sessionId, "sessionId")) };
@@ -284,6 +298,27 @@ export class BridgeServer {
       default:
         throw new BridgeError("bad-request", `no method ${method}`);
     }
+  }
+}
+
+// queueLine is the queue as one answer has room for: the first messages of a long one.
+function queueLine(q: ReturnType<Host["queue"]>) {
+  return { ...q, items: q.items.slice(0, MAX_QUEUE).map((i) => (i.text.length > MAX_TEXT ? { ...i, text: i.text.slice(0, MAX_TEXT), cut: true } : i)) };
+}
+
+function changeOf(p: Record<string, unknown>): QueueChange {
+  switch (p.action) {
+    case "send":
+    case "remove":
+      return { kind: p.action };
+    case "edit": {
+      const text = typeof p.text === "string" ? p.text : "";
+      if (text.trim() === "") throw new BridgeError("bad-request", "the message is empty");
+      if (text.length > MAX_TEXT) throw new BridgeError("bad-request", `the message is ${text.length} characters; at most ${MAX_TEXT}`);
+      return { kind: "edit", text };
+    }
+    default:
+      throw new BridgeError("bad-request", "bad action");
   }
 }
 

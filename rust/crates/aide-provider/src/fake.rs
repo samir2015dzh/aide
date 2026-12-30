@@ -954,8 +954,8 @@ impl Runner {
                         .images
                         .iter()
                         .map(|i| {
-                            let p = i.path.trim_end_matches('/');
-                            p.rsplit('/').next().unwrap_or(p).to_string()
+                            let name = std::path::Path::new(&i.path).file_name();
+                            name.map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| i.path.clone())
                         })
                         .collect();
                     last = format!("images: {}", names.join(","));

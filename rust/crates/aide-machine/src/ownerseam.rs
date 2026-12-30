@@ -305,6 +305,8 @@ impl LocalMachine for Local {
         set_dsh_takeover => rpc_set_dsh_takeover: mach::SetDSHTakeoverRequest => mach::SetDSHTakeoverResponse;
         send_dsh_message => rpc_send_dsh_message: mach::SendDSHMessageRequest => mach::SendDSHMessageResponse;
         interrupt_dsh_session => rpc_interrupt_dsh_session: mach::InterruptDSHSessionRequest => mach::InterruptDSHSessionResponse;
+        dsh_session_queue => rpc_dsh_session_queue: mach::DSHSessionQueueRequest => mach::DSHSessionQueueResponse;
+        update_dsh_queue => rpc_update_dsh_queue: mach::UpdateDSHQueueRequest => mach::DSHSessionQueueResponse;
         prepare_dsh_bridge => rpc_prepare_dsh_bridge: mach::PrepareDSHBridgeRequest => mach::PrepareDSHBridgeResponse;
         install_dsh_bridge => rpc_install_dsh_bridge: mach::InstallDSHBridgeRequest => mach::InstallDSHBridgeResponse;
         dsh_session_options => rpc_dsh_session_options: mach::DSHSessionOptionsRequest => mach::DSHSessionOptionsResponse;
@@ -409,7 +411,7 @@ impl LocalMachine for Local {
                 id,
                 grant_id: c.grant_id,
                 label: c.label,
-                seen: (c.seen > 0).then(|| std::time::UNIX_EPOCH + std::time::Duration::from_secs(c.seen as u64)),
+                seen: (c.seen > 0).then(|| aide_base::unixtime::from_unix(c.seen, 0)),
             })
             .collect()
     }

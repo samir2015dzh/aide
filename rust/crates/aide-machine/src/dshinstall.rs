@@ -92,6 +92,7 @@ async fn dial_dsh_bridge(home: &str) -> DSHBridge {
             state: BS::DSH_BRIDGE_STATE_RUNNING.into(),
             version: b.hello.version.clone(),
             attachments: b.hello.has("images"),
+            queue: b.hello.has("queue"),
             ..Default::default()
         },
         Err(e @ BridgeErr::NotInstalled) => {

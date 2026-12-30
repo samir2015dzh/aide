@@ -18,7 +18,7 @@
 - 本次要执行的阶段：[1=部署中继服务端 / 2=将当前电脑接入为执行机器 / 3=配置当前 Agent 的 aide CLI 调度端 / 全部依次执行]
 
 请严格遵守以下执行准则：
-1. 若执行阶段 1（服务端）：先检查域名 DNS 解析、80/443 端口占用及 Docker 状态。优先基于最新 Release 标签（查询 https://github.com/samir2015dzh/aide/releases/latest/download/version 获取版本号）构建官方 deploy/relay/Dockerfile 镜像（或无 Docker 时下载对应架构的 aide-relay-linux-amd64 / arm64 并用 scripts/release-pubkey.pem 校验 checksums.txt.sig 签名后配成 systemd 服务），挂载持久化数据卷并开启 AIDE_RELAY_MCP=1。若 80/443 已被 Nginx/Caddy 占用，改用 127.0.0.1:8080 + AIDE_RELAY_PUBLIC_URL=https://<域名> 反代模式并确保开启 HTTP/1.1 Upgrade 长连接透传。启动后读取 setup-code 与 mcp-url 发给我，等我在 Aide 应用里完成「设置新的服务器」（创建管理员账号密码）后再继续阶段 2 和 3。
+1. 若执行阶段 1（服务端）：先检查域名 DNS 解析、80/443 端口占用及 Docker 状态。优先基于最新 Release 标签（查询 https://github.com/samir2015dzh/aide/releases/latest/download/version 获取版本号）拉取官方镜像 ghcr.io/samir2015dzh/aide-relay:v<版本>（或无 Docker 时下载对应架构的 aide-relay-linux-amd64 / arm64 并用 scripts/release-pubkey.pem 校验 checksums.txt.sig 签名后配成 systemd 服务），挂载持久化数据卷并开启 AIDE_RELAY_MCP=1。若 80/443 已被 Nginx/Caddy 占用，改用 127.0.0.1:8080 + AIDE_RELAY_PUBLIC_URL=https://<域名> 反代模式并确保开启 HTTP/1.1 Upgrade 长连接透传。启动后读取 setup-code 与 mcp-url 发给我，等我在 Aide 应用里完成「设置新的服务器」（创建管理员账号密码）后再继续阶段 2 和 3。
 2. 若执行阶段 2（执行机器）或阶段 3（CLI 调度端）：全程使用非交互方式传入凭据（通过环境变量或 --password-stdin，严禁把密码明文拼在命令行参数中，用完立即清除当前会话中的密码变量）。
 3. 每一步完成后必须跑官方自检命令（服务端验 HTTPS 响应与容器状态、机器端跑 `aided doctor` 与 `aided status`、CLI 端跑 `aide auth status` 与 `aide project list`），把真实输出摘要和下一步操作整理给我。
 ```
@@ -34,7 +34,7 @@
 1. 环境预检：确认系统架构（amd64/arm64），检查域名 [relay.example.com] 解析是否已指向本机公网 IP，检查防火墙（ufw/firewalld）与 80、443 端口占用情况。
 2. 选择部署形态并确保与最新 Release 同版：
    - 先执行 `TAG=$(curl -fsSL https://github.com/samir2015dzh/aide/releases/latest/download/version)` 获取最新正式版本号。
-   - 若本机已安装 Docker（推荐）：克隆 `https://github.com/samir2015dzh/aide.git` 的 `v$TAG` 标签到临时目录，执行 `docker build -t aide-relay:v$TAG -t aide-relay:latest -f deploy/relay/Dockerfile .` 构建与最新客户端协议完全一致的镜像（构建完清理临时源码目录）。
+   - 若本机已安装 Docker（推荐）：执行 `docker pull ghcr.io/samir2015dzh/aide-relay:v$TAG` 拉取与最新客户端协议完全一致的镜像，再 `docker tag ghcr.io/samir2015dzh/aide-relay:v$TAG aide-relay:latest`。拉不到时才从源码构建：克隆 `https://github.com/samir2015dzh/aide.git` 的 `v$TAG` 标签到临时目录，执行 `docker build -t aide-relay:v$TAG -t aide-relay:latest -f deploy/relay/Dockerfile .`（要编译 Rust，小内存服务器上又慢又可能内存不足），构建完清理临时源码目录。
      - 若 80 和 443 端口空闲：用 `--restart unless-stopped -p 80:80 -p 443:443 -v aide-relay:/data -e AIDE_RELAY_DOMAIN=[relay.example.com] -e AIDE_RELAY_MCP=1` 启动容器 `aide-relay`（由内置 Let's Encrypt 自动签发 HTTPS 证书）。
      - 若 80/443 已被本机 Nginx 或 Caddy 占用：改用 `-p 127.0.0.1:8080:8080 -v aide-relay:/data -e AIDE_RELAY_PUBLIC_URL=https://[relay.example.com] -e AIDE_RELAY_MCP=1` 启动，并帮我检查或生成反向代理配置（务必透传 Host、X-Forwarded-Proto 以及 WebSocket/HTTP Upgrade 连接头，调大长连接超时）。
    - 若本机未装 Docker（或内存较小不想编译）：从 `https://github.com/samir2015dzh/aide/releases/download/v$TAG/` 下载对应架构的 `aide-relay-linux-amd64`（或 `arm64`）、`checksums.txt`、`checksums.txt.sig` 以及仓库的 `scripts/release-pubkey.pem`，用 `openssl dgst -sha256 -verify` 和 `sha256sum` 校验通过后安装到 `/usr/local/bin/aide-relay`，数据目录设为 `/var/lib/aide-relay`（权限 0700），编写并启用 `/etc/systemd/system/aide-relay.service` 常驻运行（传入 `--domain [relay.example.com] --mcp` 或反代下的 `--listen 127.0.0.1:8080 --public-url https://[relay.example.com] --mcp`）。

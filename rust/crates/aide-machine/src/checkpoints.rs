@@ -157,7 +157,7 @@ impl Workspace {
                 if let Ok(sec) = parts[4].trim().parse::<u64>()
                     && sec > 0
                 {
-                    created_at = Some(UNIX_EPOCH + Duration::from_secs(sec));
+                    created_at = Some(aide_base::unixtime::from_unix(sec as i64, 0));
                 }
             }
             cps.push(GitCheckpoint { turn, rf: parts[0].to_string(), commit, created_at });
@@ -180,7 +180,9 @@ impl Workspace {
             return Ok(0);
         }
         let cps = self.list_checkpoints(ctx, repo, id).await?;
-        let cutoff = (ret.max_age_days > 0).then(|| now - Duration::from_secs(u64::from(ret.max_age_days) * 86400));
+        let cutoff = (ret.max_age_days > 0)
+            .then(|| now.checked_sub(Duration::from_secs(u64::from(ret.max_age_days) * 86400)))
+            .flatten();
         let (mut drop, mut kept) = (Vec::new(), Vec::new());
         for cp in cps {
             match (cutoff, cp.created_at) {
@@ -437,7 +439,7 @@ impl Sessions {
                     let m = out.entry(tc.turn).or_default();
                     m.diff_stat = tc.diff_stat.as_option().cloned();
                     if let Some(t) = ev.ts.as_option() {
-                        m.at = Some(UNIX_EPOCH + Duration::new(t.seconds.max(0) as u64, t.nanos.max(0) as u32));
+                        m.at = Some(aide_base::unixtime::from_unix(t.seconds.max(0), t.nanos.max(0) as u32));
                     }
                 }
                 _ => {}

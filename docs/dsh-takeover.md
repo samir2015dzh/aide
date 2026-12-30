@@ -21,7 +21,8 @@ So Aide doesn't write a DSH session itself. A plugin in DSH Desktop's
 profile (`apps/dsh-bridge`, `@aide/dsh-bridge`) calls DSH's own session
 controller in-process, as DSH's window does: the Host that owns the
 session writes it, and a message sent while a turn runs is queued for the
-next turn (`mode: 'queue'`), as one typed in DSH would be.
+next turn (`mode: 'queue'`) or goes into that turn (`mode: 'steer'`, plugin
+0.10.0), as one typed in DSH would (§7.7).
 
 ## 2. The bridge
 
@@ -30,10 +31,12 @@ next turn (`mode: 'queue'`), as one typed in DSH would be.
   the endpoint and a random token; every request carries the token.
 - **Protocol** (one JSON object per line, version 1): `hello` (version,
   which DSH services the Host has, and `features` beyond the first
-  plugin: `options`, `selections`, `from`, `outbox`, `attach`, `archive`, `discard`, `images`, `native`), `state {sessionId}` (whether the
+  plugin: `options`, `selections`, `from`, `outbox`, `attach`, `archive`, `discard`, `images`, `queue`, `native`), `state {sessionId}` (whether the
   session's Agent runs in this Host), `prompt {sessionId, requestId,
   text, model?: {provider, model, effort?}, permission?, images?: [{path,
-  mediaType}]}`, `options {sessionId}`, `cancel {sessionId}`, `outbox {waitMs}`, `outboxDone
+  mediaType}], mode?: "queue" | "steer"}`, `options {sessionId}`, `queue
+  {sessionId}` and `queueChange {sessionId, itemId, action: "edit" | "send" |
+  "remove", text?}` (plugin 0.10.0, §7.7), `cancel {sessionId}`, `outbox {waitMs}`, `outboxDone
   {id, ok, …}`, `attach {sessionId, title?}` (plugin 0.4.0: a session a
   DSH process of Aide's own wrote, in DSH Desktop's sidebar, §7.2), `archive {sessionId, archived}`
   (plugin 0.5.0: archived in Aide, archived there, §7.3), `discard
@@ -127,7 +130,13 @@ away; the session stays the Host's.
   whether files can go; the apps go by it, because an older aided would drop
   the field without a word, and say what to update: the plugin, or Aide there.
   Read back, the list is the message's attachments, not its words.
-- `InterruptDSHSession`: the live Agent's `cancel({kind: 'user'})`.
+- `InterruptDSHSession`: the live Agent's `cancel({kind: 'user'}, {keepInbox:
+  true})`: the turn stops, what waits stays, as with DSH's own stop. (Before
+  plugin 0.10.0 the queue was cleared with it.)
+- `DSHSessionQueue`, `UpdateDSHQueue`, `SendDSHMessage`'s `steer` (§7.7):
+  only where `DSHBridge.queue`; an older plugin answers FAILED_PRECONDITION,
+  reason `dsh_queue_unsupported`, and a message to steer waits instead
+  (`steered` false).
 - `DSHSessionOptions`: the plugin's `options`. `SendDSHMessage` takes
   `model` (`DSHModel`) and `permission`.
 
@@ -276,7 +285,11 @@ On a DSH session's page (desktop and Android): a 接管 switch, which asks
 first what it means; taken over, a box to write in, Send, and Stop while a
 turn runs. On the desktop, above the box, the model (with its effort) and
 the permission preset the session goes on with, from the plugin's
-options (left as they are unless changed); Android sends without them. A failed send says it was not sent and why, keeps the text, and
+options (left as they are unless changed); Android sends without them. While
+a turn runs, the owner chooses whether a message goes into it or waits, as in
+an Aide session. What DSH has not taken yet stands below the conversation, each
+message with what it waits for, and can be edited, sent now or deleted; one
+just sent is shown until the log or the queue has it. A failed send says it was not sent and why, keeps the text, and
 shows the plugin's state; a timeout keeps the message's id for the retry.
 Messages sent from Aide read "经 Aide 发送"; an agent's, "<name> 经 Aide
 发送".
@@ -570,6 +583,31 @@ on every 0.4 release so far (alpha.1 to rc.1) and on 0.3.0-rc.5. CI's
 release, so one that breaks something shows there; a 0.5 fails it until
 `engines.dsh` is widened.
 
+### 7.7 Into the turn, or queued (plugin 0.10.0)
+
+The owner's report: with DSH taken over, a message sent while a turn ran
+always waited, was shown nowhere, and could not be changed, sent now or taken
+back. Run in the published 0.2.2-rc.5, 0.3.0-rc.5 and 0.4.0-rc.2 (their `web`
+profile) by `TestRealDSHQueue`, which CI's `dsh-latest` runs daily too; not in
+DSH Desktop yet (§8).
+
+- **Sending**: `sessionController.prompt` takes `mode: 'steer'`. With no turn
+  running, either mode starts one. The answer says which it was.
+- **Reading**: the live Agent's inbox: what is steered into the turn, then what
+  waits for its own. A session DSH Desktop does not have open has none. An
+  answer holds the first 20 messages, each cut at the size of a message.
+- **Changing**: `sessionController.updateQueue({sessionId, itemId, action})`,
+  `edit`, `remove` or `steer`, in all three versions. A message DSH has taken
+  up since is `session/queue-item-not-found`: NOT_FOUND, reason
+  `dsh_queue_item_gone`, and the apps say so and read the list again.
+- **After a stop** what waits stays until something is sent. "Send now" then
+  goes on with the queue (`resumeQueue`, since 0.4.0; before, the message is
+  taken out and sent again as a new turn).
+- **Editing** keeps to the owner's own words: not an agent's message, nor one
+  with files or pictures, which can only be sent now or deleted.
+- **Older parts**: the apps offer none of this without `DSHBridge.queue`, and
+  say what to update, the plugin or Aide on that computer.
+
 ## 8. Not known yet (to check on the owner's computer)
 
 - That DSH Desktop's Plugins page offers installing from a file (the plugin
@@ -578,6 +616,9 @@ release, so one that breaks something shows there; a 0.5 fails it until
   `<DSH home>/profiles/desktop` (then it is not backed up; the app says so).
 - That DSH Desktop itself loads the plugin as DSH's `web` profile does
   (§7.6): the `desktop` profile runs only in the app.
+- That with plugin 0.10.0 a message sent into a running turn, one queued and
+  then changed, sent now or deleted, and a stop with messages waiting do in DSH
+  Desktop what they say, and its window shows the same (§7.7).
 - That with plugin 0.8.0 a picture and a file sent from the phone and from
   the desktop into a taken-over session arrive in DSH Desktop: the picture
   shown there and seen by a model that takes pictures, the file read by its

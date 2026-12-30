@@ -446,7 +446,7 @@ impl Owner {
                 }
                 let mut src = WorkSource {
                     machine_id: x.machine_id.clone(),
-                    synced_at: MessageField::some(ts_of(UNIX_EPOCH + Duration::from_secs(x.synced.max(0) as u64))),
+                    synced_at: MessageField::some(ts_of(aide_base::unixtime::from_unix(x.synced.max(0), 0))),
                     syncing: !x.history,
                     ..Default::default()
                 };
