@@ -301,14 +301,12 @@ async fn real_codex_thread_open_elsewhere() {
 /// that answers its version and sign-in and runs fakecodex with the
 /// variables given.
 fn fake(dir: &Path, vars: &str) -> Provider {
-    use std::os::unix::fs::PermissionsExt;
     let bin = dir.join("codex");
     let script = format!(
         "#!/bin/sh\ncase \"$1\" in\n--version) echo \"codex-cli 0.167.0\";;\nlogin) echo \"Logged in using ChatGPT\";;\n*) {vars} exec {} \"$@\";;\nesac\n",
         fakecodex().display()
     );
-    std::fs::write(&bin, script).unwrap();
-    std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+    aide_provider::conformance::write_program(&bin, &script);
     Provider::with_binary(bin.to_string_lossy())
 }
 

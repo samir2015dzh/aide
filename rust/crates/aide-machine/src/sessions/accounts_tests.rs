@@ -30,8 +30,7 @@ const SETTINGS: &str = "antigravity-acp/settings.json";
 /// A shell script at a new path.
 pub(super) fn script(dir: &Path, name: &str, text: &str) -> String {
     let bin = dir.join(name);
-    std::fs::write(&bin, text).unwrap();
-    std::fs::set_permissions(&bin, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    aide_provider::conformance::write_program(&bin, text);
     bin.to_string_lossy().into_owned()
 }
 

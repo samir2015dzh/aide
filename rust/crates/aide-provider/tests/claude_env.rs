@@ -8,10 +8,8 @@ use aide_provider::claude::{Provider, UserDirs};
 use aide_provider::{Check, Provider as _};
 
 fn fake(dir: &Path, script: &str) -> String {
-    use std::os::unix::fs::PermissionsExt;
     let bin = dir.join("claude");
-    std::fs::write(&bin, script).unwrap();
-    std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+    aide_provider::conformance::write_program(&bin, script);
     bin.to_string_lossy().into_owned()
 }
 

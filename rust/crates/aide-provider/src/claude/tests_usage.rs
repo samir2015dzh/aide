@@ -836,10 +836,8 @@ async fn cli_usage() {
 
 #[cfg(unix)]
 fn write_exe(p: &Path, body: &str) {
-    use std::os::unix::fs::PermissionsExt;
     std::fs::create_dir_all(p.parent().unwrap()).unwrap();
-    std::fs::write(p, body).unwrap();
-    std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755)).unwrap();
+    crate::conformance::write_program(p, body);
 }
 
 /// `TestCLIUsageCommand`: end to end with a stand-in Claude Code: the real

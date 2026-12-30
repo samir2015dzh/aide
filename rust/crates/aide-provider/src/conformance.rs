@@ -92,6 +92,23 @@ pub fn environ() -> Vec<String> {
     std::env::vars().map(|(k, v)| format!("{k}={v}")).collect()
 }
 
+/// Writes a program a test runs, a shell script mostly, over what is there.
+/// Another process writes it: while this one had it open, a child another
+/// test starts meanwhile would hold it open too, and running it would fail
+/// ("text file busy").
+#[cfg(unix)]
+pub fn write_program(path: impl AsRef<Path>, body: &str) {
+    use std::io::Write as _;
+    let mut sh = std::process::Command::new("/bin/sh")
+        .args(["-c", r#"cat > "$0" && chmod 755 "$0""#])
+        .arg(path.as_ref())
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .expect("run sh");
+    sh.stdin.take().unwrap().write_all(body.as_bytes()).expect("write the program");
+    assert!(sh.wait().expect("wait for sh").success(), "write {}", path.as_ref().display());
+}
+
 /// A temporary folder, removed when dropped.
 pub struct TempDir(tempfile::TempDir);
 

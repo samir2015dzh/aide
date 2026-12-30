@@ -15,9 +15,7 @@ use aide_provider::{
 };
 
 fn write_exe(path: &Path, script: &str) -> String {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::write(path, script).unwrap();
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    aide_provider::conformance::write_program(path, script);
     path.to_string_lossy().into_owned()
 }
 
