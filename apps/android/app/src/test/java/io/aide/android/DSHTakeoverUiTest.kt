@@ -378,6 +378,12 @@ class DSHTakeoverUiTest {
 
     private fun takenOver() = DSHSessionEntry("m1", "workstation", DSHSession("d1", "整理发版检查清单", cwd = "/repo/aide", state = "DSH_SESSION_STATE_IDLE", takeover = true))
 
+    /** The bridge as m1's status has it. */
+    private fun machineSays(b: DSHBridge) {
+        val dsh = AgentStatus("deepseek", available = true, loggedIn = true, dshBridge = b)
+        world.value = world.value.copy(machines = world.value.machines.map { if (it.machineId == "m1") it.copy(status = MachineStatus(agents = listOf(dsh))) else it })
+    }
+
     /** A file kept in the box of the taken-over session's page (picking one needs another app): the page's own box finds it. */
     private fun attached(vararg drafts: Draft): Attachments {
         @Suppress("UNCHECKED_CAST")
@@ -393,8 +399,7 @@ class DSHTakeoverUiTest {
         dshState = "DSH_SESSION_STATE_IDLE"
         bridge = """{"state":"DSH_BRIDGE_STATE_RUNNING","version":"0.8.0","latestVersion":"0.8.0","attachments":true}"""
         // As its machine's status has it too, which the page goes by until it has asked itself.
-        val takes = AgentStatus("deepseek", available = true, loggedIn = true, dshBridge = DSHBridge("DSH_BRIDGE_STATE_RUNNING", "0.8.0", latestVersion = "0.8.0", attachments = true))
-        world.value = world.value.copy(machines = world.value.machines.map { if (it.machineId == "m1") it.copy(status = MachineStatus(agents = listOf(takes))) else it })
+        machineSays(DSHBridge("DSH_BRIDGE_STATE_RUNNING", "0.8.0", latestVersion = "0.8.0", attachments = true))
         show { DSHSessionPage(model, takenOver()) {} }
         rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("更多").fetchSemanticsNodes().isNotEmpty() }
         rule.onAllNodesWithContentDescription("更多").onLast().performClick()
@@ -448,8 +453,9 @@ class DSHTakeoverUiTest {
     @Test fun aMessageIsSteeredInOrQueuedAndWhatWaitsIsChanged() {
         queues = true
         bridge = QUEUES
+        machineSays(DSHBridge("DSH_BRIDGE_STATE_RUNNING", "0.10.0", latestVersion = "0.10.0", attachments = true, queue = true))
         show { DSHSessionPage(model, takenOver().let { it.copy(session = it.session.copy(state = dshState)) }) {} }
-        shows("插话")
+        shows("插话", substring = false) // the choice, not a hint that speaks of it
         rule.onAllNodesWithText("运行中 · 新消息排在这一轮之后").assertCountEquals(0)
 
         // Into the turn, unless chosen otherwise.
