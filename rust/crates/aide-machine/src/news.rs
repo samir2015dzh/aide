@@ -304,8 +304,7 @@ impl Machine {
 
     fn find_contact(&self, inbox: &str) -> Option<ContactInfo> {
         let trust = self.mu.lock().unwrap().trust.clone()?;
-        let b = self.m3_6.contacts.lock().unwrap();
-        b.list.iter().filter_map(|c| trust.verify_contact(c).ok()).find(|i| i.inbox == inbox)
+        trust.find_contact(&self.m3_6.contacts.lock().unwrap().list, inbox)
     }
 
     /// `contact`: finds an inbox among the owner's contacts and checks it.
