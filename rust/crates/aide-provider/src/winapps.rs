@@ -455,7 +455,11 @@ mod sys {
     /// installer registered the app with guid under (Software\<guid>), ""
     /// for none.
     pub(crate) fn registered_location(guid: &str) -> String {
-        for (root, path) in REGISTRY_ROOTS {
+        registered_under(&REGISTRY_ROOTS, guid)
+    }
+
+    fn registered_under(roots: &[(HKEY, &str)], guid: &str) -> String {
+        for &(root, path) in roots {
             let Some(k) = open(root, &format!(r"{path}\{guid}"), KEY_QUERY_VALUE) else { continue };
             let v = k.string("InstallLocation").unwrap_or_default();
             let v = expand(&v);
@@ -465,6 +469,53 @@ mod sys {
             }
         }
         String::new()
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use windows_sys::Win32::System::Registry::{KEY_ALL_ACCESS, RegCreateKeyExW, RegDeleteTreeW, RegSetValueExW};
+
+        use super::*;
+
+        /// An app electron-builder's installer registered (Software\<guid>,
+        /// its InstallLocation) is found there, in a folder of the user's
+        /// choosing.
+        #[test]
+        fn a_registered_app_is_found() {
+            let base = format!(r"Software\AideTest-{}", std::process::id());
+            let guid = "00000000-1111-5222-8333-444444444444";
+            let path = wide(&format!(r"{base}\{guid}"));
+            let location = wide(r#""D:\DSH""#);
+            let mut k: HKEY = std::ptr::null_mut();
+            // SAFETY: NUL-terminated names; k receives the key, closed by Key.
+            unsafe {
+                let made = RegCreateKeyExW(
+                    HKEY_CURRENT_USER,
+                    path.as_ptr(),
+                    0,
+                    std::ptr::null(),
+                    0,
+                    KEY_ALL_ACCESS,
+                    std::ptr::null(),
+                    &mut k,
+                    std::ptr::null_mut(),
+                );
+                assert_eq!(made, ERROR_SUCCESS);
+                let k = Key(k);
+                let bytes = (location.len() * 2) as u32;
+                let name = wide("InstallLocation");
+                assert_eq!(
+                    RegSetValueExW(k.0, name.as_ptr(), 0, REG_SZ, location.as_ptr().cast(), bytes),
+                    ERROR_SUCCESS
+                );
+            }
+            let roots = [(HKEY_CURRENT_USER, base.as_str())];
+            let got =
+                [registered_under(&roots, "ffffffff-0000-5000-8000-000000000000"), registered_under(&roots, guid)];
+            // SAFETY: a NUL-terminated path of this test's own.
+            unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, wide(&base).as_ptr()) };
+            assert_eq!(got, ["", r"D:\DSH"]);
+        }
     }
 }
 

@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use super::super::tests::{Run, fixture, real, tmp};
+use super::super::tests::{Run, fixture, of, real, tmp};
 use super::*;
 use crate::{EventKind, PRESET_WORKSPACE_WRITE, Proc, preset_gate};
 
@@ -171,4 +171,32 @@ async fn p05_finished_tool_calls_forgotten_next_turn() {
     r.collect().await;
     assert_eq!(count(&r), 0, "entries kept of the earlier turn's finished tool calls");
     r.close().await;
+}
+
+/// A denied call the agent runs without asking permission cannot be
+/// blocked: it is reported as such and its turn cancelled (审计 C).
+#[tokio::test]
+async fn a_denied_call_run_without_asking() {
+    let f = fixture(&[]);
+    f.rec.deny();
+    let mut r = f.start("unasked rm -rf scratch\nsay after", "", "").await.unwrap();
+    let (evs, done) = r.collect().await;
+    let errs = of(&evs, EventKind::Error);
+    assert_eq!(errs.len(), 1, "{errs:?}");
+    let said = &errs[0].text;
+    assert!(said.contains("without asking permission") && said.contains("denied by test"), "{said}");
+    assert!(done.is_error && done.text == "interrupted", "the turn must be cancelled: {done:?}");
+    let on = of(&evs, EventKind::AgentMessage).iter().any(|m| m.text.contains("after"));
+    assert!(!on, "the turn went on: {evs:?}");
+    r.close().await;
+}
+
+/// Antigravity's command, under either name, and what its shell printed.
+#[test]
+fn antigravity_tool_fields() {
+    for input in [r#"{"CommandLine":"printf ok"}"#, r#"{"command_line":"printf ok"}"#] {
+        let a = classify(&ToolCall { title: "Run command?".into(), ..tc("c", "execute", input, &[]) });
+        assert_eq!((a.kind, a.command.as_str()), (crate::ToolKind::Shell, "printf ok"), "{input}");
+    }
+    assert_eq!(raw_text(br#"{"combinedOutput":"acp-shell-ok","exitCode":0}"#), "acp-shell-ok");
 }

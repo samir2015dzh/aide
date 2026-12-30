@@ -390,3 +390,30 @@ fn auth_states() {
         assert_eq!(auth_state(&env), want, "{text}");
     }
 }
+
+/// 工单 #246: the registry's antigravity-acp may come as an Antigravity CLI
+/// release (on Windows the download itself, named for its platform). Where
+/// Aide puts the server, the CLI is looked for before the older server, and
+/// each runs with its own arguments.
+#[test]
+fn antigravity_cli_layout() {
+    for (goos, files) in [
+        ("darwin", &["antigravity"][..]),
+        ("linux", &["antigravity"]),
+        ("windows", &["cli_windows_x64.exe", "cli_windows_arm64.exe"]),
+    ] {
+        let agent = antigravity_agent(goos);
+        let dir = crate::acp::agents::antigravity_dir("/home/u", goos);
+        let at = |rel: &str| format!("/home/u/{rel}").replace('\\', "/");
+        let dir = dir.replace('\\', "/");
+        let clis: Vec<String> = agent.layouts.iter().map(|l| at(&l.path)).collect();
+        assert_eq!(clis, files.iter().map(|f| format!("{dir}/{f}")).collect::<Vec<_>>(), "{goos}");
+        let server = at(agent.paths.last().unwrap());
+        assert_eq!(server, format!("{dir}/{}", agent.command), "{goos}");
+        let p = Provider { agent: agent.clone(), ..Default::default() };
+        assert_eq!(p.args(&server, &[]), agent.args, "{goos}: the older server");
+        for cli in clis {
+            assert_eq!(p.args(&cli, &["pre".into()]), ["pre", "acp", "--process-per-session"], "{cli}");
+        }
+    }
+}

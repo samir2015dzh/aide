@@ -162,6 +162,12 @@ pub(crate) fn kill_group(pgid: i32) {
     }
 }
 
+/// Whether the tree of pid was marked as ended before it joined its job.
+#[cfg(test)]
+pub(crate) fn killed(pid: i32) -> bool {
+    jobs().killed.contains(&pid)
+}
+
 /// `releaseGroup`: ends what is left of the tree and forgets its job.
 pub(crate) fn release_group(pgid: i32) {
     let mut j = jobs();
