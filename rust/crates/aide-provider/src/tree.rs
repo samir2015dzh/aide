@@ -332,11 +332,12 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn any_name_is_read() {
+        use std::os::unix::process::CommandExt;
         let dir = tempfile::tempdir().unwrap();
         for name in ["x睡睡睡睡睡", "a) S 1 (b"] {
             let bin = dir.path().join(name);
-            std::fs::copy("/bin/sleep", &bin).unwrap();
-            let mut c = std::process::Command::new(&bin).arg("60").spawn().unwrap();
+            std::os::unix::fs::symlink("/bin/sleep", &bin).unwrap();
+            let mut c = std::process::Command::new(&bin).arg0("sleep").arg("60").spawn().unwrap();
             let p = proc_info(c.id() as i32);
             let listed = list_procs();
             let _ = c.kill();
