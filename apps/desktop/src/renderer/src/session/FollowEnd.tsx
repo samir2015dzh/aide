@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "../icons";
-import "./markdown/markdown.css";
 import { AT_END, AWAY, glideStart, isMessage, unreadAfter, unreadBadge, type FollowRow } from "./followEndLogic";
 
 // The way back to a conversation's end (工单 #241): the button, its count of messages that came in while the person

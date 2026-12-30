@@ -3,7 +3,6 @@ import { useLeaving } from "../components";
 import { Icon } from "../icons";
 import { useStore } from "../store";
 import { ToastCard } from "../ToastCard";
-import "./firstrun.css";
 
 /**
  * A first-run page in the compact window: the page, and its buttons at the

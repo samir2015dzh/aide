@@ -86,6 +86,23 @@ pub fn TestMachineExec(t: &T) {
         fatal!(t, "ran in {}, want {}", ex["workdir"], w.repo);
     }
 
+    // One that prints far more than is kept: its first MiB, and aided holds
+    // no more than that of it.
+    let flood = if cfg!(windows) { "'y' * 3000000" } else { "yes | head -c 400000000" };
+    let (doc, _) = exec_json(&["--", flood]);
+    let ex = &doc["exec"];
+    if ex["exit_code"] != 0 || ex["stdout_truncated"] != true || ex["stdout"].as_str().map(str::len) != Some(1 << 20) {
+        fatal!(t, "a long output: exit code {}, cut {}", ex["exit_code"], ex["stdout_truncated"]);
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let status = std::fs::read_to_string(format!("/proc/{}/status", w.owner().pid())).or_fatal(t, "its memory");
+        let peak = status.lines().find_map(|l| l.strip_prefix("VmHWM:")?.trim().strip_suffix(" kB")?.parse().ok());
+        if peak.is_none_or(|kb: u64| kb > 300 << 10) {
+            fatal!(t, "aided's peak memory after a long output: {peak:?} kB");
+        }
+    }
+
     // A failing command fails, with its own exit code in the output.
     let (doc, code) = exec_json(&["--", "exit 7"]);
     if code != 5 || doc["error"]["kind"] != "command_failed" || doc["exec"]["exit_code"] != 7 {

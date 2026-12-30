@@ -84,7 +84,6 @@ import io.aide.android.model.roster
 import io.aide.android.model.stuckWhy
 import io.aide.android.model.withContext
 import java.time.Instant
-import java.util.UUID
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -558,7 +557,7 @@ private fun ConversationComposer(model: AppModel, c: Conversation, b: Bot, m: Ma
     LaunchedEffect(cur?.sessionId, c.chosen, cur?.model, cur?.effort, cur?.mode) { c.params = base }
     val p = c.params ?: base
     var text by rememberSaveable(b.key) { mutableStateOf("") }
-    var key by rememberSaveable(b.key) { mutableStateOf(UUID.randomUUID().toString()) }
+    val sendKey = rememberSendKey(b.key)
     val attach = rememberAttachments(b.key)
     val stuck = cur?.let { stuckWhy(it, world.projects, m) }
     val changed = cur?.let { changedParams(it, p, a?.models.orEmpty()) }.orEmpty()
@@ -582,6 +581,7 @@ private fun ConversationComposer(model: AppModel, c: Conversation, b: Bot, m: Ma
         scope.launch {
             val to = if (contextOf == null && !fresh) cur else null
             val prompt = contextOf?.let { withContext(it, displayTitle(it), body) } ?: body
+            val key = sendKey.of(prompt, p.toString(), *attach.files.map { it.id }.toTypedArray())
             model.converse(m.machineId, b.agent, to, p, prompt, key, attach.wire(), sendWay?.way).fold({ s ->
                 // Waiting for the next turn is said so, not as sent (工单 #302).
                 val route = queuedRoute(s, key)
@@ -597,7 +597,7 @@ private fun ConversationComposer(model: AppModel, c: Conversation, b: Bot, m: Ma
                 )
                 text = afterSend(text, went)
                 attach.clear()
-                key = UUID.randomUUID().toString()
+                sendKey.taken()
             }, { e -> c.state = ComposerState.Failed(humanError(e)) { send(contextOf) } })
         }
     }
@@ -1014,14 +1014,14 @@ private suspend fun deleteChatMessage(model: AppModel, chat: DirectChat, m: io.a
 private fun ChatCompose(model: AppModel, chat: DirectChat, b: Bot, sent: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var text by rememberSaveable { mutableStateOf("") }
-    var key by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
+    val sendKey = rememberSendKey()
     fun send() {
         val r = chat.room ?: return
         chat.state = ComposerState.Sending
         // What goes: written on meanwhile, the words stay once it went (工单 #297 #43).
         val went = text
         scope.launch {
-            model.postRoomMessageOr(r, went.trim(), key, failed = { chat.state = ComposerState.Failed(it) { send() } }, lightChat = chat.lightChat)?.let { m ->
+            model.postRoomMessageOr(r, went.trim(), sendKey.of(went.trim()), failed = { chat.state = ComposerState.Failed(it) { send() } }, lightChat = chat.lightChat)?.let { m ->
                 chat.mutVersion++
                 chat.put = chat.put - r.roomId
                 if (chat.room?.roomId == r.roomId) {
@@ -1029,7 +1029,7 @@ private fun ChatCompose(model: AppModel, chat: DirectChat, b: Bot, sent: () -> U
                     chat.messages = chat.messages.filter { it.messageId != m.messageId } + m
                 }
                 text = afterSend(text, went)
-                key = UUID.randomUUID().toString()
+                sendKey.taken()
                 chat.state = ComposerState.Idle
             }
         }

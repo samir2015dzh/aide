@@ -154,8 +154,11 @@ class ConnectClient(
         }
     }
 
-    /** A server stream: each message until the core ends it; an error ends the flow with ApiError. */
-    fun stream(method: String, req: JsonElement): Flow<JsonElement> = callbackFlow {
+    /**
+     * A server stream: each message until the core ends it; an error ends the flow with ApiError. decode runs on the
+     * stream's own thread, not the collector's (the UI's): the first message of Watch is the whole world.
+     */
+    fun <T> stream(method: String, req: JsonElement, decode: (JsonElement) -> T): Flow<T> = callbackFlow {
         val call = http.newCall(request(method, envelope(0, req.toString().encodeToByteArray()), streaming = true))
         val reader = Thread {
             try {
@@ -174,7 +177,7 @@ class ConnectClient(
                             endStreamError(payload)?.let { throw it }
                             break
                         }
-                        trySendBlocking(json.parseToJsonElement(payload.decodeToString()))
+                        trySendBlocking(decode(json.parseToJsonElement(payload.decodeToString())))
                     }
                 }
                 if (!sawEnd && !call.isCanceled()) {

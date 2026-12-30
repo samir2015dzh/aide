@@ -3,7 +3,7 @@
 
 import { Machine, Project } from '../core/gen/local';
 import { AgentStatus } from '../core/gen/machine';
-import { model, WORLD_KEY } from '../model/AppModel';
+import { model, SendKey, WORLD_KEY } from '../model/AppModel';
 import { World } from '../model/World';
 import { agentTitle, t } from '../model/Words';
 import { BODY, openDetail, PAD, PageTitle, RADIUS, SMALL } from './Style';
@@ -24,6 +24,7 @@ export struct NewTaskView {
   @State prompt: string = '';
   @State busy: boolean = false;
   @State failure: string = '';
+  private sendKey: SendKey = new SendKey();
 
   onWorldChange(): void {
     const ms = this.machines();
@@ -70,11 +71,14 @@ export struct NewTaskView {
   private async start(): Promise<void> {
     if (!this.canStart()) return;
     this.busy = true;
-    const r = await model.startTask(this.machineId, this.projectId, this.agent, this.prompt.trim());
+    const prompt = this.prompt.trim();
+    const key = this.sendKey.of([this.machineId, this.projectId, this.agent, prompt].join('\n'));
+    const r = await model.startTask(this.machineId, this.projectId, this.agent, prompt, key);
     this.busy = false;
     this.failure = r.error;
     if (r.ok() && r.sessionId !== '') {
       this.prompt = '';
+      this.sendKey.taken();
       this.tab = 0;
       this.selected = r.sessionId;
       openDetail(this.stack, 'session:' + r.sessionId);

@@ -3,8 +3,6 @@ package io.aide.android.model
 import io.aide.android.api.AgentStatus
 import io.aide.android.api.Persona
 import io.aide.android.api.Project
-import io.aide.android.api.TalkToPersonaResponse
-import io.aide.android.ui.t
 
 // Contacts (docs/personas.md): what the screens work out of them. Their avatars: model/Avatar.kt (工单 #83).
 
@@ -33,16 +31,3 @@ fun personaReady(p: Persona): Boolean = p.name.isNotBlank() && p.machineId.isNot
 
 /** Whether saving is for something (工单 #78): a new contact, or any change to one — only its name too. */
 fun personaSavable(start: Persona, p: Persona): Boolean = personaReady(p) && (start.personaId.isEmpty() || p != start)
-
-/** What the app says once a message went to a contact. */
-fun talkedText(name: String, r: TalkToPersonaResponse): String {
-    val title = r.session?.let(::displayTitle).orEmpty()
-    if (!r.started) return t("Sent to $name (“$title”)", "已发给 $name（「$title」）")
-    val why = when (r.reason) {
-        "archived" -> t(": its task was archived", "：原任务已归档")
-        "gone" -> t(": its task was deleted", "：原任务已删除")
-        "changed" -> t(": its settings changed", "：它的设置改了")
-        else -> ""
-    }
-    return t("$name started “$title”$why", "$name 新开了任务「$title」$why")
-}

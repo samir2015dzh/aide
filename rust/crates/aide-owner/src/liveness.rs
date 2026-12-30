@@ -321,7 +321,7 @@ pub(crate) fn parse(s: &str) -> Option<SystemTime> {
     }
     let off = match &s[i..] {
         "Z" => 0,
-        o if o.len() == 6 && (o.starts_with('+') || o.starts_with('-')) && &o[3..4] == ":" => {
+        o if o.len() == 6 && (o.starts_with('+') || o.starts_with('-')) && o.as_bytes()[3] == b':' => {
             let v = o[1..3].parse::<i64>().ok()? * 3600 + o[4..6].parse::<i64>().ok()? * 60;
             if o.starts_with('-') { -v } else { v }
         }
@@ -368,6 +368,7 @@ mod tests {
         assert_eq!(format(t), "2026-01-01T00:00:00.12Z");
         assert_eq!(parse("2026-01-01T00:00:00.12Z"), Some(t));
         assert_eq!(parse("2026-01-01T08:00:00.12+08:00"), Some(t));
+        assert_eq!(parse("2026-01-01T08:00:00+0é:0"), None);
         assert_eq!(format(SystemTime::UNIX_EPOCH + Duration::from_secs(951_782_400)), "2000-02-29T00:00:00Z");
     }
 

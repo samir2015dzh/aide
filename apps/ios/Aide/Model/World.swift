@@ -7,13 +7,20 @@ struct World: Equatable {
     var machines: [Machine] = []
     var clients: [Client] = []
     var projects: [Project] = []
-    var sessions: [String: Session] = [:]
+    var sessions: [String: Session] = [:] {
+        didSet { if sessions != oldValue { groups = Groups(sessions) } }
+    }
+    /** Worked out when the sessions change, not again by each reader. */
+    private(set) var groups = Groups()
     /** The first message came. */
     var watched = false
+    /** Where the sessions older than those held start; nil when all are. */
+    var next: SessionCursor?
 
     /// The world after one message: everything when it resets, else what it changed.
     func apply(_ r: WatchResponse) -> World {
-        var w = (r.reset ?? false) ? World(sessions: [:], watched: true) : self
+        let reset = r.reset ?? false
+        var w = reset ? World(sessions: older(than: r), watched: true, next: r.next) : self
         w.watched = true
         if let s = r.status { w.status = s }
         w.machines = Self.upsert(w.machines, r.machines ?? [], r.removedMachineIds ?? [], key: \.machineId)
@@ -21,7 +28,7 @@ struct World: Equatable {
         w.clients = Self.upsert(w.clients, r.clients ?? [], r.removedGrantIds ?? [], key: \.grantId)
         let gone = (r.removedProjects ?? []).map { "\($0.machineId)/\($0.projectId)" }
         w.projects = Self.upsert(w.projects, r.projects ?? [], gone) { "\($0.machineId)/\($0.projectId)" }
-        var sessions = (r.reset ?? false) ? [:] : w.sessions
+        var sessions = w.sessions
         if let goneMachines = r.removedMachineIds, !goneMachines.isEmpty {
             let goneSet = Set(goneMachines)
             sessions = sessions.filter { s in
@@ -32,6 +39,23 @@ struct World: Equatable {
         for s in r.sessions ?? [] { sessions[s.sessionId] = s }
         for id in r.deletedSessionIds ?? [] { sessions[id] = nil }
         w.sessions = sessions
+        return w
+    }
+
+    /// The older sessions the owner had loaded, which a whole world's first page says nothing of: kept while its next
+    /// page would bring them (the Android app's keepOnReset), for the same owner and the machines there still are.
+    private func older(than r: WatchResponse) -> [String: Session] {
+        guard let next = r.next, status.ownerId == r.status?.ownerId else { return [:] }
+        let machines = Set((r.machines ?? []).map(\.machineId))
+        return sessions.filter { $0.value.isBefore(next) && machines.contains($0.value.machineId ?? "") }
+    }
+
+    /// The world with an older page of sessions; one that changed since it was asked for stays as it is now.
+    func with(_ page: ListSessionsResponse) -> World {
+        var (w, all) = (self, sessions)
+        for s in page.sessions ?? [] where all[s.sessionId].map({ $0.at <= s.at }) ?? true { all[s.sessionId] = s }
+        w.sessions = all
+        w.next = page.next
         return w
     }
 
@@ -53,22 +77,6 @@ struct World: Equatable {
         return name.isEmpty ? (projectId ?? "") : name
     }
 
-    /// The home page's three groups (as the Android Sessions tab): waiting on the owner, at work, and the rest of the
-    /// recent ones; archived ones are not on it. Each newest first.
-    var groups: (needsYou: [Session], working: [Session], recent: [Session]) {
-        let live = sessions.values.filter { $0.state != SessionStatus.archived }
-            .sorted { a, b in
-                let da = a.updatedAt.flatMap(parseTime) ?? .distantPast
-                let db = b.updatedAt.flatMap(parseTime) ?? .distantPast
-                if da != db { return da > db }
-                return a.sessionId > b.sessionId
-            }
-        let needs = live.filter(Self.needsYou)
-        let working = live.filter { !Self.needsYou($0) && Self.atWork($0) }
-        let recent = live.filter { !Self.needsYou($0) && !Self.atWork($0) }
-        return (needs, working, recent)
-    }
-
     static func turnFailed(_ s: Session) -> Bool {
         if s.state == SessionStatus.crashed { return true }
         guard s.state == SessionStatus.idle, let f = s.progress?.lastFailure else { return false }
@@ -81,6 +89,36 @@ struct World: Equatable {
 
     static func atWork(_ s: Session) -> Bool {
         [SessionStatus.queued, SessionStatus.preparing, SessionStatus.running].contains(s.state)
+    }
+}
+
+extension Session {
+    var at: Date { updatedAt.flatMap(parseTime) ?? .distantPast }
+
+    /// Whether the page after c brings it.
+    func isBefore(_ c: SessionCursor) -> Bool {
+        let when = c.updatedAt.flatMap(parseTime) ?? .distantPast
+        return at < when || (at == when && sessionId < c.sessionId ?? "")
+    }
+}
+
+/// The home page's three groups (as the Android Sessions tab): waiting on the owner, at work, and the rest of the
+/// recent ones; archived ones are not on it. Each newest first.
+struct Groups: Equatable {
+    var needsYou: [Session] = []
+    var working: [Session] = []
+    var recent: [Session] = []
+
+    init() {}
+
+    init(_ sessions: [String: Session]) {
+        // Each time read once, not at every comparison.
+        let live = sessions.values.filter { $0.state != SessionStatus.archived }
+            .map { (at: $0.at, session: $0) }
+            .sorted { $0.at != $1.at ? $0.at > $1.at : $0.session.sessionId > $1.session.sessionId }
+        for (_, s) in live {
+            if World.needsYou(s) { needsYou.append(s) } else if World.atWork(s) { working.append(s) } else { recent.append(s) }
+        }
     }
 }
 

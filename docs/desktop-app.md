@@ -277,6 +277,7 @@ aide-cloud/
 - **Stack:** React 19 and TypeScript like the console; the desktop page uses the prototype's CSS ported as-is. Built with electron-vite; packaged by `apps/desktop/scripts/package-mac.mjs` with `@electron/packager` (one build per architecture), `@electron/fuses`, `@electron/osx-sign` and `@electron/notarize`. The main process bundles its dependencies, so the app ships no `node_modules`.
 - **`@aide/ui` stays framework-free.** No `next/*` imports, no server components. Links and data access are passed in.
 - **Two workspaces, one package.** Both `pnpm install`s link `packages/ui/node_modules`, so `@aide/ui` may see the other workspace's React: the desktop renderer dedupes `react` and `react-dom` (electron.vite.config.ts), and Next.js uses its own React. The cloud workspace lists only the packages the console uses.
+- **Two pages:** the main window is `index.html`; every other window (the menu bar panel, Settings, Updates, About, What's New) is `window.html`, which loads only the page its hash names (`renderer/src/window.tsx`). Every style sheet is imported in one place, `css.ts`, so that which page's code comes first cannot change the order of the rules.
 - **Styles:** both apps import `@aide/ui/brand.css`. The package uses no Tailwind classes, so the console needs no `@source` for it yet (Tailwind v4 skips `node_modules`).
 - **Visual spec:** prototype v5 for the desktop app; the console keeps its current look built on the same tokens.
 

@@ -14,14 +14,13 @@ import { SessionPage } from "./SessionPage";
 import { SheetHost } from "./Sheets";
 import { ContinuePicker } from "./ContinueOn";
 import { Sidebar, TaskColumn } from "./Sidebar";
-import { useCommands } from "./commands";
+import { selected, useCommands } from "./commands";
 import { PageBoundary, useLeaving } from "./components";
 import { Icon } from "./icons";
 import { layoutOf, setSidebar, usePeekEnd } from "./layout";
 import { keys, ownKeys, platform } from "./platform";
-import { errorText, useStore } from "./store";
-import { ToastCard } from "./ToastCard";
-import "./workspaces.css";
+import { errorText, useStore, useStored } from "./store";
+import { ToastView } from "./ToastCard";
 
 export function MainWindow() {
   const st = useStore();
@@ -33,13 +32,14 @@ export function MainWindow() {
     document.documentElement.classList.add("vibrant");
     return () => document.documentElement.classList.remove("vibrant");
   }, []);
-  const session = st.selection.kind === "session" ? st.sessions.find((s) => s.sessionId === (st.selection as { id: string }).id) : undefined;
-  // A selected session that is gone (e.g. its machine forgot it, or it was deleted): the overview.
+  const session = useStored(selected);
+  // A selected session that is gone (e.g. its machine forgot it, or it was deleted): the overview, once no older page
+  // has it (asked for again at every change meanwhile).
+  const missing = useStored((x) => (x.selection.kind === "session" && x.sessionsLoaded && !selected(x) ? x : null));
   useEffect(() => {
-    if (st.selection.kind !== "session" || !st.sessionsLoaded || session) return;
-    if (st.moreSessions) st.loadOlderSessions();
-    else st.set({ selection: { kind: "overview" } });
-  }, [st, session]);
+    if (missing?.moreSessions) missing.loadOlderSessions();
+    else missing?.set({ selection: { kind: "overview" } });
+  }, [missing]);
   // "Show in Main Window" in the settings window: the search palette, narrowed to a grant or a machine.
   const { set } = st;
   useEffect(
@@ -51,7 +51,7 @@ export function MainWindow() {
         if (c.startsWith("wake:")) {
           const requestId = c.slice("wake:".length);
           local.openWakeLink({ requestId }).then((o) => {
-            const cl = clients.current.find((x) => x.clientId === o.clientId);
+            const cl = latest.current.clients.find((x) => x.clientId === o.clientId);
             set({ sheet: { kind: "wake", clientId: o.clientId, agent: cl ? agentName(cl.label) : o.clientId, requestId, name: o.name } });
           }, (e) => fail(e));
         }
@@ -59,8 +59,8 @@ export function MainWindow() {
     [set],
   );
   // An agent's wake link (aide://wake?code=…, docs/agent-names.md §7.2): its setup, at the routine's URL and key.
-  const clients = useRef(st.clients);
-  clients.current = st.clients;
+  const latest = useRef(st);
+  latest.current = st;
   const { fail } = st;
   useEffect(
     () =>
@@ -68,7 +68,7 @@ export function MainWindow() {
         const l = parseAppLink(url);
         if (l?.kind !== "wake") return;
         local.openWakeLink({ code: l.code }).then((o) => {
-          const c = clients.current.find((x) => x.clientId === o.clientId);
+          const c = latest.current.clients.find((x) => x.clientId === o.clientId);
           set({ sheet: { kind: "wake", clientId: o.clientId, agent: c ? agentName(c.label) : o.clientId, code: l.code, name: o.name } });
         }, (e) => fail(e));
       }),
@@ -94,7 +94,7 @@ export function MainWindow() {
     document.addEventListener("keydown", esc);
     return () => document.removeEventListener("keydown", esc);
   }, [peeking, set]);
-  const { sidebar } = layoutOf({ ...st, listed });
+  const { sidebar } = layoutOf(st, { listed });
   // The search, keyed by what it was opened for; closed, it fades out as it was.
   const search = useLeaving(st.searching ? JSON.stringify(st.searchFor) : null);
   return (
@@ -180,17 +180,6 @@ export function AppMenuButton() {
       <Icon name="menu" />
     </button>
   );
-}
-
-/**
- * What an action says (st.show, st.run's failures). It shows where the action was (工单 #61, the owner's rule): in
- * the sheet open over the window when there is one, under its buttons (inSheet), else at the window's foot.
- */
-export function ToastView({ inSheet = false }: { inSheet?: boolean }) {
-  const st = useStore();
-  const { shown: toast, leaving } = useLeaving(st.toast);
-  if (!toast || (st.sheet !== null) !== inSheet) return null;
-  return <ToastCard toast={toast} leaving={leaving} className={inSheet ? "in-sheet" : ""} />;
 }
 
 /** In-place background service restart control inside the reconnecting banner (工单 #120). */

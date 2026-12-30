@@ -163,6 +163,15 @@ page changes nothing but its clocks. Both tests fail on the code before.
   conversation was re-rendered, its Markdown parsed again, on every event and
   every push; the items are rebuilt from the events each time, so rows are
   compared by the events they show (which never change).
+- **A component hears only of what it reads.** The store was one object in a
+  context: a step of any running session, up to ten a second, drew every
+  component that uses it. `useStore` notes which fields a component reads
+  (`tracked.ts`) and draws it again when one of those changed; `useStored`
+  and `useSessions` do so for a value or a list worked out from the store.
+  A label with a time in it needs a `useNow` of its own: nothing else draws
+  it again. The first full screen comes through the context itself instead:
+  readers told of a change are drawn at once, with no paint in between, and
+  the overview first showed over 100 ms later that way.
 
 ### Faster to open
 

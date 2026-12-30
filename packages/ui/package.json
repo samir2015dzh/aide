@@ -2,6 +2,7 @@
   "name": "@aide/ui",
   "private": true,
   "type": "module",
+  "sideEffects": ["*.css"],
   "exports": {
     ".": "./src/index.ts",
     "./agents": "./src/agents.ts",

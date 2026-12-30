@@ -7,7 +7,7 @@ import { i18n } from "../../../shared/i18n";
 import { local } from "../api";
 import { Icon } from "../icons";
 import { Segmented } from "../Picker";
-import { machineName } from "../Sidebar";
+import { machineName } from "../names";
 import { useStore, type Store } from "../store";
 import { ErrorLine, Working, useAction } from "./common";
 
@@ -23,12 +23,6 @@ function sortAgents(ids: Iterable<string>): string[] {
 function readyAgents(st: Store): string[] {
   const ready = st.machines.flatMap((m) => (m.status?.agents ?? []).filter((a) => a.available).map((a) => a.name));
   return sortAgents(ready);
-}
-
-/** A new agent's scope: every project on this Mac, and every coding agent, including ones installed later. */
-export function newScope(st: Store): ScopeChoice {
-  const here = st.projects.filter((p) => p.machineId === st.status?.localMachineId).map(key);
-  return { ...defaultScope(), allProjects: st.projects.length === 0, projects: new Set(here) };
 }
 
 function projectsText(st: Store, s: ScopeChoice): string {

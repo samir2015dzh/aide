@@ -63,9 +63,6 @@ import io.aide.android.model.partTitle
 import io.aide.android.model.pausedUntil
 import io.aide.android.model.reasonText
 import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import kotlinx.coroutines.launch
 
 // A machine as a device (工单 #57, #100, #106): online, version, what runs, checking
@@ -219,8 +216,6 @@ fun connTone(s: ConnState): Tone = when (s) {
     ConnState.CHECKING -> Tone.Live
     ConnState.UNKNOWN -> Tone.Quiet
 }
-
-private val whenFormat = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withZone(ZoneId.systemDefault())
 
 /**
  * Installing DSH's bridge plugin (工单 #59), for its row p: handed to DSH with one press; its task to open (where the

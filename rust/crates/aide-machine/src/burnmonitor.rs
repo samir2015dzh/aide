@@ -153,11 +153,11 @@ impl Machine {
         let mut alerts = Vec::new();
         let (mut active_id, mut active_title) = (String::new(), String::new());
         for l in self.sessions.all_live() {
-            let owner_following = self.sessions.following(&l.id, "owner");
-            let st = l.mu.lock().unwrap();
-            if st.row.agent != "antigravity" {
+            if l.mu.lock().unwrap().row.agent != "antigravity" {
                 continue;
             }
+            let owner_following = self.sessions.following(&l.id, "owner");
+            let st = l.mu.lock().unwrap();
             let status = st.row.status;
             let title = st.row.title.clone();
             let alive = st.sess.is_some();

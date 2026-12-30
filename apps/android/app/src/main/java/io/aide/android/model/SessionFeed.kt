@@ -259,7 +259,8 @@ class SessionFeed(private val model: AppModel, val sessionId: String) {
                     if (events.isNotEmpty()) _loading.value = false
                 }
                 if (EventSegment(events, whole).readsOn()) readEarlier(EventSegment.SIZE) { !it.readsOn() }
-                api.sessionEvents(sessionId, lastSeq).collect { e ->
+                // Not with the screen off or another app in front, though the core is kept: it goes on from lastSeq.
+                model.whileForegroundActive { api.sessionEvents(sessionId, lastSeq).collect { e ->
                     backoff = 1000L
                     val prevSeq = transcript.lastSeq
                     transcript.add(e)
@@ -289,7 +290,7 @@ class SessionFeed(private val model: AppModel, val sessionId: String) {
                     if (e.agentDraft == null) show() else showDraft(scope)
                     _loading.value = false
                     recovered()
-                }
+                } }
             } catch (e: ApiError) {
                 _error.value = humanError(e)
                 backoff = (backoff * 2).coerceAtMost(8000L)

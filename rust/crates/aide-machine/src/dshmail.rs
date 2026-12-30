@@ -246,9 +246,11 @@ impl Machine {
                     Err(_) => {}
                 }
             }
+            // Without DSH here no message waits for it.
+            let here = self.dsh_home().is_ok_and(|h| std::path::Path::new(&h).is_dir());
             tokio::select! {
                 _ = ctx.cancelled() => {}
-                _ = tokio::time::sleep(Duration::from_secs(5)) => {}
+                _ = tokio::time::sleep(Duration::from_secs(if here { 5 } else { 30 })) => {}
             }
         }
     }

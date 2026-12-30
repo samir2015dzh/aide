@@ -6,6 +6,7 @@
 //! session lists). The owner depends on it, and so
 //! does the machine, so neither depends on the other.
 
+pub mod call;
 pub mod machineviews;
 pub mod seam;
 pub mod sessionlist;
@@ -17,6 +18,7 @@ pub use aide_cli::{boundary, convreport, msgchain, sessionstate};
 
 use std::time::SystemTime;
 
+pub use call::Sender;
 pub use seam::{BoxFuture, LocalMachine, MachineConfig, MachineEnd, MachineFiles, MachineHost, not_local};
 
 /// The error the seam's calls answer: a Connect error, as the Go code's
@@ -25,9 +27,6 @@ pub type Error = connectrpc::ConnectError;
 
 /// `Result` with [`Error`].
 pub type Result<T> = std::result::Result<T, Error>;
-
-/// How a streaming call hands each message on; an error ends it.
-pub type Send<'a, T> = Box<dyn FnMut(T) -> Result<()> + std::marker::Send + 'a>;
 
 /// `machine.KnownClient`: an agent that reached the machine, under which
 /// grant and name, and when it last came (None: not recorded, as before it

@@ -389,7 +389,7 @@ test("an update downloading in the background: the sidebar's reminder turns a ro
     await expect(await sessionList(page)).toBeVisible();
     // What the updater sends while it downloads, sent here as it would be: this machine's build has no feed to download from.
     await app.evaluate(({ BrowserWindow }) => {
-      const info = { version: "0.2.32", autoDownload: true, checkedAt: Date.now(), attemptedAt: Date.now(), snoozedVersion: "", snoozedUntil: 0, notes: [], update: { state: "downloading", version: "0.2.33" } };
+      const info = { version: "0.2.32", autoDownload: true, checkedAt: Date.now(), attemptedAt: Date.now(), snoozedVersion: "", snoozedUntil: 0, update: { state: "downloading", version: "0.2.33" } };
       for (const w of BrowserWindow.getAllWindows()) w.webContents.send("update", info);
     });
     const reminder = page.getByRole("button", { name: /正在下载 0\.2\.33/ });

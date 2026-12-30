@@ -10,6 +10,7 @@ import io.aide.android.api.SessionCursor
 import io.aide.android.api.SessionStatus
 import io.aide.android.api.WatchResponse
 import io.aide.android.push.LiveNotices
+import io.aide.android.ui.t
 import java.time.Instant
 
 /**
@@ -73,9 +74,9 @@ data class World(
     /** Who sent a session's work, as the person knows them: "You", or the agent's grant name. */
     fun senderName(s: Session): String {
         val who = when {
-            s.createdBy == "owner" -> "You"
+            s.createdBy == "owner" -> t("You", "你")
             else -> clients.firstOrNull { it.clientId == s.createdBy }?.label
-                ?: "Disconnected agent"
+                ?: t("Disconnected agent", "已断开的 Agent")
         }
         return if (s.createdAs.isNotEmpty() && s.createdAs != who) "$who · ${s.createdAs}" else who
     }

@@ -2,7 +2,6 @@ package io.aide.android.api
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonArray
@@ -27,7 +26,7 @@ class LocalApi(port: Long, token: String) {
     }
 
     inline fun <reified Req, reified Res> stream(method: String, req: Req): Flow<Res> =
-        client.stream(method, ConnectClient.json.encodeToJsonElement(req)).map { decode<Res>(method, it) }
+        client.stream(method, ConnectClient.json.encodeToJsonElement(req)) { decode<Res>(method, it) }
 
     inline fun <reified Res> decode(method: String, e: JsonElement): Res = try {
         ConnectClient.json.decodeFromJsonElement(e)
@@ -173,10 +172,6 @@ class LocalApi(port: Long, token: String) {
     suspend fun deletePersona(id: String) {
         call<DeletePersonaRequest, JsonElement>("DeletePersona", DeletePersonaRequest(id))
     }
-
-    /** Its session goes on, or one starts on its machine (which may take a while to answer). */
-    suspend fun talkToPersona(id: String, text: String, key: String): TalkToPersonaResponse =
-        call("TalkToPersona", TalkToPersonaRequest(id, text, key), timeoutSeconds = 60)
 
     /** Starts a task: an agent on a machine, in one of its projects (工单 #41: no contact needed first). */
     suspend fun startSession(

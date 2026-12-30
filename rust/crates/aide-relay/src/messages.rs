@@ -12,7 +12,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use aide_identity::pb::{ContactCard, Grant, InboxRegistration, MachineCert};
+use aide_identity::pb::{ContactCard, Grant, InboxRegistration, MachineCert, RevocationList};
 use aide_proto::aide::identity::v1::Contact;
 use aide_proto::aide::relay::v1::*;
 use buffa::MessageField;
@@ -22,7 +22,7 @@ use tokio::sync::Notify;
 
 use crate::log;
 use crate::rpc::{Call, errf, unknown};
-use crate::server::{Server, Tenant, grant_expired};
+use crate::server::{Server, Tenant, grant_expired, grant_revoked};
 use crate::store_messages::{MESSAGE_RETENTION_NS, Message, StoredCard};
 
 const MAX_SEALED_MESSAGE: usize = 256 << 10;
@@ -99,15 +99,14 @@ pub(crate) fn deliver_hook_event(
     if !is_message_id(id) {
         return Err(unknown("a message id is msg_ and a ULID"));
     }
-    let regs = s.store.registrations().map_err(unknown)?;
-    let Some(signed_reg) = regs.get(machine_id) else {
+    let Some(signed_reg) = s.store.registration(machine_id).map_err(unknown)? else {
         return Err(errf(
             ErrorCode::FailedPrecondition,
             "the machine has no inbox yet: it registers one when it connects",
         ));
     };
     // Verified when it was registered (Register), by the machine's key.
-    let reg = match aide_identity::unverified::<InboxRegistration>(signed_reg) {
+    let reg = match aide_identity::unverified::<InboxRegistration>(&signed_reg) {
         Ok(r) if r.inbox_public_key.len() == 32 => r,
         _ => return Err(errf(ErrorCode::FailedPrecondition, "the machine's inbox registration doesn't read")),
     };
@@ -142,31 +141,32 @@ pub(crate) fn deliver_hook_event(
 
 /// `IsAgent`: inbox is one of the owner's live agents.
 pub(crate) fn is_agent(s: &Server, owner_id: &str, inbox: &str) -> bool {
-    s.tenant_for(owner_id).is_ok_and(|t| live_clients(s, &t).contains(inbox))
+    s.tenant_for(owner_id).is_ok_and(|t| is_live_client(s, &t, inbox))
 }
 
-/// `liveClients`: the owner's agents whose grant is neither revoked nor
-/// expired.
+/// g is neither revoked nor expired.
+fn stands(rev: &RevocationList, g: &Grant) -> bool {
+    let now = nanos(SystemTime::now()) as i128 - aide_identity::CLOCK_SKEW.as_nanos() as i128;
+    grant_revoked(rev, g).is_ok() && g.expires_at.as_option().is_none_or(|at| now <= ts_nanos(Some(at)))
+}
+
+/// `liveClients`: the owner's agents whose grant stands.
 fn live_clients(s: &Server, t: &Tenant) -> HashSet<String> {
-    let Ok(entries) = s.client_entries(t) else { return HashSet::new() };
-    let now = nanos(SystemTime::now()) as i128;
-    let skew = aide_identity::CLOCK_SKEW.as_nanos() as i128;
-    let mut out = HashSet::new();
-    for e in entries {
-        let Some(sg) = e.grant.as_option() else { continue };
-        if let Ok(g) = aide_identity::unverified::<Grant>(sg) {
-            if g.expires_at.as_option().is_some() && now - skew > ts_nanos(g.expires_at.as_option()) {
-                continue;
-            }
-            out.insert(g.client_id);
-        }
-    }
-    out
+    let grants = s.grants().unwrap_or_default();
+    let live = t.live.lock().unwrap();
+    grants.into_iter().filter(|(g, _)| stands(&live.revocations, g)).map(|(g, _)| g.client_id).collect()
+}
+
+/// inbox is one of live_clients, only its own grants read.
+fn is_live_client(s: &Server, t: &Tenant, inbox: &str) -> bool {
+    let grants = s.store.grants_for_client(inbox).unwrap_or_default();
+    let live = t.live.lock().unwrap();
+    grants.iter().any(|sg| aide_identity::unverified::<Grant>(sg).is_ok_and(|g| stands(&live.revocations, &g)))
 }
 
 /// `isInbox`: inbox is one of the owner's: a live agent or a machine.
 fn is_inbox(s: &Server, t: &Tenant, inbox: &str) -> bool {
-    live_clients(s, t).contains(inbox) || matches!(s.store.machine_cert(inbox), Ok(Some(_)))
+    is_live_client(s, t, inbox) || matches!(s.store.machine_cert(inbox), Ok(Some(_)))
 }
 
 /// `contacts`: the owner's inboxes: agents whose grant stands and whose card

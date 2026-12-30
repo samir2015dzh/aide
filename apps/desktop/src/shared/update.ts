@@ -43,7 +43,6 @@ export type UpdateInfo = {
   attemptedAt: number | null;
   snoozedVersion: string;
   snoozedUntil: number;
-  notes: ReleaseNote[];
 };
 
 export type UpdateEvent =

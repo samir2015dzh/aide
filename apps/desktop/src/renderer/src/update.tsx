@@ -3,8 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Mark } from "@aide/ui";
 import { downloadPercent, newer, releaseNotesURL, type ReleaseNote, type Update, type UpdateInfo } from "../../shared/update";
 import { Icon } from "./icons";
-import { useNow } from "./store";
-import "./update.css";
+import { useNow } from "./clock";
 
 export function useUpdate(): UpdateInfo | undefined {
   const [info, setInfo] = useState<UpdateInfo>();
@@ -15,6 +14,18 @@ export function useUpdate(): UpdateInfo | undefined {
     return () => { active = false; off?.(); };
   }, []);
   return info;
+}
+
+/** The release notes, undefined until they are read; again once the feed was (its may be newer). */
+function useReleaseNotes(info: UpdateInfo | undefined): ReleaseNote[] | undefined {
+  const [notes, setNotes] = useState<ReleaseNote[]>();
+  const known = !!info;
+  useEffect(() => {
+    let active = known;
+    if (known) window.aide?.releaseNotes().then((n) => { if (active) setNotes(n); });
+    return () => { active = false; };
+  }, [known, info?.checkedAt]);
+  return notes;
 }
 
 /** How much has come, in the owner's language: "12.3 MB / 80 MB (15%)", or "12.3 MB" while the size is not known (工单 #291 #35). */
@@ -134,8 +145,9 @@ export function UpdatesWindow() {
   const percent = u ? downloadPercent(u) : undefined;
   const cancellable = u?.state === "downloading" && u.cancellable === true;
   const title = state === "error" ? t("errorTitle") : state === "downloading" ? t("downloading", { version }) : t(state);
-  const highlights = info?.notes.find((n) => n.version === version);
-  const skipped = info?.notes.filter((n) => newer(n.version, info.version) && newer(version, n.version)) ?? [];
+  const notes = useReleaseNotes(info);
+  const highlights = notes?.find((n) => n.version === version);
+  const skipped = info && notes ? notes.filter((n) => newer(n.version, info.version) && newer(version, n.version)) : [];
   const later = async () => { await window.aide?.snoozeUpdate(); window.close(); };
   return <main className="update-window update-dialog" aria-label={t("title")}>
     <header className="update-title drag">{t("title")}</header>
@@ -165,7 +177,7 @@ export function UpdatesWindow() {
           <p>{t("background")}</p>
         </>}
         {(ready || available || state === "downloading") && <>
-          {highlights ? <ReleaseSummary note={highlights} /> : <p className="update-muted">{t("notesMissing")}</p>}
+          {highlights ? <ReleaseSummary note={highlights} /> : notes && <p className="update-muted">{t("notesMissing")}</p>}
           {skipped.length > 0 && <details className="update-skipped"><summary>{t("intermediate")}</summary>{skipped.map((n) => <ReleaseSummary key={n.version} note={n} />)}</details>}
           {ready && <div className="update-callout"><p>{t("installOnQuit")}</p><small>{t("laterHint")}</small></div>}
         </>}
@@ -189,12 +201,12 @@ export function UpdatesWindow() {
 export function WhatsNewWindow() {
   useEscCloses();
   const { t } = useTranslation("updates");
-  const info = useUpdate();
+  const notes = useReleaseNotes(useUpdate());
   const content = useUpdateWindowHeight();
   return <main className="update-window update-dialog" aria-label={t("whatsNew")}>
     <header className="update-title drag">{t("whatsNew")}</header>
     <div className="update-scroll"><div className="update-content" ref={content}><h1>{t("whatsNew")}</h1>
-      {info?.notes.length ? info.notes.map((n) => <ReleaseSummary key={n.version} note={n} />) : <p>{t("noHistory")}</p>}
+      {notes?.length === 0 ? <p>{t("noHistory")}</p> : notes?.map((n) => <ReleaseSummary key={n.version} note={n} />)}
       <div className="update-links"><button className="link" onClick={() => window.aide?.openExternal("https://github.com/samir2015dzh/aide/releases")}>{t("fullHistory")} <Icon name="ext" /></button></div>
     </div></div>
     <footer className="update-actions"><button className="btn" onClick={() => window.close()}>{t("done")}</button></footer>

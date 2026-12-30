@@ -11,7 +11,6 @@ import { baseName, dshDot, DSHTranscript, LostSession, useDSHStateText } from ".
 import { Icon } from "../icons";
 import { BackButton } from "../SessionHead";
 import { errorText, useNow, useStore } from "../store";
-import "../dsh/dsh.css";
 
 // A coding agent's own sessions (工单 #76): those it has in its own app on its machine — DSH's in DSH, Claude Code's in
 // the Claude desktop app, Antigravity's in the Antigravity app (工单 #184) — which Aide did not start, on its bot page as its conversations are (#67: title, last

@@ -57,10 +57,10 @@ fn who(client: &str) -> Option<WorkWho> {
 }
 
 /// An op of session id's event at t (Unix seconds).
-fn op(id: &str, who: Option<WorkWho>, t: i64, kind: Kind) -> WriteOp<()> {
+fn op(id: &str, who: Option<WorkWho>, t: i64, kind: Kind) -> Box<WriteOp<()>> {
     let ts = buffa_types::google::protobuf::Timestamp { seconds: t, ..Default::default() };
     let ev = SessionEvent { ts: MessageField::some(ts), kind: Some(kind), ..Default::default() };
-    WriteOp { session_id: id.into(), who, ev: Some(ev), ..Default::default() }
+    Box::new(WriteOp { session_id: id.into(), who, ev: Some(ev), ..Default::default() })
 }
 
 fn started(turn: u32, asker: &str) -> Kind {
@@ -85,20 +85,20 @@ fn work_from_events() {
     let at = |day: u32, hour: u32, min: u32| {
         format!("2026-03-{day:02}T{hour:02}:{min:02}:00+08:00").parse::<jiff::Timestamp>().unwrap().as_second()
     };
-    let write = |op: WriteOp<()>| st.write_batch(&[op]).unwrap();
+    let write = |op: Box<WriteOp<()>>| st.write_batch(&[op]).unwrap();
     let w = || who("c_creator");
     write(op("s_a", w(), at(3, 23, 30), started(1, "c_asker")));
     write(op("s_a", w(), at(4, 2, 10), completed(1, 1000, 200)));
     write(op("s_a", w(), at(4, 2, 10), completed(1, 1000, 200))); // replayed
     let row = SessionRow { id: "s_a".into(), status: SessionStatus::SESSION_STATUS_IDLE.into(), ..Default::default() };
-    write(WriteOp { session_id: "s_a".into(), row: Some(row), ..Default::default() });
+    write(Box::new(WriteOp { session_id: "s_a".into(), row: Some(row), ..Default::default() }));
 
     write(op("s_b", w(), at(4, 10, 0), started(1, "")));
-    write(WriteOp { work_tick: workstats::quarter(at(4, 10, 15)), ..Default::default() });
+    write(Box::new(WriteOp { work_tick: workstats::quarter(at(4, 10, 15)), ..Default::default() }));
     let crashed = StatusChanged { status: SessionStatus::SESSION_STATUS_CRASHED.into(), ..Default::default() };
     write(op("s_b", None, at(4, 12, 0), Kind::Status(Box::new(crashed))));
     // Nothing in progress any more.
-    write(WriteOp { work_tick: workstats::quarter(at(4, 10, 30)), ..Default::default() });
+    write(Box::new(WriteOp { work_tick: workstats::quarter(at(4, 10, 30)), ..Default::default() }));
 
     let day3 = count_work(&st, "Asia/Shanghai", "2026-03-03", 1, true);
     assert!(
@@ -213,7 +213,7 @@ fn merge_work_counts() {
     };
     let merge = |st: &Store, from: &str, to: &str| {
         let m = crate::store::ProjectMerge { from: vec![from.into()], to: to.into() };
-        st.write_batch(&[WriteOp::<()> { merge: Some(m), ..Default::default() }]).unwrap();
+        st.write_batch(&[Box::new(WriteOp::<()> { merge: Some(m), ..Default::default() })]).unwrap();
     };
     let pull = |st: &Store, store: &[u8], after: u64| {
         st.pull_work(&PullWorkRequest { store: store.to_vec(), after, ..Default::default() }, |_, _| true).unwrap()

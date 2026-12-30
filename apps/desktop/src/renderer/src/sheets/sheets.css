@@ -1,18 +1,13 @@
 /* Sheets: what app.css (the prototype's CSS) has inline in the prototype's markup. */
-.sheet .sheet-q{margin:6px 0 10px;font-size:14px;font-weight:600}
 .sheet .sheet-note{font-size:12px;margin:10px 0 0;line-height:1.55}
 .sheet .sheet-err{color:var(--red-t);font-size:var(--text-caption);margin:10px 0 0;line-height:1.5;user-select:text;-webkit-user-select:text}
-.sheet .code-in{height:36px;font-size:16px;letter-spacing:.1em;text-align:center}
 .sheet .msgbox{user-select:text;-webkit-user-select:text;overflow-wrap:anywhere}
 .sheet .pc:disabled{cursor:default}
-.sheet .pc .av{color:#fff}
 /* Wake (sheets/Wake.tsx): one step per screen. */
 .sheet .wk-dots{display:flex;gap:6px;margin-bottom:14px}
 .sheet .wk-dots i{height:4px;flex:1;border-radius:2px;background:var(--fill2)}
 .sheet .wk-dots i.on{background:var(--color-fluent-blue)}
 .sheet .wk-kicker{font-size:11.5px;color:var(--l2);margin-bottom:2px}
-.sheet .wk-big{width:100%;height:34px;font-size:var(--text-body);border-radius:var(--radius-control)}
-.sheet .wk-msg{margin-top:10px;font-family:var(--font);font-size:12px;color:var(--l2)}
 .sheet .wk-how{margin-top:12px;font-size:12px;color:var(--l2);line-height:1.6}
 .sheet .wk-how summary{color:var(--accent-t);width:max-content}
 .sheet .wk-how p{margin:6px 0 8px}
@@ -43,16 +38,9 @@
 .sheet .ns-attach .btn{display:inline-flex;align-items:center;gap:6px}
 .sheet .composer-files{margin-top:8px;padding:0}
 .sheet .contacts{display:flex;flex-direction:column;gap:4px;margin:8px 0;max-height:320px;overflow:auto}
-.sheet .contact-group{display:flex;flex-direction:column;gap:2px}
-.sheet .contact-gh{display:flex;align-items:center;gap:6px;padding:6px 8px 2px;font-size:12px;color:var(--l2)}
-.sheet .contact-gh b{font-weight:600;color:var(--l1)}
 .sheet .contact.off{opacity:.6}
-.sheet .contact-t .ok{color:var(--green)}
-.sheet .contact-t .warn{color:var(--orange-t)}
 .sheet .contact{display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:8px;cursor:default}
 .sheet .contact.on{background:var(--fill2)}
-.sheet .contact-t{display:flex;flex-direction:column;flex:1;min-width:0;font-size:13px}
-.sheet .contact-t .muted{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* Add a project's 浏览目录 (sheets/Add.tsx, 工单 #270 §7): its folders as list rows, a folder and its name, 选择 on the
    row under the pointer (and the first); 使用当前目录 a plain button, the sheet's 添加 its one primary. */
 .dir-cur{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:var(--l2)}

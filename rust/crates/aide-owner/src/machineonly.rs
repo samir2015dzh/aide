@@ -17,8 +17,12 @@ use aide_proto::aide::local::v1::{
     WatchSessionsResponse as LocalWatch,
 };
 use aide_proto::aide::relay::v1::PublishMachineCertRequest;
+use aide_proto::aide::session::v1::WatchSessionsResponse as SessionWatch;
+use aide_session::Sender;
+use aide_session::call::spawn_stream;
 use buffa::MessageField;
 use connectrpc::ErrorCode;
+use futures_util::StreamExt as _;
 
 use crate::clients::spec_from_grant;
 use crate::localmachine::LocalMachine;
@@ -101,18 +105,21 @@ pub(crate) async fn only_machine_settings(l: &dyn LocalMachine, machine_id: &str
 
 /// `onlyMachineWatch` tells the watcher this machine is reachable, then
 /// sends its session changes.
-pub(crate) async fn only_machine_watch(
-    l: &dyn LocalMachine,
-    mut send: impl FnMut(LocalWatch) -> Result<()> + Send,
-) -> Result<()> {
-    send(LocalWatch { machines_changed: true, ..Default::default() })?;
-    l.watch_sessions(Box::new(move |m| {
-        if m.sessions.is_empty() && m.deleted_session_ids.is_empty() {
-            return Ok(());
+pub(crate) async fn only_machine_watch(l: Arc<dyn LocalMachine>, tx: Sender<LocalWatch>) -> Result<()> {
+    tx.send(LocalWatch { machines_changed: true, ..Default::default() }).await?;
+    let mut changes = spawn_stream(move |tx| async move { l.watch_sessions(tx).await });
+    while let Some(m) = changes.next().await {
+        let m = m?;
+        if !m.sessions.is_empty() || !m.deleted_session_ids.is_empty() {
+            tx.send(local_watch(m)).await?;
         }
-        send(LocalWatch { sessions: m.sessions, deleted_session_ids: m.deleted_session_ids, ..Default::default() })
-    }))
-    .await
+    }
+    Ok(())
+}
+
+/// The machine's session changes, as a watcher of the owner's is told.
+pub(crate) fn local_watch(m: SessionWatch) -> LocalWatch {
+    LocalWatch { sessions: m.sessions, deleted_session_ids: m.deleted_session_ids, ..Default::default() }
 }
 
 impl Owner {

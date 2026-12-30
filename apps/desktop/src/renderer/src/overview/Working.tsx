@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Machine } from "@aide/proto/local";
 import { SessionStatus, type Session } from "@aide/proto/session";
@@ -7,8 +7,9 @@ import { Mark, type GrantLook } from "@aide/ui";
 import { i18n } from "../../../shared/i18n";
 import { GrantFaceAt, StatusDot } from "../components";
 import { Icon } from "../icons";
-import { grantLabel, machineName, sessionMenu } from "../Sidebar";
-import { useNow, useStore, type Store } from "../store";
+import { sessionMenu } from "../Sidebar";
+import { grantLabel, machineName } from "../names";
+import { useNow, useSessions, useStore, type Store } from "../store";
 import { liveOnMap, sessionKeys } from "./Map";
 
 /**
@@ -22,7 +23,7 @@ export function Working({ pick, onClear }: { pick: string; onClear: () => void }
   const { t } = useTranslation("overview");
   const st = useStore();
   // Those that ask or failed are in "Needs You" above (工单 #193): said there, not here again.
-  const live = st.sessions.filter((s) => liveOnMap(s) && isActive(s));
+  const live = useSessions((x) => x.sessions.filter((s) => liveOnMap(s) && isActive(s)));
   const running = live.length;
   const cards = live.filter((s) => !pick || sessionKeys(s).includes(pick)).sort((a, b) => createdDate(a).getTime() - createdDate(b).getTime());
   return (
@@ -76,7 +77,7 @@ function describe(st: Store, pick: string): { icon: ReactNode; text: string } {
   return { icon: <Icon name="folder" className="sm" />, text: i18n.t("overview:working.inProject", { project: id.split("/").slice(1).join("/") }) };
 }
 
-function Card({ s, pick }: { s: Session; pick: string }) {
+const Card = memo(function Card({ s, pick }: { s: Session; pick: string }) {
   const { t } = useTranslation("overview");
   const st = useStore();
   const [g, m, p] = sessionKeys(s);
@@ -105,7 +106,7 @@ function Card({ s, pick }: { s: Session; pick: string }) {
     </button>
     </div>
   );
-}
+});
 
 /** The status in a word beside its dot. */
 function Status({ s }: { s: Session }) {

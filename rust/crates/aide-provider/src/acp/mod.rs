@@ -809,7 +809,7 @@ pub(crate) fn parse_rfc3339(s: &str) -> Option<SystemTime> {
     }
     let off = match rest {
         "Z" | "z" => 0,
-        o if o.len() == 6 && (o.starts_with('+') || o.starts_with('-')) && &o[3..4] == ":" => {
+        o if o.len() == 6 && (o.starts_with('+') || o.starts_with('-')) && o.as_bytes()[3] == b':' => {
             let v = o[1..3].parse::<i64>().ok()? * 3600 + o[4..6].parse::<i64>().ok()? * 60;
             if o.starts_with('-') { -v } else { v }
         }

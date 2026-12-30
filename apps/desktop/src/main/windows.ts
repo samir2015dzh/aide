@@ -1,5 +1,5 @@
 import { language } from "@aide/core";
-import { app, BrowserWindow, screen, session, shell, type WebContents } from "electron";
+import { app, BrowserWindow, screen, shell, type WebContents } from "electron";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -51,8 +51,9 @@ export function ours(url: string): boolean {
   return url.startsWith(origin + "/") || (devURL !== undefined && url.startsWith(devURL));
 }
 
+/** The main window's page, or another window's by its hash (renderer/src/window.tsx). */
 function page(hash = ""): string {
-  return (devURL ?? `${origin}/index.html`) + hash;
+  return `${devURL ?? origin}/${hash ? "window" : "index"}.html${hash}`;
 }
 
 function secure(win: BrowserWindow) {

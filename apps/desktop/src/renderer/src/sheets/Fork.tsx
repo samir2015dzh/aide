@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { displayTitle } from "@aide/core";
 import { local } from "../api";
 import { useStore, type Sheet } from "../store";
+import { useSendKey } from "../sendKey";
 import { ErrorLine, useAction } from "./common";
 
 /**
@@ -19,8 +20,8 @@ export function ForkSheet({ sheet }: { sheet: Extract<Sheet, { kind: "fork" }> }
   // Cancelled with the prompt changed, it asks first (工单 #291 #3).
   useSheetDirty(prompt !== sheet.prompt);
   const close = useCloseSheet();
-  // One key for this sheet: a second click, or a retry after the answer was lost, forks no second task.
-  const [key] = useState(() => crypto.randomUUID());
+  // A second click, or a retry after the answer was lost, forks no second task.
+  const sendKey = useSendKey();
   const [started, setStarted] = useState<string>();
   const act = useAction();
   const { set } = st;
@@ -38,7 +39,7 @@ export function ForkSheet({ sheet }: { sheet: Extract<Sheet, { kind: "fork" }> }
     e.preventDefault();
     if (!ready || busy) return;
     await act.go(async () => {
-      const s = (await local.forkSession({ sessionId: sheet.sessionId, turn: sheet.turn, prompt, idempotencyKey: key, shareWorkspace: Boolean(sheet.shareWorkspace) })).session!;
+      const s = (await local.forkSession({ sessionId: sheet.sessionId, turn: sheet.turn, prompt, idempotencyKey: sendKey.of(prompt), shareWorkspace: Boolean(sheet.shareWorkspace) })).session!;
       st.show(t("actions.forked", { title: displayTitle(s) }));
       setStarted(s.sessionId);
     });

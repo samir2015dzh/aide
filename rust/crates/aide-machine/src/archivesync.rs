@@ -17,7 +17,6 @@ use tokio_util::sync::CancellationToken;
 
 use crate::machine::Machine;
 use crate::sessions::{Principal, Sessions};
-use crate::store::SessionRow;
 
 /// `archiveSyncEvery`.
 pub(crate) const ARCHIVE_SYNC_EVERY: Duration = Duration::from_secs(30);
@@ -32,11 +31,7 @@ impl Sessions {
     /// own apps, followed here.
     pub(crate) async fn sync_archives(&self) {
         let Some(n) = self.machine() else { return };
-        let Ok(rows) = self.st.sessions("provider_ref != ''", &[]) else { return };
-        let mut by_agent: HashMap<String, Vec<SessionRow>> = HashMap::new();
-        for r in rows {
-            by_agent.entry(r.agent.clone()).or_default().push(r);
-        }
+        let Ok(by_agent) = self.st.refs_by_agent() else { return };
         {
             let mut a = n.m3_4.archives.lock().unwrap();
             if !a.read {
@@ -54,36 +49,36 @@ impl Sessions {
             let there = {
                 let Some(p) = n.provider(&agent) else { continue };
                 let Some(reader) = p.as_archive_reader() else { continue };
-                let refs: Vec<String> = list.iter().map(|r| r.provider_ref.clone()).collect();
+                let refs: Vec<String> = list.iter().map(|(_, r, _)| r.clone()).collect();
                 reader.archived(&refs).unwrap_or_default()
             };
-            for r in &list {
-                let Some(&now) = there.get(&r.provider_ref) else { continue };
-                let was = n.m3_4.archives.lock().unwrap().seen.get(&r.provider_ref).copied();
+            for (id, provider_ref, archived) in &list {
+                let Some(&now) = there.get(provider_ref) else { continue };
+                let was = n.m3_4.archives.lock().unwrap().seen.get(provider_ref).copied();
                 if was == Some(now) {
                     continue;
                 }
                 // As the session is now (its stored row may lag a live change).
-                let mut in_aide = r.status == SessionStatus::SESSION_STATUS_ARCHIVED;
-                if let Ok(cur) = self.get(&owner, &r.id) {
+                let mut in_aide = *archived;
+                if let Ok(cur) = self.get(&owner, id) {
                     in_aide = cur.status == SessionStatus::SESSION_STATUS_ARCHIVED;
                 }
                 if was.is_some() && now != in_aide {
-                    let res = if now { self.archive(&owner, &r.id).await } else { self.unarchive(&owner, &r.id).await };
+                    let res = if now { self.archive(&owner, id).await } else { self.unarchive(&owner, id).await };
                     if let Err(e) = res {
                         // A turn in progress, say: tried again at the next look.
                         self.info(
                             "following an archive in the agent's app",
-                            &[("session", r.id.clone()), ("archived", now.to_string()), ("err", crate::go_text(&e))],
+                            &[("session", id.clone()), ("archived", now.to_string()), ("err", crate::go_text(&e))],
                         );
                         continue;
                     }
                     self.info(
                         "followed an archive in the agent's app",
-                        &[("session", r.id.clone()), ("archived", now.to_string())],
+                        &[("session", id.clone()), ("archived", now.to_string())],
                     );
                 }
-                n.m3_4.archives.lock().unwrap().seen.insert(r.provider_ref.clone(), now);
+                n.m3_4.archives.lock().unwrap().seen.insert(provider_ref.clone(), now);
                 changed = true;
             }
         }

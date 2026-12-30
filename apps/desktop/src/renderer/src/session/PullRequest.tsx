@@ -9,7 +9,6 @@ import { errorText, useStore } from "../store";
 import { Dialog } from "./markdown/Dialog";
 import { desktopOutbox } from "./outbox";
 import { classifyCheck, commentPlace, countChecks, fixChecksMessage, openPullRequestMessage, reviewCommentsMessage, sortChecks, type CheckClass } from "./prMessages";
-import "./prPanel.css";
 
 // The session's pull request on GitHub (工单 #190, docs/pull-requests.md), in the session's settings beside its
 // review: what the machine's own gh says of the session's branch, its checks and its review comments, and what to

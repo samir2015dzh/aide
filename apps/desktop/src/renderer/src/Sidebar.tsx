@@ -4,8 +4,7 @@ import { useTranslation } from "react-i18next";
 import { SessionLink, SessionStatus, type Session } from "@aide/proto/session";
 import {
   backgroundChip, backgroundWaiting, unfinishedChip, unfinishedLine, unfinishedShown, bucketTitle, clockText, elapsedSeconds, codingAgentShort, codingAgentTitle, createdDate, dateOf, displayTitle, interruptions, isActive, isArchivable, isFailed, listTime,
-  durationText, pendingUpdates, sessionSections, statusTitle, t as coreT, teamState, updatedDate, type SessionBucket, type SessionSection, type SessionView,
-} from "@aide/core";
+  durationText, pendingUpdates, sessionSections, t as coreT, updatedDate, type SessionBucket, type SessionSection, type SessionView } from "@aide/core";
 import { AgentLogo, DeviceFace } from "@aide/ui";
 import { i18n } from "../../shared/i18n";
 import { UpdateReminder } from "./update";
@@ -19,29 +18,10 @@ import { Icon } from "./icons";
 import { needsYou } from "./overview/Attention";
 import { machineTag, manyMachines } from "./machineScope";
 import { keys } from "./platform";
-import { errorText, useNow, useStore, type Store } from "./store";
+import { errorText, useNow, useStore, useStored, type Store } from "./store";
 import { ConnectLink, menuKeys, StateText, useStateView } from "./components";
 import { SidebarRoster } from "./bots/Bots";
-
-export function grantLabel(st: Store, s: Session): string {
-  if (s.createdBy === "owner") return i18n.t("common:sidebar.you");
-  return st.clients.find((c) => c.clientId === s.createdBy)?.label ?? i18n.t("common:sidebar.disconnectedGrant");
-}
-
-/** Who sent work, in a row: the owner as "You", the others as their grants name them. */
-export function senderName(st: Store, clientId: string): string {
-  if (clientId === "owner") return i18n.t("common:sidebar.you");
-  return st.clients.find((c) => c.clientId === clientId)?.label ?? i18n.t("common:sidebar.disconnectedGrant");
-}
-
-/** A session's second line in lists: who sent the work to which coding agent, and the project. */
-export function senderLine(st: Store, s: Session): string {
-  return `${senderName(st, s.createdBy)} → ${codingAgentShort(s.agent)} · ${s.projectId}`;
-}
-
-export function machineName(st: Store, id: string): string {
-  return st.machines.find((m) => m.machineId === id)?.machineName ?? id;
-}
+import { machineName, senderName } from "./names";
 
 export function archive(st: Store, s: Session) {
   let kept = false; // the machine kept its worktree: it has changes no turn's snapshot has
@@ -172,11 +152,6 @@ export function TaskColumn() {
   );
 }
 
-/** What the overview's marks say: how many things need the owner (as many as "Needs You" lists), and how many sessions run. */
-export function overviewMarks(st: Store, now: Date) {
-  return { waits: needsYou(st, now).count, running: teamState(st.sessions).running.length };
-}
-
 /** A small ring that turns: something is at work. */
 export function Ring({ label, quiet = false }: { label: string; quiet?: boolean }) {
   return (
@@ -293,9 +268,10 @@ function GroupHead({ project, children }: { project?: string; children: ReactNod
 function SideNav() {
   const st = useStore();
   const { t } = useTranslation("common");
-  const marks = overviewMarks(st, useNow(30_000));
+  const now = useNow(30_000);
+  const waits = useStored((x) => needsYou(x, now).count);
   const items = [
-    { id: "overview" as const, icon: "grid", shortcut: keys("CmdOrCtrl+1"), count: marks.waits, updates: st.status?.machineOnly ? 0 : pendingUpdates(st.machines).length },
+    { id: "overview" as const, icon: "grid", shortcut: keys("CmdOrCtrl+1"), count: waits, updates: st.status?.machineOnly ? 0 : pendingUpdates(st.machines).length },
     ...(st.status?.machineOnly
       ? []
       : [

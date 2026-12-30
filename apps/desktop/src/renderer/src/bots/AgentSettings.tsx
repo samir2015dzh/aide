@@ -18,7 +18,8 @@ import { blankPersona, lookFields } from "../sheets/Contacts";
 import { errorText, useNow, useStore } from "../store";
 import { shortUsageGroup } from "../composerTelemetry";
 import { usageWindow, warmupWindow } from "../plainWords";
-import { BotFace, BotPill, PersonaFace } from "./Bots";
+import { BotPill } from "./Bots";
+import { BotFace, PersonaFace } from "./BotFace";
 
 /**
  * A bot's settings, a page of their own (工单 #97): its page keeps its state, its conversations and what it is working

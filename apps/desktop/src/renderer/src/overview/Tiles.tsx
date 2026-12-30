@@ -1,8 +1,8 @@
 import { useTranslation } from "react-i18next";
+import { teamState } from "@aide/core";
 import { Icon } from "../icons";
-import { overviewMarks } from "../Sidebar";
-import { useStore } from "../store";
-import { useTeam } from "../team";
+import { useStore, useStored } from "../store";
+import { needsYou } from "./Attention";
 
 /**
  * The overview's four numbers at the top (design/aide in the handover): what needs the owner, what is done, what
@@ -11,8 +11,9 @@ import { useTeam } from "../team";
 export function Tiles({ now }: { now: Date }) {
   const { t } = useTranslation("overview");
   const st = useStore();
-  const team = useTeam();
-  const { waits } = overviewMarks(st, now);
+  const waits = useStored((x) => needsYou(x, now).count);
+  const done = useStored((x) => teamState(x.sessions).finished.length);
+  const running = useStored((x) => teamState(x.sessions).running.length);
   const online = st.machines.filter((m) => m.online).length;
   const offline = st.machines.length - online;
   const goSection = (id: string, fallback?: () => void) => {
@@ -35,14 +36,14 @@ export function Tiles({ now }: { now: Date }) {
       <button type="button" className="ov-tile done" onClick={() => goSection("ov-finished", () => goSection("ov-working"))}>
         <span className="ov-tile-ic" aria-hidden="true"><Icon name="check" /></span>
         <span className="ov-tile-body">
-          <b>{team.finished.length}</b>
+          <b>{done}</b>
           <span>{t("tiles.done")}</span>
         </span>
       </button>
-      <button type="button" className={`ov-tile run ${team.running.length > 0 ? "on" : ""}`} onClick={() => goSection("ov-working")}>
+      <button type="button" className={`ov-tile run ${running > 0 ? "on" : ""}`} onClick={() => goSection("ov-working")}>
         <span className="ov-tile-ic" aria-hidden="true"><Icon name="bolt" /></span>
         <span className="ov-tile-body">
-          <b>{team.running.length}</b>
+          <b>{running}</b>
           <span>{t("tiles.running")}</span>
         </span>
       </button>

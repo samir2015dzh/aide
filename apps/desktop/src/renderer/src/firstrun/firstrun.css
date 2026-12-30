@@ -11,16 +11,11 @@
 .ob-warn .ic{flex:none;margin-top:1px}
 /* 登录失败是错误，不是提醒（工单 #291 #41） */
 .ob-warn.ob-err{color:var(--red-t)}
-.ob-alt{margin-top:16px;font-size:var(--text-caption);color:var(--l2)}
-.field.join-digits{width:120px;height:56px;font-family:var(--mono);font-size:36px;font-weight:600;text-align:center;letter-spacing:.2em}
 /* The connect flow's parts from the Connect Agent… sheet (sheets.css scopes them to .sheet). */
-.ob-body .sheet-q{margin:6px 0 10px;font-size:14px;font-weight:600}
 .ob-body .sheet-note{font-size:12px;margin:10px 0 0;line-height:1.55}
 .ob-body .sheet-err{color:var(--red-t);font-size:var(--text-caption);margin:10px 0 0;line-height:1.5;user-select:text;-webkit-user-select:text}
-.ob-body .sheet-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
 .ob-body .msgbox{user-select:text;-webkit-user-select:text}
 .ob-body .pc:disabled{cursor:default}
-.ob-body .pc .av{color:#fff;font-size:17px}
 /* A step page: its picture (StepIcon), title and line centred, like the status pages. */
 .ob-body>.ob-h,.ob-body>.ob-p{align-self:center;text-align:center}
 .step-icon{flex:none;align-self:center;width:52px;height:52px;margin-top:14px;border-radius:15px;display:flex;align-items:center;justify-content:center;color:var(--accent-t);background:linear-gradient(135deg,color-mix(in srgb,var(--aurora-0) 16%,transparent),color-mix(in srgb,var(--aurora-1) 14%,transparent),color-mix(in srgb,var(--aurora-2) 16%,transparent))}
@@ -48,26 +43,19 @@
 .pa-icon.other i{width:80%;height:80%;border-radius:23%;display:flex;align-items:center;justify-content:center;color:#fff;background:linear-gradient(135deg,var(--aurora-0),var(--aurora-2));box-shadow:0 1px 2px rgba(0,0,0,.18)}
 .pa-icon.other .ic{width:48%;height:48%}
 .pa-step{flex:none;display:flex;flex-direction:column}
-.pa-who{display:flex;align-items:center;gap:8px}
 .pa-name{display:flex;align-items:center;gap:10px;margin:0 0 10px 2px;font-size:var(--text-caption);color:var(--l2)}
 .pa-name .field{width:220px}
 .pa-msg{position:relative}
 .pa-msg .msgbox{padding-right:92px;overflow-wrap:anywhere}
 .pa-msg>.btn{position:absolute;top:10px;right:10px}
-.pa-queue{display:flex;align-items:center;gap:8px;margin:0 2px 12px;font-size:var(--text-caption);color:var(--l2)}
-.pa-queue span{display:inline-flex;align-items:center;gap:8px}
-.pa-queue .end{margin-left:auto}
 .pa-wait{display:flex;align-items:center;gap:8px;margin:14px 2px 0;font-size:var(--text-caption);color:var(--l2)}
 /* A status page (signing in, joining, removed, connected): its picture,
    title and line centred in the window, then what to do with it. */
 .status{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding-bottom:24px}
 .status .ob-h{margin:18px 0 6px}
 .status .ob-p{margin:0 0 18px;max-width:480px}
-.status-actions{display:flex;gap:8px;justify-content:center}
 .status-note{display:flex;align-items:center;gap:8px;margin-top:16px;font-size:var(--text-caption);color:var(--l2)}
-.status-cancel{margin-top:18px;font-size:var(--text-caption)}
 .status .ob-err{margin:0 0 14px}
-.status .field.join-digits{margin-bottom:16px}
 .ft-icon{position:relative;display:inline-flex}
 .ft-ok{position:absolute;right:-6px;bottom:-6px;width:24px;height:24px;border-radius:50%;background:var(--green);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 3px var(--win);animation:popin var(--duration-slow) cubic-bezier(.2,0,0,1) var(--duration-fast) both}
 .ft-ok .ic{width:14px;height:14px;stroke-width:2.6}

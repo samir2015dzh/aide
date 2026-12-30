@@ -26,6 +26,7 @@ use connectrpc::ErrorCode;
 use serde_json::Value;
 
 use crate::sessions::{Principal, PrincipalKind, Sessions};
+use crate::workspace::{Ctx, git};
 use crate::{Machine, Result, cerr};
 
 /// `ghTimeout`: bounds each gh command.
@@ -89,7 +90,8 @@ impl Sessions {
                 format!("project {} no longer exists on this machine", q(&r.project_id)),
             ));
         };
-        let origin = git_origin(&proj.path).await.ok_or_else(|| {
+        let ctx = Ctx::none().timeout(GH_TIMEOUT);
+        let origin = git(&ctx, &proj.path, &["config", "--get", "remote.origin.url"]).await.map_err(|_| {
             cerr(ErrorCode::FailedPrecondition, format!("project {} has no remote origin", q(&r.project_id)))
         })?;
         let repo = crate::repo::parse_github_repo(origin.trim()).map_err(|_| {
@@ -123,14 +125,6 @@ impl Machine {
     ) -> Result<SessionPullRequest> {
         self.sessions.pull_request(&p, &req).await
     }
-}
-
-/// `git config --get remote.origin.url` in dir; None when it fails.
-async fn git_origin(dir: &str) -> Option<String> {
-    let args: Vec<String> = ["config", "--get", "remote.origin.url"].iter().map(|s| s.to_string()).collect();
-    let out = tokio::time::timeout(GH_TIMEOUT, aide_provider::run_command("git", &args, dir, None)).await.ok()?;
-    out.result.ok()?;
-    Some(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 /// What a gh command gave: stdout, the stderr it printed (trimmed), and

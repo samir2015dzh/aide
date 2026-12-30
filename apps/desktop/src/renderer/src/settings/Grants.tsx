@@ -10,7 +10,7 @@ import { local } from "../api";
 import { Icon } from "../icons";
 import { AgentName, GrantAvatar } from "../components";
 import { hostOf } from "../sheets/common";
-import { machineName } from "../Sidebar";
+import { machineName } from "../names";
 import { useNow, useStore, type Store } from "../store";
 import { GoRow, More, Row, SRow, Switch } from "./common";
 import { LookSheet } from "./LookSheet";

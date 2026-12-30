@@ -98,7 +98,9 @@ impl Machine {
                 _ = crate::call::caller_gone() => left.store(true, std::sync::atomic::Ordering::Relaxed),
             }
         };
-        let (out, timed_out) = aide_provider::run_command_until(&shell, &args, &dir, Some(&env), until).await;
+        // One byte more than is given, which tells that some was cut.
+        let keep = aide_provider::Keep::First(EXEC_MAX_OUTPUT + 1);
+        let (out, timed_out) = aide_provider::run_command_until(&shell, &args, &dir, Some(&env), keep, until).await;
         if left.into_inner() {
             end(&mut rec, ExecOutcome::EXEC_OUTCOME_FAILED, "the caller left before it ended; it was ended".into());
             return Err(cerr(ErrorCode::Canceled, "context canceled"));
@@ -361,6 +363,17 @@ mod tests {
         // What it printed before it was ended stays.
         let res = n.exec(Some(&agent(true)), &req("echo started; sleep 30", &work, 1)).await.unwrap();
         assert!(res.timed_out && res.stdout == "started\n", "{res:?}");
+    }
+
+    // A command that prints far more than a call returns runs to its end.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn exec_long_output() {
+        let (dir, n) = test_machine();
+        let work = dir.path().to_string_lossy().into_owned();
+        let res = n.exec(Some(&agent(true)), &req("yes | head -c 20000000; exit 3", &work, 60)).await.unwrap();
+        assert!(res.stdout_truncated && !res.stderr_truncated, "{} bytes", res.stdout.len());
+        assert_eq!((res.stdout.len(), res.exit_code), (EXEC_MAX_OUTPUT, 3));
     }
 
     // TestExecOutputCap: what a command writes past the cap is dropped,

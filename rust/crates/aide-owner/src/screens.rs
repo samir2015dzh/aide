@@ -21,14 +21,17 @@ use aide_proto::aide::local::v1::{
     Machine as LocalMachineView, Project as LocalProject, ProjectRef, WatchResponse,
     WatchSessionsResponse as LocalWatch,
 };
-use aide_proto::aide::session::v1::{SessionView, WatchSessionsResponse as SessionWatch};
+use aide_proto::aide::session::v1::SessionView;
+use aide_session::Sender;
+use aide_session::call::spawn_stream;
 use buffa::MessageField;
 use connectrpc::ErrorCode;
-use tokio::sync::{mpsc, oneshot};
+use futures_util::StreamExt as _;
 
 use crate::localmachine::BoxFuture;
+use crate::machineonly::local_watch;
 use crate::owner::Owner;
-use crate::replica::{HELD, KEEP_SESSIONS, WATCHER_BUFFER};
+use crate::replica::{HELD, KEEP_SESSIONS};
 use crate::{Error, Result};
 
 /// `screenTick`: how often what is read in process is compared, for a
@@ -73,10 +76,12 @@ impl From<Error> for RoundEnd {
     }
 }
 
-/// `Watch`: rounds until the caller leaves (drops it) or send fails.
-pub async fn watch(l: &dyn Screen, send: &mut (dyn FnMut(WatchResponse) -> Result<()> + Send)) -> Result<()> {
+/// `Watch`: rounds until the caller leaves. One that is behind is waited
+/// for, holding nothing: what changes meanwhile is compared once it reads
+/// again, and session changes past WATCHER_BUFFER end its watch.
+pub async fn watch(l: &dyn Screen, tx: &Sender<WatchResponse>) -> Result<()> {
     loop {
-        match watch_round(l, send).await {
+        match watch_round(l, tx).await {
             Err(RoundEnd::NewRound) => continue,
             Err(RoundEnd::Err(e)) => return Err(e),
             Ok(()) => return Ok(()),
@@ -96,37 +101,15 @@ pub(crate) fn screen_mode(st: &GetStatusResponse) -> &'static str {
     }
 }
 
-/// Waits on an optional receiver; never, without one.
-async fn recv_opt<T>(rx: &mut Option<mpsc::Receiver<T>>) -> Option<T> {
-    match rx {
-        Some(rx) => rx.recv().await,
-        None => std::future::pending().await,
-    }
-}
-
-/// The machine's watch of a computer that is only a machine, ended when
-/// the round goes.
-struct Abort(tokio::task::JoinHandle<()>);
-
-impl Drop for Abort {
-    fn drop(&mut self) {
-        self.0.abort();
-    }
-}
-
-async fn watch_round(
-    l: &dyn Screen,
-    send: &mut (dyn FnMut(WatchResponse) -> Result<()> + Send),
-) -> std::result::Result<(), RoundEnd> {
+async fn watch_round(l: &dyn Screen, tx: &Sender<WatchResponse>) -> std::result::Result<(), RoundEnd> {
     let o = l.owner();
     let mode = screen_mode(&o.status());
 
     // Session changes, from before the first page is read so none is
     // missed.
-    let mut changes: Option<mpsc::Receiver<LocalWatch>> = None;
-    let mut ended: Option<oneshot::Receiver<Result<()>>> = None;
+    let mut changes = None;
+    let mut machine = None;
     let mut _watcher = None;
-    let mut _machine = None;
     match mode {
         "owner" => {
             let (ch, g) = o.rep_add();
@@ -141,37 +124,13 @@ async fn watch_round(
                 tokio::time::sleep(Duration::from_millis(100)).await;
                 return Err(RoundEnd::NewRound);
             };
-            let (ready_tx, ready) = oneshot::channel::<()>();
-            let (tx, ch) = mpsc::channel(WATCHER_BUFFER);
-            let (end_tx, mut end) = oneshot::channel();
-            changes = Some(ch);
-            let mut ready_tx = Some(ready_tx);
-            let task = tokio::spawn(async move {
-                let r = m
-                    .watch_sessions(Box::new(move |c: SessionWatch| {
-                        if let Some(r) = ready_tx.take() {
-                            // the watch is in place
-                            let _ = r.send(());
-                            return Ok(());
-                        }
-                        tx.try_send(LocalWatch {
-                            sessions: c.sessions,
-                            deleted_session_ids: c.deleted_session_ids,
-                            ..Default::default()
-                        })
-                        .map_err(|_| {
-                            Error::new(ErrorCode::ResourceExhausted, "fell behind on session changes; watch again")
-                        })
-                    }))
-                    .await;
-                let _ = end_tx.send(r);
-            });
-            _machine = Some(Abort(task));
-            tokio::select! {
-                _ = ready => {}
-                r = &mut end => return r.unwrap_or(Ok(())).map_err(RoundEnd::Err),
+            let mut st = spawn_stream(move |tx| async move { m.watch_sessions(tx).await });
+            match st.next().await {
+                Some(Ok(_)) => {} // the watch is in place
+                Some(Err(e)) => return Err(RoundEnd::Err(e)),
+                None => return Ok(()),
             }
-            ended = Some(end);
+            machine = Some(st);
         }
         _ => {}
     }
@@ -206,7 +165,7 @@ async fn watch_round(
                 }
             }
         }
-        send(first)?;
+        tx.send(first).await?;
         let mut sent = Instant::now();
         let every = if crate::localapi::from_window() { SCREEN_TICK } else { BACKGROUND_TICK };
         let mut tick = tokio::time::interval_at(tokio::time::Instant::now() + every, every);
@@ -216,13 +175,12 @@ async fn watch_round(
                 Look,
             }
             let woke = tokio::select! {
-                r = async {
-                    match &mut ended {
-                        Some(e) => e.await,
-                        None => std::future::pending().await,
-                    }
-                } => return r.unwrap_or(Ok(())).map_err(RoundEnd::Err),
-                m = recv_opt(&mut changes) => match m {
+                Some(m) = async { Some(machine.as_mut()?.next().await) } => match m {
+                    Some(Ok(m)) => Woke::Change(local_watch(m)),
+                    Some(Err(e)) => return Err(RoundEnd::Err(e)),
+                    None => return Ok(()),
+                },
+                Some(m) = async { Some(changes.as_mut()?.recv().await) } => match m {
                     None => {
                         return Err(RoundEnd::Err(Error::new(ErrorCode::ResourceExhausted, "fell behind; watch again")));
                     }
@@ -246,7 +204,7 @@ async fn watch_round(
             };
             let beat = Duration::from_millis(WATCH_BEAT_MS.load(Ordering::Relaxed));
             if out != WatchResponse::default() || sent.elapsed() >= beat {
-                send(out)?;
+                tx.send(out).await?;
                 sent = Instant::now();
             }
         }
@@ -385,19 +343,15 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let d = Profiles::open(Config::new(dir.path())).unwrap();
         let l = TestScreen(d.clone());
-        let (tx, mut got) = mpsc::unbounded_channel();
+        let (tx, mut got) = Sender::channel();
         let round = crate::localapi::VIEWER.scope(true, async move {
-            let mut send = move |m: WatchResponse| -> Result<()> {
-                let _ = tx.send(m);
-                Ok(())
-            };
-            let _ = watch_round(&l, &mut send).await;
+            let _ = watch_round(&l, &tx).await;
         });
         let h = tokio::spawn(round);
         let wait = Duration::from_secs(10);
-        let first = tokio::time::timeout(wait, got.recv()).await.unwrap().unwrap();
+        let first = tokio::time::timeout(wait, got.recv()).await.unwrap().unwrap().unwrap();
         assert!(first.reset, "first message = {first:?}, want everything (reset)");
-        let beat = tokio::time::timeout(wait, got.recv()).await.expect("no beat on a quiet watch").unwrap();
+        let beat = tokio::time::timeout(wait, got.recv()).await.expect("no beat on a quiet watch").unwrap().unwrap();
         assert_eq!(beat, WatchResponse::default(), "beat, want an empty message");
         h.abort();
         WATCH_BEAT_MS.store(15_000, Ordering::Relaxed);

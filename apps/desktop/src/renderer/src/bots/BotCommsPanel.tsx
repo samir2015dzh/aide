@@ -8,9 +8,8 @@ import { Icon } from "../icons";
 import { Check, Picker, Segmented } from "../Picker";
 import { Switch } from "../settings/common";
 import { useNow, useStore } from "../store";
-import { useRoster } from "./Bots";
+import { useRoster } from "./roster";
 import { ConfirmInline } from "../ConfirmInline";
-import "../workspaces.css";
 
 /**
  * Bot-to-bot comms ledger & directional permission matrix (工单 #257).
@@ -55,7 +54,8 @@ export function BotCommsPanel() {
     } finally {
       setBusy(false);
     }
-  }, [botFilter, crossOnly, limit, st]);
+    // Read again as the sessions and machines change: what bots say to each other shows without asking.
+  }, [botFilter, crossOnly, limit, st.sessions, st.machines, st.fail]);
 
   useEffect(() => {
     void load();

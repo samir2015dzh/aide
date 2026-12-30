@@ -5,7 +5,7 @@ import { promptAction } from '@kit.ArkUI';
 import { Streaming } from '../core/owner';
 import { ConnectError } from '../core/relay';
 import { Answer, Question, QuestionItem, QuestionOption, SessionEvent, SessionStatus } from '../core/gen/session';
-import { model, WORLD_KEY } from '../model/AppModel';
+import { model, SendKey, WORLD_KEY } from '../model/AppModel';
 import { AGENT, Item, MINE, NOTE, Timeline, TOOL } from '../model/Timeline';
 import { agentTitle, humanError, stateWord, t } from '../model/Words';
 import { atWork } from '../model/World';
@@ -28,6 +28,7 @@ export struct SessionPage {
   @State text: string = '';
   @State busy: boolean = false;
   @State failure: string = '';
+  private sendKey: SendKey = new SendKey();
   private timeline: Timeline = new Timeline();
   private stream: Streaming | null = null;
   private disappeared: boolean = false;
@@ -175,9 +176,12 @@ export struct SessionPage {
     const text = this.text.trim();
     if (text === '' || this.busy || !this.canSend()) return;
     this.busy = true;
-    const r = await model.send(this.sessionId, text);
+    const r = await model.send(this.sessionId, text, this.sendKey.of(text));
     this.busy = false;
-    if (r.ok()) this.text = '';
+    if (r.ok()) {
+      this.text = '';
+      this.sendKey.taken();
+    }
     this.failure = r.error;
   }
 

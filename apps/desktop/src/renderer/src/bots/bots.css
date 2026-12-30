@@ -44,7 +44,6 @@
 .bot-head-l1{display:flex;align-items:center;gap:10px}
 .bot-head-l1 h1{margin:0;font-size:var(--fs-title2);font-weight:600;letter-spacing:-.01em}
 .bot-head-l2{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:var(--text-caption);color:var(--l2)}
-.bot-where{display:inline-flex;align-items:center;gap:5px}
 /* A bot's alert under its head (工单 #283: DSH's plugin out of date), with its fix. */
 .bot-alert{margin:12px 24px 0;padding:10px 14px;border-radius:var(--radius-card);background:var(--surface-card);box-shadow:var(--rim-top),inset 0 0 0 1px var(--sep)}
 .bot-alert .dsh-install{margin:0}
@@ -72,9 +71,7 @@
 .bot-bench{min-height:0;overflow-y:auto;border-left:1px solid var(--sep);padding:16px 16px 24px;display:flex;flex-direction:column;gap:16px;background:var(--surface-acrylic);-webkit-backdrop-filter:blur(var(--blur-acrylic));backdrop-filter:blur(var(--blur-acrylic));--win2:var(--surface-solid-white)}
 .bot-bench .ag-page{padding:0}
 .bot-bench .bot-sec-h{margin:0 0 8px 4px}
-.sheet .contact-t .contact-line{color:var(--l2)}
 .bot-bench .ag-conn{margin:0 0 8px;box-shadow:var(--rim-top),inset 0 0 0 1px var(--sep);border-radius:var(--radius-card);background:var(--win2);padding-left:12px}
-.bot-pface{display:inline-flex;align-items:center;justify-content:center;border-radius:30%;color:#fff;flex:none}
 .bot-persona{gap:10px}
 .bot-persona-t{flex:1;min-width:0;display:flex;flex-direction:column;font-size:var(--text-body)}
 .bot-persona-t .muted{font-size:12px}

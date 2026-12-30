@@ -199,6 +199,8 @@ pub(crate) struct Book {
     /// overdue: copies taken a day ago and still not answered, as the
     /// rooms' last look found them: they hold no place (工单 #239 R-01).
     pub(crate) overdue: HashSet<String>,
+    /// When the post office last said what became of the letters.
+    pub(crate) asked: Option<SystemTime>,
     /// starting: a room's coding agent whose session is being made (room
     /// id/agent), done once it is, or failed: another wake for it waits,
     /// not making one of its own (工单 #239 R-05).
@@ -233,7 +235,13 @@ struct RoomOutDisk {
     msg: Option<serde_json::Value>,
 }
 
-/// `writeFile`: written whole, or not at all.
+/// The files write_file synced, and with how many bytes.
+#[cfg(test)]
+pub(crate) static SYNCED: std::sync::Mutex<Vec<(PathBuf, u64)>> = std::sync::Mutex::new(Vec::new());
+
+/// `writeFile`: written whole, or not at all: on disk before it is renamed
+/// into place, as after a power loss the rename may be there and the data
+/// not.
 pub(crate) fn write_file(path: &Path, raw: &[u8]) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
@@ -248,7 +256,11 @@ pub(crate) fn write_file(path: &Path, raw: &[u8]) -> std::io::Result<()> {
     o.write(true).create(true).truncate(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
-    std::io::Write::write_all(&mut o.open(&tmp)?, raw)?;
+    let mut f = o.open(&tmp)?;
+    std::io::Write::write_all(&mut f, raw)?;
+    f.sync_all()?;
+    #[cfg(test)]
+    SYNCED.lock().unwrap().push((path.into(), f.metadata()?.len()));
     std::fs::rename(&tmp, path)
 }
 

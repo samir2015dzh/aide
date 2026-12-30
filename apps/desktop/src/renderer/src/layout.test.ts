@@ -4,7 +4,7 @@ import fs from "node:fs";
 import { cardRoom, conversationMin, layoutOf, listWidth, sidebarWidth, widthTier, type Peek } from "./layout.ts";
 
 const at = (width: number, peek: Peek = null, sidebar = true, inspector = true, listed = false) =>
-  layoutOf({ width, peek, sidebar, inspector, listed });
+  layoutOf({ width, peek, sidebar, inspector }, { listed });
 const both = sidebarWidth + conversationMin + cardRoom; // 1128
 const sidebarOnly = sidebarWidth + conversationMin; // 840
 
@@ -61,7 +61,7 @@ test("widthTier: the layout at a width's tier is the layout at the width, whatev
       for (const sidebar of [true, false])
         for (const inspector of [true, false])
           for (const listed of [true, false])
-            assert.deepEqual(layoutOf({ width: tier, peek, sidebar, inspector, listed }), layoutOf({ width, peek, sidebar, inspector, listed }), `${width}`);
+            assert.deepEqual(layoutOf({ width: tier, peek, sidebar, inspector }, { listed }), layoutOf({ width, peek, sidebar, inspector }, { listed }), `${width}`);
   }
   // Few tiers: dragging the window's edge crosses one now and then, not at every pixel.
   assert.equal(new Set(Array.from({ length: 2201 }, (_, w) => widthTier(w))).size, 6);

@@ -45,7 +45,7 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 
 struct Inner {
     pid: i32,
-    stdin: tokio::sync::Mutex<Option<Writer>>,
+    stdin: Arc<tokio::sync::Mutex<Option<Writer>>>,
     stdout: Mutex<Option<Reader>>,
     stderr: Arc<Ring>,
     done: DoneSignal,
@@ -176,7 +176,7 @@ impl Proc {
     fn new_inner(pid: i32, stdin: Writer, stdout: Reader, guard: Option<aide_sys::memguard::Group>) -> Arc<Inner> {
         Arc::new(Inner {
             pid,
-            stdin: tokio::sync::Mutex::new(Some(stdin)),
+            stdin: Arc::new(tokio::sync::Mutex::new(Some(stdin))),
             stdout: Mutex::new(Some(stdout)),
             stderr: Arc::new(Ring::new(64 << 10)),
             done: DoneSignal::new(),
@@ -240,7 +240,7 @@ impl Proc {
         let copied = DoneSignal::new();
         let copied_done = copied.done();
         tokio::spawn(async move {
-            let mut buf = vec![0u8; 32 << 10];
+            let mut buf = vec![0u8; 4 << 10];
             loop {
                 match stderr.read(&mut buf).await {
                     Ok(0) | Err(_) => break,
@@ -318,7 +318,7 @@ impl Proc {
         let stop_copy = DoneSignal::new();
         let stop_copy_done = stop_copy.done();
         tokio::spawn(async move {
-            let mut buf = vec![0u8; 32 << 10];
+            let mut buf = vec![0u8; 4 << 10];
             loop {
                 tokio::select! {
                     r = stderr.read(&mut buf) => match r {
@@ -399,15 +399,20 @@ impl Proc {
         self.0.pid
     }
 
-    /// `WriteLine`: writes one line to stdin.
+    /// `WriteLine`: writes one line to stdin. Once begun, a line is written
+    /// whole even if its caller stops waiting: half of one would spoil the
+    /// next, too.
     pub async fn write_line(&self, b: &[u8]) -> Result<(), Error> {
-        let mut g = self.0.stdin.lock().await;
-        let Some(w) = g.as_mut() else { return Err(Error::new("write |1: file already closed")) };
+        let mut g = self.0.stdin.clone().lock_owned().await;
         let mut line = Vec::with_capacity(b.len() + 1);
         line.extend_from_slice(b);
         line.push(b'\n');
-        w.write_all(&line).await.map_err(|e| write_error(&e))?;
-        w.flush().await.map_err(|e| write_error(&e))
+        let wrote = tokio::spawn(async move {
+            let Some(w) = g.as_mut() else { return Err(Error::new("write |1: file already closed")) };
+            w.write_all(&line).await.map_err(|e| write_error(&e))?;
+            w.flush().await.map_err(|e| write_error(&e))
+        });
+        wrote.await.unwrap_or_else(|e| Err(Error::new(e.to_string())))
     }
 
     /// `Lines`: calls f for every stdout line until the end. A line longer
@@ -661,17 +666,21 @@ impl Ring {
     }
 
     fn write(&self, b: &[u8]) {
-        let mut buf = lock(&self.buf);
-        buf.extend_from_slice(b);
-        if buf.len() > self.max {
-            let cut = buf.len() - self.max;
-            buf.drain(..cut);
-        }
+        keep_last(&mut lock(&self.buf), b, self.max);
     }
 
     /// The bytes as text, invalid UTF-8 left out (bytes.ToValidUTF8).
     fn string(&self) -> String {
         to_valid_utf8(&lock(&self.buf))
+    }
+}
+
+/// b added to buf, and only the last max bytes of it kept.
+fn keep_last(buf: &mut Vec<u8>, b: &[u8], max: usize) {
+    buf.extend_from_slice(b);
+    if buf.len() > max {
+        let cut = buf.len() - max;
+        buf.drain(..cut);
     }
 }
 
@@ -802,12 +811,14 @@ pub(crate) fn file_exists(p: &str) -> bool {
 /// posix_spawn passes env as it is, and a child takes the first entry of a
 /// key, so the override would be lost (macOS).
 pub fn dedup_env(env: &[String]) -> Vec<String> {
-    let key = |kv: &str| kv.split_once('=').map_or(kv, |(k, _)| k).to_string();
+    fn key(kv: &str) -> &str {
+        kv.split_once('=').map_or(kv, |(k, _)| k)
+    }
     let mut last = std::collections::HashMap::new();
     for (i, kv) in env.iter().enumerate() {
         last.insert(key(kv), i);
     }
-    env.iter().enumerate().filter(|(i, kv)| last[&key(kv)] == *i).map(|(_, kv)| kv.clone()).collect()
+    env.iter().enumerate().filter(|(i, kv)| last[key(kv)] == *i).map(|(_, kv)| kv.clone()).collect()
 }
 
 #[cfg(unix)]
@@ -912,6 +923,16 @@ pub struct RunOutput {
     pub result: Result<(), Error>,
 }
 
+/// What is kept of each of a command's stdout and stderr: a command can
+/// print without end, and what is dropped is read all the same, so that it
+/// runs on.
+#[derive(Clone, Copy)]
+pub enum Keep {
+    All,
+    First(usize),
+    Last(usize),
+}
+
 /// Kills a command's group when its run is given up (ctx done), and
 /// releases the group once the run is over either way (`releaseGroup`
 /// after Wait).
@@ -935,18 +956,19 @@ impl Drop for KillOnDrop {
 /// may take the drain grace after it exited to reach the end: a
 /// descendant can hold the pipes open for good (工单 #239 P-03).
 pub async fn run_command(bin: &str, args: &[String], dir: &str, env: Option<&[String]>) -> RunOutput {
-    run_command_until(bin, args, dir, env, std::future::pending()).await.0
+    run_command_until(bin, args, dir, env, Keep::All, std::future::pending()).await.0
 }
 
 /// `RunCommandTo` with its ctx: run_command until `until` resolves, when
-/// its process group is ended and what it printed by then is kept (true:
-/// it was ended so). The output is read as it comes, so a command ended
+/// its process group is ended and what it printed by then is kept, as much
+/// as keep says (true: it was ended so). The output is read as it comes, so a command ended
 /// for running too long still says what it said.
 pub async fn run_command_until(
     bin: &str,
     args: &[String],
     dir: &str,
     env: Option<&[String]>,
+    keep: Keep,
     until: impl std::future::Future<Output = ()> + Send,
 ) -> (RunOutput, bool) {
     let ended = AtomicBool::new(false);
@@ -957,10 +979,10 @@ pub async fn run_command_until(
     let (bin, args) = (bin.as_str(), args.as_slice());
     #[cfg(unix)]
     if let Some(h) = next_helper() {
-        let out = run_spawned(h, bin, args, dir, env, until, &ended).await;
+        let out = run_spawned(h, bin, args, dir, env, keep, until, &ended).await;
         return (out, ended.load(Ordering::SeqCst));
     }
-    let out = run_exec(bin, args, dir, env, until, &ended).await;
+    let out = run_exec(bin, args, dir, env, keep, until, &ended).await;
     (out, ended.load(Ordering::SeqCst))
 }
 
@@ -988,6 +1010,7 @@ async fn run_exec(
     args: &[String],
     dir: &str,
     env: Option<&[String]>,
+    keep: Keep,
     until: impl std::future::Future<Output = ()>,
     ended: &AtomicBool,
 ) -> RunOutput {
@@ -1020,7 +1043,7 @@ async fn run_exec(
             Err(_) => aide_proc::spawn::UNKNOWN_STATUS,
         }
     };
-    let (stdout, stderr, ws) = drain(Box::new(out), Box::new(errp), async move {
+    let (stdout, stderr, ws) = drain(Box::new(out), Box::new(errp), keep, async move {
         let s = exit_or_end(status, until, pid, ended).await;
         armed.store(false, Ordering::SeqCst);
         s
@@ -1031,12 +1054,14 @@ async fn run_exec(
 
 /// `runSpawned`: run_command through a spawn helper.
 #[cfg(unix)]
+#[allow(clippy::too_many_arguments)]
 async fn run_spawned(
     h: Arc<aide_proc::spawn::Helper>,
     bin: &str,
     args: &[String],
     dir: &str,
     env: Option<&[String]>,
+    keep: Keep,
     until: impl std::future::Future<Output = ()>,
     ended: &AtomicBool,
 ) -> RunOutput {
@@ -1085,7 +1110,7 @@ async fn run_spawned(
     };
     let armed = Arc::new(AtomicBool::new(true));
     let _kill = KillOnDrop { pid, armed: armed.clone() };
-    let (stdout, stderr, ws) = drain(Box::new(out), Box::new(errp), async move {
+    let (stdout, stderr, ws) = drain(Box::new(out), Box::new(errp), keep, async move {
         let exited = async move {
             match exited {
                 Some(rx) => rx.await.unwrap_or(aide_proc::spawn::UNKNOWN_STATUS),
@@ -1102,26 +1127,37 @@ async fn run_spawned(
 
 /// `drainSpawned`: reads stdout and stderr to the end and waits for the
 /// exit; the output may take the drain grace after it to reach the end.
+/// It gives what keep keeps of them.
 pub(crate) async fn drain(
     mut out: Reader,
     mut errp: Reader,
+    keep: Keep,
     exited: impl std::future::Future<Output = aide_proc::spawn::WaitStatus>,
 ) -> (Vec<u8>, Vec<u8>, aide_proc::spawn::WaitStatus) {
-    let out_buf = Arc::new(Mutex::new(Vec::new()));
-    let err_buf = Arc::new(Mutex::new(Vec::new()));
-    let read = |mut r: Reader, buf: Arc<Mutex<Vec<u8>>>| async move {
+    let (out_buf, err_buf) = (Mutex::new(Vec::new()), Mutex::new(Vec::new()));
+    let read = async |mut r: Reader, buf: &Mutex<Vec<u8>>| {
         let mut b = vec![0u8; 32 << 10];
         loop {
             match r.read(&mut b).await {
                 Ok(0) | Err(_) => break,
-                Ok(n) => lock(&buf).extend_from_slice(&b[..n]),
+                Ok(n) => {
+                    let mut buf = lock(buf);
+                    match keep {
+                        Keep::First(max) => {
+                            let n = n.min(max - buf.len());
+                            buf.extend_from_slice(&b[..n]);
+                        }
+                        Keep::Last(max) => keep_last(&mut buf, &b[..n], max),
+                        Keep::All => buf.extend_from_slice(&b[..n]),
+                    }
+                }
             }
         }
     };
     let reads = async {
         tokio::join!(
-            read(std::mem::replace(&mut out, Box::new(tokio::io::empty())), out_buf.clone()),
-            read(std::mem::replace(&mut errp, Box::new(tokio::io::empty())), err_buf.clone())
+            read(std::mem::replace(&mut out, Box::new(tokio::io::empty())), &out_buf),
+            read(std::mem::replace(&mut errp, Box::new(tokio::io::empty())), &err_buf)
         );
     };
     tokio::pin!(reads);
@@ -1137,7 +1173,7 @@ pub(crate) async fn drain(
     if !read_all {
         let _ = tokio::time::timeout(DRAIN_GRACE, &mut reads).await;
     }
-    let (o, e) = (lock(&out_buf).clone(), lock(&err_buf).clone());
+    let (o, e) = (std::mem::take(&mut *lock(&out_buf)), std::mem::take(&mut *lock(&err_buf)));
     (o, e, ws)
 }
 

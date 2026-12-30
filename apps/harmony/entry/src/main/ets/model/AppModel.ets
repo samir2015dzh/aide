@@ -31,6 +31,28 @@ export class Outcome {
   }
 }
 
+/**
+ * The id a message or a task goes out with: the same one while it is tried again, so that what did arrive, its answer
+ * lost on the way, is not taken twice (the machine tells by it). Something else written is something new.
+ */
+export class SendKey {
+  private written: string = '';
+  private key: string = '';
+
+  of(what: string): string {
+    if (this.key === '' || what !== this.written) {
+      this.written = what;
+      this.key = util.generateRandomUUID();
+    }
+    return this.key;
+  }
+
+  /** It was taken: the same words next time are a new message. */
+  taken(): void {
+    this.key = '';
+  }
+}
+
 function failed(e: Error, forLogin: boolean = false): Outcome {
   const o = new Outcome();
   if (e instanceof ConnectError) o.error = humanError(e.code, e.reason, e.message, forLogin);
@@ -287,12 +309,25 @@ export class AppModel {
     }
   }
 
-  send(sessionId: string, text: string): Promise<Outcome> {
+  /** The next older page of sessions. */
+  loadOlder(): Promise<Outcome> {
+    return this.act(async (o: Owner) => {
+      const before = this.world.next;
+      if (before !== null) {
+        this.world.add(await o.listOlderSessions(before));
+        this.bump();
+      }
+      return new Outcome();
+    });
+  }
+
+  /** The owner's next message, by its id (SendKey). */
+  send(sessionId: string, text: string, id: string): Promise<Outcome> {
     return this.act(async (o: Owner) => {
       const req = new SendMessageRequest();
       req.sessionId = sessionId;
       req.text = text;
-      req.clientMessageId = util.generateRandomUUID();
+      req.clientMessageId = id;
       await o.sendMessage(req);
       return new Outcome();
     });
@@ -319,13 +354,13 @@ export class AppModel {
     });
   }
 
-  /** Starts a task: an agent on a machine, in one of its projects. */
-  startTask(machineId: string, projectId: string, agent: string, prompt: string): Promise<Outcome> {
+  /** Starts a task, by its key (SendKey): an agent on a machine, in one of its projects. */
+  startTask(machineId: string, projectId: string, agent: string, prompt: string, key: string): Promise<Outcome> {
     return this.act(async (o: Owner) => {
       const req = new StartSessionRequest();
       req.machineId = machineId;
       const s = new SessionStart();
-      s.idempotencyKey = util.generateRandomUUID();
+      s.idempotencyKey = key;
       s.projectId = projectId;
       s.agent = agent;
       s.prompt = prompt;
@@ -366,13 +401,13 @@ export class AppModel {
   }
 
   /** Says something in the room, or sends a message that did not reach someone again in its place (工单 #233). */
-  post(room: Room, text: string, light: boolean, resendOf: string, idempotencyKey: string = ''): Promise<Outcome> {
+  post(room: Room, text: string, light: boolean, resendOf: string, idempotencyKey: string): Promise<Outcome> {
     return this.act(async (o: Owner) => {
       const req = new PostRoomMessageRequest();
       req.machineId = room.hostMachineId;
       req.roomId = room.roomId;
       req.text = text;
-      req.idempotencyKey = idempotencyKey !== '' ? idempotencyKey : util.generateRandomUUID();
+      req.idempotencyKey = idempotencyKey;
       req.lightChat = light;
       req.resendOf = resendOf;
       const out = new Outcome();

@@ -9,7 +9,7 @@ import { CacheStatusSlot } from "../bots/ComposerTelemetry";
 import { GrantAvatar, PopMenu, type MenuEntry } from "../components";
 import { Icon } from "../icons";
 import { copy } from "../settings/common";
-import { grantLabel, machineName, senderName } from "../Sidebar";
+import { grantLabel, machineName, senderName } from "../names";
 import { useStore } from "../store";
 import { push } from "./actions";
 import { Insights } from "./Insights";

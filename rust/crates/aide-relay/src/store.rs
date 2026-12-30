@@ -7,6 +7,7 @@ use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use aide_identity::pb::{Grant, RevocationList, RootChain, Signed};
+use aide_sqlite::Cached as _;
 use buffa::Message;
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -17,6 +18,11 @@ pub const ERASE_RETENTION: Duration = Duration::from_secs(10 * 60);
 
 /// Bounds what anyone who knows an erase id can make a relay keep.
 pub(crate) const MAX_ERASE_ACKS: i64 = 1000;
+
+/// Drops the connection log up to its first row young enough: it is in
+/// order, and has no index on ts to spare reading it whole each time.
+const PRUNE_LOG: &str =
+    "DELETE FROM connection_log WHERE id < (SELECT id FROM connection_log WHERE ts >= ? ORDER BY id LIMIT 1)";
 
 #[derive(Debug)]
 pub struct StoreError(pub String);
@@ -115,12 +121,12 @@ impl Store {
 
     pub(crate) fn get_meta(&self, key: &str) -> Result<Option<Vec<u8>>> {
         let db = self.db.lock().unwrap();
-        Ok(db.query_row("SELECT value FROM meta WHERE key=?", [key], |r| r.get(0)).optional()?)
+        Ok(db.query_row_cached("SELECT value FROM meta WHERE key=?", [key], |r| r.get(0)).optional()?)
     }
 
     pub(crate) fn set_meta(&self, key: &str, v: &[u8]) -> Result<()> {
         let db = self.db.lock().unwrap();
-        db.execute(
+        db.execute_cached(
             "INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
             params![key, v],
         )?;
@@ -184,7 +190,7 @@ impl Store {
 
     pub fn put_machine_cert(&self, machine_id: &str, cert: &Signed) -> Result<()> {
         let db = self.db.lock().unwrap();
-        db.execute(
+        db.execute_cached(
             "INSERT INTO machine_certs(machine_id,cert,updated_at) VALUES(?,?,?)
 		ON CONFLICT(machine_id) DO UPDATE SET cert=excluded.cert, updated_at=excluded.updated_at",
             params![machine_id, cert.encode_to_vec(), now()],
@@ -195,7 +201,7 @@ impl Store {
     /// The machines' certs, by machine id.
     pub fn machine_certs(&self) -> Result<Vec<(String, Signed)>> {
         let db = self.db.lock().unwrap();
-        let mut st = db.prepare("SELECT machine_id, cert FROM machine_certs")?;
+        let mut st = db.prepare_cached("SELECT machine_id, cert FROM machine_certs")?;
         let rows = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Vec<u8>>(1)?)))?;
         let mut out = Vec::new();
         for row in rows {
@@ -207,8 +213,9 @@ impl Store {
 
     pub fn machine_cert(&self, machine_id: &str) -> Result<Option<Signed>> {
         let db = self.db.lock().unwrap();
-        let b: Option<Vec<u8>> =
-            db.query_row("SELECT cert FROM machine_certs WHERE machine_id=?", [machine_id], |r| r.get(0)).optional()?;
+        let b: Option<Vec<u8>> = db
+            .query_row_cached("SELECT cert FROM machine_certs WHERE machine_id=?", [machine_id], |r| r.get(0))
+            .optional()?;
         Ok(b.map(|b| Signed::decode_from_slice(&b)).transpose()?)
     }
 
@@ -216,7 +223,7 @@ impl Store {
     pub fn put_grant(&self, g: &Grant, signed: &Signed) -> Result<()> {
         {
             let db = self.db.lock().unwrap();
-            db.execute(
+            db.execute_cached(
                 "INSERT INTO grants(grant_id,client_id,version,grant,updated_at) VALUES(?,?,?,?,?)
 		ON CONFLICT(grant_id) DO UPDATE SET client_id=excluded.client_id, version=excluded.version, grant=excluded.grant, updated_at=excluded.updated_at
 		WHERE excluded.version > grants.version",
@@ -229,7 +236,7 @@ impl Store {
     pub fn grant_for_client(&self, client_id: &str) -> Result<Option<Signed>> {
         let db = self.db.lock().unwrap();
         let b: Option<Vec<u8>> = db
-            .query_row(
+            .query_row_cached(
                 "SELECT grant FROM grants WHERE client_id=? ORDER BY version DESC, updated_at DESC LIMIT 1",
                 [client_id],
                 |r| r.get(0),
@@ -238,14 +245,22 @@ impl Store {
         Ok(b.map(|b| Signed::decode_from_slice(&b)).transpose()?)
     }
 
+    /// The agent's grants, each by its id.
+    pub(crate) fn grants_for_client(&self, client_id: &str) -> Result<Vec<Signed>> {
+        let db = self.db.lock().unwrap();
+        let mut st = db.prepare_cached("SELECT grant FROM grants WHERE client_id=?")?;
+        let rows = st.query_map([client_id], |r| r.get::<_, Vec<u8>>(0))?;
+        rows.map(|b| Ok(Signed::decode_from_slice(&b?)?)).collect()
+    }
+
     pub fn log_connection(&self, role: i32, subject_id: &str, remote: &str, event: &str) {
         let db = self.db.lock().unwrap();
         let t = now();
-        let _ = db.execute(
+        let _ = db.execute_cached(
             "INSERT INTO connection_log(ts,role,subject_id,remote,event) VALUES(?,?,?,?,?)",
             params![t, role, subject_id, remote, event],
         );
-        let _ = db.execute("DELETE FROM connection_log WHERE ts < ?", [t - 30 * 24 * 3600]);
+        let _ = db.execute_cached(PRUNE_LOG, [t - 30 * 24 * 3600]);
     }
 
     /// The owner's erase order, its root chain and the key ids that acked it;
@@ -253,7 +268,7 @@ impl Store {
     pub fn erase_order(&self, owner_id: &str, at: SystemTime) -> Result<Option<(Signed, RootChain, Vec<String>)>> {
         let db = self.db.lock().unwrap();
         let row: Option<(String, Vec<u8>, Vec<u8>, i64)> = db
-            .query_row(
+            .query_row_cached(
                 "SELECT erase_id, erase_order, root_chain, erased_at FROM erase_orders WHERE owner_id=?",
                 [owner_id],
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
@@ -263,7 +278,7 @@ impl Store {
         if unix(at) - erased_at > ERASE_RETENTION.as_secs() as i64 {
             return Ok(None);
         }
-        let mut st = db.prepare("SELECT key_id FROM erase_acks WHERE erase_id=? ORDER BY acked_at")?;
+        let mut st = db.prepare_cached("SELECT key_id FROM erase_acks WHERE erase_id=? ORDER BY acked_at")?;
         let acks = st.query_map([erase_id], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(Some((Signed::decode_from_slice(&ob)?, RootChain::decode_from_slice(&cb)?, acks)))
     }
@@ -283,7 +298,7 @@ impl Store {
     /// The names the machines last reported, by machine id.
     pub fn machine_names(&self) -> Result<Vec<(String, String)>> {
         let db = self.db.lock().unwrap();
-        let mut st = db.prepare("SELECT machine_id, name FROM machine_certs WHERE name != ''")?;
+        let mut st = db.prepare_cached("SELECT machine_id, name FROM machine_certs WHERE name != ''")?;
         let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
     }
@@ -295,19 +310,19 @@ impl Store {
     /// Keeps the name a machine reported, with its cert (gone with it).
     pub fn put_machine_name(&self, machine_id: &str, name: &str) -> Result<()> {
         let db = self.db.lock().unwrap();
-        db.execute("UPDATE machine_certs SET name=? WHERE machine_id=?", params![name, machine_id])?;
+        db.execute_cached("UPDATE machine_certs SET name=? WHERE machine_id=?", params![name, machine_id])?;
         Ok(())
     }
 
     pub fn delete_machine_cert(&self, machine_id: &str) -> Result<()> {
         let db = self.db.lock().unwrap();
-        db.execute("DELETE FROM machine_certs WHERE machine_id=?", [machine_id])?;
+        db.execute_cached("DELETE FROM machine_certs WHERE machine_id=?", [machine_id])?;
         Ok(())
     }
 
     pub fn delete_grant(&self, grant_id: &str) -> Result<()> {
         let db = self.db.lock().unwrap();
-        db.execute("DELETE FROM grants WHERE grant_id=?", [grant_id])?;
+        db.execute_cached("DELETE FROM grants WHERE grant_id=?", [grant_id])?;
         Ok(())
     }
 
@@ -315,7 +330,7 @@ impl Store {
     pub fn grants(&self) -> Result<Vec<Signed>> {
         let out = {
             let db = self.db.lock().unwrap();
-            let mut st = db.prepare("SELECT grant FROM grants ORDER BY updated_at")?;
+            let mut st = db.prepare_cached("SELECT grant FROM grants ORDER BY updated_at")?;
             let rows = st.query_map([], |r| r.get::<_, Vec<u8>>(0))?;
             let mut out = Vec::new();
             for b in rows {
@@ -330,7 +345,7 @@ impl Store {
     /// Forgets the record of a login (by its key id, or an agent's grant id).
     pub fn delete_login(&self, key_id: &str) -> Result<()> {
         let db = self.db.lock().unwrap();
-        db.execute("DELETE FROM logins WHERE key_id=?", [key_id])?;
+        db.execute_cached("DELETE FROM logins WHERE key_id=?", [key_id])?;
         Ok(())
     }
 
@@ -381,5 +396,41 @@ ON CONFLICT(erase_id, key_id) DO NOTHING",
             params![erase_id, key_id, unix(at), erase_id, erase_id, MAX_ERASE_ACKS],
         )?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Each connection drops the log's rows past a month, and reads no others.
+    #[test]
+    fn connection_log_pruned() {
+        let dir = tempfile::tempdir().unwrap();
+        let st = Store::open(&dir.path().join("relay.db")).unwrap();
+        {
+            let mut db = st.db.lock().unwrap();
+            let tx = db.transaction().unwrap();
+            for i in 0..2000 {
+                let ts = if i < 3 { now() - 31 * 24 * 3600 } else { now() - 3600 };
+                tx.execute("INSERT INTO connection_log(ts,role,subject_id,remote,event) VALUES(?,1,'m','r','e')", [ts])
+                    .unwrap();
+            }
+            tx.commit().unwrap();
+        }
+        let steps = || {
+            let db = st.db.lock().unwrap();
+            db.prepare_cached(PRUNE_LOG).unwrap().get_status(rusqlite::StatementStatus::VmStep)
+        };
+        st.log_connection(1, "m", "r", "connect");
+        let first = steps();
+        st.log_connection(1, "m", "r", "disconnect");
+        let (n, old): (i64, i64) = (st.db.lock().unwrap())
+            .query_row("SELECT COUNT(*), SUM(ts < ?) FROM connection_log", [now() - 30 * 24 * 3600], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .unwrap();
+        assert_eq!((n, old), (1999, 0));
+        assert!((1..200).contains(&(steps() - first)), "{} steps, then {}", first, steps() - first);
     }
 }

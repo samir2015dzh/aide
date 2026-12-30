@@ -341,9 +341,9 @@ extension AppModel {
         let _: SessionResponse? = try? await api?.unary("MarkSessionSeen", MarkSessionSeenRequest(sessionId: sessionId, opened: true))
     }
 
-    /// The owner's next message; why not, in words (nil when it went).
-    func send(_ sessionId: String, _ text: String) async -> String? {
-        await act { let _: SessionResponse = try await $0.unary("SendMessage", SendMessageRequest(sessionId: sessionId, text: text, clientMessageId: UUID().uuidString), timeout: 120) }
+    /// The owner's next message, by its id (SendKey); why not, in words (nil when it went).
+    func send(_ sessionId: String, _ text: String, id: String) async -> String? {
+        await act { let _: SessionResponse = try await $0.unary("SendMessage", SendMessageRequest(sessionId: sessionId, text: text, clientMessageId: id), timeout: 120) }
     }
 
     func interrupt(_ sessionId: String) async -> String? {
@@ -352,6 +352,15 @@ extension AppModel {
 
     func answer(_ sessionId: String, _ questionId: String, _ answers: [Answer], decline: Bool) async -> String? {
         await act { let _: SessionResponse = try await $0.unary("AnswerQuestion", AnswerQuestionRequest(sessionId: sessionId, questionId: questionId, answers: answers, decline: decline)) }
+    }
+
+    /// The next older page of sessions; why not, in words.
+    func loadOlder() async -> String? {
+        guard let before = world.next else { return nil }
+        return await act {
+            let page: ListSessionsResponse = try await $0.unary("ListSessions", ListSessionsRequest(before: before))
+            self.world = self.world.with(page)
+        }
     }
 
     private func act(_ f: (ConnectClient) async throws -> Void) async -> String? {
@@ -369,11 +378,11 @@ extension AppModel {
 
 // Assigning work and the account (P2 batch 3).
 extension AppModel {
-    /// Starts a task: an agent on a machine, in one of its projects; the new session, or why not in words.
-    func start(machineId: String, projectId: String, agent: String, prompt: String) async -> Result<String, StartFailure> {
+    /// Starts a task, by its key (SendKey): an agent on a machine, in one of its projects; the new session, or why not in words.
+    func start(machineId: String, projectId: String, agent: String, prompt: String, key: String) async -> Result<String, StartFailure> {
         guard let api else { return .failure(StartFailure(text: startFailure ?? "")) }
         do {
-            let r: SessionResponse = try await api.unary("StartSession", StartSessionRequest(machineId: machineId, session: StartSessionBody(idempotencyKey: UUID().uuidString, projectId: projectId, agent: agent, prompt: prompt)), timeout: 120)
+            let r: SessionResponse = try await api.unary("StartSession", StartSessionRequest(machineId: machineId, session: StartSessionBody(idempotencyKey: key, projectId: projectId, agent: agent, prompt: prompt)), timeout: 120)
             guard let s = r.session else { return .failure(StartFailure(text: humanError(ApiError(code: "unknown", message: "")))) }
             world.sessions[s.sessionId] = s
             return .success(s.sessionId)
@@ -390,6 +399,21 @@ extension AppModel {
 }
 
 struct StartFailure: Error { let text: String }
+
+/// The id a message or a task goes out with: the same one while it is tried again, so that what did arrive, its answer
+/// lost on the way, is not taken twice (the machine tells by it). Something else written is something new.
+struct SendKey {
+    private var written: [String] = []
+    private var key = ""
+
+    mutating func of(_ parts: String...) -> String {
+        if key.isEmpty || parts != written { (written, key) = (parts, UUID().uuidString) }
+        return key
+    }
+
+    /// It was taken: the same words next time are a new message.
+    mutating func taken() { key = "" }
+}
 
 /// A coding agent as people call it (the Android app's agentTitle).
 func agentTitle(_ name: String) -> String {
@@ -430,7 +454,7 @@ extension AppModel {
     }
 
     /// Says something in the room, or sends a message that did not reach someone again in its place (工单 #233).
-    func post(_ room: Room, text: String, light: Bool, resendOf: String = "", idempotencyKey: String = UUID().uuidString) async -> Result<RoomMessage, StartFailure> {
+    func post(_ room: Room, text: String, light: Bool, resendOf: String = "", idempotencyKey: String) async -> Result<RoomMessage, StartFailure> {
         guard let api else { return .failure(StartFailure(text: startFailure ?? "")) }
         do {
             let m: RoomMessage = try await api.unary("PostRoomMessage", PostRoomMessageRequest(machineId: room.hostMachineId ?? "", roomId: room.roomId, text: text, idempotencyKey: idempotencyKey, lightChat: light, resendOf: resendOf))

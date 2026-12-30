@@ -9,7 +9,6 @@
   "welcome": {
     "title": "让 Agent 安全地互相连接",
     "lede": "让 Grok Bot、Muse 在云端使用你电脑上的 Claude Code、Codex，<br/>把专业的任务分派给专业的 Agent。",
-    "start": "立即开始",
     "selfHosted": "设置新的服务器…",
     "promise": "任务内容端到端加密，服务器看不到内容。"
   },

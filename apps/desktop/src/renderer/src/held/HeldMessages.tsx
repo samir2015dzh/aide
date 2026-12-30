@@ -5,7 +5,6 @@ import type { HeldMessageEntry, Unreachable } from "@aide/proto/local";
 import { local } from "../api";
 import { ConfirmInline } from "../ConfirmInline";
 import { errorText, useNow, useStore } from "../store";
-import "../dsh/dsh.css";
 
 // The messages the machines hold for the owner before they reach a session (docs/agent-messages.md §15.5):
 // from an agent let in less than 7 days ago, at hop 3 or more of a chain, or matching the owner's

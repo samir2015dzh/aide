@@ -54,7 +54,8 @@ import kotlinx.coroutines.launch
 // faces are the page's own section. What only a grant has (expiry, the exec
 // channel) is not shown; an agent with a grant of its own (DSH) keeps its kind on that grant.
 
-private val whenFormat = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withZone(ZoneId.systemDefault())
+// Made at each use: the phone's time zone or language may have changed since the last.
+internal val whenFormat: DateTimeFormatter get() = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withZone(ZoneId.systemDefault())
 
 /** An agent's name for a group of models, short: "Gemini Models" → "Gemini", "Claude and GPT models" → "Claude/GPT" (as the desktop's usageGroup). */
 fun usageGroup(label: String): String =

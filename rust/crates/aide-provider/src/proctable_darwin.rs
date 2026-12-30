@@ -94,7 +94,16 @@ pub(crate) fn proc_args(pid: i32) -> Vec<String> {
 
 /// `listProcs`: this user's processes.
 pub(crate) fn list_procs() -> Vec<ProcInfo> {
-    let Some(b) = sysctl_raw(&[libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_ALL]) else { return Vec::new() };
+    procs(&[libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_ALL])
+}
+
+/// pid, when it is a process of this user.
+pub(crate) fn proc_info(pid: i32) -> Option<ProcInfo> {
+    procs(&[libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_PID, pid]).pop()
+}
+
+fn procs(mib: &[libc::c_int]) -> Vec<ProcInfo> {
+    let Some(b) = sysctl_raw(mib) else { return Vec::new() };
     // SAFETY: getuid(2) cannot fail.
     let uid = unsafe { libc::getuid() };
     b.as_chunks::<{ kinfo::SIZE }>()

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { ErrorReasonSchema, type AutomationEntry, type AutomationZone, type Client, type Device, type GetStatusResponse, type Machine, type Project, type Unreachable, type Wake } from "@aide/proto/local";
 import type { Session } from "@aide/proto/session";
@@ -10,7 +10,9 @@ import { useWorld } from "./useWorld";
 import { i18n } from "../../shared/i18n";
 import { needsUpdate } from "./skew";
 import { toastLife } from "./toast";
+import { keepSame, tracked } from "./tracked";
 import { errorKind } from "./errorWords";
+export { useNow } from "./clock";
 import { useDoorbells, type Doorbells } from "./doorbells";
 
 // What the window knows: the owner's world as aided pushes it
@@ -174,12 +176,40 @@ export type Store = Data &
     holdToast: (hold: boolean) => void;
   };
 
-const Ctx = createContext<Store | null>(null);
+/** The store as last drawn, and who reads it: the context hands out this, which never changes, so a change draws only its readers. */
+type Hub = { store: Store; subs: Set<() => void>; subscribe: (f: () => void) => () => void };
+const Ctx = createContext<Hub | null>(null);
 
+function useHub(): Hub {
+  const h = useContext(Ctx);
+  if (!h) throw new Error("useStore outside AideProvider");
+  return h;
+}
+
+/** The store, for a component that is drawn again only when a field it has read of it changed (tracked.ts: read field by field, never spread). */
 export function useStore(): Store {
-  const s = useContext(Ctx);
-  if (!s) throw new Error("useStore outside AideProvider");
-  return s;
+  const hub = useHub();
+  const read = useMemo(() => tracked(() => hub.store), [hub]);
+  return useSyncExternalStore(hub.subscribe, read);
+}
+
+/** What pick makes of the store, drawn again only when that changed: a value, or an object the store holds. */
+export function useStored<T>(pick: (st: Store) => T): T {
+  const hub = useHub();
+  return useSyncExternalStore(hub.subscribe, () => pick(hub.store));
+}
+
+/**
+ * The sessions pick takes, the same list while each of them is (`same`: what counts as it), so a step of a running one
+ * draws only what shows it. pick is given the store and reads nothing else.
+ */
+export function useSessions(pick: (st: Store) => Session[], same: (a: Session, b: Session) => boolean = Object.is): Session[] {
+  const last = useRef<{ of?: Store; list: Session[] }>({ list: [] });
+  return useStored((st) => {
+    const l = last.current;
+    if (l.of !== st) last.current = { of: st, list: keepSame(l.list, pick(st), same) };
+    return last.current.list;
+  });
 }
 
 /** Message of an error from aided, for the person. */
@@ -257,7 +287,12 @@ export function AideProvider({ children }: { children: ReactNode }) {
     [status, reconnecting, world.clients, world.machines, world.projects, unreachable, world.devices],
   );
   const stateLimits = useMemo(() => stateLimitsOf(world.status), [world.status]);
-  const sessions = useMemo(() => withKnownState(world.sessions, world.machines, stateLimits), [world.sessions, world.machines, stateLimits]);
+  // The same list while each of its sessions is: a machine heard from again changes none of them.
+  const shown = useRef<Session[]>([]);
+  const sessions = useMemo(
+    () => (shown.current = keepSame(shown.current, withKnownState(world.sessions, world.machines, stateLimits))),
+    [world.sessions, world.machines, stateLimits],
+  );
   const lastKnown = useMemo(() => {
     const by = new Map(world.sessions.map((s) => [s.sessionId, s]));
     return (id: string) => by.get(id);
@@ -383,53 +418,19 @@ export function AideProvider({ children }: { children: ReactNode }) {
       fail,
       holdToast,
     }),
-    [data, doorbells, sessions, lastKnown, stateLimits, world.loaded, world.status, world.next, world.loadOlder, world.noteSession, world.workVersion, ui, width, set, select, refresh, run, show, fail, holdToast],
+    // loadingOlder: whoever waits for an older page hears that it came or failed, and may ask again.
+    [data, doorbells, sessions, lastKnown, stateLimits, world.loaded, world.status, world.next, world.loadingOlder, world.loadOlder, world.noteSession, world.workVersion, ui, width, set, select, refresh, run, show, fail, holdToast],
   );
-  return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
-}
-
-/**
- * The current time, ticking every interval ms (for elapsed times and
- * countdowns). One clock per interval for the whole window, so everything
- * on the same interval changes in the same frame. Ticks fall halfway
- * between wall-clock multiples of interval, so a clock counting whole
- * seconds (elapsedSeconds) moves by exactly one on each, however late a
- * tick comes.
- */
-export function useNow(interval = 1000): Date {
-  const c = clock(interval);
-  return useSyncExternalStore(c.subscribe, c.now);
-}
-
-const clocks = new Map<number, { subscribe: (f: () => void) => () => void; now: () => Date }>();
-
-function clock(interval: number) {
-  let c = clocks.get(interval);
-  if (c) return c;
-  const subs = new Set<() => void>();
-  let now = new Date();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  c = {
-    subscribe(f) {
-      if (subs.size === 0) {
-        now = new Date();
-        const next = () => {
-          timer = setTimeout(() => {
-            now = new Date();
-            subs.forEach((g) => g());
-            next();
-          }, interval - ((Date.now() + interval / 2) % interval));
-        };
-        next();
-      }
-      subs.add(f);
-      return () => {
-        subs.delete(f);
-        if (subs.size === 0) clearTimeout(timer);
-      };
-    },
-    now: () => now,
-  };
-  clocks.set(interval, c);
-  return c;
+  // Another one once aided has answered: the first full screen is drawn with it, and shows before what follows (a reader told below is drawn at once).
+  const hub = useMemo<Hub>(() => {
+    const subs: Hub["subs"] = new Set();
+    return { store, subs, subscribe: (f) => (subs.add(f), () => subs.delete(f)) };
+  }, [world.loaded]);
+  // Told before the window is painted: what reads the store and this change show in one frame.
+  useLayoutEffect(() => {
+    if (hub.store === store) return;
+    hub.store = store;
+    hub.subs.forEach((f) => f());
+  }, [hub, store]);
+  return <Ctx.Provider value={hub}>{children}</Ctx.Provider>;
 }

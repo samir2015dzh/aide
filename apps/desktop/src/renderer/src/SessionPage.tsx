@@ -21,8 +21,6 @@ import { Inspector } from "./session/Inspector";
 import { NextPendingButton } from "./session/NextPending";
 import { latestMessage, MiniAssistantPopover, QuotaBadge, restartSessionEngine, SessionTodos } from "./session/SessionExtras";
 import { SessionList } from "./session/SessionList";
-import "./session/markdown/markdown.css";
-import "./session/session.css";
 
 // A session: its conversation, the bottom control area while a turn is
 // live, and beside it the sessions to switch to (工单 #90); its settings
@@ -41,7 +39,7 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
   }, [s.sessionId]);
   // The card keeps the conversation clear of it when there is room beside it; over the conversation (no room) it leaves it be.
   // With the task column beside it (listed), the sessions to switch to are there: not listed again on the right (工单 #193).
-  const { card } = layoutOf({ ...st, listed });
+  const { card } = layoutOf(st, { listed });
   const info = !listed && card !== "hidden";
   const [settings, setSettings] = useState(false);
   // The session's changes, over its conversation while asked for (工单 #188); another session opens on its conversation.

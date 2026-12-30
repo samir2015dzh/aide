@@ -9,6 +9,7 @@ import { AgentLogo } from "@aide/ui";
 import { projectsFor } from "../AgentList";
 import { local } from "../api";
 import { useStore, type NewSessionDraft } from "../store";
+import { useSendKey } from "../sendKey";
 import { useCloseSheet, useSheetDirty } from "./close";
 import { ErrorLine, useAction } from "./common";
 import { freshModels } from "../agents";
@@ -67,8 +68,8 @@ export function NewSessionSheet({ machineId, agent: agentAsked, draft }: { machi
   const pick = useRef<HTMLInputElement>(null);
   const images = a?.capabilities?.images ?? true;
   const notes = attachmentNotes(attach.files.map((d) => ({ name: d.file.name, type: d.file.type, size: d.file.size })), images);
-  // One key for this sheet: a second click, or a retry after the answer was lost, starts no second session.
-  const [key] = useState(() => crypto.randomUUID());
+  // A second click, or a retry after the answer was lost, starts no second session.
+  const sendKey = useSendKey();
   const [started, setStarted] = useState<string>();
   const act = useAction();
   const title = codingAgentTitle(agent);
@@ -99,13 +100,14 @@ export function NewSessionSheet({ machineId, agent: agentAsked, draft }: { machi
     await act.go(async () => {
       const attachments = await attachmentsOf(attach.files);
       await rememberSent(attachments);
+      const from = fromRepo ? { repo: repo.trim(), baseRef: branch.trim() } : { projectId: project };
       const res = await local.startSession({
         machineId: mid,
         session: {
-          idempotencyKey: key,
+          idempotencyKey: sendKey.of(mid, agent, prompt, from, model, effort, mode, attach.files.map((d) => d.id)),
           agent,
           prompt,
-          ...(fromRepo ? { repo: repo.trim(), baseRef: branch.trim() } : { projectId: project }),
+          ...from,
           model,
           effort,
           mode,

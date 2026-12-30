@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { AgentSpeed, Workspace } from "@aide/proto/identity";
 import { AgentAccountSignIn, AgentProblem, type ACPRegistryEntry, type AgentAccount, type AgentStatus } from "@aide/proto/machine";
 import type { Machine, Project } from "@aide/proto/local";
-import { withCatalogModels, agentEntry, agoText, checkFailureText, codingAgentIds, codingBotState, codingAgentTitle, defaultProjectName, dshAgent, modeLabel, modelChoices, modelTitle, projectIdFromFolder, projectTitle, sameFolder, type ConnRow, type MachineConnections } from "@aide/core";
+import { withCatalogModels, agentEntry, agoText, checkFailureText, codingAgentIds, codingBotState, codingAgentTitle, dshAgent, modeLabel, modelChoices, modelTitle, projectIdFromFolder, projectTitle, sameFolder, type ConnRow, type MachineConnections } from "@aide/core";
 import { AgentLogo, AgentTile, Mark } from "@aide/ui";
 import type { TerminalCommand } from "../../shared/bridge";
 import { freshModels, useRecheckAgents } from "./agents";
@@ -22,7 +22,6 @@ import { ConfirmAsk, ConfirmInline } from "./ConfirmInline";
 import { errorText, useNow, useStore, type Store } from "./store";
 import { i18n } from "../../shared/i18n";
 import { catalogScope, catalogSource } from "./plainWords";
-import "./agentlist.css";
 
 // A machine's coding agents, as the first run's "Check and Manage Available
 // Agents" shows them and settings' machine page too: every coding agent

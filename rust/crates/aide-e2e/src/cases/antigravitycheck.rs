@@ -26,7 +26,9 @@ pub fn TestAntigravityCheckSteady(t: &T) {
     let status = || w.agent("antigravity");
     // Asks for a check on purpose (the owner's Check Again) and waits for the
     // status it ends with. One asked while the last is still reading the
-    // agent's release channel joins it: asked again, as the owner would.
+    // agent's release channel joins it: asked again, as the owner would, but
+    // not while one is under way (a busy computer takes 3 s for one): it may
+    // end as this is asked, and there would be two.
     let check = |what: &str, ok: &dyn Fn(&mv1::AgentStatus) -> bool| {
         let before = time_of(&status().checked_at);
         let mut asked: Option<Instant> = None;
@@ -34,7 +36,7 @@ pub fn TestAntigravityCheckSteady(t: &T) {
             if !a.name.is_empty() && !a.checking && time_of(&a.checked_at) > before {
                 return ok(a);
             }
-            if asked.is_none_or(|at| at.elapsed() > secs(3)) {
+            if asked.is_none_or(|at| !a.checking && at.elapsed() > secs(3)) {
                 asked = Some(Instant::now());
                 let req = lv1::CheckAgentsRequest { on_purpose: true, ..Default::default() };
                 w.app().check_agents(req).or_fatal(t, "check the agents");

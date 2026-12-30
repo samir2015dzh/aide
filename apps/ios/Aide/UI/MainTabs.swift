@@ -39,6 +39,7 @@ struct NewTaskView: View {
     @State private var projectId = ""
     @State private var agent = ""
     @State private var prompt = ""
+    @State private var sendKey = SendKey()
     @State private var busy = false
     @State private var failure: String?
     @State private var path: [String] = []
@@ -96,9 +97,11 @@ struct NewTaskView: View {
                     Task {
                         guard canStart else { return }
                         busy = true
-                        switch await model.start(machineId: machineId, projectId: projectId, agent: agent, prompt: prompt.trimmingCharacters(in: .whitespacesAndNewlines)) {
+                        let task = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+                        switch await model.start(machineId: machineId, projectId: projectId, agent: agent, prompt: task, key: sendKey.of(machineId, projectId, agent, task)) {
                         case let .success(id):
                             prompt = ""
+                            sendKey.taken()
                             failure = nil
                             if let opened { opened(id) } else { path = [id] }
                         case let .failure(f): failure = f.text

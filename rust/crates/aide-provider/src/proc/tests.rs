@@ -142,11 +142,24 @@ mod unix {
         let started = std::time::Instant::now();
         let args = s(&["-c", "echo started; sleep 30"]);
         let until = tokio::time::sleep(Duration::from_millis(500));
-        let (o, ended) = run_command_until("sh", &args, dir_s, None, until).await;
+        let (o, ended) = run_command_until("sh", &args, dir_s, None, Keep::All, until).await;
         assert!(ended && o.stdout == b"started\n", "{o:?}");
         assert!(o.result.is_err() && started.elapsed() < Duration::from_secs(10));
-        let (o, ended) = run_command_until("sh", &s(&["-c", "echo done"]), dir_s, None, std::future::pending()).await;
+        let never = std::future::pending();
+        let (o, ended) = run_command_until("sh", &s(&["-c", "echo done"]), dir_s, None, Keep::All, never).await;
         assert!(!ended && o.stdout == b"done\n" && o.result.is_ok(), "{o:?}");
+    }
+
+    // A command that prints more than is kept runs to its end, and only
+    // that much of it is held.
+    #[tokio::test]
+    async fn run_command_keeps_only_so_much() {
+        let args = s(&["-c", "echo first; head -c 20000000 /dev/zero; echo last; echo err >&2"]);
+        for (keep, want) in [(Keep::First(6), "first\n"), (Keep::Last(5), "last\n")] {
+            let (o, _) = run_command_until("sh", &args, "", None, keep, std::future::pending()).await;
+            assert!(o.result.is_ok() && o.stdout == want.as_bytes(), "{want:?}: {:?}", o.result);
+            assert!(o.stdout.capacity() < 1 << 20 && o.stderr.starts_with(b"err"), "{want:?}: {}", o.stdout.capacity());
+        }
     }
 
     #[tokio::test]
@@ -160,7 +173,8 @@ mod unix {
                     match h {
                         Some(h) => {
                             let ended = AtomicBool::new(false);
-                            run_spawned(h, bin, &args, &dir, env.as_deref(), std::future::pending(), &ended).await
+                            run_spawned(h, bin, &args, &dir, env.as_deref(), Keep::All, std::future::pending(), &ended)
+                                .await
                         }
                         None => run_command(bin, &args, &dir, env.as_deref()).await,
                     }
@@ -454,6 +468,31 @@ mod unix {
         }
     }
 
+    /// A line whose writer gave up waiting, the agent not reading, reaches
+    /// it whole, and the next one after it.
+    #[tokio::test]
+    async fn a_write_given_up_leaves_no_half_line() {
+        for (name, mode) in modes() {
+            let dir = tempfile::tempdir().unwrap();
+            let p = start_sh(dir.path(), "until [ -e go ]; do sleep 0.05; done; exec cat", mode);
+            let long = vec![b'a'; 1 << 20];
+            let gave_up = tokio::time::timeout(Duration::from_millis(300), p.write_line(&long)).await;
+            assert!(gave_up.is_err(), "{name}: the pipe took it all");
+            let q = p.clone();
+            let next = tokio::spawn(async move { q.write_line(b"next").await });
+            std::fs::write(dir.path().join("go"), "").unwrap();
+            let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+            let q = p.clone();
+            tokio::spawn(async move { q.lines(|l| _ = tx.send((l.len(), l[l.len() - 1]))).await });
+            for want in [(long.len(), b'a'), (4, b't')] {
+                let got = tokio::time::timeout(Duration::from_secs(10), rx.recv()).await;
+                assert_eq!(got, Ok(Some(want)), "{name}");
+            }
+            next.await.unwrap().unwrap();
+            p.stop(Duration::from_secs(5)).await;
+        }
+    }
+
     /// RunCommand through the spawn helpers ends at most the drain grace
     /// after the command exited, when something it started holds its
     /// output open (工单 #239 P-03).
@@ -476,7 +515,7 @@ mod unix {
         let started = Instant::now();
         let r = tokio::time::timeout(
             DRAIN_GRACE + Duration::from_secs(10),
-            drain(Box::new(out), Box::new(errp), wait_pid(pid)),
+            drain(Box::new(out), Box::new(errp), Keep::All, wait_pid(pid)),
         )
         .await;
         // SAFETY: kill(2) of the group the test made (the sleep).

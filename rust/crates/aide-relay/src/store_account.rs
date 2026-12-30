@@ -8,6 +8,7 @@ use std::time::{Duration, SystemTime};
 use aide_identity::SoftwareKey;
 use aide_identity::pb::RootChain;
 use aide_proto::aide::relay::v1::{Account, JoinKind, OldPasswordLogin};
+use aide_sqlite::Cached as _;
 use buffa::{EnumValue, Message};
 use rusqlite::params;
 
@@ -171,7 +172,7 @@ impl Store {
 
     pub fn put_login(&self, l: &Login) -> Result<()> {
         let db = self.db.lock().unwrap();
-        db.execute(
+        db.execute_cached(
             "INSERT INTO logins(key_id, kind, label, platform, generation, logged_in_at) VALUES(?,?,?,?,?,?)
 ON CONFLICT(key_id) DO UPDATE SET kind=excluded.kind, label=excluded.label, platform=excluded.platform, generation=excluded.generation, logged_in_at=excluded.logged_in_at",
             params![l.key_id, l.kind.to_i32(), l.label, l.platform, l.generation as i64, l.at],
@@ -182,7 +183,7 @@ ON CONFLICT(key_id) DO UPDATE SET kind=excluded.kind, label=excluded.label, plat
     /// `Logins`, oldest first.
     pub fn logins(&self) -> Result<Vec<Login>> {
         let db = self.db.lock().unwrap();
-        let mut st = db.prepare(
+        let mut st = db.prepare_cached(
             "SELECT key_id, kind, label, platform, generation, logged_in_at FROM logins ORDER BY logged_in_at",
         )?;
         let rows = st.query_map([], |r| {

@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Code, ConnectError } from "@connectrpc/connect";
-import type { Wake, WakeProblem, WakeRequest } from "@aide/proto/local";
+import { equals } from "@bufbuild/protobuf";
+import { WakeRequestSchema, WakeSchema, type Wake, type WakeProblem, type WakeRequest } from "@aide/proto/local";
 import { i18n } from "../../shared/i18n";
 import { local } from "./api";
+import { keepSame } from "./tracked";
 
 // Doorbells waiting on the owner (工单 #228, #229): the ones the owner's agents asked for, and those that don't get
 // through. Both are "Needs You" rows; a request opens its approval.
@@ -35,7 +37,12 @@ export function useDoorbells(on: boolean, sheetOpen: boolean, version = ""): Doo
         ([r, w]) => {
           if (!live) return;
           retryAt.current = 0;
-          setD({ requests: r.requests, wakes: w.wakes });
+          // The ones held when nothing in them changed: asking again draws nothing.
+          setD((was) => {
+            const requests = keepSame(was.requests, r.requests, (a, b) => equals(WakeRequestSchema, a, b));
+            const wakes = keepSame(was.wakes, w.wakes, (a, b) => equals(WakeSchema, a, b));
+            return requests === was.requests && wakes === was.wakes ? was : { requests, wakes };
+          });
         },
         (e) => {
           if (live && ConnectError.from(e).code === Code.Unimplemented) {

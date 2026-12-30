@@ -298,6 +298,16 @@ function admitted(g: Client, machines: readonly Machine[]): boolean {
   return !!grantAgent(g.label) || clientCategory(g, machines).set;
 }
 
+/** When a bot's last session was, in words, for the time it was last asked for: its wording costs more than the rest of a roster. */
+const lastLines = new WeakMap<Session, { now: Date; line: string }>();
+function lastLine(s: Session, now: Date): string {
+  const known = lastLines.get(s);
+  if (known?.now === now) return known.line;
+  const line = t("roster.last", { title: displayTitle(s), when: agoText(updatedDate(s), now) });
+  lastLines.set(s, { now, line });
+  return line;
+}
+
 function doing(list: readonly Session[], now: Date): { doing: string; running: number; waiting: number } {
   const live = list.filter((s) => s.status !== SessionStatus.ARCHIVED);
   const running = live.filter(isActive);
@@ -309,7 +319,7 @@ function doing(list: readonly Session[], now: Date): { doing: string; running: n
   const text = latest
     ? parts.length
       ? [...parts, displayTitle(running[0] ?? latest)].join(" · ")
-      : t("roster.last", { title: displayTitle(latest), when: agoText(updatedDate(latest), now) })
+      : lastLine(latest, now)
     : "";
   return { doing: text, running: running.length, waiting };
 }

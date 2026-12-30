@@ -40,6 +40,8 @@ Test machine: Apple Silicon, 12 cores, 64 GB memory, macOS 27, Go 1.27. The find
 
 CPU and memory come from `/proc`; on macOS from `ps`, which knows no PSS and no threads. Linux counts a process's CPU in steps of 10 ms, so an agent process that did little counts as none; the row "ended processes of aided" has what git and the archived agents took, to the full (Linux only: on macOS the spawn helpers start them). The programs serve `/metrics` but no pprof, so the Go tool's `-profile` and `-trace` are gone, and with them its goroutine counts and heap profiles.
 
+A static Linux aided (musl, built with zig) never gets smaller: zig's malloc gives no memory back to the system, so its RSS after a load is the most it held at once, not a leak. glibc's `malloc_trim` took a glibc build from 310 to 94 MiB after 500 streaming sessions. mimalloc in its place held less after streaming, but some 28 MiB more when idle and 85 more after 1000 short sessions, so it was left out.
+
 ### Common scenarios
 
 In `rust/`:
@@ -105,6 +107,7 @@ A CPU profile only shows time spent "on CPU". When wall-clock time is far larger
 | 10 | In git mode, aided itself used 306% CPU | aided forked every git command itself | git is also run by the spawn helpers; skip the xcrun shim (7.8ms → 3.8ms); one fewer git process per worktree |
 | 11 | In the streaming scenario, commits occasionally stuck for 70 seconds, and the WAL grew to 3.7GB | Automatic checkpoints ran on the commit path; there were always readers, so PASSIVE checkpoints could never make the WAL wrap around | Background checkpointer: mainly PASSIVE, RESTART when the WAL exceeds 64MB; added `journal_size_limit` |
 | 12 | Occasional failures in the Claude sandbox tests (security issue) | After the hook returned allow, a Bash call with `dangerouslyDisableSandbox` would run outside the sandbox | Set `allowUnsandboxedCommands:false` and reject such calls in the hook; added a real CLI regression test |
+| 13 | With the Rust programs, each session of one turn ran 13 git commands, 5 of them `rev-parse`, and in git mode `git_wait` was the longest wait | The base commit, the session branch and HEAD were asked for again at each step; each checkpoint resolved its commit and listed all the others for pruning | Asked once, a worktree's HEAD read from its file, pruning only once a limit can have been passed: 8 commands (2 to start, 5 a turn, 1 to archive), 30% less CPU for git. `few_git_commands_a_session` keeps the list |
 
 ## 4. Results
 

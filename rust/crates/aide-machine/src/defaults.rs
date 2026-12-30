@@ -488,7 +488,7 @@ impl Machine {
         let Some(e) = self.catalog.lookup(&m.id, &m.resolved) else { return m };
         m.context_window = e.context_window;
         m.max_output_tokens = e.max_output_tokens;
-        m.capabilities = e.capabilities;
+        m.capabilities = e.capability_names();
         m.input_cost_per_million = e.input_cost_per_million;
         m.output_cost_per_million = e.output_cost_per_million;
         m

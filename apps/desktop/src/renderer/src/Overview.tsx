@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { agoText, dateOf } from "@aide/core";
+import { agoText, dateOf, teamState } from "@aide/core";
 import { Icon } from "./icons";
 import { Attention } from "./overview/Attention";
 import { LinkMap } from "./overview/Map";
@@ -9,9 +9,8 @@ import { Unfinished } from "./overview/Unfinished";
 import { Updates } from "./overview/Updates";
 import { dayText, Usage, useUsage } from "./overview/Usage";
 import { Working } from "./overview/Working";
-import { useNow, useStore } from "./store";
-import { FinishedRow, useTeam } from "./team";
-import "./overview/overview.css";
+import { useNow, useSessions, useStore } from "./store";
+import { FinishedRow } from "./team";
 
 // The overview: what needs the owner beyond the session list, the link map of grants, machines and projects, what runs now, and a year of usage.
 // On a machine only, the same for this Mac: nothing waits on it, and the map is its own.
@@ -89,13 +88,13 @@ function Unreachable({ now }: { now: Date }) {
 /** The three sessions that finished last (docs/her-team.md §14.4). */
 function RecentlyFinished() {
   const { t } = useTranslation("common");
-  const team = useTeam();
-  if (team.finished.length === 0) return null;
+  const finished = useSessions((x) => teamState(x.sessions).finished.slice(0, 3));
+  if (finished.length === 0) return null;
   return (
     <section id="ov-finished" aria-label={t("team.recentlyFinished")}>
       <div className="sec-h">{t("team.recentlyFinished")}</div>
       <div className="card wk-list">
-        {team.finished.slice(0, 3).map((s) => <FinishedRow key={s.sessionId} s={s} />)}
+        {finished.map((s) => <FinishedRow key={s.sessionId} s={s} />)}
       </div>
     </section>
   );

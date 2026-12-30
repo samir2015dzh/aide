@@ -236,3 +236,51 @@ pub fn TestContinueOnRelayLost(t: &T) {
         error!(t, "worktrees left on vps-1, in {dir}");
     }
 }
+
+/// The app goes away in the middle of a move (工单 #250): Cancel, or its
+/// window closed. While the snapshot is on its way, both machines undo what
+/// they began and the Mac's session takes turns again at once; once vps-1
+/// has the session, the move is finished all the same, not left with the
+/// session on both.
+pub fn TestContinueOnAppLeaves(t: &T) {
+    let (w, vps) = OwnerMac::far_with_vps(t, millis(20));
+    let clone = demo_on(&w, &vps);
+    let id = session_here(&w, "say 1");
+    let big = join(&[&w.worktree(&id), "big.bin"]);
+    let mut data = vec![0; 48 << 20]; // on its way a while: it does not compress
+    getrandom::fill(&mut data).or_fatal(t, "random data");
+    write(t, &big, data);
+    let leave_when = |stage: &str, at: fn(&Progress) -> bool| {
+        let req =
+            lv1::ContinueSessionOnRequest { session_id: id.clone(), machine_id: vps.id.clone(), ..Default::default() };
+        let stream = w.app().continue_session_on(req).or_fatal(t, "moving it");
+        stream.wait(t, MINUTE, stage, |p| p.stage == stage && at(p));
+    };
+    let on_vps = || {
+        let req = lv1::ListSessionsRequest { machine_id: vps.id.clone(), ..Default::default() };
+        w.app().list_sessions(req).or_fatal(t, "vps-1's sessions").sessions
+    };
+
+    leave_when("sending", |p| p.sent > 0 && p.sent < p.total);
+    eventually(t, secs(20), "the session on the Mac takes turns again", || {
+        let msg = lv1::SendMessageRequest { session_id: id.clone(), text: "say 2".into(), ..Default::default() };
+        w.app().send_message(msg).is_ok()
+    });
+    w.app_idle(MINUTE, &id, 2);
+    eventually(t, secs(20), "nothing of the move left", || {
+        on_vps().is_empty()
+            && git(t, &clone, &["for-each-ref", "refs/aide/", "refs/heads/aide/"]).is_empty()
+            && git(t, &w.repo, &["for-each-ref", "refs/aide/continue/"]).is_empty()
+    });
+
+    std::fs::remove_file(&big).or_fatal(t, "removing the big file");
+    leave_when("finishing", |_| true);
+    eventually(t, secs(20), "the Mac's archived, pointing to the one on vps-1", || {
+        let there = on_vps();
+        there.len() == 1
+            && w.app_session(&id).is_some_and(|s| {
+                s.status == sv1::SessionStatus::SESSION_STATUS_ARCHIVED
+                    && s.continued_to_session_id == there[0].session_id
+            })
+    });
+}

@@ -175,6 +175,18 @@ struct WatchResponse: Codable {
     var next: SessionCursor?
 }
 
+/// The page of sessions before a cursor (Android's ListSessionsRequest).
+struct ListSessionsRequest: Codable {
+    let before: SessionCursor
+    var limit = 50
+    var view = "SESSION_VIEW_BASIC"
+}
+
+struct ListSessionsResponse: Codable {
+    var sessions: [Session]?
+    var next: SessionCursor?
+}
+
 // The session page (P2 batch 2): its events (aide.session.v1.SessionEvent, the basic view) and what the owner does
 // there.
 

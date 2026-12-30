@@ -28,6 +28,7 @@ import io.aide.android.ui.AideTheme
 import io.aide.android.ui.ContactEditPage
 import io.aide.android.ui.KeptAttachments
 import io.aide.android.ui.MachineProjects
+import io.aide.android.ui.SendKey
 import io.aide.android.ui.afterSend
 import io.aide.android.ui.chosenSaver
 import io.aide.android.ui.duplicateGroups
@@ -44,6 +45,7 @@ import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
@@ -114,6 +116,21 @@ class Batch297Test {
         assertEquals("", afterSend("", "hello"))
         assertEquals("hi there", afterSend("hi there", "hello"))
         assertEquals("typed while the files went", afterSend("typed while the files went", ""))
+    }
+
+    /** A send tried again keeps its id; once the words are others, or it was taken, there is a new one. */
+    @Test fun aSendKeepsItsIdUntilItIsTakenOrIsAnother() {
+        val key = SendKey()
+        val first = key.of("hello", "file-1")
+        assertEquals(first, key.of("hello", "file-1"))
+        val kept = SendKey.Saver.run { restore(listOf(first, "hello", "file-1"))!! }
+        assertEquals("the page made again", first, kept.of("hello", "file-1"))
+        val other = key.of("hello there", "file-1")
+        assertNotEquals("other words under the old id would be lost", first, other)
+        assertNotEquals("a file added", other, key.of("hello there", "file-1", "file-2"))
+        val sent = key.of("hello there")
+        key.taken()
+        assertNotEquals("the same words said again", sent, key.of("hello there"))
     }
 
     /** #41: a box's files outlive its page made again for a configuration change, not its page left. */

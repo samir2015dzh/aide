@@ -9,8 +9,10 @@ use buffa_types::google::protobuf::Timestamp;
 
 use crate::keys::{client_id, parse_public_key};
 use crate::names::go_quote;
-use crate::pb::{BoundaryPolicy, BoundaryRule, Contact, ContactCard, InboxRegistration, RoomCharter, Signed};
-use crate::signed::{sign, verify_with};
+use crate::pb::{
+    BoundaryPolicy, BoundaryRule, Contact, ContactCard, InboxRegistration, MachineCert, RoomCharter, Signed,
+};
+use crate::signed::{sign, unverified, verify_with};
 use crate::{Error, PublicKey, Signer, Trust};
 
 /// `ContactInfo`: a contact that verified against the owner's trust.
@@ -193,6 +195,18 @@ impl Trust {
         Ok(info)
     }
 
+    /// Whom of list the inbox is, verified. Only what says it is that inbox
+    /// is verified: a machine looks one up for every message it sends, and
+    /// the signatures of a whole list take milliseconds.
+    pub fn find_contact(&self, list: &[Contact], inbox: &str) -> Option<ContactInfo> {
+        let says = |c: &&Contact| match (c.card.as_option(), c.machine_cert.as_option()) {
+            (Some(card), _) => unverified::<ContactCard>(card).is_ok_and(|card| card.client_id == inbox),
+            (None, Some(cert)) => unverified::<MachineCert>(cert).is_ok_and(|cert| cert.machine_id == inbox),
+            (None, None) => false,
+        };
+        list.iter().filter(says).find_map(|c| self.verify_contact(c).ok())
+    }
+
     /// `VerifyRoomCharter`: a room's charter, signed by a device of this
     /// owner's whose certificate the owner's root signed.
     pub fn verify_room_charter(&self, charter: &Signed, device_cert: &Signed) -> Result<RoomCharter, Error> {
@@ -310,6 +324,13 @@ mod tests {
         let (_, relay_pub) = new_inbox_key();
         let swapped = sign_registration(&stranger, &o.id, &cid, &relay_pub, "poll").unwrap();
         assert!(o.trust.verify_contact(&contact(&card, &dc, Some(&swapped))).is_err());
+        // Looked up by its inbox: another's and those that do not verify are
+        // passed over, wherever they are.
+        let (other, other_dc) = device_card(&o, &dev, &stranger, "another");
+        let list = [contact(&other, &other_dc, None), contact(&card, &dc, Some(&swapped)), contact(&card, &dc, None)];
+        assert_eq!(o.trust.find_contact(&list, &cid).unwrap().name, "bot");
+        assert!(o.trust.find_contact(&list[..2], &cid).is_none());
+        assert!(o.trust.find_contact(&list, "c_nobody").is_none());
         // A registration for another inbox.
         let elsewhere = sign_registration(&client, &o.id, "c_other", &inbox_pub, "poll").unwrap();
         assert!(o.trust.verify_contact(&contact(&card, &dc, Some(&elsewhere))).is_err());

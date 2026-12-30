@@ -38,11 +38,7 @@ fn open_cold_start_uses_embedded_snapshot() {
     // Exact match by the resolved id, and by a provider-prefixed one.
     let e = cat.lookup("sonnet", "claude-sonnet-4-5").expect("claude-sonnet-4-5");
     assert_eq!((e.context_window, e.max_output_tokens), (200000, 64000));
-    assert!(
-        e.capabilities.contains(&"vision".into()) && e.capabilities.contains(&"tools".into()),
-        "{:?}",
-        e.capabilities
-    );
+    assert!(e.capability_names().contains(&"vision".into()) && e.capability_names().contains(&"tools".into()), "{e:?}");
     assert_eq!((e.input_cost_per_million, e.output_cost_per_million), (3.0, 15.0));
     assert!(cat.lookup("anthropic/claude-sonnet-4-5", "").is_some());
 
@@ -98,9 +94,7 @@ async fn sync_dual_source_merge_cache_and_failure_fallback() {
     // Capabilities from both, prices per 1M (LiteLLM's per token × 1e6).
     let acme = cat.lookup("acme-pro-2", "").expect("acme-pro-2");
     assert_eq!((acme.context_window, acme.max_output_tokens), (256000, 32000));
-    for c in ["reasoning", "structured_output", "tools", "vision"] {
-        assert!(acme.capabilities.contains(&c.to_string()), "{:?} lacks {c}", acme.capabilities);
-    }
+    assert_eq!(acme.capability_names(), ["reasoning", "structured_output", "tools", "vision"]);
     assert!((acme.input_cost_per_million - 3.0).abs() < 1e-9 && (acme.output_cost_per_million - 12.0).abs() < 1e-9);
 
     let ll = cat.lookup("litellm-only-1", "").expect("litellm-only-1");
@@ -185,7 +179,7 @@ fn parse_models_dev_bare_id_from_first_party_only() {
         id: "claude-opus-4-5".into(),
         context_window: 200000,
         max_output_tokens: 64000,
-        capabilities: vec!["tools".into(), "vision".into()],
+        capabilities: capability_set(["tools", "vision"]),
         input_cost_per_million: 5.0,
         output_cost_per_million: 25.0,
     };
@@ -368,13 +362,12 @@ fn build_snapshot_uses_first_party_data() {
     let (data, missing) = build_snapshot(RESELLER_MODELS_DEV.as_bytes(), RESELLER_LITELLM.as_bytes(), at).unwrap();
     let snap = Persisted::decode(&data).unwrap_or_else(|e| panic!("{e}\n{}", String::from_utf8_lossy(&data)));
     assert_eq!((snap.source.as_str(), snap.synced_at), (SOURCE_SNAPSHOT, Some(at)));
-    let mut ids: Vec<&String> = snap.models.keys().collect();
-    ids.sort();
+    let ids: Vec<&str> = snap.models.iter().map(|(id, _)| id).collect();
     // First-party text models of shipped families, and extras LiteLLM's
     // first party has; no reseller keys, embeddings, image models, families
     // the app does not ship, or ids no first party lists.
     assert_eq!(ids, ["claude-opus-4-5", "claude-sonnet-4-5", "deepseek-chat", "kimi-k3"]);
-    let e = &snap.models["claude-opus-4-5"];
+    let e = snap.models.get("claude-opus-4-5").unwrap();
     assert_eq!((e.input_cost_per_million, e.output_cost_per_million, e.context_window), (5.0, 25.0, 200000));
     assert!(missing.contains(&"gpt-5-codex".into()) && !missing.contains(&"deepseek-chat".into()), "{missing:?}");
 }
@@ -386,11 +379,11 @@ fn build_snapshot_uses_first_party_data() {
 fn embedded_snapshot_is_generated() {
     let snap = Persisted::decode(EMBEDDED_SNAPSHOT).unwrap();
     for id in ["claude-opus-4-5", "claude-opus-4-6"] {
-        let e = &snap.models[id];
+        let e = snap.models.get(id).unwrap();
         assert_eq!((e.input_cost_per_million, e.output_cost_per_million), (5.0, 25.0), "{id}");
     }
-    for (id, e) in &snap.models {
-        let ok = family_of(id).is_some_and(|f| f.snapshot) && !id.contains('/') && &e.id == id && !is_empty_entry(e);
+    for (id, e) in snap.models.iter() {
+        let ok = family_of(id).is_some_and(|f| f.snapshot) && !id.contains('/') && e.id == id && !is_empty_entry(&e);
         assert!(ok, "unexpected snapshot entry {id:?}: {e:?}");
     }
 }
@@ -404,7 +397,7 @@ fn embedded_snapshot_reads_and_writes_the_same() {
     for line in text.lines().filter(|l| l.starts_with("    \"")) {
         let (k, v) = line.trim().trim_end_matches(',').split_once(": ").unwrap();
         let key: String = serde_json::from_str(k).unwrap();
-        assert_eq!(snap.models[&key].to_json(), v, "{key}");
+        assert_eq!(snap.models.get(&key).unwrap().to_json(), v, "{key}");
     }
 }
 
@@ -452,4 +445,25 @@ async fn cache_file_as_go_writes_it() {
     let back = Catalog::open(Options { cache_path: Some(cache), log: quiet(), ..Options::default() });
     assert_eq!(back.lookup("claude-opus-4-5", ""), cat.lookup("claude-opus-4-5", ""));
     assert_eq!(back.status().model_count, cat.status().model_count);
+}
+
+/// Entries are found by key whatever their order and case in the file, with
+/// the id, capabilities and prices as they are written again.
+#[test]
+fn a_file_in_any_order() {
+    let p = Persisted::decode(
+        br#"{"models":{"b/Two":{"id":"b/Two","capabilities":["vision"," Tools","vision"]},
+            " ":{"context_window":1},"a-one":{"context_window":5,"input_cost_per_million":-1},"c":{"id":"C","capabilities":null}}}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        p.models.iter().map(|(k, e)| (k.to_string(), e.to_json())).collect::<Vec<_>>(),
+        [
+            ("a-one".into(), r#"{"id":"a-one","context_window":5}"#.into()),
+            ("b/two".into(), r#"{"id":"b/Two","capabilities":["tools","vision"]}"#.to_string()),
+            ("c".to_string(), r#"{"id":"C"}"#.into()),
+        ]
+    );
+    assert_eq!(p.models.get("c").unwrap().id, "C");
+    assert!(p.models.get("C").is_none() && p.models.get("b").is_none());
 }

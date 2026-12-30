@@ -584,6 +584,7 @@ impl Sessions {
     ) {
         let running = crate::metrics::up(&M.procs);
         while let Some(e) = events.recv().await {
+            self.w.room().await;
             self.on_event(&l, &ps, e).await;
         }
         ps.done().wait().await;
@@ -1440,7 +1441,8 @@ impl Sessions {
                 turn: Some(crate::writer::TurnRec { session_id: id.clone(), turn, commit: commit.clone() }),
                 ..Default::default()
             });
-            self.write_checkpoint(&repo, &id, turn, &commit).await;
+            let created = l.mu.lock().unwrap().row.created_at;
+            self.write_checkpoint(&repo, &id, turn, &commit, edits, created).await;
         }
         let owner_following = self.following(&id, "owner");
         let now = SystemTime::now();

@@ -285,7 +285,8 @@ impl UsageReader {
         if let Some(n) = tr.get("expires_in").and_then(Value::as_i64)
             && n > 0
         {
-            expires_at = Some(self.now() + Duration::from_secs(n as u64));
+            // An absurd one, past what a time holds, is as good as 68 years.
+            expires_at = Some(self.now() + Duration::from_secs(n.min(i32::MAX.into()) as u64));
         }
         let spent = t.refresh.clone();
         let mut t = t.clone();

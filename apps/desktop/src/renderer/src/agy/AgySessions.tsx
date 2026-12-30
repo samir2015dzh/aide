@@ -29,7 +29,6 @@ import type { VirtualRows } from "../session/useVirtualRows";
 import { errorText, useNow, useStore } from "../store";
 import { withEarlier } from "../eventPages";
 import { consumeSessionJump, setPendingSessionJump, subscribeSessionJump } from "./searchJump";
-import "../dsh/dsh.css";
 
 const pageSize = 200;
 

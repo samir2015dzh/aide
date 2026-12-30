@@ -12,13 +12,13 @@
 //! The writer is generic over the live session `L` its ops name (M1.4's
 //! `live`): it hands their events back with them.
 
-use std::sync::mpsc::{Receiver, SyncSender, TrySendError, sync_channel};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, RwLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime};
 
 use aide_proto::aide::session::v1::SessionEvent;
-use tokio::sync::oneshot;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, oneshot};
 
 use crate::machine::Log;
 use crate::metrics::M;
@@ -53,6 +53,8 @@ pub(crate) struct WriteOp<L> {
     /// Projects merged into another (工单 #298), kept and their work counts
     /// folded, in order with the turns counted around it.
     pub(crate) merge: Option<ProjectMerge>,
+    /// Its place in the queue, given back once it is written.
+    pub(crate) place: Option<OwnedSemaphorePermit>,
 }
 
 impl<L> Default for WriteOp<L> {
@@ -71,6 +73,7 @@ impl<L> Default for WriteOp<L> {
             who: None,
             work_tick: 0,
             merge: None,
+            place: None,
         }
     }
 }
@@ -97,6 +100,9 @@ pub(crate) const ERR_WRITER_CLOSED: &str = "the session store is closed";
 /// `maxBatch`.
 pub(crate) const MAX_BATCH: usize = 2048;
 
+/// How many ops wait before `room` holds the agents' events back.
+pub(crate) const QUEUE: usize = 8192;
+
 /// `writeRetries`: how long the writer waits before each new try of a
 /// batch the store refused.
 pub(crate) const WRITE_RETRIES: [Duration; 3] =
@@ -104,7 +110,7 @@ pub(crate) const WRITE_RETRIES: [Duration; 3] =
 
 /// What stores a batch (Store.write_batch, whose statements can be run
 /// again).
-pub(crate) type WriteFn<L> = Box<dyn Fn(&[WriteOp<L>]) -> Result<()> + Send>;
+pub(crate) type WriteFn<L> = Box<dyn Fn(&[Box<WriteOp<L>>]) -> Result<()> + Send>;
 /// What hands a committed event on.
 pub(crate) type DeliverFn<L> = Box<dyn Fn(Option<&Arc<L>>, SessionEvent) + Send>;
 /// What is told of each session row committed.
@@ -115,7 +121,8 @@ pub(crate) struct Writer<L> {
     /// The queue; None once closed (closeMu orders put against close:
     /// writes after close, from session tasks still finishing at shutdown,
     /// are dropped).
-    ch: RwLock<Option<SyncSender<WriteOp<L>>>>,
+    ch: RwLock<Option<Sender<Box<WriteOp<L>>>>>,
+    places: Arc<Semaphore>,
     thread: Mutex<Option<JoinHandle<()>>>,
 }
 
@@ -123,7 +130,7 @@ impl<L: Send + Sync + 'static> Writer<L> {
     /// `newWriter`: a writer storing into st.
     pub(crate) fn new(st: Arc<Store>, log: Log, deliver: DeliverFn<L>, stored: StoredFn) -> Writer<L> {
         Writer::with(
-            Box::new(move |ops: &[WriteOp<L>]| st.write_batch(ops)),
+            Box::new(move |ops: &[Box<WriteOp<L>>]| st.write_batch(ops)),
             log,
             deliver,
             stored,
@@ -139,12 +146,24 @@ impl<L: Send + Sync + 'static> Writer<L> {
         stored: StoredFn,
         retries: Vec<Duration>,
     ) -> Writer<L> {
-        let (tx, rx) = sync_channel(8192);
+        let (tx, rx) = channel();
         let thread = std::thread::Builder::new()
             .name("aide-machine-writer".into())
             .spawn(move || run(rx, write, log, deliver, stored, retries))
             .expect("start the writer");
-        Writer { ch: RwLock::new(Some(tx)), thread: Mutex::new(Some(thread)) }
+        Writer { ch: RwLock::new(Some(tx)), places: Arc::new(Semaphore::new(QUEUE)), thread: Mutex::new(Some(thread)) }
+    }
+
+    /// Waits while the queue is full: the backpressure on the agents, whose
+    /// events come through here (Sessions.pump). `put` itself never waits:
+    /// it is called with a session's locks held, on the threads every other
+    /// task runs on.
+    pub(crate) async fn room(&self) {
+        if self.places.available_permits() == 0 {
+            let start = Instant::now();
+            let _ = self.places.acquire().await;
+            M.write_wait.since(start);
+        }
     }
 
     /// `put`: queues op; one put after close is dropped, its waiter told.
@@ -156,15 +175,8 @@ impl<L: Send + Sync + 'static> Writer<L> {
             }
             return;
         };
-        match ch.try_send(op) {
-            Ok(()) => {}
-            Err(TrySendError::Full(op)) => {
-                let start = Instant::now();
-                let _ = ch.send(op); // backpressure: the writer is behind
-                M.write_wait.since(start);
-            }
-            Err(TrySendError::Disconnected(_)) => {}
-        }
+        op.place = self.places.clone().try_acquire_owned().ok();
+        let _ = ch.send(Box::new(op));
     }
 
     /// `sync`: queues op and waits until it, and everything queued before
@@ -204,14 +216,14 @@ impl<L> Drop for Writer<L> {
 }
 
 fn run<L>(
-    rx: Receiver<WriteOp<L>>,
+    rx: Receiver<Box<WriteOp<L>>>,
     write: WriteFn<L>,
     log: Log,
     deliver: DeliverFn<L>,
     stored: StoredFn,
     retries: Vec<Duration>,
 ) {
-    let mut batch: Vec<WriteOp<L>> = Vec::with_capacity(MAX_BATCH);
+    let mut batch: Vec<Box<WriteOp<L>>> = Vec::new();
     while let Ok(op) = rx.recv() {
         batch.push(op);
         while batch.len() < MAX_BATCH {
@@ -270,7 +282,7 @@ fn run<L>(
 }
 
 /// `stores`: whether a batch has anything to store (not only drafts).
-fn stores<L>(batch: &[WriteOp<L>]) -> bool {
+fn stores<L>(batch: &[Box<WriteOp<L>>]) -> bool {
     batch.iter().any(|op| op.draft.is_none())
 }
 
@@ -333,6 +345,32 @@ mod tests {
             assert_eq!(early.load(Ordering::SeqCst), 0, "{name}: delivered while its batch was still being tried");
             assert_eq!(delivered.load(Ordering::SeqCst), 1, "{name}: delivered");
         }
+    }
+
+    /// While the store takes nothing and the queue is full, an op is queued
+    /// without waiting, and only `room` waits, holding up no other task of
+    /// its thread; it goes on once the store takes them, and all are stored.
+    #[tokio::test]
+    async fn a_full_queue_holds_no_thread() {
+        let (go, held) = channel::<()>();
+        let stored = Arc::new(AtomicUsize::new(0));
+        let n = stored.clone();
+        let write: WriteFn<()> = Box::new(move |ops| {
+            let _ = held.recv();
+            n.fetch_add(ops.len(), Ordering::SeqCst);
+            Ok(())
+        });
+        let w = Writer::with(write, Arc::new(|_, _, _| {}), Box::new(|_, _| {}), Box::new(|_| {}), vec![]);
+        w.room().await;
+        for _ in 0..QUEUE + 5 {
+            w.put(WriteOp::default());
+        }
+        let wait = tokio::time::timeout(Duration::from_millis(50), w.room()).await;
+        assert!(wait.is_err(), "a full queue has room");
+        drop(go);
+        w.room().await;
+        w.sync(WriteOp::default()).await.unwrap();
+        assert_eq!(stored.load(Ordering::SeqCst), QUEUE + 6);
     }
 
     /// A put after close is dropped, and its waiter told the store is

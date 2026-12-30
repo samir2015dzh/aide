@@ -14,8 +14,9 @@ import { DeleteRoomMessageRequest, DeleteRoomMessageResponse, ListRoomMessagesRe
   ListRoomsRequest, ListRoomsResponse, OpenDirectRoomRequest as MachineOpenRoom, PostRoomMessageRequest as MachinePost, Room,
   RoomMessage } from "./gen/machine";
 import { GetInfoRequest, GetInfoResponse, GetLoginRequest, GetLoginResponse as RelayGetLogin } from "./gen/relay";
-import { AnswerQuestionRequest as SessionAnswer, InterruptSessionRequest as SessionInterrupt, MarkSessionSeenRequest,
-  SendMessageRequest as SessionSend, SendMessageResponse, Session, SessionEvent, StartSessionResponse,
+import { AnswerQuestionRequest as SessionAnswer, InterruptSessionRequest as SessionInterrupt, ListSessionsRequest,
+  ListSessionsResponse, MarkSessionSeenRequest,
+  SendMessageRequest as SessionSend, SendMessageResponse, Session, SessionCursor, SessionEvent, SessionView, StartSessionResponse,
   StreamEventsRequest } from "./gen/session";
 import { H2Client } from "./h2";
 import { fingerprint, RootChain, Signed, signEraseAck, Trust } from "./identity";
@@ -23,7 +24,7 @@ import { RelayLink, within } from "./link";
 import type { LinkEvents } from "./link";
 import { connectUnary, ConnectError, Identity, logIn, serverUrl } from "./relay";
 import type { Http, WsDialer } from "./relay";
-import { Change, millis, ownsSession, Replica } from "./replica";
+import { Change, KEEP_SESSIONS, millis, onePage, ownsSession, Replica } from "./replica";
 
 /** Where the owner role keeps what it must remember (the app's sandbox). */
 export interface Store {
@@ -606,6 +607,33 @@ export class Owner {
       stopped = true;
       if (st !== null) st.cancel();
     });
+  }
+
+  /** The sessions before a cursor, a page across the machines online now (listSessions); it fails only when none answers. */
+  async listOlderSessions(before: SessionCursor): Promise<ListSessionsResponse> {
+    this.requireInit();
+    await this.ensureListed();
+    const ask = new ListSessionsRequest();
+    ask.limit = KEEP_SESSIONS;
+    ask.before = before;
+    ask.view = SessionView.SESSION_VIEW_BASIC;
+    const all: Session[] = [];
+    let more = false;
+    let answered = 0;
+    let failure: Error | null = null;
+    const page = async (m: LocalMachine): Promise<void> => {
+      try {
+        const res = ListSessionsResponse.decode(await this.call(m, SESSION, "ListSessions", ask.encode()));
+        for (const s of res.sessions) all.push(s);
+        more = more || res.next !== null;
+        answered++;
+      } catch (e) {
+        failure = e instanceof Error ? e : new Error("the call failed");
+      }
+    };
+    await Promise.all(this.machines().filter((m: LocalMachine) => m.online).map(page));
+    if (answered === 0 && failure !== null) throw failure as Error;
+    return onePage(all, before, more);
   }
 
   async markSessionSeen(req: MarkSessionSeenRequest): Promise<SessionResponse> {

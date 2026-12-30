@@ -758,19 +758,21 @@ private fun RoomCompose(model: AppModel, r: Room, enabled: Boolean, posted: (Roo
     val scope = rememberCoroutineScope()
     var text by rememberSaveable { mutableStateOf("") }
     var mentions by rememberSaveable { mutableStateOf(listOf<String>()) }
-    var key by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
+    val sendKey = rememberSendKey()
     var state by remember { mutableStateOf<ComposerState>(ComposerState.Idle) }
     val light = r.mode == LIGHT
     val woken = mentions.ifEmpty { if (r.mode == ROUNDTABLE) r.members.take(1).map { it.botKey } else emptyList() }
     val names = woken.joinToString("、") { k -> r.members.firstOrNull { it.botKey == k }?.name ?: k }
     fun send() {
         state = ComposerState.Sending
+        // What goes: written on meanwhile, the words stay once it went (工单 #297 #43).
+        val (went, to) = text to mentions
         scope.launch {
-            model.postRoomMessageOr(r, text.trim(), key, { state = ComposerState.Failed(it) { send() } }, mentions, lightChat = light)?.let { m ->
+            model.postRoomMessageOr(r, went.trim(), sendKey.of(went.trim(), *to.toTypedArray()), { state = ComposerState.Failed(it) { send() } }, to, lightChat = light)?.let { m ->
                 posted(m)
-                text = ""
-                mentions = emptyList()
-                key = UUID.randomUUID().toString()
+                text = afterSend(text, went)
+                mentions = mentions - to.toSet()
+                sendKey.taken()
                 state = ComposerState.Idle
             }
         }

@@ -140,3 +140,32 @@ async fn a_revoked_agent_is_forgotten() {
     assert_eq!(kept(), [false; 5]);
     assert!(st.revocations().unwrap().revoked_grant_ids.contains(&g.grant_id));
 }
+
+/// Whether an inbox is there, and where to seal to, is read from its own
+/// rows: another's that does not read stops none of its messages.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_inbox_is_looked_up_by_itself() {
+    let ts = TestServer::new().await;
+    let res = ts.log_in(joiner(JoinKind::JOIN_KIND_AGENT).1).await.unwrap();
+    let g: Grant = aide_identity::unverified(&credential(&res)).unwrap();
+    let st = &ts.s.store;
+    let reg = InboxRegistration { inbox_public_key: vec![9; 32], ..Default::default() };
+    st.put_registration("m_1", &sign(&reg, &SoftwareKey::generate()).unwrap()).unwrap();
+    st.db
+        .lock()
+        .unwrap()
+        .execute_batch(
+            "INSERT INTO grants VALUES('g_bad', 'c_bad', 1, x'ff', 1); INSERT INTO inbox_registrations VALUES('m_bad', x'ff', 1)",
+        )
+        .unwrap();
+    let owner = &ts.t.owner_id;
+    assert!(crate::messages::is_agent(&ts.s, owner, &g.client_id));
+    assert!(!crate::messages::is_agent(&ts.s, owner, "c_bad") && !crate::messages::is_agent(&ts.s, owner, "m_1"));
+    let id = "msg_01hzzzzzzzzzzzzzzzzzzzzzzz";
+    crate::messages::deliver_hook_event(&ts.s, owner, "m_1", id, Default::default()).unwrap();
+    assert_eq!(st.waiting_size("m_1").unwrap().0, 1);
+    // An expired grant is no agent's.
+    let old = Grant { version: 2, expires_at: crate::fanout::timestamp(SystemTime::UNIX_EPOCH), ..g.clone() };
+    st.put_grant(&old, &sign(&old, &SoftwareKey::generate()).unwrap()).unwrap();
+    assert!(!crate::messages::is_agent(&ts.s, owner, &g.client_id));
+}

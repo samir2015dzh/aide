@@ -42,6 +42,41 @@ final class WorldTests: XCTestCase {
         XCTAssertEqual(w.status.version, "0.2.25") // kept when a message has none
     }
 
+    /// Older sessions come a page at a time, and a whole world said again keeps them (its first page has only the newest).
+    func testOlderSessions() throws {
+        func session(_ id: String, _ hour: String, _ machine: String = "m1") -> Session {
+            Session(sessionId: id, machineId: machine, status: SessionStatus.idle, updatedAt: "2026-12-01T\(hour):00:00Z")
+        }
+        func whole(_ owner: String, _ machines: [String], _ sessions: [Session], _ next: SessionCursor?) -> WatchResponse {
+            WatchResponse(reset: true, status: GetStatusResponse(ownerId: owner), machines: machines.map { Machine(machineId: $0) }, sessions: sessions, next: next)
+        }
+        let next = SessionCursor(updatedAt: "2026-12-01T10:00:00Z", sessionId: "s2")
+        var w = World().apply(whole("o1", ["m1", "m2"], [session("s3", "11"), session("s2", "10")], next))
+        XCTAssertEqual(w.next, next)
+        w = w.apply(WatchResponse(sessions: [session("s1", "12")])) // changed while the page was on its way
+        let page = ListSessionsResponse(sessions: [session("s1", "09"), session("s0", "08"), session("t0", "07", "m2")], next: nil)
+        w = w.with(page)
+        XCTAssertNil(w.next)
+        XCTAssertEqual(w.groups.recent.map(\.sessionId), ["s1", "s3", "s2", "s0", "t0"])
+
+        // Said again: s3 is gone, m2 was removed, and the older page is there still.
+        let again = w.apply(whole("o1", ["m1"], [session("s1", "12"), session("s2", "10")], next))
+        XCTAssertEqual(again.groups.recent.map(\.sessionId), ["s1", "s2", "s0"])
+        XCTAssertEqual(again.next, next)
+        // Everything there is, or another owner's: nothing is kept.
+        XCTAssertEqual(w.apply(whole("o1", ["m1"], [session("s1", "12")], nil)).sessions.count, 1)
+        XCTAssertEqual(w.apply(whole("o2", ["m1"], [session("s1", "12")], next)).sessions.count, 1)
+    }
+
+    func testGroupsFollowASessionPutIn() {
+        var w = World()
+        XCTAssertTrue(w.groups.working.isEmpty)
+        w.sessions["s1"] = Session(sessionId: "s1", status: SessionStatus.running, updatedAt: "2026-12-01T10:00:00Z") // a task just started
+        XCTAssertEqual(w.groups.working.map(\.sessionId), ["s1"])
+        w.sessions["s1"] = nil
+        XCTAssertTrue(w.groups.working.isEmpty)
+    }
+
     func testNotLoggedIn() throws {
         let w = World().apply(try decode(#"{"reset":true,"status":{}}"#, as: WatchResponse.self))
         XCTAssertFalse(w.status.isInitialized)
@@ -127,6 +162,25 @@ final class ConnectTests: XCTestCase {
     }
 }
 
+/// What is tried again after its answer was lost keeps its id, so the machine does not take it twice.
+final class SendKeyTests: XCTestCase {
+    func testKeptUntilTaken() {
+        var key = SendKey()
+        let first = key.of("修一下登录")
+        XCTAssertFalse(first.isEmpty)
+        XCTAssertEqual(key.of("修一下登录"), first) // sent again as it was
+        key.taken()
+        XCTAssertNotEqual(key.of("修一下登录"), first) // said once more: a new message
+    }
+
+    func testAnotherTextIsAnotherMessage() {
+        var key = SendKey()
+        let first = key.of("m1", "p1", "claude", "修一下登录")
+        XCTAssertNotEqual(key.of("m1", "p1", "claude", "修一下登录页"), first)
+        XCTAssertNotEqual(key.of("m1", "p1", "codex", "修一下登录"), first)
+    }
+}
+
 /// The session page's conversation (P2 batch 2): a reply grows as it is written and is then the written one, tools
 /// get how they went, a question waits until resolved, failures are words, and events seen already are not again.
 final class TimelineTests: XCTestCase {
@@ -197,6 +251,36 @@ final class TimelineTests: XCTestCase {
         XCTAssertEqual(res.check?.ok, false)
         XCTAssertEqual(res.check?.status, 401)
         XCTAssertEqual(res.signingSecret, "whsec_test123")
+    }
+}
+
+/// A conversation is kept at its end while the reader is there, and only then (as the Android app's FollowEndTest).
+final class FollowEndTests: XCTestCase {
+    func testLeftWhereTheReaderScrolledBack() {
+        let end = FollowEnd()
+        end.moved(top: 0, below: -300) // a few rows
+        end.moved(top: 0, below: 900) // many come at once: to the end with them
+        XCTAssertTrue(end.on)
+        end.moved(top: -884, below: 16)
+        end.moved(top: -884, below: 60) // a reply grows
+        XCTAssertTrue(end.on)
+        end.moved(top: -928, below: 16)
+        end.moved(top: -700, below: 244) // scrolled back
+        XCTAssertFalse(end.on)
+        end.moved(top: -700, below: 400) // it grows on
+        end.moved(top: -800, below: 300) // on the way down, not there yet
+        XCTAssertFalse(end.on)
+        end.moved(top: -1084, below: 16)
+        XCTAssertTrue(end.on)
+    }
+
+    func testOwnMessageGoesToTheEnd() {
+        let end = FollowEnd()
+        end.moved(top: -500, below: 16)
+        end.moved(top: -100, below: 416)
+        XCTAssertFalse(end.on)
+        end.resume()
+        XCTAssertTrue(end.on)
     }
 }
 

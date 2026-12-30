@@ -29,13 +29,17 @@ use aide_proto::aide::session::v1::{
     ListSessionsRequest, Session, SessionCursor, SessionView, WatchSessionsRequest,
     WatchSessionsResponse as SessionWatch,
 };
+use aide_session::Sender;
+use aide_session::call::spawn_stream;
 use buffa::MessageField;
 use buffa_types::google::protobuf::Timestamp;
 use connectrpc::ErrorCode;
+use futures_util::StreamExt as _;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
 
 use crate::liveness::LostSpan;
+use crate::machineonly::local_watch;
 use crate::machineviews::{basic_session, basic_sessions};
 use crate::owner::{K_HELD_AT, Owner};
 use crate::relay::next_id;
@@ -1309,33 +1313,23 @@ impl Owner {
                 }
             });
         }
-        let (o, f2) = (self.clone(), fw.clone());
+        let mut changes = spawn_stream(move |tx| async move { n.watch_sessions(tx).await });
         let mut first = true;
-        let send = Box::new(move |m: SessionWatch| -> Result<()> {
-            if first {
-                // the watch is in place
-                first = false;
-                f2.ready();
-            } else {
-                let mut st = o.rep.mu.lock().unwrap();
-                broadcast_locked(
-                    &mut st,
-                    &f2.s,
-                    LocalWatch {
-                        sessions: basic_sessions(&m.sessions),
-                        deleted_session_ids: m.deleted_session_ids,
-                        ..Default::default()
-                    },
-                );
+        loop {
+            let mut m = tokio::select! {
+                m = changes.next() => match m {
+                    Some(Ok(m)) => m,
+                    Some(Err(e)) => return e.into(),
+                    None => return plain("stopped watching").into(),
+                },
+                _ = ctx.cancelled() => return canceled().into(),
+            };
+            if std::mem::take(&mut first) {
+                fw.ready(); // the watch is in place
+                continue;
             }
-            Ok(())
-        });
-        tokio::select! {
-            r = n.watch_sessions(send) => match r {
-                Err(e) => e.into(),
-                Ok(()) => plain("stopped watching").into(),
-            },
-            _ = ctx.cancelled() => canceled().into(),
+            m.sessions = basic_sessions(&m.sessions);
+            broadcast_locked(&mut self.rep.mu.lock().unwrap(), &fw.s, local_watch(m));
         }
     }
 
@@ -1481,7 +1475,11 @@ impl Owner {
         if !sessions.is_empty() || !deleted.is_empty() {
             broadcast_locked(&mut st, s, LocalWatch { sessions, deleted_session_ids: deleted, ..Default::default() });
         }
-        kick_locked(&st);
+        // The screens are told of its sessions by that: they look again only
+        // for the rest (a busy machine has ten such messages a second).
+        if m.reset || m.status.is_set() || !m.projects.is_empty() || !m.removed_project_ids.is_empty() {
+            kick_locked(&st);
+        }
     }
 
     /// `followSessions` follows a machine without MachineService.Watch: its
@@ -1675,9 +1673,8 @@ impl Owner {
     // LocalService.WatchSessions.
 
     /// `WatchSessions` sends session changes from all reachable machines
-    /// (see LocalService.WatchSessions) until the caller leaves (drops
-    /// it), or send fails.
-    pub async fn watch_sessions(self: &Arc<Self>, mut send: impl FnMut(LocalWatch) -> Result<()>) -> Result<()> {
+    /// (see LocalService.WatchSessions) until the caller leaves.
+    pub async fn watch_sessions(self: &Arc<Self>, tx: Sender<LocalWatch>) -> Result<()> {
         self.require_init()?;
         let (mut ch, _g) = self.rep_add();
         loop {
@@ -1688,7 +1685,7 @@ impl Owner {
                         "fell behind on session changes; watch again",
                     ));
                 }
-                Some(m) => send(m)?,
+                Some(m) => tx.send(m).await?,
             }
         }
     }
@@ -1852,6 +1849,35 @@ mod tests {
         assert_eq!(got[0].label, "after the write");
         got[0].label = "changed by a caller".into();
         assert_eq!(listed(&p).0[0].label, "after the write", "a caller changed the replica");
+    }
+
+    /// A machine's session changes go to the screens as they are; only a
+    /// change of what else they show of it makes them look at everything.
+    #[tokio::test]
+    async fn only_more_than_sessions_kicks_the_screens() {
+        let dir = tempfile::tempdir().unwrap();
+        let o = Owner::open_profile(crate::owner::Config::new(dir.path())).unwrap();
+        let (mut kick, _screen) = o.rep.screen();
+        let (s, feed) = (test_sources(&o, SrcData::default()), Feed::default());
+        let generation = feed.generation;
+        o.rep.mu.lock().unwrap().data_mut(&s).unwrap().feeds.insert("m_1".into(), feed);
+        let (mut changes, _watcher) = o.rep_add();
+        let _ = kick.try_recv();
+        let one = || vec![at("s", 1, 1_000_000, SessionStatus::SESSION_STATUS_RUNNING)];
+        for (name, m, looks) in [
+            ("a session", WatchResponse { sessions: one(), ..Default::default() }, false),
+            ("a session gone", WatchResponse { deleted_session_ids: vec!["s".into()], ..Default::default() }, false),
+            ("its state", WatchResponse { status: MessageField::some(Default::default()), ..Default::default() }, true),
+            ("a project", WatchResponse { projects: vec![Default::default()], ..Default::default() }, true),
+            ("a project gone", WatchResponse { removed_project_ids: vec!["p".into()], ..Default::default() }, true),
+            ("everything", WatchResponse { reset: true, sessions: one(), ..Default::default() }, true),
+        ] {
+            let told = !m.sessions.is_empty() || !m.deleted_session_ids.is_empty();
+            o.machine_changed(&s, "m_1", generation, m);
+            assert_eq!(kick.try_recv().is_ok(), looks, "{name}: do the screens look again?");
+            assert_eq!(changes.try_recv().is_ok(), told, "{name}: are the screens told of the session?");
+        }
+        o.close();
     }
 
     #[test]

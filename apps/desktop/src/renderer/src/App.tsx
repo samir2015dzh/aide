@@ -1,43 +1,17 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AboutWindow, UpdatesWindow, WhatsNewWindow } from "./update";
 import { FirstRun, useFirstRunPending } from "./FirstRun";
 import { Mark } from "@aide/ui";
-import { clearPersonaCache } from "./bots/Bots";
+import { clearPersonaCache } from "./bots/roster";
 import { Upgrade } from "./firstrun/SignIn";
 import { MainWindow } from "./MainWindow";
-import { SettingsWindow } from "./Settings";
-import { AideProvider, errorText, useStore } from "./store";
+import { errorText, useStore } from "./store";
 import { guardLocalConversations } from "./session/outbox";
-import { clearSentFiles } from "./session/sentFiles";
-import { TrayPanel } from "./TrayPanel";
+import { World } from "./World";
 
+/** The main window. */
 export function App() {
-  // The menu bar panel gets what it shows from the main process, not from aided.
-  if (location.hash === "#tray") return <TrayPanel />;
-  if (location.hash === "#updates") return <UpdatesWindow />;
-  if (location.hash === "#about") return <AboutWindow />;
-  if (location.hash === "#whats-new") return <WhatsNewWindow />;
-  const settings = location.hash.startsWith("#settings");
-  return <AideProvider><AccountCacheGuard />{settings ? <SettingsWindow /> : <Root />}</AideProvider>;
-}
-
-/** Clears per-window in-memory caches (personas, picture blob URLs) when signing out or switching accounts. */
-function AccountCacheGuard() {
-  const st = useStore();
-  const prevOwner = useRef<string | null>(null);
-  useEffect(() => {
-    const s = st.status;
-    if (!s) return;
-    const member = (s.initialized || s.machineOnly) && !s.signedOut && !s.removed && s.ownerId !== "";
-    const cur = member ? s.ownerId : "";
-    if (prevOwner.current !== null && prevOwner.current !== cur) {
-      clearSentFiles();
-      clearPersonaCache();
-    }
-    prevOwner.current = cur;
-  }, [st.status]);
-  return null;
+  return <World><Root /></World>;
 }
 
 /** First run until this device belongs to an owner and its first-run pages are done, then the main window. */

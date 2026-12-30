@@ -8,7 +8,7 @@ import { agoText, allBots, codingAgentTitle, dateOf, isActive, machineConnection
 import { DeviceFace, Mark } from "@aide/ui";
 import { AgentList, AgentPage, sortAgents } from "../AgentList";
 import { LocalGrants } from "../Connections";
-import { useRoster } from "../bots/Bots";
+import { useRoster } from "../bots/roster";
 import { useCheckAgents } from "../agents";
 import { local } from "../api";
 import { Problems } from "../health";

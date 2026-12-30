@@ -48,6 +48,10 @@ pub(crate) const ROOM_MAX_BUSY: usize = 8;
 pub(crate) const ROOM_QUIET: Duration = Duration::from_secs(120);
 /// `roomWatchGap`.
 const ROOM_WATCH_GAP: Duration = Duration::from_secs(5);
+/// How often the post office is asked of letters that all wait longer than
+/// ROOM_SKIP_AFTER (their agent is away: it says nothing by itself when it
+/// takes one); a younger one is asked after at each look.
+pub(crate) const ROOM_ASK_GAP: Duration = Duration::from_secs(60);
 /// `roomUntaken`: sent and not taken for so long, a copy may not arrive
 /// (工单 #160); what the owner is told says "a day".
 pub(crate) const ROOM_UNTAKEN: Duration = Duration::from_secs(24 * 3600);
@@ -365,6 +369,8 @@ impl Machine {
         let (mut ids, unsent) = {
             let b = self.book();
             let mut ids = Vec::new();
+            // (Asked in a time to come: the clock was set back.)
+            let mut ask = b.asked.is_none_or(|t| now.duration_since(t).unwrap_or(ROOM_ASK_GAP) >= ROOM_ASK_GAP);
             for st in b.rooms.values() {
                 for m in &st.msgs {
                     for d in &m.deliveries {
@@ -375,6 +381,9 @@ impl Machine {
                             .is_some_and(|mem| !mem.address.is_empty() || mem.machine_id != self.machine_id)
                         {
                             ids.push(d.copy_id.clone());
+                            // Young, or about to be told of as not taken.
+                            let waits = since(b.woken.get(&d.copy_id).copied().unwrap_or_else(|| time_of(&m.at)), now);
+                            ask |= waits < ROOM_SKIP_AFTER || waits >= ROOM_UNTAKEN && !d.untaken;
                         }
                     }
                 }
@@ -387,7 +396,11 @@ impl Machine {
                     unsent.push(id.clone());
                 } else {
                     ids.push(id.clone());
+                    ask |= since(o.at, now) < ROOM_SKIP_AFTER;
                 }
+            }
+            if !ask {
+                ids.clear();
             }
             (ids, unsent)
         };
@@ -400,7 +413,10 @@ impl Machine {
             let rest = ids.split_off(ids.len().min(100));
             let batch = std::mem::replace(&mut ids, rest);
             match self.room_states(batch).await {
-                Ok(got) => states.extend(got),
+                Ok(got) => {
+                    states.extend(got);
+                    self.book().asked = Some(now);
+                }
                 Err(_) => break, // not connected now: next time
             }
         }

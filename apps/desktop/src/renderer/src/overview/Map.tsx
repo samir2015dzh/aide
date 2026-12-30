@@ -9,7 +9,7 @@ import { GrantFaceAt } from "../components";
 import { problemShort, problemsOf, severe } from "../health";
 import { Icon } from "../icons";
 import { hostOf } from "../sheets/common";
-import { useStore, type Store } from "../store";
+import { useSessions, useStore, useStored, type Store } from "../store";
 import { buildProjectSlots, projectKey, type MapProject } from "./projectSlots";
 
 // "Connections": who may use this computer (grants: a personal agent connects only
@@ -56,6 +56,11 @@ type Path = { s: Session; keys: string[]; d: string };
 export function liveOnMap(s: Session): boolean {
   return s.status !== SessionStatus.ARCHIVED && (isActive(s) || s.status === SessionStatus.WAITING_INPUT || isFailed(s));
 }
+
+/** Whether the map draws a session as it did: where it runs, for whom, and its state (not each of its steps). */
+const sameOnMap = (a: Session, b: Session) =>
+  a.sessionId === b.sessionId && a.status === b.status && isFailed(a) === isFailed(b) &&
+  a.createdBy === b.createdBy && a.machineId === b.machineId && a.projectId === b.projectId && a.agent === b.agent;
 
 const grantKey = (id: string) => `g:${id}`;
 const machineKey = (id: string) => `m:${id}`;
@@ -199,7 +204,7 @@ export function sessionKeys(s: Session): string[] {
 export function LinkMap({ pick, onPick, now }: { pick: string; onPick: (key: string) => void; now: Date }) {
   const { t } = useTranslation("overview");
   const st = useStore();
-  const live = useMemo(() => st.sessions.filter(liveOnMap), [st.sessions]);
+  const live = useSessions((x) => x.sessions.filter(liveOnMap), sameOnMap);
   const machineOnly = st.status?.machineOnly === true;
   const L = useMemo(
     () => layout({ only: machineOnly, machines: st.machines, clients: st.clients, projects: st.projects, set: st.set }, live, pick),
@@ -655,17 +660,19 @@ function Node({ n, className, pinned, expanded, label, onFocus, onClick, onMenu,
 /** The map's headline: today's sessions and how they ended; the dot beats while one runs. Today's tokens are Usage's to say (工单 #193). */
 function Today({ now, running }: { now: Date; running: boolean }) {
   const { t } = useTranslation("overview");
-  const st = useStore();
-  const n = todayStats(st.sessions, now);
+  const [sessions, done, failed] = useStored((x) => {
+    const n = todayStats(x.sessions, now);
+    return `${n.sessions} ${n.done} ${n.failed}`;
+  }).split(" ").map(Number);
   return (
     <span className={`lmap-pill ${running ? "" : "quiet"}`} role="status" aria-label={t("map.today")}>
       <i />
       <Trans
         t={t}
         i18nKey="map.todayStats"
-        count={n.sessions}
-        values={{ done: n.done, failed: n.failed }}
-        components={{ b: <b />, bad: <b className={n.failed ? "bad" : ""} /> }}
+        count={sessions}
+        values={{ done, failed }}
+        components={{ b: <b />, bad: <b className={failed ? "bad" : ""} /> }}
       />
     </span>
   );

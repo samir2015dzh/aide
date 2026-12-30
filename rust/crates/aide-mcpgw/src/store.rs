@@ -15,6 +15,7 @@
 use std::path::Path;
 use std::sync::Mutex;
 
+use aide_sqlite::Cached as _;
 use rusqlite::{Connection as Db, OptionalExtension, Row, params, params_from_iter};
 use serde::{Deserialize, Serialize};
 
@@ -385,13 +386,13 @@ fn decode_wake_problems(raw: &str) -> Vec<WakeProblem> {
 /// while the doorbell rings well.
 fn put_health(db: &Db, d: &Doorbell) -> Result<()> {
     if d.healthy() {
-        db.execute(
+        db.execute_cached(
             "DELETE FROM mcp_doorbell_health WHERE owner_id=? AND inbox=? AND name=?",
             params![d.owner_id, d.inbox, d.name],
         )?;
         return Ok(());
     }
-    db.execute(
+    db.execute_cached(
         "INSERT INTO mcp_doorbell_health(owner_id, inbox, name, failing, step, failures) VALUES(?,?,?,?,?,?)
 ON CONFLICT(owner_id, inbox, name) DO UPDATE SET failing=excluded.failing, step=excluded.step, failures=excluded.failures",
         params![d.owner_id, d.inbox, d.name, d.failing, d.fail_step, d.failures],
@@ -402,7 +403,7 @@ ON CONFLICT(owner_id, inbox, name) DO UPDATE SET failing=excluded.failing, step=
 /// `health`: a doorbell's failing rings, read into it.
 fn read_health(db: &Db, d: &mut Doorbell) -> Result<()> {
     let h = db
-        .query_row(
+        .query_row_cached(
             "SELECT failing, step, failures FROM mcp_doorbell_health WHERE owner_id=? AND inbox=? AND name=?",
             params![d.owner_id, d.inbox, d.name],
             |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?)),
@@ -436,7 +437,7 @@ impl Store {
     pub fn get_client(&self, id: &str) -> Result<Option<Client>> {
         let db = self.db();
         let row = db
-            .query_row(
+            .query_row_cached(
                 "SELECT client_id, source, name, uri, redirect_uris, verified, cache_until, created_at, last_used FROM mcp_clients WHERE client_id=?",
                 [id],
                 |r| {
@@ -468,7 +469,7 @@ impl Store {
         // (Go never keeps a client without one, so its nil list, null, isn't
         // written here.)
         let uris = crate::gojson::marshal(&c.redirect_uris);
-        self.db().execute(
+        self.db().execute_cached(
             "INSERT INTO mcp_clients(client_id, source, name, uri, redirect_uris, verified, cache_until, created_at, last_used)
 VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(client_id) DO UPDATE SET source=excluded.source, name=excluded.name, uri=excluded.uri,
 redirect_uris=excluded.redirect_uris, verified=excluded.verified, cache_until=excluded.cache_until, last_used=excluded.last_used",
@@ -480,7 +481,7 @@ redirect_uris=excluded.redirect_uris, verified=excluded.verified, cache_until=ex
     pub fn get_authorization(&self, id_hash: &[u8]) -> Result<Option<Authorization>> {
         Ok(self
             .db()
-            .query_row(
+            .query_row_cached(
                 "SELECT id_hash, client_id, redirect_uri, state, code_challenge, resource, account_id, connection_id, created_at, expires_at
 FROM mcp_authorizations WHERE id_hash=?",
                 [id_hash],
@@ -503,7 +504,7 @@ FROM mcp_authorizations WHERE id_hash=?",
     }
 
     pub fn put_authorization(&self, a: &Authorization) -> Result<()> {
-        self.db().execute(
+        self.db().execute_cached(
             "INSERT INTO mcp_authorizations(id_hash, client_id, redirect_uri, state, code_challenge, resource, account_id, connection_id, created_at, expires_at)
 VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id_hash) DO UPDATE SET account_id=excluded.account_id, connection_id=excluded.connection_id, expires_at=excluded.expires_at",
             params![
@@ -524,7 +525,7 @@ VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id_hash) DO UPDATE SET account_id=exclud
 
     pub fn get_connection(&self, id: &str) -> Result<Option<Connection>> {
         let q = format!("SELECT {CONNECTION_COLUMNS} FROM mcp_connections WHERE id=?");
-        Ok(self.db().query_row(&q, [id], scan_connection).optional()?)
+        Ok(self.db().query_row_cached(&q, [id], scan_connection).optional()?)
     }
 
     pub fn put_connection(&self, c: &Connection) -> Result<()> {
@@ -535,7 +536,7 @@ state=excluded.state, sealed_key=excluded.sealed_key, grant_id=excluded.grant_id
 pairing_code=excluded.pairing_code, pairing_expires=excluded.pairing_expires, requests_day=excluded.requests_day, requests=excluded.requests,
 approved_at=excluded.approved_at, last_used=excluded.last_used, ended_at=excluded.ended_at, end_reason=excluded.end_reason"
         );
-        self.db().execute(
+        self.db().execute_cached(
             &q,
             params![
                 c.id,
@@ -581,13 +582,13 @@ approved_at=excluded.approved_at, last_used=excluded.last_used, ended_at=exclude
         }
         q.push_str(" ORDER BY created_at");
         let db = self.db();
-        let mut st = db.prepare(&q)?;
+        let mut st = db.prepare_cached(&q)?;
         let rows = st.query_map(params_from_iter(args), scan_connection)?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
     }
 
     pub fn put_code(&self, c: &Code) -> Result<()> {
-        self.db().execute(
+        self.db().execute_cached(
             "INSERT INTO mcp_codes(hash, connection_id, client_id, redirect_uri, code_challenge, resource, expires_at, used_at)
 VALUES(?,?,?,?,?,?,?,?)",
             params![c.hash, c.connection_id, c.client_id, c.redirect_uri, c.code_challenge, c.resource, c.expires_at, c.used_at],
@@ -599,9 +600,9 @@ VALUES(?,?,?,?,?,?,?,?)",
     /// was used before (none, false: no such code).
     pub fn use_code(&self, hash: &[u8], now: i64) -> Result<(Option<Code>, bool)> {
         let db = self.db();
-        let n = db.execute("UPDATE mcp_codes SET used_at=? WHERE hash=? AND used_at=0", params![now, hash])?;
+        let n = db.execute_cached("UPDATE mcp_codes SET used_at=? WHERE hash=? AND used_at=0", params![now, hash])?;
         let c = db
-            .query_row(
+            .query_row_cached(
                 "SELECT hash, connection_id, client_id, redirect_uri, code_challenge, resource, expires_at, used_at FROM mcp_codes WHERE hash=?",
                 [hash],
                 |r| {
@@ -627,7 +628,7 @@ VALUES(?,?,?,?,?,?,?,?)",
     pub fn get_token(&self, hash: &[u8]) -> Result<Option<Token>> {
         Ok(self
             .db()
-            .query_row(
+            .query_row_cached(
                 "SELECT hash, kind, connection_id, client_id, family_id, created_at, expires_at, rotated_at, revoked_at FROM mcp_tokens WHERE hash=?",
                 [hash],
                 |r| {
@@ -648,7 +649,7 @@ VALUES(?,?,?,?,?,?,?,?)",
     }
 
     pub fn put_token(&self, t: &Token) -> Result<()> {
-        self.db().execute(
+        self.db().execute_cached(
             "INSERT INTO mcp_tokens(hash, kind, connection_id, client_id, family_id, created_at, expires_at, rotated_at, revoked_at)
 VALUES(?,?,?,?,?,?,?,?,?)",
             params![
@@ -671,7 +672,7 @@ VALUES(?,?,?,?,?,?,?,?,?)",
     pub fn rotate_token(&self, hash: &[u8], now: i64) -> Result<bool> {
         let n = self
             .db()
-            .execute("UPDATE mcp_tokens SET rotated_at=? WHERE hash=? AND rotated_at=0", params![now, hash])?;
+            .execute_cached("UPDATE mcp_tokens SET rotated_at=? WHERE hash=? AND rotated_at=0", params![now, hash])?;
         Ok(n == 1)
     }
 
@@ -680,12 +681,12 @@ VALUES(?,?,?,?,?,?,?,?,?)",
     pub fn revoke_tokens(&self, connection_id: &str, family_id: &str, now: i64) -> Result<()> {
         let db = self.db();
         if !family_id.is_empty() {
-            db.execute(
+            db.execute_cached(
                 "UPDATE mcp_tokens SET revoked_at=? WHERE family_id=? AND revoked_at=0",
                 params![now, family_id],
             )?;
         } else {
-            db.execute(
+            db.execute_cached(
                 "UPDATE mcp_tokens SET revoked_at=? WHERE connection_id=? AND revoked_at=0",
                 params![now, connection_id],
             )?;
@@ -697,7 +698,7 @@ VALUES(?,?,?,?,?,?,?,?,?)",
     /// made_before that hold no refresh token working at now.
     pub fn tokenless_connections(&self, made_before: i64, now: i64) -> Result<Vec<String>> {
         let db = self.db();
-        let mut st = db.prepare(
+        let mut st = db.prepare_cached(
             "SELECT id FROM mcp_connections c WHERE state=? AND created_at < ? AND NOT EXISTS (
 SELECT 1 FROM mcp_tokens t WHERE t.connection_id=c.id AND t.kind=? AND t.revoked_at=0 AND t.expires_at > ?)",
         )?;
@@ -744,7 +745,7 @@ AND client_id NOT IN (SELECT client_id FROM mcp_connections)",
     pub fn get_inbox(&self, id: &str) -> Result<Option<Inbox>> {
         Ok(self
             .db()
-            .query_row(
+            .query_row_cached(
                 "SELECT connection_id, sealed_key, registered, updated_at FROM mcp_inboxes WHERE connection_id=?",
                 [id],
                 |r| {
@@ -760,7 +761,7 @@ AND client_id NOT IN (SELECT client_id FROM mcp_connections)",
     }
 
     pub fn put_inbox(&self, i: &Inbox) -> Result<()> {
-        self.db().execute(
+        self.db().execute_cached(
             "INSERT INTO mcp_inboxes(connection_id, sealed_key, registered, updated_at)
 VALUES(?,?,?,?) ON CONFLICT(connection_id) DO UPDATE SET sealed_key=excluded.sealed_key, registered=excluded.registered, updated_at=excluded.updated_at",
             params![i.connection_id, i.sealed_key, i.registered, i.updated_at],
@@ -769,7 +770,7 @@ VALUES(?,?,?,?) ON CONFLICT(connection_id) DO UPDATE SET sealed_key=excluded.sea
     }
 
     pub fn delete_inbox(&self, id: &str) -> Result<()> {
-        self.db().execute("DELETE FROM mcp_inboxes WHERE connection_id=?", [id])?;
+        self.db().execute_cached("DELETE FROM mcp_inboxes WHERE connection_id=?", [id])?;
         Ok(())
     }
 
@@ -779,7 +780,9 @@ VALUES(?,?,?,?) ON CONFLICT(connection_id) DO UPDATE SET sealed_key=excluded.sea
     pub fn get_doorbell(&self, owner_id: &str, inbox: &str, name: &str) -> Result<Option<Doorbell>> {
         let db = self.db();
         let q = format!("SELECT {DOORBELL_COLS} FROM mcp_doorbells WHERE owner_id=? AND inbox=? AND name=?");
-        let Some(mut d) = db.query_row(&q, [owner_id, inbox, name], scan_doorbell).optional()? else { return Ok(None) };
+        let Some(mut d) = db.query_row_cached(&q, [owner_id, inbox, name], scan_doorbell).optional()? else {
+            return Ok(None);
+        };
         read_health(&db, &mut d)?;
         Ok(Some(d))
     }
@@ -789,7 +792,7 @@ VALUES(?,?,?,?) ON CONFLICT(connection_id) DO UPDATE SET sealed_key=excluded.sea
     pub fn ringing_doorbells(&self, since: i64) -> Result<Vec<Doorbell>> {
         let db = self.db();
         let q = format!("SELECT {DOORBELL_COLS} FROM mcp_doorbells WHERE broken='' AND last_ring_at > ?");
-        let mut st = db.prepare(&q)?;
+        let mut st = db.prepare_cached(&q)?;
         let rows = st.query_map([since], scan_doorbell)?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
     }
@@ -805,7 +808,7 @@ VALUES(?,?,?,?) ON CONFLICT(connection_id) DO UPDATE SET sealed_key=excluded.sea
         }
         q.push_str(" ORDER BY inbox, name");
         let mut out = {
-            let mut st = db.prepare(&q)?;
+            let mut st = db.prepare_cached(&q)?;
             let rows = st.query_map(params_from_iter(args), scan_doorbell)?;
             rows.collect::<rusqlite::Result<Vec<_>>>()?
         };
@@ -822,7 +825,7 @@ VALUES(?,?,?,?) ON CONFLICT(connection_id) DO UPDATE SET sealed_key=excluded.sea
 ON CONFLICT(owner_id, inbox, name) DO UPDATE SET url=excluded.url, sealed_auth=excluded.sealed_auth, sealed_secret=excluded.sealed_secret,
 broken=excluded.broken, last_ring_at=excluded.last_ring_at, last_status=excluded.last_status, updated_at=excluded.updated_at"
         );
-        db.execute(
+        db.execute_cached(
             &q,
             params![
                 d.owner_id,
@@ -845,7 +848,7 @@ broken=excluded.broken, last_ring_at=excluded.last_ring_at, last_status=excluded
     /// brings back a deleted doorbell or an older URL or secret.
     pub fn update_doorbell_health(&self, d: &Doorbell, prev_updated: i64) -> Result<()> {
         let db = self.db();
-        let n = db.execute(
+        let n = db.execute_cached(
             "UPDATE mcp_doorbells SET broken=?, last_ring_at=?, last_status=?, updated_at=? WHERE owner_id=? AND inbox=? AND name=? AND updated_at=?",
             params![d.broken, d.last_ring_at, d.last_status, d.updated_at, d.owner_id, d.inbox, d.name, prev_updated],
         )?;
@@ -859,7 +862,7 @@ broken=excluded.broken, last_ring_at=excluded.last_ring_at, last_status=excluded
     pub fn delete_doorbell(&self, owner_id: &str, inbox: &str, name: &str) -> Result<()> {
         let db = self.db();
         for table in ["mcp_doorbell_rings", "mcp_doorbell_health", "mcp_doorbells"] {
-            db.execute(
+            db.execute_cached(
                 &format!("DELETE FROM {table} WHERE owner_id=? AND inbox=? AND name=?"),
                 [owner_id, inbox, name],
             )?;
@@ -870,12 +873,12 @@ broken=excluded.broken, last_ring_at=excluded.last_ring_at, last_status=excluded
     /// `AddRing`: records a ring of a doorbell, keeping its last KEPT_RINGS.
     pub fn add_ring(&self, d: &Doorbell, r: &WakeRing) -> Result<()> {
         let db = self.db();
-        db.execute(
+        db.execute_cached(
             "INSERT INTO mcp_doorbell_rings(owner_id, inbox, name, at, is_check, as_name, status) VALUES(?,?,?,?,?,?,?)
 ON CONFLICT(owner_id, inbox, name, at) DO NOTHING",
             params![d.owner_id, d.inbox, d.name, r.at, r.check as i64, r.as_name, r.status],
         )?;
-        db.execute(
+        db.execute_cached(
             "DELETE FROM mcp_doorbell_rings WHERE owner_id=? AND inbox=? AND name=? AND at < (
 SELECT at FROM mcp_doorbell_rings WHERE owner_id=? AND inbox=? AND name=? ORDER BY at DESC LIMIT 1 OFFSET ?)",
             params![d.owner_id, d.inbox, d.name, d.owner_id, d.inbox, d.name, KEPT_RINGS - 1],
@@ -886,7 +889,7 @@ SELECT at FROM mcp_doorbell_rings WHERE owner_id=? AND inbox=? AND name=? ORDER 
     /// `ListRings`: a doorbell's last rings, newest first.
     pub fn list_rings(&self, owner_id: &str, inbox: &str, name: &str) -> Result<Vec<WakeRing>> {
         let db = self.db();
-        let mut st = db.prepare(
+        let mut st = db.prepare_cached(
             "SELECT at, is_check, as_name, status FROM mcp_doorbell_rings WHERE owner_id=? AND inbox=? AND name=? ORDER BY at DESC LIMIT ?",
         )?;
         let rows = st.query_map(params![owner_id, inbox, name, KEPT_RINGS], |r| {
@@ -897,26 +900,29 @@ SELECT at FROM mcp_doorbell_rings WHERE owner_id=? AND inbox=? AND name=? ORDER 
 
     pub fn put_wake_link(&self, l: &WakeLink) -> Result<()> {
         let db = self.db();
-        db.execute(
+        db.execute_cached(
             "INSERT INTO mcp_wake_links(code_hash, owner_id, inbox, name, expires_at) VALUES(?,?,?,?,?)",
             params![l.code_hash, l.owner_id, l.inbox, l.name, l.expires_at],
         )?;
         if !l.url.is_empty() || l.sealed_auth.is_some() || l.sealed_secret.is_some() {
-            db.execute(
+            db.execute_cached(
                 "INSERT INTO mcp_wake_requests(code_hash, url, sealed_auth, auth_hint, sealed_secret) VALUES(?,?,?,?,?)",
                 params![l.code_hash, l.url, l.sealed_auth, l.auth_hint, l.sealed_secret],
             )?;
         }
         let enc = encode_wake_problems(&l.problems);
         if !enc.is_empty() {
-            db.execute("INSERT INTO mcp_wake_problems(code_hash, problems) VALUES(?,?)", params![l.code_hash, enc])?;
+            db.execute_cached(
+                "INSERT INTO mcp_wake_problems(code_hash, problems) VALUES(?,?)",
+                params![l.code_hash, enc],
+            )?;
         }
         Ok(())
     }
 
     pub fn get_wake_link(&self, code_hash: &str) -> Result<Option<WakeLink>> {
         let q = format!("SELECT {WAKE_LINK_COLS}{WAKE_LINK_FROM} WHERE l.code_hash=?");
-        Ok(self.db().query_row(&q, [code_hash], scan_wake_link).optional()?)
+        Ok(self.db().query_row_cached(&q, [code_hash], scan_wake_link).optional()?)
     }
 
     /// `ListWakeLinks`: the owner's wake links live at now (all for 0).
@@ -924,13 +930,13 @@ SELECT at FROM mcp_doorbell_rings WHERE owner_id=? AND inbox=? AND name=? ORDER 
         let db = self.db();
         let rows = if now == 0 {
             let q = format!("SELECT {WAKE_LINK_COLS}{WAKE_LINK_FROM} WHERE l.owner_id=? ORDER BY l.expires_at");
-            let mut st = db.prepare(&q)?;
+            let mut st = db.prepare_cached(&q)?;
             st.query_map(params![owner_id], scan_wake_link)?.collect::<rusqlite::Result<Vec<_>>>()?
         } else {
             let q = format!(
                 "SELECT {WAKE_LINK_COLS}{WAKE_LINK_FROM} WHERE l.owner_id=? AND l.expires_at>? ORDER BY l.expires_at"
             );
-            let mut st = db.prepare(&q)?;
+            let mut st = db.prepare_cached(&q)?;
             st.query_map(params![owner_id, now], scan_wake_link)?.collect::<rusqlite::Result<Vec<_>>>()?
         };
         Ok(rows)
@@ -941,15 +947,15 @@ SELECT at FROM mcp_doorbell_rings WHERE owner_id=? AND inbox=? AND name=? ORDER 
     pub fn delete_wake_link(&self, code_hash: &str, wall_now: i64) -> Result<()> {
         let old = wall_now - WAKE_LINK_TTL_MS;
         let db = self.db();
-        db.execute(
+        db.execute_cached(
             "DELETE FROM mcp_wake_problems WHERE code_hash=? OR code_hash IN (SELECT code_hash FROM mcp_wake_links WHERE expires_at<?)",
             params![code_hash, old],
         )?;
-        db.execute(
+        db.execute_cached(
             "DELETE FROM mcp_wake_requests WHERE code_hash=? OR code_hash IN (SELECT code_hash FROM mcp_wake_links WHERE expires_at<?)",
             params![code_hash, old],
         )?;
-        db.execute("DELETE FROM mcp_wake_links WHERE code_hash=? OR expires_at<?", params![code_hash, old])?;
+        db.execute_cached("DELETE FROM mcp_wake_links WHERE code_hash=? OR expires_at<?", params![code_hash, old])?;
         Ok(())
     }
 
@@ -959,7 +965,7 @@ SELECT at FROM mcp_doorbell_rings WHERE owner_id=? AND inbox=? AND name=? ORDER 
     pub fn get_hook(&self, id: &str) -> Result<Option<Hook>> {
         Ok(self
             .db()
-            .query_row(
+            .query_row_cached(
                 "SELECT hook_id, owner_id, machine_id, kind, name, token_hash, sealed_secret, created_at, updated_at FROM mcp_hooks WHERE hook_id=?",
                 [id],
                 |r| {
@@ -980,7 +986,7 @@ SELECT at FROM mcp_doorbell_rings WHERE owner_id=? AND inbox=? AND name=? ORDER 
     }
 
     pub fn put_hook(&self, h: &Hook) -> Result<()> {
-        self.db().execute(
+        self.db().execute_cached(
             "INSERT INTO mcp_hooks(hook_id, owner_id, machine_id, kind, name, token_hash, sealed_secret, created_at, updated_at)
 VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(hook_id) DO UPDATE SET kind=excluded.kind, name=excluded.name, token_hash=excluded.token_hash, sealed_secret=excluded.sealed_secret, updated_at=excluded.updated_at",
             params![
@@ -1001,15 +1007,15 @@ VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(hook_id) DO UPDATE SET kind=excluded.kind,
     /// `DeleteHook`: a hook and its receipts.
     pub fn delete_hook(&self, id: &str) -> Result<()> {
         let db = self.db();
-        db.execute("DELETE FROM mcp_hook_receipts WHERE hook_id=?", [id])?;
-        db.execute("DELETE FROM mcp_hooks WHERE hook_id=?", [id])?;
+        db.execute_cached("DELETE FROM mcp_hook_receipts WHERE hook_id=?", [id])?;
+        db.execute_cached("DELETE FROM mcp_hooks WHERE hook_id=?", [id])?;
         Ok(())
     }
 
     pub fn list_owner_hooks(&self, owner_id: &str) -> Result<Vec<Hook>> {
         let ids = {
             let db = self.db();
-            let mut st = db.prepare("SELECT hook_id FROM mcp_hooks WHERE owner_id=?")?;
+            let mut st = db.prepare_cached("SELECT hook_id FROM mcp_hooks WHERE owner_id=?")?;
             st.query_map([owner_id], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()?
         };
         let mut out = Vec::new();
@@ -1023,7 +1029,7 @@ VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(hook_id) DO UPDATE SET kind=excluded.kind,
 
     fn hook_receipts(&self, q: &str, args: &[&dyn rusqlite::ToSql]) -> Result<Vec<HookReceipt>> {
         let db = self.db();
-        let mut st = db.prepare(q)?;
+        let mut st = db.prepare_cached(q)?;
         let rows = st.query_map(args, scan_hook_receipt)?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
     }
@@ -1042,7 +1048,7 @@ VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(hook_id) DO UPDATE SET kind=excluded.kind,
     }
 
     pub fn add_hook_receipt(&self, r: &HookReceipt) -> Result<()> {
-        self.db().execute(
+        self.db().execute_cached(
             &format!("INSERT INTO mcp_hook_receipts({HOOK_RECEIPT_COLS}) VALUES(?,?,?,?,?,?,?,?,?)"),
             params![r.hook_id, r.receipt_id, r.key, r.received_at, r.source, r.event, r.summary, r.duplicates, r.test],
         )?;
@@ -1050,7 +1056,7 @@ VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(hook_id) DO UPDATE SET kind=excluded.kind,
     }
 
     pub fn count_hook_duplicate(&self, hook_id: &str, receipt_id: &str) -> Result<()> {
-        self.db().execute(
+        self.db().execute_cached(
             "UPDATE mcp_hook_receipts SET duplicates=duplicates+1 WHERE hook_id=? AND receipt_id=?",
             [hook_id, receipt_id],
         )?;
@@ -1066,8 +1072,10 @@ VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(hook_id) DO UPDATE SET kind=excluded.kind,
     }
 
     pub fn prune_hook_receipts(&self, hook_id: &str, before: i64) -> Result<()> {
-        self.db()
-            .execute("DELETE FROM mcp_hook_receipts WHERE hook_id=? AND received_at<?", params![hook_id, before])?;
+        self.db().execute_cached(
+            "DELETE FROM mcp_hook_receipts WHERE hook_id=? AND received_at<?",
+            params![hook_id, before],
+        )?;
         Ok(())
     }
 }

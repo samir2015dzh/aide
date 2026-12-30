@@ -13,7 +13,6 @@ import { MarkdownTable } from "./markdown/Table";
 import { CodeBlock, InlineCode, Link } from "./content";
 import { DraftContext } from "./scope";
 import { ReplyContext, ReplyPicture, firstPictures, isLocal } from "./Picture";
-import "./markdown/markdown.css";
 
 const MermaidBlock = lazy(() => import("./markdown/Mermaid"));
 const SourceContext = createContext("");

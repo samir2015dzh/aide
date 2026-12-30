@@ -13,7 +13,7 @@ import { agentOf, detect, fixes, formOf, formProblem, installs, lines, looksSecr
 import { Icon } from "./icons";
 import { needsUpdate } from "./skew";
 import { errorText, useNow, useStore } from "./store";
-import "./connectGuide.css";
+import { useSendKey } from "./sendKey";
 
 // The Connect guide (the first run's Connect step, and Settings › Connect):
 // a separate line for each coding agent the owner connects (DeepSeek
@@ -141,9 +141,9 @@ function Agent({ m, agent, line, place }: { m: Machine; agent: string; line: Lin
   const antigravityLoginCmd = agent === "antigravity" ? "aide agent login antigravity" : undefined;
   const seen = seenOut(a) ? a!.signInSeen : undefined;
   const at = dateOf(seen?.at);
-  const state = t(stateKey(d, a, line) as never, { ...v, when: at ? agoText(at, new Date()) : t("state.seenEarlier") });
-  const tc = useTranslation("common").t;
   const now = useNow(30_000);
+  const state = t(stateKey(d, a, line) as never, { ...v, when: at ? agoText(at, now) : t("state.seenEarlier") });
+  const tc = useTranslation("common").t;
   const checkedAt = dateOf(a?.checkedAt);
   return (
     <>
@@ -316,7 +316,7 @@ function Verify({ m, agent, line, place }: { m: Machine; agent: string; line: Li
   const [started, setStarted] = useState<string>();
   const [starting, setStarting] = useState(false);
   const [adding, setAdding] = useState(false);
-  const [key] = useState(() => crypto.randomUUID());
+  const sendKey = useSendKey();
   const run = async () => {
     setTest({ busy: true });
     try {
@@ -332,7 +332,7 @@ function Verify({ m, agent, line, place }: { m: Machine; agent: string; line: Li
     if (!projects.length) return;
     setStarting(true);
     try {
-      const r = await local.startSession({ machineId: m.machineId, session: { idempotencyKey: key, agent, projectId: projects[0].projectId, prompt: t("test.prompt") } });
+      const r = await local.startSession({ machineId: m.machineId, session: { idempotencyKey: sendKey.of(agent, projects[0].projectId), agent, projectId: projects[0].projectId, prompt: t("test.prompt") } });
       setStarted(r.session!.sessionId);
       st.show(t("test.started"));
     } catch (e) {

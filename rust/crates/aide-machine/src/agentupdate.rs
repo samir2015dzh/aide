@@ -169,8 +169,10 @@ impl Machine {
         // whole once its time is up.
         let env = aide_provider::probe_env("");
         let timeout = self.update_timeout();
-        let (out, ended) =
-            aide_provider::run_command_until(&bin, &args, "", Some(&env), tokio::time::sleep(timeout)).await;
+        let until = tokio::time::sleep(timeout);
+        // More than tail keeps, so that it sees what was cut.
+        let keep = aide_provider::Keep::Last(2 * UPDATE_OUTPUT_MAX);
+        let (out, ended) = aide_provider::run_command_until(&bin, &args, "", Some(&env), keep, until).await;
         // Go writes both to one buffer, in the order they were printed;
         // here stdout comes first, then stderr.
         let mut text = String::from_utf8_lossy(&out.stdout).into_owned();

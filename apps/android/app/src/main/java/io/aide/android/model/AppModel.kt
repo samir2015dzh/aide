@@ -945,14 +945,6 @@ class AppModel(private val context: Context) {
         }
     }
 
-    /** Starts a task with an agent on a machine, in a project (工单 #41: no contact needed); returns its id, or null (said). */
-    suspend fun startTask(machineId: String, projectId: String, agent: String, text: String, key: String): String? = report {
-        val s = api!!.startSession(machineId, projectId, agent, text, key)
-        s?.let { replace(it) }
-        say(t("${agentTitle(agent)} started a task", "${agentTitle(agent)} 已开始任务"))
-        s?.sessionId
-    }
-
     /**
      * A bot's next message (工单 #67): on in its conversation (unarchived first, rule 6), or a new one with the
      * composer's choices. What became of it is the caller's to say, in its box (工单 #61): a failure comes back as
@@ -977,12 +969,12 @@ class AppModel(private val context: Context) {
         _canPoll.first { it }
     }
 
-    /** The owner's next message in a session, from its page (工单 #91: with its files); null when it went, else why. */
-    suspend fun sendTo(s: Session, text: String, files: List<io.aide.android.api.AttachmentIn>): String? = try {
-        api!!.sendMessage(s.sessionId, text, files)?.let { replace(it) }
-        null
-    } catch (e: Exception) {
-        humanError(e)
+    /** Runs work until it is done, or the app is no longer in front (as awaitForegroundActive tells it). */
+    suspend fun whileForegroundActive(work: suspend () -> Unit) = coroutineScope {
+        val running = launch { work() }
+        val away = launch { _canPoll.first { !it }; running.cancel() }
+        running.join()
+        away.cancel()
     }
 
     private fun updateOutbox(next: OutboxState) {
@@ -1525,24 +1517,12 @@ class AppModel(private val context: Context) {
         null
     }
 
-    /** Keeps a contact; returns it as kept, or null (said). */
-    suspend fun savePersona(p: Persona): Persona? = report { api!!.savePersona(p) }?.also { loadPersonas() }
-
     /** Forgets a contact; its sessions stay. */
     suspend fun deletePersona(p: Persona): Boolean = report {
         api!!.deletePersona(p.personaId)
         _personas.value = _personas.value?.filter { it.personaId != p.personaId }
         true
     } ?: false
-
-    /** Writes to a contact; returns the session it went to, or null (said). */
-    suspend fun talk(p: Persona, text: String, key: String): String? = report {
-        val r = api!!.talkToPersona(p.personaId, text, key)
-        r.session?.let { replace(it) }
-        r.persona?.let { kept -> _personas.value = _personas.value?.map { if (it.personaId == kept.personaId) kept else it } }
-        say(talkedText(p.name, r))
-        r.session?.sessionId
-    }
 
     private fun replace(s: Session) {
         val w = _world.value

@@ -79,6 +79,7 @@ const bridge: Bridge = {
   openWhatsNew: () => ipcRenderer.send("open-whats-new"),
   snoozeUpdate: () => ipcRenderer.invoke("snooze-update"),
   getUpdate: () => ipcRenderer.invoke("update"),
+  releaseNotes: () => ipcRenderer.invoke("release-notes"),
   onUpdate: (cb: (u: UpdateInfo) => void) => listen("update", cb),
   checkForUpdates: () => ipcRenderer.send("check-for-updates"),
   downloadUpdate: () => ipcRenderer.send("download-update"),

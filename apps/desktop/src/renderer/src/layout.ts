@@ -54,9 +54,12 @@ export type Layout = {
   card: "docked" | "over" | "hidden";
 };
 
-/** The layout at the window's width, as the person's choices and the peek have it. */
-export function layoutOf(st: Pick<Store, "sidebar" | "inspector" | "peek" | "width"> & { listed?: boolean }): Layout {
-  const width = st.width;
+type Laid = Pick<Store, "sidebar" | "inspector" | "peek">;
+
+/** The layout at the window's width, as the person's choices and the peek have it; over: beside the task column, or with other choices. */
+export function layoutOf(now: Laid & { width: number }, over: Partial<Laid> & { listed?: boolean } = {}): Layout {
+  const width = now.width;
+  const st = { sidebar: now.sidebar, inspector: now.inspector, peek: now.peek, ...over };
   const sidebarFits = width >= sidebarWidth + conversationMin;
   const sidebar = sidebarFits ? (st.sidebar ? "docked" : "hidden") : st.peek === "sidebar" ? "over" : "hidden";
   const content = width - (sidebar === "docked" ? sidebarWidth : 0) - (st.listed ? listWidth : 0);
@@ -70,8 +73,8 @@ export function layoutOf(st: Pick<Store, "sidebar" | "inspector" | "peek" | "wid
 export function usePeekEnd(st: Store, listed = false) {
   const ended =
     st.peek === "sidebar"
-      ? layoutOf({ ...st, listed, sidebar: true, peek: null }).sidebar === "docked"
-      : st.peek === "card" && layoutOf({ ...st, listed, inspector: true, peek: null }).card === "docked";
+      ? layoutOf(st, { listed, sidebar: true, peek: null }).sidebar === "docked"
+      : st.peek === "card" && layoutOf(st, { listed, inspector: true, peek: null }).card === "docked";
   useEffect(() => {
     if (ended) st.set({ peek: null });
   }, [ended, st.set]);
@@ -79,12 +82,12 @@ export function usePeekEnd(st: Store, listed = false) {
 
 /** Shows or hides the sidebar: beside the conversation when there is room (the person's choice, kept), else over it for now. */
 export function setSidebar(st: Store, expand: boolean) {
-  const fits = layoutOf({ ...st, sidebar: true, peek: null }).sidebar === "docked";
+  const fits = layoutOf(st, { sidebar: true, peek: null }).sidebar === "docked";
   st.set(fits ? { sidebar: expand, peek: null } : { peek: expand ? "sidebar" : null });
 }
 
 /** Shows or hides the info card: kept beside the conversation when there is room, else over it for now. */
 export function setCard(st: Store, show: boolean, listed = false) {
-  const fits = layoutOf({ ...st, listed, inspector: true, peek: null }).card === "docked";
+  const fits = layoutOf(st, { listed, inspector: true, peek: null }).card === "docked";
   st.set(fits ? { inspector: show, peek: null } : { peek: show ? "card" : null });
 }

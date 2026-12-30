@@ -11,7 +11,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 pub use rusqlite;
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::{Connection, OptionalExtension, Params, Row};
 
 /// What failed: Go's words where it has its own (a migration's), else
 /// SQLite's or the file system's.
@@ -108,6 +108,7 @@ pub fn open<S: AsRef<str>>(path: &Path, migrations: &[S]) -> Result<Connection> 
     let mut db = Connection::open(path)?;
     // The DSN's pragmas, in its order.
     db.busy_timeout(Duration::from_millis(5000))?;
+    db.set_prepared_statement_cache_capacity(STATEMENTS);
     db.pragma_update(None, "journal_mode", "WAL")?;
     db.pragma_update(None, "foreign_keys", 1)?;
     db.pragma_update(None, "synchronous", "NORMAL")?;
@@ -131,9 +132,43 @@ pub fn open<S: AsRef<str>>(path: &Path, migrations: &[S]) -> Result<Connection> 
 pub fn open_reader(path: &Path) -> Result<Connection> {
     let db = Connection::open(path)?;
     db.busy_timeout(Duration::from_millis(5000))?;
+    db.set_prepared_statement_cache_capacity(STATEMENTS);
     db.pragma_update(None, "query_only", 1)?;
     db.pragma_update(None, "foreign_keys", 1)?;
     Ok(db)
+}
+
+/// How many statements a connection keeps compiled: all that a store runs
+/// often.
+const STATEMENTS: usize = 64;
+
+/// Statements that run often, compiled once a connection: compiling one
+/// takes longer than running it.
+pub trait Cached {
+    /// `Connection::execute`.
+    fn execute_cached(&self, sql: &str, params: impl Params) -> rusqlite::Result<usize>;
+    /// `Connection::query_row`.
+    fn query_row_cached<T>(
+        &self,
+        sql: &str,
+        params: impl Params,
+        f: impl FnOnce(&Row<'_>) -> rusqlite::Result<T>,
+    ) -> rusqlite::Result<T>;
+}
+
+impl Cached for Connection {
+    fn execute_cached(&self, sql: &str, params: impl Params) -> rusqlite::Result<usize> {
+        self.prepare_cached(sql)?.execute(params)
+    }
+
+    fn query_row_cached<T>(
+        &self,
+        sql: &str,
+        params: impl Params,
+        f: impl FnOnce(&Row<'_>) -> rusqlite::Result<T>,
+    ) -> rusqlite::Result<T> {
+        self.prepare_cached(sql)?.query_row(params, f)
+    }
 }
 
 /// Past it the checkpointer runs RESTART, and journal_size_limit trims the

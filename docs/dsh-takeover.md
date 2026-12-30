@@ -192,7 +192,7 @@ problem. The failed install had also removed most of another package (its
 `package.json` gone), and the repair after it hit the same lock.
 
 The report lands in `<DSH home>/aide-bridge/install-report.json` (the
-install itself in `install.json`). aided's DSH loop (every 5 s) checks the
+install itself in `install.json`). aided's DSH loop (every 5 s; 30 s while there is no DSH home) checks the
 agents again when a report comes and when the plugin starts answering, so
 the Connect page follows without the owner asking: DSH at it (with its
 task to open), failed (DSH's reason as written), installed but not answering

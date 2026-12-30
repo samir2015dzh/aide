@@ -10,6 +10,7 @@ use std::collections::{BTreeSet, HashMap};
 use aide_proto::aide::session::v1::__buffa::oneof::session_event::Kind;
 use aide_proto::aide::session::v1::{FailureKind, SessionEvent, SessionStatus};
 use aide_session::workstats;
+use aide_sqlite::Cached as _;
 use aide_sqlite::rusqlite::{self, Connection, OptionalExtension, params};
 
 use crate::Result;
@@ -122,7 +123,7 @@ impl<'a> WorkTx<'a> {
         }
         let found = self
             .tx
-            .query_row(
+            .query_row_cached(
                 "SELECT k FROM work_keys WHERE client=? AND agent=? AND project_id=?",
                 [&who.client, &who.agent, &who.project],
                 |r| r.get::<_, i64>(0),
@@ -133,7 +134,7 @@ impl<'a> WorkTx<'a> {
             Some(k) => k,
             None => {
                 self.tx
-                    .execute(
+                    .execute_cached(
                         "INSERT INTO work_keys(client, agent, project_id, seq) VALUES(?,?,?,?)",
                         params![who.client, who.agent, who.project, self.seq],
                     )
@@ -151,15 +152,19 @@ impl<'a> WorkTx<'a> {
     fn session(&mut self, id: &str, who: Option<&WorkWho>) -> Result<Option<WorkSession>> {
         let found = self
             .tx
-            .query_row("SELECT n, k, turns, turn_start, turn_k FROM work_sessions WHERE session_id=?", [id], |r| {
-                Ok(WorkSession {
-                    n: r.get(0)?,
-                    k: r.get(1)?,
-                    turns: r.get(2)?,
-                    turn_start: r.get(3)?,
-                    turn_k: r.get(4)?,
-                })
-            })
+            .query_row_cached(
+                "SELECT n, k, turns, turn_start, turn_k FROM work_sessions WHERE session_id=?",
+                [id],
+                |r| {
+                    Ok(WorkSession {
+                        n: r.get(0)?,
+                        k: r.get(1)?,
+                        turns: r.get(2)?,
+                        turn_start: r.get(3)?,
+                        turn_k: r.get(4)?,
+                    })
+                },
+            )
             .optional()
             .map_err(sql)?;
         if found.is_some() {
@@ -168,7 +173,7 @@ impl<'a> WorkTx<'a> {
         let Some(who) = who else { return Ok(None) };
         let k = self.key(who)?;
         self.tx
-            .execute(
+            .execute_cached(
                 "INSERT INTO work_sessions(session_id, k, status, seq) VALUES(?,?,?,?)",
                 params![id, k, SessionStatus::SESSION_STATUS_RUNNING as i32, self.seq],
             )
@@ -180,7 +185,7 @@ impl<'a> WorkTx<'a> {
     fn presence(&mut self, q: i64, k: i64, n: i64) -> Result<()> {
         let c = self
             .tx
-            .execute("INSERT OR IGNORE INTO work_quarters(q, k, n) VALUES(?,?,?)", params![q, k, n])
+            .execute_cached("INSERT OR IGNORE INTO work_quarters(q, k, n) VALUES(?,?,?)", params![q, k, n])
             .map_err(sql)?;
         if c > 0 {
             self.hours.insert(workstats::hour(q));
@@ -192,7 +197,7 @@ impl<'a> WorkTx<'a> {
     #[allow(clippy::too_many_arguments)]
     fn measure(&mut self, q: i64, k: i64, turns: i64, failed: i64, input: u64, output: u64, busy: u32) -> Result<()> {
         self.tx
-            .execute(
+            .execute_cached(
                 "INSERT INTO work_measures(q, k, turns, failed_turns, input_tokens, output_tokens, busy_seconds) VALUES(?,?,?,?,?,?,?)
 		ON CONFLICT(q, k) DO UPDATE SET turns=turns+excluded.turns, failed_turns=failed_turns+excluded.failed_turns,
 		input_tokens=input_tokens+excluded.input_tokens, output_tokens=output_tokens+excluded.output_tokens,
@@ -218,7 +223,7 @@ impl<'a> WorkTx<'a> {
                 let asker = if ts.asker.is_empty() { who.client.clone() } else { ts.asker.clone() };
                 let tk = self.key(&WorkWho { client: asker, agent: who.agent, project: who.project })?;
                 self.tx
-                    .execute(
+                    .execute_cached(
                         "UPDATE work_sessions SET turn_start=?, turn_k=?, seq=? WHERE n=?",
                         params![secs(at), tk, self.seq, r.n],
                     )
@@ -244,7 +249,7 @@ impl<'a> WorkTx<'a> {
                     tc.usage.as_option().map(|u| (u.input_tokens, u.output_tokens)).unwrap_or_default();
                 self.measure(workstats::quarter(secs(at)), tk, 1, failed, input, output, 0)?;
                 self.tx
-                    .execute(
+                    .execute_cached(
                         "UPDATE work_sessions SET turns=?, turn_start=0, turn_k=0, seq=? WHERE n=?",
                         params![tc.turn, self.seq, r.n],
                     )
@@ -256,7 +261,7 @@ impl<'a> WorkTx<'a> {
                 // work in were marked as they began; it adds no measures.
                 let c = self
                     .tx
-                    .execute(
+                    .execute_cached(
                         "UPDATE work_sessions SET turn_start=0, turn_k=0, seq=? WHERE session_id=? AND turn_start != 0",
                         params![self.seq, id],
                     )
@@ -279,7 +284,7 @@ impl<'a> WorkTx<'a> {
         let status = r.status.to_i32();
         let c = self
             .tx
-            .execute(
+            .execute_cached(
                 "UPDATE work_sessions SET status=?, failed=?, seq=? WHERE session_id=? AND (status != ? OR failed != ?)",
                 params![status, failed, self.seq, r.id, status, failed],
             )
@@ -295,7 +300,7 @@ impl<'a> WorkTx<'a> {
     pub(crate) fn tick(&mut self, q: i64) -> Result<()> {
         let c = self
             .tx
-            .execute(
+            .execute_cached(
                 "INSERT OR IGNORE INTO work_quarters(q, k, n) SELECT ?, k, n FROM work_sessions WHERE turn_start != 0",
                 [q],
             )
@@ -315,14 +320,14 @@ impl<'a> WorkTx<'a> {
         }
         for h in &self.hours {
             self.tx
-                .execute(
+                .execute_cached(
                     "INSERT INTO work_hours(h, seq) VALUES(?,?) ON CONFLICT(h) DO UPDATE SET seq=excluded.seq",
                     params![h, self.seq],
                 )
                 .map_err(sql)?;
         }
         self.tx
-            .execute(
+            .execute_cached(
                 "INSERT INTO kv(key, value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                 params![K_WORK_SEQ, encode_seq(self.seq)],
             )
@@ -530,7 +535,8 @@ impl Store {
 
     /// `pruneWork`: forgets counts older than WORK_KEEP_DAYS before now
     /// (Unix seconds), and sessions with nothing left: not in progress, no
-    /// quarter of theirs kept.
+    /// quarter of theirs kept. The idempotency keys of a week ago go too:
+    /// `Store::idempotent` reads a day's.
     pub(crate) fn prune_work(&self, now: i64) -> Result<()> {
         // now.AddDate(0, 0, -workKeepDays): days of 24 hours in UTC; a
         // zone's DST shift moves it by an hour at most, a quarter or four.
@@ -543,6 +549,7 @@ impl Store {
             ] {
                 db.execute(stmt, [q])?;
             }
+            db.execute("DELETE FROM idempotency WHERE created_at < ?", [now - 7 * 24 * 3600])?;
             db.execute(
                 "DELETE FROM work_sessions WHERE turn_start = 0 AND NOT EXISTS (SELECT 1 FROM work_quarters p WHERE p.n = work_sessions.n)",
                 [],

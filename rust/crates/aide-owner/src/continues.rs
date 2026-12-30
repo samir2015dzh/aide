@@ -18,6 +18,9 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
+use aide_session::Sender;
+use aide_session::call::while_called;
+
 use crate::localmachine::LocalMachine;
 use crate::owner::{K_PENDING_CONTINUES, Owner};
 use crate::{Error, Result, go_text};
@@ -63,16 +66,14 @@ impl End {
     }
 
     /// The snapshot and events, each piece sent on out as it comes (a
-    /// closed out ends it).
-    async fn read(&self, r: mv1::ReadContinueBundleRequest, out: mpsc::Sender<mv1::ContinueChunk>) -> Result<()> {
+    /// call gone away ends it).
+    async fn read(&self, r: mv1::ReadContinueBundleRequest, out: Sender<mv1::ContinueChunk>) -> Result<()> {
         match self {
             End::Local(l) => l.read_continue_bundle(r, out).await,
             End::Relay(n) => {
                 let mut stream = n.admin().read_continue_bundle(r).await?;
                 while let Some(m) = stream.message::<mv1::ContinueChunk>().await? {
-                    if out.send(m.to_owned_message()).await.is_err() {
-                        return Err(Error::new(ErrorCode::Canceled, "context canceled"));
-                    }
+                    out.send(m.to_owned_message()).await?;
                 }
                 Ok(())
             }
@@ -280,7 +281,8 @@ impl Owner {
     /// snapshots its worktree; the snapshot and its events go to the other
     /// machine, which makes a session of its own of them; the first is then
     /// archived, pointing to it. Cut short before the other machine made
-    /// it, both undo what they began and the session goes on where it was.
+    /// it (the caller gone among it: the owner called it off), both undo
+    /// what they began and the session goes on where it was.
     /// progress hears how it goes.
     pub async fn continue_session_on(
         self: &Arc<Self>,
@@ -317,14 +319,20 @@ impl Owner {
         let cid = format!("c_{}", crate::ulid::make().to_lowercase());
         let stage = if check.busy && !interrupt { "waiting" } else { "preparing" };
         progress(lv1::ContinueSessionOnProgress { stage: stage.into(), ..Default::default() });
-        // On an error it undid its own.
-        src.prepare(mv1::PrepareContinueRequest {
+        let prepared = while_called(src.prepare(mv1::PrepareContinueRequest {
             session_id: id.to_string(),
             continue_id: cid.clone(),
             interrupt,
             ..Default::default()
-        })
-        .await?;
+        }))
+        .await;
+        if let Err(e) = prepared {
+            // On an error it undid its own; called off, it is told to.
+            if e.code == ErrorCode::Canceled {
+                let _ = src.abort(mv1::AbortContinueRequest { continue_id: cid, ..Default::default() }).await;
+            }
+            return Err(e);
+        }
         self.info(
             "moving a session",
             &[
@@ -336,7 +344,7 @@ impl Owner {
         );
         let req =
             mv1::ReadContinueBundleRequest { continue_id: cid.clone(), have: there.have.clone(), ..Default::default() };
-        let carried = carry_continue(
+        let carried = while_called(carry_continue(
             &src,
             &dst,
             req,
@@ -345,7 +353,7 @@ impl Owner {
             &target.machine_name,
             None,
             progress,
-        )
+        ))
         .await;
         let made = match carried {
             Ok(made) => {
@@ -626,7 +634,7 @@ async fn carry_continue(
     handoff: Option<&Handoff>,
     progress: Progress<'_>,
 ) -> Result<Session> {
-    let (raw_tx, mut raw_rx) = mpsc::channel::<mv1::ContinueChunk>(1);
+    let (raw_tx, mut raw_rx) = Sender::channel();
     let (piece_tx, piece_rx) = mpsc::channel::<Result<mv1::ContinueChunk>>(1);
     let feed = async move {
         let read = src.read(req, raw_tx);
@@ -638,7 +646,7 @@ async fn carry_continue(
             tokio::select! {
                 r = &mut read, if read_end.is_none() => read_end = Some(r),
                 c = raw_rx.recv() => {
-                    let Some(mut c) = c else {
+                    let Some(Ok(mut c)) = c else {
                         let r = match read_end.take() {
                             Some(r) => r,
                             None => (&mut read).await,

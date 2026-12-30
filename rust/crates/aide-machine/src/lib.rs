@@ -12,7 +12,6 @@
 
 // M1.1
 mod audit;
-mod call;
 mod config;
 mod defaults;
 mod erase;
@@ -121,6 +120,7 @@ mod services_m31;
 mod roomcheck;
 
 pub use aide_cli::public::{host_label, owner_gone};
+use aide_session::call;
 pub use checks::{AGENTS_FRESH, AGENTS_ONCE, Checked, wait_checked};
 pub use config::{
     CONFIG_VERSION, ConfigAgentDefaults, ConfigChange, ConfigCustomAgent, ConfigEnv, ConfigError, ConfigFile,

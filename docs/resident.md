@@ -123,6 +123,8 @@ changed:
 | Machines' liveness (`livenessEvery`) | every 2 s | every 10 s while no window looks; at once when one comes, then every 2 s |
 | Pending machine names | a store read every 3 s | none once nothing is pending (nothing asks for it since approvals went) |
 | Relay connection watch (`rust/crates/aide-peer`) | every 2 s per connection, a ping after 15 s of quiet | unchanged: it notices the PC waking from sleep |
+| Rooms' look at the post office | a request every 5 s while a letter waits there, for days maybe | every 5 s for a letter's first three minutes, then once a minute |
+| DSH's plugin looked for (`serve_dsh`) | every 5 s | every 30 s on a computer without DSH |
 | Session janitor | every 10 s | unchanged (cheap) |
 | Remote machine info, tunnel pings | every 30 s / 15 s per followed machine | unchanged: they keep other machines' state current |
 | Her waiting messages | every 30 s | unchanged |

@@ -617,7 +617,7 @@ impl Inner {
         if !not_progress(method) {
             self.saw_progress();
         }
-        let params = m.get("params").cloned().unwrap_or(Value::Null);
+        let params = m.get("params").unwrap_or(&Value::Null);
         match m.get("id").filter(|id| !id.is_null()) {
             // A response.
             Some(id) if method.is_empty() => {
@@ -635,8 +635,8 @@ impl Inner {
                 }
             }
             // A request of Codex's (approvals and the like).
-            Some(id) => self.server_request(id.clone(), method, &params).await,
-            None => self.notification(method, &params).await,
+            Some(id) => self.server_request(id.clone(), method, params).await,
+            None => self.notification(method, params).await,
         }
     }
 
@@ -700,8 +700,8 @@ impl Inner {
                 }
             }
             "item/started" | "item/completed" => {
-                let item = params.get("item").cloned().unwrap_or(Value::Null);
-                self.item(method == "item/completed", &item).await;
+                let item = params.get("item").unwrap_or(&Value::Null);
+                self.item(method == "item/completed", item).await;
             }
             "thread/tokenUsage/updated" => {
                 // The thread's total so far, not the turn's.
@@ -721,8 +721,8 @@ impl Inner {
                 }
             }
             "turn/completed" => {
-                let turn = params.get("turn").cloned().unwrap_or(Value::Null);
-                let status = str_of(&turn, "status");
+                let turn = params.get("turn").unwrap_or(&Value::Null);
+                let status = str_of(turn, "status");
                 let (last, usage, turn_err) = {
                     let mut st = lock(&self.st);
                     let r = (st.last_msg.clone(), st.end_turn(), st.turn_err.take());
