@@ -42,7 +42,7 @@ built="${CARGO_TARGET_DIR:-target}/$target/programs"
 "${build[@]}" --locked --profile programs --target "$target" -p aide-daemon -p aide --bins
 for cmd in aided aide; do cp "$built/$cmd$exe" "$out/$cmd-$os-$arch$exe"; done
 if [[ "$os" == linux ]]; then
-  # As its image has it (deploy/relay/Dockerfile.rust): fast, not small.
+  # As its image has it (deploy/relay/Dockerfile): fast, not small.
   CARGO_PROFILE_RELEASE_STRIP=true "${build[@]}" --locked --release --target "$target" -p aide-relay
   cp "$(dirname "$built")/release/aide-relay" "$out/aide-relay-$os-$arch"
 fi

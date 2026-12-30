@@ -8,6 +8,7 @@ use aide_provider::acp;
 use futures_util::future::BoxFuture;
 
 fn main() {
+    aide_base::stdio::own();
     // Go takes arguments as they are, UTF-8 or not.
     let args: Vec<String> = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
     std::process::exit(aide_cli::main(&args, antigravity, update));

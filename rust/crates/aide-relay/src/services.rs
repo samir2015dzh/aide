@@ -321,7 +321,7 @@ pub(crate) async fn owner_erase_owner(
     let order = t.trust.verify_erase_order(&signed).map_err(|e| errf(ErrorCode::InvalidArgument, e.to_string()))?;
     let now = SystemTime::now();
     let fresh = order.issued_at.as_option().is_some_and(|ts| {
-        let at = SystemTime::UNIX_EPOCH + Duration::new(ts.seconds.max(0) as u64, ts.nanos.max(0) as u32);
+        let at = aide_base::unixtime::from_unix(ts.seconds, ts.nanos.max(0) as u32);
         let ago = now.duration_since(at).unwrap_or(Duration::ZERO);
         let ahead = at.duration_since(now).unwrap_or(Duration::ZERO);
         ts.seconds >= 0 && ago <= Duration::from_secs(600) && ahead <= aide_identity::CLOCK_SKEW

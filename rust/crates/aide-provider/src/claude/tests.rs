@@ -505,7 +505,7 @@ fn desktop_account_dir_is_the_last_written() {
         let (home, app_data, local) = (tmp(), tmp(), tmp());
         let want = desktop_fixture(&index(home.path(), app_data.path(), local.path()), "acct", "org", t0);
         let got = desktop_account_dir(&desktop_indexes(&s(home.path()), &s(app_data.path()), &s(local.path())));
-        assert_eq!(got.ok(), Some(want), "{name}");
+        assert_eq!(got.ok().map(PathBuf::from), Some(PathBuf::from(want)), "{name}");
     }
     let (home, app_data, local) = (tmp(), tmp(), tmp());
     let idx = app_data.path().join("Claude/claude-code-sessions");
@@ -519,7 +519,7 @@ fn desktop_account_dir_is_the_last_written() {
         t0 + Duration::from_secs(60),
     );
     let got = desktop_account_dir(&desktop_indexes(&s(home.path()), &s(app_data.path()), &s(local.path())));
-    assert_eq!(got.ok(), Some(want), "several accounts and organizations");
+    assert_eq!(got.ok().map(PathBuf::from), Some(PathBuf::from(want)), "several accounts and organizations");
 }
 
 /// `TestDesktopRecordGolden`: the record is the one the desktop app writes

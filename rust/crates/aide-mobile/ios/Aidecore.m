@@ -1,6 +1,6 @@
 // Aidecore.h's names over the core's C interface (include/aidecore.h).
 #import "Aidecore.h"
-#include "aidecore.h"
+#include "../include/aidecore.h" // by its path: on a Mac's disk "aidecore.h" is Aidecore.h too
 
 @implementation AidecoreInfo
 

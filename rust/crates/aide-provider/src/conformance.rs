@@ -118,7 +118,7 @@ impl Default for TempDir {
 /// `gitRepo`: a git repository with one empty commit, its links resolved.
 pub fn git_repo() -> (TempDir, String) {
     let t = TempDir::new();
-    let dir = std::fs::canonicalize(t.path()).expect("canonical").to_string_lossy().into_owned();
+    let dir = aide_base::paths::real(t.path()).expect("canonical").to_string_lossy().into_owned();
     for args in [&["init", "-q"][..], &["commit", "-q", "--allow-empty", "-m", "init"][..]] {
         let out = std::process::Command::new("git")
             .args(args)

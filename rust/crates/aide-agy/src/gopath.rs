@@ -1,5 +1,5 @@
 //! The parts of Go's `path/filepath` these packages use, on strings as
-//! Go's are (Unix paths; Windows' volume names are M6's).
+//! Go's are.
 
 pub(crate) const SEP: char = if cfg!(windows) { '\\' } else { '/' };
 
@@ -85,15 +85,35 @@ pub(crate) fn ext(p: &str) -> &str {
     ""
 }
 
+/// `sameWord`: whether two names are one: on Windows in any case.
+fn same_word(a: &str, b: &str) -> bool {
+    if cfg!(windows) {
+        a.chars().flat_map(char::to_lowercase).eq(b.chars().flat_map(char::to_lowercase))
+    } else {
+        a == b
+    }
+}
+
+/// `filepath.VolumeName`: "C:" or "\\host\share"; "" elsewhere.
+fn volume_name(p: &str) -> String {
+    if cfg!(windows) { aide_base::winpath::volume_name(p) } else { String::new() }
+}
+
 /// `filepath.Rel`.
 pub(crate) fn rel(basepath: &str, targpath: &str) -> Result<String, String> {
-    let base = clean(basepath);
-    let targ = clean(targpath);
-    if targ == base {
+    let (base, targ) = (clean(basepath), clean(targpath));
+    if same_word(&targ, &base) {
         return Ok(".".into());
     }
-    let base = if base == "." { String::new() } else { base };
     let fail = || Err(format!("Rel: can't make {targpath} relative to {basepath}"));
+    // Two drives have no path between them; within one, its name is no part
+    // of it.
+    let (bv, tv) = (volume_name(&base), volume_name(&targ));
+    if !same_word(&bv, &tv) {
+        return fail();
+    }
+    let (base, targ) = (&base[bv.len()..], &targ[tv.len()..]);
+    let base = if base == "." { "" } else { base };
     let bs = base.as_bytes();
     let ts = targ.as_bytes();
     if (!bs.is_empty() && is_sep(bs[0])) != (!ts.is_empty() && is_sep(ts[0])) {
@@ -108,7 +128,7 @@ pub(crate) fn rel(basepath: &str, targpath: &str) -> Result<String, String> {
         while ti < tl && !is_sep(ts[ti]) {
             ti += 1;
         }
-        if targ[t0..ti] != base[b0..bi] {
+        if !same_word(&targ[t0..ti], &base[b0..bi]) {
             break;
         }
         if bi < bl {
@@ -154,12 +174,24 @@ mod tests {
             ("a", "/a", Err(())),
             ("/a/..b", "/a/c", Ok("../c")),
         ] {
+            assert_eq!(rel(b, t).map_err(|_| ()), want.map(from_slash), "{b} {t}");
+        }
+        #[cfg(windows)]
+        for (b, t, want) in [
+            (r"C:\Work", r"c:\work\Sub\a.go", Ok(r"Sub\a.go")),
+            (r"C:\work", r"C:\WORK", Ok(".")),
+            (r"C:\work", r"C:\other", Ok(r"..\other")),
+            (r"C:\work", r"D:\work", Err(())),
+            (r"C:\", r"C:\a", Ok("a")),
+            (r"\\host\share\a", r"\\HOST\share\b", Ok(r"..\b")),
+            (r"\\host\share\a", r"C:\a", Err(())),
+        ] {
             assert_eq!(rel(b, t).map_err(|_| ()), want.map(String::from), "{b} {t}");
         }
         assert_eq!(base("/a/b/"), "b");
         assert_eq!(ext("x/y.tar.gz"), ".gz");
         assert_eq!(ext("x.d/y"), "");
-        assert_eq!(dir("/a/b"), "/a");
+        assert_eq!(dir("/a/b"), from_slash("/a"));
         assert_eq!(dir("b"), ".");
     }
 }

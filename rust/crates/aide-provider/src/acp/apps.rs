@@ -366,5 +366,5 @@ pub(crate) fn asar_file(archive: &str, name: &str) -> Result<Vec<u8>, String> {
     Ok(b)
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))] // its agents are shell scripts, reached by links
 mod tests;

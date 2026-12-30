@@ -50,7 +50,7 @@ pub const USAGE_FAILED: &str = "check_failed";
 /// time.Time's JSON: RFC 3339 with nanoseconds, "0001-01-01T00:00:00Z" for
 /// the zero time.
 mod go_time {
-    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+    use std::time::SystemTime;
 
     use serde::{Deserialize, Deserializer, Serializer};
 
@@ -96,14 +96,7 @@ mod go_time {
     }
 
     pub(super) fn format_rfc3339(t: SystemTime) -> String {
-        let (secs, nanos) = match t.duration_since(UNIX_EPOCH) {
-            Ok(d) => (d.as_secs() as i64, d.subsec_nanos()),
-            Err(e) => {
-                let d = e.duration();
-                let (s, n) = (d.as_secs() as i64, d.subsec_nanos());
-                if n == 0 { (-s, 0) } else { (-s - 1, 1_000_000_000 - n) }
-            }
-        };
+        let (secs, nanos) = aide_base::unixtime::to_unix(t);
         let (y, mo, d) = civil(secs.div_euclid(86_400));
         let r = secs.rem_euclid(86_400);
         let mut out = format!("{y:04}-{mo:02}-{d:02}T{:02}:{:02}:{:02}", r / 3600, r / 60 % 60, r % 60);
@@ -149,14 +142,7 @@ mod go_time {
             _ => return None,
         };
         let secs = days_from_civil(y, mo as u32, d as u32) * 86_400 + h * 3600 + mi * 60 + se - off;
-        let total = Duration::from_secs(secs.unsigned_abs()) + Duration::from_nanos(nanos as u64);
-        if secs >= 0 {
-            Some(UNIX_EPOCH + total)
-        } else {
-            UNIX_EPOCH
-                .checked_sub(Duration::from_secs(secs.unsigned_abs()))?
-                .checked_add(Duration::from_nanos(nanos as u64))
-        }
+        Some(aide_base::unixtime::from_unix(secs, nanos as u32))
     }
 }
 

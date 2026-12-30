@@ -187,9 +187,7 @@ fn deleted_since(s: &Sessions, p: &Principal, t: SystemTime) -> Vec<String> {
 
 /// A protobuf Timestamp as a time (Go's AsTime).
 pub(crate) fn as_time(t: &buffa_types::google::protobuf::Timestamp) -> SystemTime {
-    let d = Duration::new(t.seconds.unsigned_abs(), 0);
-    let base = if t.seconds >= 0 { SystemTime::UNIX_EPOCH + d } else { SystemTime::UNIX_EPOCH - d };
-    base + Duration::from_nanos(t.nanos.max(0) as u64)
+    aide_base::unixtime::from_unix(t.seconds, t.nanos.max(0) as u32)
 }
 
 impl Machine {

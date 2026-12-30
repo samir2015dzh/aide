@@ -15,12 +15,12 @@ on:
         description: which core the app carries, Go's or the Rust one (工单 #320)
         type: choice
         options: [go, rust]
-        default: go
+        default: rust
 concurrency:
   group: ios-${{ github.ref }}
   cancel-in-progress: true
 env:
-  AIDE_CORE: ${{ inputs.core || 'go' }}
+  AIDE_CORE: ${{ inputs.core || 'rust' }}
 jobs:
   app:
     runs-on: macos-latest

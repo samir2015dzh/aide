@@ -172,7 +172,7 @@ fn home_dir() -> String {
 /// `canonicalPath`: the absolute path, its links followed when it exists.
 fn canonical(p: &Path) -> Result<PathBuf, String> {
     let abs = std::path::absolute(p).map_err(|e| e.to_string())?;
-    Ok(std::fs::canonicalize(&abs).unwrap_or_else(|_| PathBuf::from(aide_base::paths::clean(&abs.to_string_lossy()))))
+    Ok(aide_base::paths::real(&abs).unwrap_or_else(|_| PathBuf::from(aide_base::paths::clean(&abs.to_string_lossy()))))
 }
 
 /// `inside`: whether path is dir or under it.
@@ -458,7 +458,7 @@ pub fn uninstall_command() -> Cmd {
             return Err(Fail::Msg("on Windows, uninstall Aide in Settings › Apps; after an install.ps1 install, run `aided erase`, then delete its programs' folder and data folder".into()));
         }
         let mut bin = std::env::current_exe()?;
-        if let Ok(b) = std::fs::canonicalize(&bin) {
+        if let Ok(b) = aide_base::paths::real(&bin) {
             bin = b;
         }
         if bin.to_string_lossy().contains(".app/Contents/") {

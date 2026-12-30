@@ -816,8 +816,7 @@ pub(crate) fn parse_rfc3339(s: &str) -> Option<SystemTime> {
         _ => return None,
     };
     let secs = days_from_civil(y, mo as u32, d as u32) * 86_400 + h * 3600 + mi * 60 + se - off;
-    let at = SystemTime::UNIX_EPOCH + Duration::from_secs(u64::try_from(secs).ok()?);
-    Some(at + Duration::from_nanos(nanos))
+    (secs >= 0).then(|| aide_base::unixtime::from_unix(secs, nanos as u32))
 }
 
 thread_local! {
@@ -842,7 +841,7 @@ fn _assert_send_sync() {
     f::<Arc<AcpSession>>();
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))] // its agents are shell scripts, reached by links
 mod tests;
 
 /// A field as Go decodes it: a JSON null leaves it its zero value.

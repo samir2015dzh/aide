@@ -138,5 +138,5 @@ pub(crate) fn gemini_home(env: &[String]) -> String {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))] // its agents are shell scripts, reached by links
 pub(crate) mod tests;
