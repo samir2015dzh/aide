@@ -376,7 +376,7 @@ offered.
   Settings says in both languages). Android's installer itself is tried on a
   phone.
 - `go test ./cmd/aide-mobile/...`: the binding (start).
-- `go test ./e2e -run TestAndroidCore`: the bound core end to end, driven
+- `make e2e RUN=TestAndroidCore`: the bound core end to end, driven
   as the app drives it: logs in to the owner's server with the account and
   password (platform `android`) and is among the owner's devices at once;
   an agent logs in with the account, and the phone follows its session
@@ -394,7 +394,7 @@ offered.
   also carries is no longer read; the env var makes it play a fresh one):
   Muse's three sessions but not the owner's, both questions (the second
   only once reconnected), the failure, and what is taken back.
-- `go test ./e2e -run TestPushNotices` also checks that the relay refuses
+- `make e2e RUN=TestPushNotices` also checks that the relay refuses
   a registration for a push service it doesn't know (Mi Push's, since its
   removal).
 - Not yet: UI tests on a device or emulator, so the connection service

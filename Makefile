@@ -31,18 +31,21 @@ test-app:
 	pnpm --filter @aide/core test
 	pnpm --filter @aide/desktop test
 
-# End-to-end with real binaries and scripted agents.
+# End-to-end with real binaries and scripted agents: all, or RUN=<pattern>
+# without SKIP=<pattern>.
+E2E = cargo run --manifest-path rust/Cargo.toml -p aide-e2e --
 e2e:
-	go test ./e2e/ -count=1 -timeout 45m
+	$(E2E) -run '$(RUN)' -skip '$(SKIP)' -timeout 45m
 
 # End-to-end with this machine's real Claude Code and Codex (costs tokens).
 e2e-real:
-	AIDE_REAL_CLI=1 go test ./e2e/ ./internal/provider/providertest/ -count=1 -v -timeout 30m
+	AIDE_REAL_CLI=1 $(E2E) -v -timeout 30m
+	AIDE_REAL_CLI=1 go test ./internal/provider/providertest/ -count=1 -v -timeout 30m
 
 # Real Codex under injected faults: killed processes, relay restart,
 # provider outage, missing login, concurrency, agent git rewrites.
 e2e-chaos:
-	AIDE_CHAOS=1 go test ./e2e/ -run TestChaos -count=1 -v -timeout 90m
+	AIDE_CHAOS=1 $(E2E) -run TestChaos -v -timeout 90m
 
 build:
 	mkdir -p bin
