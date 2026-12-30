@@ -1,13 +1,11 @@
 package io.aide.android.ui
 
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
@@ -368,9 +366,9 @@ fun DSHSessionPage(model: AppModel, entry: DSHSessionEntry, back: () -> Unit) {
         }
     }) { pad ->
         Box(Modifier.fillMaxSize().padding(pad)) {
-            if (loading) {
-                ActivityIndicator(Modifier.align(Alignment.Center), size = 28.dp)
-            } else {
+            Swap(loading, Modifier.fillMaxSize()) { loading -> if (loading) {
+                Centered { ActivityIndicator(size = 28.dp) }
+            } else Box(Modifier.fillMaxSize()) {
                 LazyColumn(
                     Modifier.fillMaxSize(),
                     state = list,
@@ -384,7 +382,7 @@ fun DSHSessionPage(model: AppModel, entry: DSHSessionEntry, back: () -> Unit) {
                         }
                     }
                     items(items, key = { it.key }) {
-                        Box(Modifier.animateItem(fadeInSpec = tween(Motion.Medium), placementSpec = tween(Motion.Medium, easing = Motion.EaseOut))) {
+                        Box(Modifier.itemMotion(this)) {
                             ItemView(it, dsh = true, agent = "DSH")
                         }
                     }
@@ -419,7 +417,7 @@ fun DSHSessionPage(model: AppModel, entry: DSHSessionEntry, back: () -> Unit) {
                 }
                 // Over the list's foot, above the composer (the bottom bar).
                 ToBottomPill(follow, Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp))
-            }
+            } }
         }
     }
 }

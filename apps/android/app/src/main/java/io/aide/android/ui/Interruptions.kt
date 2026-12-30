@@ -1,10 +1,8 @@
 package io.aide.android.ui
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -23,7 +21,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import io.aide.android.api.Session
 import io.aide.android.model.AppModel
@@ -54,10 +51,10 @@ internal fun LazyListScope.unfinishedSection(
     items: List<Interruption>, world: World, acts: InterruptionActs, model: AppModel, all: Boolean, setAll: (Boolean) -> Unit, open: (String) -> Unit,
 ) {
     if (items.isEmpty()) return
-    item(key = "h-unfinished", contentType = "heading") { SectionHeader(t("Unfinished", "未完成"), count = items.size, tone = Tone.Warn) }
+    item(key = "h-unfinished", contentType = "heading") { Box(Modifier.itemMotion(this)) { SectionHeader(t("Unfinished", "未完成"), count = items.size, tone = Tone.Warn) } }
     val shown = if (all) items else items.take(UNFINISHED_PREVIEW)
     itemsIndexed(shown, key = { _, i -> "unfinished-${i.session.sessionId}" }, contentType = { _, _ -> "unfinished" }) { n, i ->
-        Column(Modifier.animateItem(fadeInSpec = tween(Motion.Medium), placementSpec = Motion.spring(IntOffset.VisibilityThreshold), fadeOutSpec = tween(Motion.Short)).groupRow(n, shown.size, inset = 16.dp)) {
+        Column(Modifier.itemMotion(this).groupRow(n, shown.size, inset = 16.dp)) {
             UnfinishedRow(
                 i, world, pending = i.session.sessionId in acts.busy, error = acts.errors[continueMessageId(i.session)],
                 goOn = { model.continueInterrupted(i.session) }, dismiss = { model.dismissInterruption(i.session) },
@@ -70,7 +67,7 @@ internal fun LazyListScope.unfinishedSection(
             Text(
                 if (all) t("Show fewer", "收起") else t("Show all ${items.size}", "查看全部 ${items.size} 个"),
                 style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.dimPress { setAll(!all) }.padding(vertical = 10.dp, horizontal = 16.dp),
+                modifier = Modifier.itemMotion(this).dimPress { setAll(!all) }.padding(vertical = 10.dp, horizontal = 16.dp),
             )
         }
     }
@@ -100,7 +97,7 @@ private fun UnfinishedRow(
                 Text("${world.projectTitle(s.machineId, s.projectId)} · ${world.machineName(s.machineId)}", style = MaterialTheme.typography.bodySmall, color = gray, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodySmall, color = gray, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            AnimatedVisibility(error != null) { Text(error.orEmpty(), style = MaterialTheme.typography.bodySmall, color = aide.redText) }
+            RevealOf(error) { Text(it, style = MaterialTheme.typography.bodySmall, color = aide.redText) }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 when {
                     i.continues -> TintedButton(onClick = goOn, enabled = !pending) { Text(if (pending) t("Continuing…", "正在继续…") else t("Continue", "继续"), maxLines = 1) }

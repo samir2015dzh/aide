@@ -165,6 +165,19 @@ object Motion {
     fun <T> spring(visibilityThreshold: T? = null): SpringSpec<T> = spring(Damping, Stiffness, visibilityThreshold)
     fun <T> snappy(visibilityThreshold: T? = null): SpringSpec<T> = spring(1f, 700f, visibilityThreshold)
     fun <T> smooth(visibilityThreshold: T? = null): SpringSpec<T> = spring(1f, Stiffness, visibilityThreshold)
+    /** The tab bar's alone: its pill and icon overshoot a little as they land. */
+    fun <T> lively(visibilityThreshold: T? = null): SpringSpec<T> = spring(0.6f, Stiffness, visibilityThreshold)
+
+    /** A page's cards coming in, once: how long each takes, and how long after the one before it begins. */
+    const val Rise = 500
+    const val Step = 60
+
+    // What loops, while something runs: one round of each.
+    const val Turn = 1100
+    const val Sweep = 1600
+    const val Pulse = 1400
+    const val Flow = 900
+    const val Breath = 9000
 }
 
 /**

@@ -1,5 +1,9 @@
 package io.aide.android.ui
 
+import androidx.compose.animation.core.animate
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Job
 import androidx.compose.ui.semantics.heading
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.safeDrawing
@@ -10,7 +14,6 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.width
@@ -21,7 +24,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import kotlinx.coroutines.launch
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.togetherWith
@@ -31,7 +33,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.AnimatedContent
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,12 +58,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -127,7 +125,7 @@ fun Root(model: AppModel) {
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(Unit) { model.messages.collect { launch { snackbar.showNotice(it) } } }
     Box(Modifier.fillMaxSize()) {
-        when (phase) {
+        Swap(phase, Modifier.fillMaxSize()) { phase -> when (phase) {
             AppModel.Phase.Starting -> Centered { ActivityIndicator(size = 28.dp) }
             AppModel.Phase.Failed -> Centered { Text(t("Aide could not start: ", "Aide 无法启动：") + model.startError) }
             AppModel.Phase.Onboarding -> Onboarding(model, snackbar)
@@ -143,7 +141,7 @@ fun Root(model: AppModel) {
                 val wakeOpen by model.wakeOpen.collectAsState()
                 wakeOpen?.let { WakeSheet(model, it) }
             }
-        }
+        } }
     }
 }
 
@@ -187,14 +185,19 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
     // Back to the page under it, following the gesture (工单 #288: Android 14 and later preview it): the page on top
     // shrinks a little and moves aside as the back swipe goes, and comes back if it is let go. A page's own back (an
     // editor, a sheet) is registered after this, so it is asked first.
+    // Let go, it eases back; gone through, it leaves from where the finger left it.
     var backProgress by remember { mutableFloatStateOf(0f) }
+    var backDepth by remember { mutableIntStateOf(0) }
+    val backScope = rememberCoroutineScope()
+    val settle = remember { mutableStateOf<Job?>(null) }
+    fun ease() { settle.value = backScope.launch { animate(backProgress, 0f, animationSpec = Motion.smooth()) { v, _ -> backProgress = v } } }
     PredictiveBackHandler(enabled = stack.isNotEmpty()) { progress ->
         try {
-            progress.collect { backProgress = it.progress }
-            backProgress = 0f
+            progress.collect { settle.value?.cancel(); backDepth = stack.size; backProgress = it.progress }
             pop()
+            ease()
         } catch (e: kotlinx.coroutines.CancellationException) {
-            backProgress = 0f
+            ease()
             throw e
         }
     }
@@ -274,7 +277,7 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
     if (top != null) {
         Box(
             Modifier.fillMaxSize().then(
-                if (!still && at.depth == stack.size) {
+                if (!still && at.depth == backDepth) {
                     Modifier.graphicsLayer {
                         val p = backProgress
                         scaleX = 1f - 0.08f * p
@@ -357,8 +360,10 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
             targetState = tab,
             modifier = Modifier.padding(pad),
             transitionSpec = {
-                fadeIn(tween(Motion.Short, easing = Motion.EaseOut))
-                    .togetherWith(fadeOut(tween(110, easing = Motion.EaseOut)))
+                // A little from the side the picked tab is on.
+                val way = if (targetState.ordinal > initialState.ordinal) 1 else -1
+                (fadeIn(tween(Motion.Medium, easing = Motion.EaseOut)) + slideInHorizontally(Motion.smooth(IntOffset.VisibilityThreshold)) { way * it / 16 })
+                    .togetherWith(fadeOut(tween(Motion.Short, easing = Motion.EaseOut)) + slideOutHorizontally(Motion.smooth(IntOffset.VisibilityThreshold)) { -way * it / 16 })
             },
             label = "tab",
         ) { currentTab ->
@@ -413,7 +418,7 @@ private fun SideTabs(tab: Tab, needs: Int, updates: Int, pick: (Tab) -> Unit) {
 private fun SideItem(label: String, icon: ImageVector, picked: Boolean, badge: Int = 0, blue: Boolean = false, onClick: () -> Unit) {
     val tint by animateColorAsState(if (picked) aide.blueOnSubtle else aide.gray, tween(Motion.Medium, easing = Motion.EaseOut), label = "sideTint")
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(Radius.Tile)).background(if (picked) aide.accentSubtle else Color.Transparent)
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(Radius.Tile)).easedFill(if (picked) aide.accentSubtle else aide.accentSubtle.copy(alpha = 0f))
             .selectable(picked, remember { MutableInteractionSource() }, Highlight(aide.pressed), role = Role.Tab, onClick = onClick)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -421,7 +426,8 @@ private fun SideItem(label: String, icon: ImageVector, picked: Boolean, badge: I
         Icon(icon, null, Modifier.size(22.dp), tint = tint)
         Spacer(Modifier.width(12.dp))
         Text(label, color = tint, style = IosType.Label, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-        if (badge > 0) TabBadge(badge, blue)
+        val count = lastOf(badge.takeIf { it > 0 })
+        Appear(badge > 0) { TabBadge(count ?: 0, blue) }
     }
 }
 
@@ -439,7 +445,8 @@ private fun TabBadge(badge: Int, blue: Boolean, modifier: Modifier = Modifier) {
 @Composable
 private fun FloatingTabs(tab: Tab, needs: Int, updates: Int, pick: (Tab) -> Unit) {
     val tabs = listOf(Tab.Home, Tab.Bots, Tab.Devices, Tab.Settings)
-    val at by animateFloatAsState(tabs.indexOf(tab).toFloat(), spring(0.62f, 420f), label = "tabPill")
+    // Read as it is placed, not composed again each frame.
+    val at = animateFloatAsState(tabs.indexOf(tab).toFloat(), Motion.lively(), label = "tabPill")
     Box(
         Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, bottom = 10.dp, top = 4.dp)
             .shadow(14.dp, RoundedCornerShape(Radius.Bar), ambientColor = Color(0xFF1E3264), spotColor = Color(0xFF1E3264))
@@ -448,7 +455,7 @@ private fun FloatingTabs(tab: Tab, needs: Int, updates: Int, pick: (Tab) -> Unit
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val w = maxWidth / tabs.size
-            Box(Modifier.offset(x = w * at).width(w).fillMaxHeight().clip(RoundedCornerShape(Radius.Lg)).background(aide.accentSubtle))
+            Box(Modifier.offset { IntOffset((w * at.value).roundToPx(), 0) }.width(w).fillMaxHeight().clip(RoundedCornerShape(Radius.Lg)).background(aide.accentSubtle))
         }
         Row(Modifier.fillMaxSize()) {
             TabItem(t("Home", "首页"), AideIcons.Home, tab == Tab.Home, badge = needs) { pick(Tab.Home) }
@@ -463,14 +470,15 @@ private fun FloatingTabs(tab: Tab, needs: Int, updates: Int, pick: (Tab) -> Unit
 @Composable
 private fun androidx.compose.foundation.layout.RowScope.TabItem(label: String, icon: ImageVector, picked: Boolean, badge: Int = 0, blue: Boolean = false, onClick: () -> Unit) {
     val tint by animateColorAsState(if (picked) aide.blueOnSubtle else aide.gray, tween(Motion.Medium, easing = Motion.EaseOut), label = "tabTint")
-    val lift by animateFloatAsState(if (picked) 1f else 0f, spring(0.5f, 500f), label = "tabLift")
+    val lift = animateFloatAsState(if (picked) 1f else 0f, Motion.lively(), label = "tabLift")
     Column(
         Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(Radius.Lg)).selectable(picked, remember { MutableInteractionSource() }, Highlight(aide.pressed), role = Role.Tab, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         Box {
-            Icon(icon, null, Modifier.size(24.dp).graphicsLayer { scaleX = 1f + 0.08f * lift; scaleY = 1f + 0.08f * lift }, tint = tint)
-            if (badge > 0) TabBadge(badge, blue, Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-5).dp))
+            Icon(icon, null, Modifier.size(24.dp).graphicsLayer { scaleX = 1f + 0.08f * lift.value; scaleY = scaleX }, tint = tint)
+            val count = lastOf(badge.takeIf { it > 0 })
+            Appear(badge > 0, Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-5).dp)) { TabBadge(count ?: 0, blue) }
         }
         Text(label, color = tint, style = IosType.Micro, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 2.dp))
     }
@@ -488,12 +496,13 @@ fun Centered(content: @Composable () -> Unit) {
 fun SyncLine(model: AppModel) {
     val world by model.world.collectAsState()
     val link by model.link.collectAsState()
-    val (text, tone) = when {
+    val line = when {
         !world.watched -> t("Connecting to Aide…", "正在连接 Aide…") to Tone.Live
         link == Link.Disconnected -> t("Disconnected: no network", "已断开：没有网络") to Tone.Bad
         link == Link.Reconnecting -> t("Can’t reach the relay: reconnecting…", "无法连接中继：重连中…") to Tone.Warn
         world.machines.any { it.syncing } -> t("Updating…", "正在更新…") to Tone.Live
-        else -> return
+        else -> null
     }
-    SyncChip(text, tone)
+    // The page under it moves down for it and back, in place of jumping.
+    RevealOf(line) { (text, tone) -> SyncChip(text, tone) }
 }

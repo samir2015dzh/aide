@@ -9,7 +9,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
@@ -724,7 +723,7 @@ internal fun ProjectIgnoreDialog(
             },
         ),
     ) {
-        if (loading) {
+        Swap(loading) { loading -> if (loading) {
             androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
                 ActivityIndicator(size = 22.dp)
             }
@@ -736,7 +735,7 @@ internal fun ProjectIgnoreDialog(
                 placeholder = "node_modules/\ndist/\n*.lock",
                 modifier = Modifier.fillMaxWidth(),
             )
-        }
+        } }
     }
 }
 

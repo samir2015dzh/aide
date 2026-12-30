@@ -33,10 +33,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -86,7 +84,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.SpanStyle
@@ -604,10 +601,9 @@ fun Composer(
                 AppearInLine(!micUnderPlus) {
                     Box(Modifier.padding(start = 4.dp)) { RoundButton(enabled = enabled && !micUnderPlus, onClick = dictate) { Icon(MicIcon, t("Dictate", "语音输入"), Modifier.size(19.dp)) } }
                 }
-                val stop = remember { mutableStateOf(interrupt) }
-                if (interrupt != null) stop.value = interrupt
+                val stop = lastOf(interrupt)
                 AppearInLine(interrupt != null) {
-                    Box(Modifier.padding(start = 4.dp)) { stop.value?.let { InterruptButton(canInterrupt && interrupt != null, emptied = !written, it) } }
+                    Box(Modifier.padding(start = 4.dp)) { stop?.let { InterruptButton(canInterrupt && interrupt != null, emptied = !written, it) } }
                 }
                 // Nothing written while a turn runs: only the way to stop it, in the send button's place.
                 AppearInLine(interrupt == null || written || sending) {
@@ -628,12 +624,11 @@ fun Composer(
             state is ComposerState.Failed -> BoxStatus(state.text, Warning, state.retry)
             else -> null
         }
-        val lastStatus = remember { mutableStateOf(status) }
-        if (status != null) lastStatus.value = status
+        val lastStatus = lastOf(status)
         Reveal(status != null || telemetry != null) {
             Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 // Folding away, it still says the last.
-                Swap(status ?: lastStatus.value.takeIf { telemetry == null }, Modifier.weight(1f), key = { it?.text }) { it?.let { s -> StatusRow(s) } }
+                Swap(status ?: lastStatus.takeIf { telemetry == null }, Modifier.weight(1f), key = { it?.text }) { it?.let { s -> StatusRow(s) } }
                 telemetry?.invoke()
             }
         }

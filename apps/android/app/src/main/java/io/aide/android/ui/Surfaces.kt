@@ -16,7 +16,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -40,7 +39,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
@@ -52,7 +50,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.aide.android.model.DotHue
 import io.aide.android.model.Presence
 import io.aide.android.model.presenceDot
@@ -206,7 +203,7 @@ fun StatusPill(text: String, presence: Presence, modifier: Modifier = Modifier) 
 fun Modifier.cornerDot(p: Presence): Modifier {
     val c = toneDotColor(presenceTone(p))
     val base = this.background(aide.card, CircleShape).padding(2.dp)
-    return if (presenceDot(p).ring) base.border(1.5.dp, c, CircleShape) else base.background(c, CircleShape)
+    return if (presenceDot(p).ring) base.border(1.5.dp, c, CircleShape) else base.easedFill(c, CircleShape)
 }
 
 /** A Fluent count badge: yellow #ffb900 with dark #201f1e text for attention, #0078d4 with white for live, neutral subtle otherwise. */
@@ -261,7 +258,7 @@ fun StatTile(label: String, value: String, modifier: Modifier = Modifier, of: St
     }
     val number = @Composable {
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(value, style = IosType.Title1.copy(fontWeight = FontWeight.Bold), color = if (tone == Tone.Quiet || tone == Tone.Live) MaterialTheme.colorScheme.onSurface else toneColor(tone), maxLines = 1, softWrap = false)
+            Swap(value, align = Alignment.BottomStart) { Text(it, style = IosType.Title1.copy(fontWeight = FontWeight.Bold), color = if (tone == Tone.Quiet || tone == Tone.Live) MaterialTheme.colorScheme.onSurface else toneColor(tone), maxLines = 1, softWrap = false) }
             of?.let { Text(" / $it", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, modifier = Modifier.padding(bottom = 4.dp)) }
         }
     }

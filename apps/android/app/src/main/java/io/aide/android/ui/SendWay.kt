@@ -1,15 +1,12 @@
 package io.aide.android.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -77,17 +74,14 @@ fun rememberSendWay(s: Session?): SendWayChoice? {
 @Composable
 internal fun SendButton(agent: String, way: SendWayChoice?, can: Boolean, sending: Boolean, send: () -> Unit) {
     val fg = if (can) Color.White else if (way != null) MaterialTheme.colorScheme.onSurfaceVariant else aide.disabled
-    // Read as it is drawn: fading from grey to blue composes nothing.
-    val fill = animateColorAsState(if (can) aide.accent else aide.fill, tween(Motion.Medium, easing = Motion.EaseOut), label = "sendFill")
-    Row(Modifier.height(32.dp).drawBehind { drawRoundRect(fill.value, cornerRadius = CornerRadius(size.height / 2f)) }, verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.height(32.dp).easedFill(if (can) aide.accent else aide.fill, CircleShape), verticalAlignment = Alignment.CenterVertically) {
         // Closing, it still says the last way.
-        val last = remember { mutableStateOf(way) }
-        if (way != null) last.value = way
+        val last = lastOf(way)
         AnimatedVisibility(
             way != null,
             enter = fadeIn(tween(Motion.Medium, easing = Motion.EaseOut)) + expandHorizontally(Motion.smooth(IntSize.VisibilityThreshold), Alignment.End),
             exit = fadeOut(tween(Motion.Short, easing = Motion.EaseOut)) + shrinkHorizontally(Motion.snappy(IntSize.VisibilityThreshold), Alignment.End),
-        ) { last.value?.let { WayWord(agent, it, fg) } }
+        ) { last?.let { WayWord(agent, it, fg) } }
         Box(Modifier.pressableArea(Modifier.size(32.dp).clip(CircleShape), can, send), contentAlignment = Alignment.Center) {
             Swap(sending, align = Alignment.Center) {
                 if (it) ActivityIndicator(size = 17.dp, color = fg) else Icon(AideIcons.Send, way?.label ?: t("Send", "发送"), Modifier.size(20.dp), tint = fg)

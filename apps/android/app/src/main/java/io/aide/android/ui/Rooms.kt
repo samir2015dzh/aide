@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -60,7 +59,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.aide.android.api.CreateRoomMember
 import io.aide.android.api.CreateRoomRequest
 import io.aide.android.api.Room
@@ -115,7 +113,7 @@ private fun waitingLine(r: Room, outbox: List<io.aide.android.api.RoomOutbox>): 
 /** The roster's rooms: a header with a button to make one, a row each. */
 fun LazyListScope.roomItems(rooms: List<Room>, open: (Room) -> Unit, create: () -> Unit, outbox: List<io.aide.android.api.RoomOutbox> = emptyList(), bots: List<Bot> = emptyList()) {
     item(key = "rooms-h") {
-        Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.itemMotion(this).padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { SectionHeader(t("Rooms", "房间"), count = rooms.size.takeIf { it > 0 }) }
             PlainButton(onClick = create, modifier = Modifier.padding(top = 14.dp)) { Text(t("New room", "新建房间")) }
         }
@@ -125,7 +123,7 @@ fun LazyListScope.roomItems(rooms: List<Room>, open: (Room) -> Unit, create: () 
     }
     rooms.forEachIndexed { i, r ->
         item(key = "room-${r.roomId}", contentType = "room") {
-            Box(Modifier.groupRow(i, rooms.size, inset = 68.dp)) {
+            Box(Modifier.itemMotion(this).groupRow(i, rooms.size, inset = 68.dp)) {
                 Row(Modifier.fillMaxWidth().rowPress { open(r) }.padding(start = 16.dp, end = 12.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                     RoomFaces(r, bots, 40)
                     HSpace(12)
@@ -161,7 +159,7 @@ private fun HandOnChip(text: String, flowing: Boolean) {
     val still = reducedMotion() || LocalScrolling.current || !flowing
     val flowState: androidx.compose.runtime.State<Float> = if (still) remember { mutableFloatStateOf(0f) } else {
         val tr = androidx.compose.animation.core.rememberInfiniteTransition(label = "handOn")
-        tr.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(900, easing = androidx.compose.animation.core.LinearEasing)), label = "handOnT")
+        tr.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(Motion.Flow, easing = androidx.compose.animation.core.LinearEasing)), label = "handOnT")
     }
     val c = aide.blueOnSubtle
     Row(
@@ -196,12 +194,11 @@ private fun ModeGrid(modes: List<Pair<String, String>>, picked: String, pick: (S
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 row.forEach { (id, label) ->
                     val on = id == picked
-                    val bg by androidx.compose.animation.animateColorAsState(if (on) aide.segment else androidx.compose.ui.graphics.Color.Transparent, tween(Motion.Medium, easing = Motion.EaseOut), label = "mode")
-                    val fg by androidx.compose.animation.animateColorAsState(if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant, tween(Motion.Medium, easing = Motion.EaseOut), label = "modeFg")
+                    val fg = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
                     Box(
                         Modifier.weight(1f).heightIn(min = 38.dp)
                             .then(if (on) Modifier.shadow(2.dp, RoundedCornerShape(Radius.Md)) else Modifier)
-                            .clip(RoundedCornerShape(Radius.Md)).background(bg)
+                            .clip(RoundedCornerShape(Radius.Md)).easedFill(if (on) aide.segment else aide.segment.copy(alpha = 0f))
                             .selectable(on, role = androidx.compose.ui.semantics.Role.Tab) { pick(id) }.padding(horizontal = 4.dp, vertical = 8.dp),
                         contentAlignment = Alignment.Center,
                     ) { Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis) }
@@ -446,8 +443,8 @@ fun RoomPage(model: AppModel, machineId: String, roomId: String, openSession: (S
                         }
                     }
                     msgs.forEach { m ->
-                        lines[m.messageId]?.let { line -> item(key = "tl-${m.messageId}", contentType = "time-line") { TimeLineRow(line) } }
-                        item(key = "m-${m.messageId}", contentType = "chat") { RoomMessageView(model, r, m, byId[m.inReplyTo], ::nameOf, openSession, resend, delete) }
+                        lines[m.messageId]?.let { line -> item(key = "tl-${m.messageId}", contentType = "time-line") { Box(Modifier.itemMotion(this)) { TimeLineRow(line) } } }
+                        item(key = "m-${m.messageId}", contentType = "chat") { Box(Modifier.itemMotion(this)) { RoomMessageView(model, r, m, byId[m.inReplyTo], ::nameOf, openSession, resend, delete) } }
                     }
                     if (waiting > 0) item(key = "waiting") {
                         Text(t("$waiting replies are on their way: they come in as soon as the machine keeping the room is back", "还有 $waiting 条回复在路上：负责房间的机器一上线就进房间"), style = MaterialTheme.typography.labelSmall, color = aide.faint, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp))

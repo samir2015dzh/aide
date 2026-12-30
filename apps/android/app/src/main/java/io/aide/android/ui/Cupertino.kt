@@ -1,5 +1,6 @@
 package io.aide.android.ui
 
+import androidx.compose.ui.geometry.CornerRadius
 import android.os.Build
 import android.view.WindowManager
 import androidx.compose.animation.AnimatedVisibility
@@ -95,7 +96,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -109,14 +109,12 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
@@ -252,22 +250,23 @@ fun NavBar(back: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}, l
 @Composable
 fun IosSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true, interaction: MutableInteractionSource = remember { MutableInteractionSource() }) {
     val pressed by interaction.collectIsPressedAsState()
-    val pos by animateFloatAsState(if (checked) 1f else 0f, tween(Motion.Short, easing = Motion.EaseOut), label = "switch")
-    val stretch by animateDpAsState(if (pressed && enabled) 4.dp else 0.dp, tween(Motion.Short, easing = Motion.EaseOut), label = "knob")
-    val trackBg = lerp(Color.Transparent, aide.accent, pos)
-    val trackBorder = lerp(aide.controlStrong, aide.accent, pos)
-    val knobColor = lerp(aide.controlStrong, Color.White, pos)
+    val pos = animateFloatAsState(if (checked) 1f else 0f, tween(Motion.Short, easing = Motion.EaseOut), label = "switch")
+    val stretch = animateDpAsState(if (pressed && enabled) 4.dp else 0.dp, tween(Motion.Short, easing = Motion.EaseOut), label = "knob")
+    val accent = aide.accent
+    val off = aide.controlStrong
     Box(
         modifier.size(40.dp, 20.dp).graphicsLayer { alpha = if (enabled) 1f else 0.45f }.clip(CircleShape)
-            .background(trackBg).border(1.dp, trackBorder, CircleShape)
+            // Track, edge and knob in one drawing, read there: sliding composes nothing.
+            .drawBehind {
+                val p = pos.value
+                val edge = 1.dp.toPx()
+                drawRect(lerp(accent.copy(alpha = 0f), accent, p))
+                drawRoundRect(lerp(off, accent, p), Offset(edge / 2, edge / 2), Size(size.width - edge, size.height - edge), CornerRadius(size.height / 2), Stroke(edge))
+                val knob = 12.dp.toPx() + stretch.value.toPx()
+                drawRoundRect(lerp(off, Color.White, p), Offset(4.dp.toPx() + (size.width - 8.dp.toPx() - knob) * p, 4.dp.toPx()), Size(knob, 12.dp.toPx()), CornerRadius(6.dp.toPx()))
+            }
             .then(if (onCheckedChange != null) Modifier.toggleable(value = checked, interactionSource = interaction, indication = null, enabled = enabled, role = Role.Switch, onValueChange = { onCheckedChange(it) }) else Modifier),
-    ) {
-        val knob = 12.dp + stretch
-        Box(
-            Modifier.offset { IntOffset(((4.dp + (40.dp - 8.dp - knob) * pos).toPx()).toInt(), 4.dp.roundToPx()) }
-                .size(knob, 12.dp).background(knobColor, CircleShape),
-        )
-    }
+    )
 }
 
 /**
@@ -454,13 +453,13 @@ fun ActivityIndicator(modifier: Modifier = Modifier, size: Dp = 20.dp, color: Co
     val angle by transition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing)),
+        animationSpec = infiniteRepeatable(tween(Motion.Turn, easing = LinearEasing)),
         label = "angle",
     )
     val sweep by transition.animateFloat(
         initialValue = 50f,
         targetValue = 220f,
-        animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        animationSpec = infiniteRepeatable(tween(Motion.Flow, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "sweep",
     )
     val track = color.copy(alpha = 0.16f)

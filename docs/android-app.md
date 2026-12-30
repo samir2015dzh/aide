@@ -81,6 +81,11 @@ rust/crates/aide-mobile/  the core as the phone apps bind it (libaidecore; andro
   `reducedMotion()`. Never chosen, Android's "remove animations" counts as
   off. Nothing loops while a list scrolls, and what moves is read where it is
   drawn or placed, not where it is composed.
+  What comes, goes or takes another's place does so through `Reveal` or
+  `RevealOf` (the rest moves along), `Appear` (nothing else moves), `Swap`
+  (one in the other's place), `WordFade`, `itemMotion` (every keyed row of a
+  list) and `easedFill` (a state's colour, eased in the drawing alone).
+  Material's sheets and snackbar move as they are, under the same switch.
 - **Data.** `filesDir/aide` (the owner role's), no backup or device
   transfer (`data_extraction_rules.xml`): it holds this phone's device key,
   which another phone must not take over (it logs in itself).

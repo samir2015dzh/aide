@@ -468,9 +468,9 @@ fun AntigravitySessionPage(
         bottomBar = { ReadOnlyFooter(t("Read only: go on in Antigravity on the computer", "只读：在电脑上的 Antigravity 里继续")) },
     ) { pad ->
         Box(Modifier.fillMaxSize().padding(pad)) {
-            if (loading) {
-                ActivityIndicator(Modifier.align(Alignment.Center), size = 28.dp)
-            } else {
+            Swap(loading, Modifier.fillMaxSize()) { loading -> if (loading) {
+                Centered { ActivityIndicator(size = 28.dp) }
+            } else Box(Modifier.fillMaxSize()) {
                 LazyColumn(
                     Modifier.fillMaxSize(),
                     state = list,
@@ -501,7 +501,7 @@ fun AntigravitySessionPage(
                             EarlierButton(scope) { follow.hold(); read(events.firstOrNull()?.seq ?: 0) }
                         }
                     }
-                    items(items, key = { it.key }) { ItemView(it, dsh = true, agent = agentTitle("antigravity")) }
+                    items(items, key = { it.key }) { Box(Modifier.itemMotion(this)) { ItemView(it, dsh = true, agent = agentTitle("antigravity")) } }
                     if (items.isEmpty() && !unreadable) {
                         item(key = "empty") {
                             Text(
@@ -515,7 +515,7 @@ fun AntigravitySessionPage(
                     }
                 }
                 ToBottomPill(follow, Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp))
-            }
+            } }
         }
     }
 }
@@ -530,7 +530,7 @@ fun AntigravityStatsSheet(
 ) {
     IosSheet(onDismissRequest = onDismiss, title = t("Session Stats", "会话细账")) {
         Column(
-            Modifier.fillMaxWidth().heightIn(max = 540.dp).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 28.dp),
+            Modifier.fillMaxWidth().heightIn(max = 540.dp).verticalScroll(rememberScrollState()).easeSize().padding(start = 16.dp, end = 16.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             when {
@@ -718,9 +718,9 @@ fun ClaudeSessionPage(model: AppModel, entry: ClaudeSessionEntry, back: () -> Un
         }
     }, bottomBar = { ReadOnlyFooter(t("Read only: go on in Claude on the computer", "只读：在电脑上的 Claude 里继续")) }) { pad ->
         Box(Modifier.fillMaxSize().padding(pad)) {
-            if (loading) {
-                ActivityIndicator(Modifier.align(Alignment.Center), size = 28.dp)
-            } else {
+            Swap(loading, Modifier.fillMaxSize()) { loading -> if (loading) {
+                Centered { ActivityIndicator(size = 28.dp) }
+            } else Box(Modifier.fillMaxSize()) {
                 LazyColumn(
                     Modifier.fillMaxSize(),
                     state = list,
@@ -731,7 +731,7 @@ fun ClaudeSessionPage(model: AppModel, entry: ClaudeSessionEntry, back: () -> Un
                     if (more) item(key = "earlier") {
                         EarlierButton(scope) { follow.hold(); read(events.firstOrNull()?.seq ?: 0) }
                     }
-                    items(items, key = { it.key }) { ItemView(it, dsh = true, agent = agentTitle("claude")) }
+                    items(items, key = { it.key }) { Box(Modifier.itemMotion(this)) { ItemView(it, dsh = true, agent = agentTitle("claude")) } }
                     if (entry.lost) {
                         val name = entry.machineName.ifEmpty { entry.machineId }
                         item(key = "lost") {
@@ -754,7 +754,7 @@ fun ClaudeSessionPage(model: AppModel, entry: ClaudeSessionEntry, back: () -> Un
                     }
                 }
                 ToBottomPill(follow, Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp))
-            }
+            } }
         }
     }
 }
@@ -767,10 +767,9 @@ fun ClaudeSessionPage(model: AppModel, entry: ClaudeSessionEntry, back: () -> Un
 internal fun EarlierButton(scope: kotlinx.coroutines.CoroutineScope, read: suspend () -> Unit) {
     var reading by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth().heightIn(min = 40.dp), contentAlignment = Alignment.Center) {
-        if (reading) {
-            ActivityIndicator()
-        } else {
-            PlainButton(onClick = {
+        Swap(reading, align = Alignment.Center) { busy ->
+            if (busy) ActivityIndicator()
+            else PlainButton(enabled = !reading, onClick = {
                 reading = true
                 scope.launch { try { read() } finally { reading = false } }
             }) { Text(t("Earlier", "更早")) }

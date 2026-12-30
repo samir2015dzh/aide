@@ -1,8 +1,5 @@
 package io.aide.android.ui
 
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -236,12 +233,7 @@ fun rememberFollowEnd(list: LazyListState, keys: List<String>, startAtEnd: Boole
  */
 @Composable
 fun ToBottomPill(follow: FollowEndState, modifier: Modifier = Modifier, streaming: Boolean = false) {
-    androidx.compose.animation.AnimatedVisibility(
-        visible = !follow.following,
-        modifier = modifier,
-        enter = fadeIn(tween(Motion.Short)),
-        exit = fadeOut(tween(Motion.Short)),
-    ) {
+    Appear(!follow.following, modifier) {
         val n = follow.unread
         val description = toEndDescription(streaming, n)
         val tap = { follow.toEnd(smooth = true) }

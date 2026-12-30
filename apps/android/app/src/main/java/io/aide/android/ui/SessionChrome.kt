@@ -1,10 +1,5 @@
 package io.aide.android.ui
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -35,7 +30,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.aide.android.model.World
 
 // One frame for every kind of session page (安卓 UI 统一稿 B): Aide's own, DSH's and the read-only Claude / Antigravity
@@ -67,7 +61,7 @@ fun CornerDot(color: Color, ring: Boolean = false) {
 fun SessionTitle(title: String, sub: String, world: World, machineId: String, showSub: Boolean = true) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        AnimatedVisibility(showSub, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+        Reveal(showSub) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (sub.isNotEmpty()) Text(
                 sub,

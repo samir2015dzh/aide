@@ -1,5 +1,14 @@
 package io.aide.android.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import kotlinx.coroutines.Job
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -59,7 +68,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
@@ -105,9 +113,10 @@ private fun picture(sha: String, path: String): Fetched {
 @Composable
 internal fun SentPicture(sha: String, name: String, size: Long): Boolean {
     val got = picture(sha, "")
+    val waited = remember { got.pic == null }
     val pic = got.pic ?: return false
     var open by remember { mutableStateOf(false) }
-    Image(got.small ?: pic, name, Modifier.size(96.dp).clickable { open = true }, contentScale = ContentScale.Crop)
+    Image(got.small ?: pic, name, Modifier.size(96.dp).comeIn(waited).clickable { open = true }, contentScale = ContentScale.Crop)
     if (open) Lightbox(pic, name, size, path = "") { open = false }
     return true
 }
@@ -132,7 +141,8 @@ private fun ReplyPictureView(p: ReplyPicture) {
     val shape = RoundedCornerShape(Radius.Lg)
     Column(Modifier.widthIn(max = 260.dp)) {
         val pic = got.pic
-        when {
+        // Come from its machine, it fades in as its place takes its size; one here already is there at once.
+        Swap(got, key = { if (it.pic != null) 0 else if (it.gone) 1 else 2 }) { got -> val pic = got.pic; when {
             pic != null -> Image(
                 got.small ?: pic, p.alt.ifEmpty { name },
                 Modifier.heightIn(max = 220.dp).clip(shape).background(aide.fill2).clickable { open = true },
@@ -140,7 +150,7 @@ private fun ReplyPictureView(p: ReplyPicture) {
             )
             got.gone -> Text(t("Picture not available now", "现在取不到这张图片") + " · " + name, style = IosType.Caption, color = aide.faint, modifier = Modifier.clip(shape).background(aide.fill2).padding(10.dp))
             else -> Box(Modifier.size(160.dp, 120.dp).clip(shape).background(aide.fill2))
-        }
+        } }
         if (p.alt.isNotEmpty()) Text(p.alt, style = IosType.Micro, color = aide.faint, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp, start = 2.dp))
         if (open && pic != null) {
             val sizeKey = SentPictures.key(src?.sessionId.orEmpty(), sha, relPath)
@@ -154,6 +164,11 @@ private fun ReplyPictureView(p: ReplyPicture) {
 internal fun Lightbox(pic: ImageBitmap, name: String, size: Long, path: String, close: () -> Unit) {
     val context = LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // It grows a little as it comes over the page, and leaves the same way before the page has the touches again.
+    val shown = remember { MutableTransitionState(false).apply { targetState = true } }
+    val gone = shown.isIdle && !shown.currentState
+    LaunchedEffect(gone) { if (gone) close() }
+    @Suppress("NAME_SHADOWING") val close = { shown.targetState = false }
     Dialog(close, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val view = LocalView.current
         LaunchedEffect(Unit) {
@@ -174,22 +189,31 @@ internal fun Lightbox(pic: ImageBitmap, name: String, size: Long, path: String, 
             val my = box.height * (s - 1f) / 2f
             return Offset(o.x.coerceIn(-mx, mx), o.y.coerceIn(-my, my))
         }
+        var zooming by remember { mutableStateOf<Job?>(null) }
         var menu by remember { mutableStateOf(false) }
         // What came of Save or Copy, said over the picture: the page's own notices are under this window.
         var said by remember { mutableStateOf<String?>(null) }
         LaunchedEffect(said) { if (said != null) { kotlinx.coroutines.delay(2_000); said = null } }
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)).pointerInput(Unit) { detectTapGestures(onTap = { close() }) }) {
+        AnimatedVisibility(
+            shown,
+            enter = fadeIn(tween(Motion.Medium, easing = Motion.EaseOut)) + scaleIn(Motion.smooth(), initialScale = 0.92f),
+            exit = fadeOut(tween(Motion.Short, easing = Motion.EaseOut)) + scaleOut(Motion.snappy(), targetScale = 0.92f),
+        ) { Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)).pointerInput(Unit) { detectTapGestures(onTap = { close() }) }) {
             Image(
                 pic, name,
                 Modifier.align(Alignment.Center).fillMaxWidth().padding(16.dp).onSizeChanged { box = it }
                     .graphicsLayer { scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y }
                     .pointerInput(Unit) {
                         detectTapGestures(onDoubleTap = {
-                            if (scale > 1f) { scale = 1f; offset = Offset.Zero } else scale = 2.4f
+                            val (from, at) = scale to offset
+                            val to = if (scale > 1f) 1f else 2.4f
+                            zooming?.cancel()
+                            zooming = scope.launch { animate(0f, 1f, animationSpec = Motion.smooth()) { p, _ -> scale = from + (to - from) * p; offset = if (to == 1f) at * (1f - p) else at } }
                         })
                     }
                     .pointerInput(Unit) {
                         detectTransformGestures { _, pan, zoomBy, _ ->
+                            zooming?.cancel()
                             val s = (scale * zoomBy).coerceIn(1f, 5f)
                             offset = if (s == 1f) Offset.Zero else clamp(offset + pan * s, s)
                             scale = s
@@ -197,10 +221,11 @@ internal fun Lightbox(pic: ImageBitmap, name: String, size: Long, path: String, 
                     },
                 contentScale = ContentScale.Fit,
             )
-            said?.let { line ->
+            val line = lastOf(said)
+            Appear(said != null, Modifier.align(Alignment.BottomCenter)) {
                 Text(
-                    line, color = Color.White, style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 24.dp)
+                    line.orEmpty(), color = Color.White, style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.navigationBarsPadding().padding(bottom = 24.dp)
                         .clip(RoundedCornerShape(Radius.Lg)).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 14.dp, vertical = 8.dp)
                         .semantics { liveRegion = LiveRegionMode.Polite },
                 )
@@ -233,7 +258,7 @@ internal fun Lightbox(pic: ImageBitmap, name: String, size: Long, path: String, 
                     )
                 }
             }
-        }
+        } }
     }
 }
 

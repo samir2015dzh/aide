@@ -1,5 +1,18 @@
 package io.aide.android.ui
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animate
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.platform.InspectorInfo
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
@@ -64,7 +77,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 // The redesign's motion and its small pieces (安卓重新设计稿 v1, 所有者 2026-12-11 确认): the mica glow behind the tabs,
 // cards rising in once, a pulsing dot for what is running, a light band sweeping a running row, icon tiles, and a
@@ -94,9 +106,8 @@ fun Reveal(visible: Boolean, modifier: Modifier = Modifier, content: @Composable
 /** [Reveal] of what there is to say, or null: folding away it still says the last, not nothing. */
 @Composable
 fun <T : Any> RevealOf(value: T?, modifier: Modifier = Modifier, content: @Composable (T) -> Unit) {
-    val last = remember { mutableStateOf(value) }
-    if (value != null) last.value = value
-    Reveal(value != null, modifier) { last.value?.let { content(it) } }
+    val last = lastOf(value)
+    Reveal(value != null, modifier) { last?.let { content(it) } }
 }
 
 /** A small thing that comes and goes where nothing else is moved by it (a pill over a list): it grows a little as it fades in, and leaves the same way. */
@@ -134,11 +145,69 @@ fun <T> Swap(state: T, modifier: Modifier = Modifier, align: Alignment = Alignme
 fun WordFade(text: String, modifier: Modifier = Modifier, content: @Composable (String) -> Unit) =
     Swap(text, modifier, Alignment.CenterStart, { it.filterNot(Char::isDigit) }, content)
 
+/** What changes its height inside a sheet or a card: the rest eases along. Not where a list scrolls. */
+fun Modifier.easeSize(): Modifier = animateContentSize(Motion.smooth(IntSize.VisibilityThreshold))
+
+/** The last there was to say while [v] is null: what leaves still says it. */
+@Composable
+fun <T : Any> lastOf(v: T?): T? {
+    val last = remember { mutableStateOf(v) }
+    if (v != null) last.value = v
+    return last.value
+}
+
+/** Something that took time to come (a picture read from its machine): faded in, once; there at once where it was here. */
+fun Modifier.comeIn(waited: Boolean): Modifier = if (!waited) this else composed {
+    val p = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { p.animateTo(1f, tween(Motion.Long, easing = Motion.EaseOut)) }
+    graphicsLayer { alpha = p.value }
+}
+
+/**
+ * A fill that eases to its next colour (a state's dot, a picked row). A node of its own that draws: it composes nothing
+ * and holds no animation until the colour changes, so it costs a list's rows nothing (工单 #55), and a row that a list
+ * uses again for something else starts in that one's colour.
+ */
+fun Modifier.easedFill(color: Color, shape: Shape = RectangleShape): Modifier = this then EasedFill(color, shape)
+
+private data class EasedFill(val color: Color, val shape: Shape) : ModifierNodeElement<EasedFillNode>() {
+    override fun create() = EasedFillNode(color, shape)
+    override fun update(node: EasedFillNode) = node.to(color, shape)
+    override fun InspectorInfo.inspectableProperties() { name = "easedFill" }
+}
+
+private class EasedFillNode(private var color: Color, private var shape: Shape) : Modifier.Node(), DrawModifierNode {
+    private var from = color
+    private var at = 1f
+    private var easing: Job? = null
+    private var reused = false
+
+    fun to(next: Color, shape: Shape) {
+        this.shape = shape
+        val now = lerp(from, color, at)
+        val eases = next != color && !reused && isAttached
+        easing?.cancel()
+        from = if (eases) now else next
+        color = next
+        at = if (eases) 0f else 1f
+        reused = false
+        invalidateDraw()
+        if (eases) easing = coroutineScope.launch { animate(0f, 1f, animationSpec = tween(Motion.Medium, easing = Motion.EaseOut)) { v, _ -> at = v; invalidateDraw() } }
+    }
+
+    override fun onReset() { reused = true; easing?.cancel(); at = 1f }
+
+    override fun ContentDrawScope.draw() {
+        drawOutline(shape.createOutline(size, layoutDirection, this), lerp(from, color, at))
+        drawContent()
+    }
+}
+
 /** The keys of the cards that have already risen in, so a card scrolled back into view does not rise again. */
 val LocalRisen = compositionLocalOf<MutableSet<Any>?> { null }
 
 /**
- * A card's entrance: up 10dp and in, 500ms on the decelerate curve, the [index]th a step of 60ms after the first.
+ * A card's entrance: up 10dp and in on the decelerate curve, the [index]th a step after the first.
  * Once per [key] while the page lives; none when motion is reduced.
  */
 fun Modifier.riseIn(key: Any, index: Int = 0): Modifier = composed {
@@ -148,7 +217,7 @@ fun Modifier.riseIn(key: Any, index: Int = 0): Modifier = composed {
     if (reduced || !first || index > 8) return@composed this
     val p = remember(key) { Animatable(0f) }
     LaunchedEffect(key) {
-        p.animateTo(1f, tween(500, delayMillis = 60 * index, easing = Motion.EaseOut))
+        p.animateTo(1f, tween(Motion.Rise, delayMillis = Motion.Step * index, easing = Motion.EaseOut))
     }
     this.graphicsLayer {
         alpha = p.value
@@ -168,7 +237,7 @@ fun MicaBackdrop(modifier: Modifier = Modifier) {
     val still = reducedMotion() || LocalScrolling.current
     val breathe: State<Float> = if (still) Still else {
         val tr = rememberInfiniteTransition(label = "mica")
-        tr.animateFloat(0f, 1f, infiniteRepeatable(tween(4500, easing = Motion.EaseOut), RepeatMode.Reverse), label = "micaBreath")
+        tr.animateFloat(0f, 1f, infiniteRepeatable(tween(Motion.Breath / 2, easing = Motion.EaseOut), RepeatMode.Reverse), label = "micaBreath")
     }
     val a = if (dark) 0.55f else 1f
     Canvas(modifier.fillMaxWidth().height(360.dp)) {
@@ -193,13 +262,13 @@ fun PulseDot(color: Color, size: Dp = 8.dp, modifier: Modifier = Modifier, pulsi
     val still = reducedMotion() || LocalScrolling.current || !pulsing
     val pulse: State<Float> = if (still) Still else {
         val tr = rememberInfiniteTransition(label = "pulse")
-        tr.animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "pulseT")
+        tr.animateFloat(0f, 1f, infiniteRepeatable(tween(Motion.Pulse, easing = LinearEasing)), label = "pulseT")
     }
     Box(
         modifier.size(size).drawBehind {
             val t = pulse.value
             if (t > 0f) drawCircle(color.copy(alpha = 0.45f * (1f - t)), radius = this.size.minDimension / 2f + t * 7.dp.toPx())
-        }.background(color, CircleShape),
+        }.easedFill(color, CircleShape),
     )
 }
 
@@ -211,7 +280,7 @@ fun Modifier.sweepBar(color: Color, running: Boolean, thickness: Dp = 2.dp, top:
     val still = reducedMotion() || LocalScrolling.current
     val sweep: State<Float> = if (still) StillSweep else {
         val tr = rememberInfiniteTransition(label = "sweep")
-        tr.animateFloat(-0.35f, 1f, infiniteRepeatable(tween(1600, easing = Motion.EaseOut)), label = "sweepT")
+        tr.animateFloat(-0.35f, 1f, infiniteRepeatable(tween(Motion.Sweep, easing = Motion.EaseOut)), label = "sweepT")
     }
     this.drawWithContent {
         drawContent()

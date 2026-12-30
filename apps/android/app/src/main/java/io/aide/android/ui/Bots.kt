@@ -4,7 +4,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import io.aide.android.model.backgroundWaiting
 import io.aide.android.model.unfinishedShown
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,7 +18,6 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -32,8 +30,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -47,9 +43,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -70,7 +63,6 @@ import io.aide.android.model.Usable
 import io.aide.android.model.agoText
 import io.aide.android.model.botConversations
 import io.aide.android.model.changedParams
-import io.aide.android.model.DSH_AGENT
 import io.aide.android.model.currentConversation
 import io.aide.android.model.displayTitle
 import io.aide.android.model.instant
@@ -145,10 +137,10 @@ fun BotsTab(model: AppModel, openRoom: (io.aide.android.api.Room) -> Unit = {}, 
 
 private fun LazyListScope.botGroup(id: String, title: String, bots: List<Bot>, open: (String) -> Unit, short: Boolean = false, bell: (Bot) -> String? = { null }, remove: (Bot) -> Unit) {
     if (bots.isEmpty()) return
-    item(key = "$id-h") { Box(Modifier.padding(top = 12.dp)) { SectionHeader(title, count = bots.size) } }
+    item(key = "$id-h") { Box(Modifier.itemMotion(this).padding(top = 12.dp)) { SectionHeader(title, count = bots.size) } }
     bots.forEachIndexed { i, b ->
         item(key = b.key, contentType = "bot") {
-            Box(Modifier.animateItem(fadeInSpec = tween(Motion.Medium), placementSpec = Motion.spring(IntOffset.VisibilityThreshold)).groupRow(i, bots.size, inset = 68.dp)) { BotRow(b, short, bell = bell(b), onLongClick = { remove(b) }) { open(b.key) } }
+            Box(Modifier.itemMotion(this).groupRow(i, bots.size, inset = 68.dp)) { BotRow(b, short, bell = bell(b), onLongClick = { remove(b) }) { open(b.key) } }
         }
     }
 }
@@ -388,11 +380,11 @@ private fun LazyListScope.taskItems(b: Bot, world: io.aide.android.model.World, 
     val k = world.bucketsOf(b)
     val rows = k.needsYou + k.inProgress + k.unseen + k.recent.take(RECENT_TASKS)
     val earlier = k.recent.size - RECENT_TASKS
-    item(key = "tasks-h") { Box(Modifier.padding(top = 4.dp)) { SectionHeader(t("Tasks", "任务动态"), count = rows.size + earlier.coerceAtLeast(0), tone = if (k.needsYou.isEmpty()) Tone.Quiet else Tone.Warn) } }
+    item(key = "tasks-h") { Box(Modifier.itemMotion(this).padding(top = 4.dp)) { SectionHeader(t("Tasks", "任务动态"), count = rows.size + earlier.coerceAtLeast(0), tone = if (k.needsYou.isEmpty()) Tone.Quiet else Tone.Warn) } }
     if (rows.isEmpty()) item(key = "tasks-none") {
         Text(t("No task for ${b.name} yet.", "${b.name} 还没有任务。"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp, horizontal = 16.dp))
     }
-    rows.forEachIndexed { i, s -> item(key = "t-${s.sessionId}", contentType = "session") { Box(Modifier.groupRow(i, rows.size, inset = 68.dp)) { SessionRow(s, rowWords(s, world), { archive(s) }) { openSession(s.sessionId) } } } }
+    rows.forEachIndexed { i, s -> item(key = "t-${s.sessionId}", contentType = "session") { Box(Modifier.itemMotion(this).groupRow(i, rows.size, inset = 68.dp)) { SessionRow(s, rowWords(s, world), { archive(s) }) { openSession(s.sessionId) } } } }
     if (earlier > 0) item(key = "tasks-more") {
         Text(t("$earlier earlier: on the Home tab", "还有 $earlier 个更早的：在「首页」"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 6.dp, horizontal = 16.dp))
     }
@@ -439,7 +431,7 @@ private fun LazyListScope.conversationItems(model: AppModel, c: Conversation, b:
     val none = convs.open.isEmpty() && convs.archived.isEmpty()
     fun choose(id: String) { c.chosen = id; model.chooseConversation(b.key, id); c.state = ComposerState.Idle }
     item(key = "conv-h") {
-        SectionHeader(t("Conversations", "对话")) {
+        Box(Modifier.itemMotion(this)) { SectionHeader(t("Conversations", "对话")) {
             Appear(cur != null) {
                 Row(Modifier.dimPressArea { choose("new") }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(AideIcons.Plus, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
@@ -447,7 +439,7 @@ private fun LazyListScope.conversationItems(model: AppModel, c: Conversation, b:
                     Text(t("New conversation", "开启新对话"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 }
             }
-        }
+        } }
     }
     if (none) item(key = "conv-none") {
         Text(t("Nothing with ${b.name} yet: write below.", "还没和 ${b.name} 聊过：在下面写一条。"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.itemMotion(this).padding(horizontal = 16.dp, vertical = 4.dp))
@@ -580,9 +572,8 @@ private fun ConversationRow(s: Session, current: Boolean, world: io.aide.android
     var menuOpen by remember(s.sessionId) { mutableStateOf(false) }
     val tone = sessionTone(s)
     val news = io.aide.android.model.doneUnseen(s)
-    val fill = androidx.compose.animation.animateColorAsState(if (current) currentFill() else currentFill().copy(alpha = 0f), tween(Motion.Medium, easing = Motion.EaseOut), label = "current")
     Row(
-        Modifier.fillMaxWidth().drawBehind { drawRect(fill.value) }.clickable(remember { MutableInteractionSource() }, Highlight(aide.pressed), onClickLabel = t("Open", "打开"), onClick = onOpen)
+        Modifier.fillMaxWidth().easedFill(if (current) currentFill() else currentFill().copy(alpha = 0f)).clickable(remember { MutableInteractionSource() }, Highlight(aide.pressed), onClickLabel = t("Open", "打开"), onClick = onOpen)
             .padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -744,10 +735,10 @@ internal fun newPersona(b: Bot, m: Machine): Persona {
 
 /** Peer shadow conversations involving this bot (工单 #124), read-only. */
 private fun LazyListScope.peerShadowItems(shadows: List<io.aide.android.api.Room>, openRoom: (io.aide.android.api.Room) -> Unit) {
-    item(key = "peer-h") { SectionHeader(t("Conversations with other agents", "与别的 Agent 的对话"), count = shadows.size) }
+    item(key = "peer-h") { Box(Modifier.itemMotion(this)) { SectionHeader(t("Conversations with other agents", "与别的 Agent 的对话"), count = shadows.size) } }
     shadows.forEachIndexed { i, r ->
         item(key = "peer-${r.roomId}") {
-            Box(Modifier.groupRow(i, shadows.size, inset = 16.dp)) {
+            Box(Modifier.itemMotion(this).groupRow(i, shadows.size, inset = 16.dp)) {
                 Row(Modifier.fillMaxWidth().rowPress { openRoom(r) }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -834,7 +825,7 @@ internal fun shownRooms(rooms: List<io.aide.android.api.Room>, put: Map<String, 
 private fun LazyListScope.chatItems(model: AppModel, chat: DirectChat, b: Bot, directRooms: List<io.aide.android.api.Room>) {
     item(key = "chat-h") {
         val scope = rememberCoroutineScope()
-        Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.itemMotion(this).fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { SectionHeader(t("Conversation", "对话"), count = shownRooms(directRooms, chat.put).count { !it.archived }.takeIf { it > 1 }) }
                 if (b.client != null) {
@@ -972,24 +963,24 @@ private fun LazyListScope.chatItems(model: AppModel, chat: DirectChat, b: Bot, d
             }
         }
     }
-    chat.failed?.let { why -> item(key = "chat-failed") { Text(why, style = MaterialTheme.typography.bodySmall, color = Warning, modifier = Modifier.padding(horizontal = 16.dp)) } }
+    chat.failed?.let { why -> item(key = "chat-failed") { Text(why, style = MaterialTheme.typography.bodySmall, color = Warning, modifier = Modifier.itemMotion(this).padding(horizontal = 16.dp)) } }
     if (chat.failed == null && chat.room != null && chat.messages.isEmpty()) item(key = "chat-none") {
         Text(
             if (chat.lightChat) t("Light chat with ${b.name}: quick reply without heavy task context.", "和 ${b.name} 轻聊：快速回复，不拖带长上下文。")
             else t("Write to ${b.name}: it answers here.", "给 ${b.name} 写点什么：它的回信会出现在这里。"),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.itemMotion(this).padding(vertical = 8.dp, horizontal = 4.dp),
         )
     }
     // A time line before the first message and after a pause (工单 #132 P28): the room's, the session page's.
     val lines = io.aide.android.model.timeLines(chat.messages, Instant.now())
     chat.messages.forEach { m ->
-        lines[m.messageId]?.let { line -> item(key = "tl-${m.messageId}", contentType = "time-line") { TimeLineRow(line) } }
+        lines[m.messageId]?.let { line -> item(key = "tl-${m.messageId}", contentType = "time-line") { Box(Modifier.itemMotion(this)) { TimeLineRow(line) } } }
         item(key = "m-${m.messageId}", contentType = "chat") {
             val mine = m.from == "owner"
             val now = Instant.now()
             val whenText = m.at.takeIf { it.isNotEmpty() }?.let { agoText(instant(it), now) }
             val scope = rememberCoroutineScope()
-            Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalAlignment = if (mine) Alignment.End else Alignment.Start, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.itemMotion(this).fillMaxWidth().padding(vertical = 6.dp), horizontalAlignment = if (mine) Alignment.End else Alignment.Start, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 val meta = if (mine) {
                     listOfNotNull(
                         if (m.lightChat) t("Light chat", "轻聊") else null,

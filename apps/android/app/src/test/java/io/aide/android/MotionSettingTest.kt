@@ -142,7 +142,8 @@ class MotionSettingTest {
             scales += rememberCoroutineScope().coroutineContext[MotionDurationScale]
             Dialog({}) { scales += rememberCoroutineScope().coroutineContext[MotionDurationScale] }
         }
-        repeat(5) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)) }
+        // The dialog composes once its own window is attached, some frames after the page.
+        for (n in 1..200) { if (scales.size >= 2) break; shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)) }
         assertEquals(listOf<MotionDurationScale?>(MotionSetting.scale, MotionSetting.scale), scales.toList())
         activity.finish()
     }
