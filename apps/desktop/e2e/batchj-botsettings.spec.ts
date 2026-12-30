@@ -222,7 +222,7 @@ test("the overview is first in the sidebar; a task's state is the same on each o
     // No conversation with it yet, though its board has work: said once, at the top, and true (工单 #193).
     if (name === "Gemini CLI") {
       const gemini = page.getByRole("region", { name, exact: true });
-      await expect(gemini.locator(".conv-head")).toContainText("写第一条");
+      await expect(gemini.locator(".bot-stream .conv-row.cur")).toContainText("写第一条");
       await expect(gemini.getByText(/还没有任务/)).toHaveCount(0);
       await expect(gemini.getByRole("list", { name: "对话" }).locator(".bot-empty")).toHaveCount(0);
     }

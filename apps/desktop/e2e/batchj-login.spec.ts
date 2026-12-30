@@ -90,7 +90,7 @@ test("signed out while the app is signed in: said so, signed in from its page, a
   await box.fill("fix the header");
   await box.press("Enter");
   await expect(bot.locator(".composer-state")).toContainText("已开新对话", { timeout: 30_000 });
-  await bot.locator(".conv-head-t").click();
+  await bot.locator(".bot-stream .conv-row.cur .conv-main").click();
   await expect(page.getByRole("log", { name: "对话" })).toContainText("done, signed in", { timeout: 30_000 });
   await snap(page, "batchj-login-5-task-ran");
 
@@ -118,7 +118,7 @@ test("it says signed in, its session fails Not logged in: signed out at once, th
   await box.press("Enter");
   // No check runs (it would still say signed in): the session's own failure signs it out.
   await expect(bot.locator(".bot-head-l1")).toContainText("未登录", { timeout: 30_000 });
-  await bot.locator(".conv-head-t").click();
+  await bot.locator(".bot-stream .conv-row.cur .conv-main").click();
   const card = page.locator(".qcard").filter({ hasText: "Claude Code 未登录" });
   await expect(card).toContainText("Claude Code 未登录", { timeout: 30_000 });
   await expect(card).toContainText("Claude Desktop 的登录不会续给它");

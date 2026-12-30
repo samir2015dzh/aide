@@ -58,7 +58,7 @@ test("the roster by machine; a project's menu in plain words; DSH's permission s
   await box.fill("config");
   await box.press("Enter");
   await expect(bot.locator(".composer-state")).toContainText("已开新对话", { timeout: 30_000 });
-  await bot.locator(".conv-head-t").click();
+  await bot.locator(".bot-stream .conv-row.cur .conv-main").click();
   await expect(page.getByRole("log", { name: "对话" })).toContainText("read-only", { timeout: 30_000 });
 
   // Back on its page, chosen above the project's: it is said over the box before anything is sent.

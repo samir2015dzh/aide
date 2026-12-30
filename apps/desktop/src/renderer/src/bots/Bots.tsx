@@ -1,12 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { MessageRoute, SessionStatus, type Session } from "@aide/proto/session";
 import type { Machine } from "@aide/proto/local";
 import { RoomDeliveryState, RoomMode, type Room, type RoomMessage } from "@aide/proto/machine";
-import { oneShadowEach, RoomTimeline, SidebarRooms } from "./Rooms";
+import { oneShadowEach, RoomTimeline, SidebarRooms, useRooms } from "./Rooms";
 import {
-  allBots, botConversations, changedParams, codingAgentTitle, currentConversation, displayTitle, hasPermissionPresets, isActive, listTime, modeChoice, modeLabel, modelEfforts, paramsChanged, paramsOf, projectTitle, queuedRoute, sendMode, stateDetail, stuckWhy, updatedDate, withContext,
+  allBots, botConversations, changedParams, codingAgentTitle, currentConversation, displayTitle, hasPermissionPresets, listTime, modeChoice, modeLabel, modelEfforts, paramsChanged, paramsOf, projectTitle, queuedRoute, sendMode, stateDetail, stuckWhy, updatedDate, withContext,
   type Bot, type ConvParams, withCatalogModels } from "@aide/core";
 import { botLook, botSessions } from "@aide/core/avatar";
 import { AgySearchBox } from "../agy/AgySessions";
@@ -14,7 +14,7 @@ import { projectsFor } from "../AgentList";
 import { local } from "../api";
 import { ClaudeLogin, claudeLoginWaiting, botDot } from "../Connections";
 import { Install } from "../dsh/Install";
-import { StateText, StatusDot, useLeaving } from "../components";
+import { PopMenu, StateText, StatusDot, useLeaving, type MenuEntry } from "../components";
 import { Icon } from "../icons";
 import { AgentLogo } from "@aide/ui";
 import { effortMark, modelFace, modelOptions } from "../modelOptions";
@@ -30,6 +30,7 @@ import { Composer, attachmentsOf, useAttachments, useComposerDraft, type Compose
 import { BotFace } from "./BotFace";
 import { ComposerTelemetry } from "./ComposerTelemetry";
 import { useRoster } from "./roster";
+import { useRowMotion } from "./rowMotion";
 import { OwnSession, OwnSessions } from "./OwnSessions";
 import { BotSettings } from "./AgentSettings";
 import { TaskItem, useTaskRows } from "../TaskItem";
@@ -80,7 +81,7 @@ export function BotPill({ b }: { b: Bot }) {
   return (
     <span className="bot-pill" data-state={b.state.state} data-usable={b.state.usable} data-dot={d} title={b.state.line}>
       <i className={`dotc ${d}`} />
-      {b.state.word}
+      <span key={b.state.word}>{b.state.word}</span>
     </span>
   );
 }
@@ -156,6 +157,9 @@ export function SidebarRoster() {
   const [pins, pin] = usePins();
   const [lookBot, setLookBot] = useState<Bot | null>(null);
   const all = allBots(r);
+  // A group folded or unfolded, a bot pinned, a room with news: what is below glides to its new place.
+  const rooms = useRooms();
+  const listRef = useRef<HTMLElement>(null);
   const sel = st.selection.kind === "bot" ? st.selection.key : "";
   const open = (b: Bot) => st.set({ selection: { kind: "bot", key: b.key } });
   const openSettings = (b: Bot) => st.set({ selection: { kind: "bot", key: b.key, pane: "settings" } });
@@ -166,14 +170,16 @@ export function SidebarRoster() {
     else if (b.client) setLookBot(b);
   };
   const pinned = pins.map((k) => all.find((b) => b.key === k)).filter((b): b is Bot => !!b);
+  const order = pinned.map((b) => `pin/${b.key}`);
   const group = (id: string, title: string, bots: Bot[], short = false) => {
     const key = `bots:${id}`;
     const shown = !st.collapsed.includes(key);
     if (bots.length === 0) return null;
+    order.push(`g:${id}`, ...(shown ? bots.map((b) => `${id}/${b.key}`) : []));
     const waiting = bots.reduce((n, b) => n + b.waiting, 0);
     return (
       <div key={id} role="group" aria-label={title}>
-        <button className={`grp-h ${shown ? "" : "shut"}`} aria-expanded={shown} onClick={() => st.set({ collapsed: shown ? [...st.collapsed, key] : st.collapsed.filter((c) => c !== key) })}>
+        <button data-row={`g:${id}`} className={`grp-h ${shown ? "" : "shut"}`} aria-expanded={shown} onClick={() => st.set({ collapsed: shown ? [...st.collapsed, key] : st.collapsed.filter((c) => c !== key) })}>
           {title}
           <Icon name="caret" className="sm" />
           {!shown && waiting > 0 && <span className="cnt-w">{waiting}</span>}
@@ -181,6 +187,7 @@ export function SidebarRoster() {
         {shown && bots.map((b) => (
           <button
             key={b.key}
+            data-row={`${id}/${b.key}`}
             className={`bot-row ${sel === b.key ? "sel" : ""}`}
             aria-current={sel === b.key || undefined}
             onClick={() => open(b)}
@@ -200,13 +207,16 @@ export function SidebarRoster() {
       </div>
     );
   };
+  const groups = [group("personal", t("bots.personal"), r.personal), ...r.machines.map((g) => group(`m:${g.machine.machineId}`, g.machine.machineName, g.bots, true))];
+  useRowMotion(listRef, [...order, st.collapsed.includes("bots:rooms"), ...rooms.map((x) => x.roomId)].join());
   return (
-    <section className="side-bots" aria-label={t("bots.title")}>
+    <section className="side-bots" aria-label={t("bots.title")} ref={listRef}>
       {pinned.length > 0 && (
         <div className="bot-tiles" role="list" aria-label={t("bots.pinned")}>
           {pinned.map((b) => (
             <button
               key={b.key}
+              data-row={`pin/${b.key}`}
               role="listitem"
               className={`bot-tile ${sel === b.key ? "sel" : ""}`}
               title={`${b.name} · ${b.state.word}`}
@@ -219,9 +229,8 @@ export function SidebarRoster() {
           ))}
         </div>
       )}
-      {group("personal", t("bots.personal"), r.personal)}
       {/* The coding agents by machine (工单 #75): the head is the machine's name, so a row names the agent alone. */}
-      {r.machines.map((g) => group(`m:${g.machine.machineId}`, g.machine.machineName, g.bots, true))}
+      {groups}
       <SidebarRooms />
       {all.length === 0 && st.status && (
         <div className="side-empty">
@@ -289,6 +298,7 @@ export function BotPage({ botKey, native, settings = false }: { botKey: string; 
   const login = coding && b.state.fix === "claudeLogin";
   const hasBoard = boardRows.length > 0;
   const boardShown = hasBoard && (wide ? boardPref : boardPeek);
+  const board = useLeaving(boardShown ? (wide ? "beside" : "over") : null);
   return (
     <div ref={pageRef} className="bot-page" role="region" aria-label={b.name}>
       <header className="bot-head drag">
@@ -332,8 +342,8 @@ export function BotPage({ botKey, native, settings = false }: { botKey: string; 
       )}
       <div className="bot-body">
         {coding && native ? <OwnSession b={b} m={m!} id={native} /> : coding ? <Conversations b={b} m={m!} /> : <DirectChat b={b} />}
-        {boardShown && !wide && <div className="bot-board-scrim" onClick={() => setBoardPeek(false)} />}
-        {boardShown && <TaskBoard rows={boardRows} over={!wide} />}
+        {board.shown === "over" && <div className={`bot-board-scrim ${board.leaving ? "leaving" : ""}`} onClick={() => setBoardPeek(false)} />}
+        {board.shown && <TaskBoard rows={boardRows} over={board.shown === "over"} leaving={board.leaving} />}
       </div>
     </div>
   );
@@ -345,7 +355,7 @@ export function BotPage({ botKey, native, settings = false }: { botKey: string; 
  * The rows are the work handed out (useTaskRows, TaskItem.tsx) narrowed to this bot's sessions as the roster counts
  * them, so it says of a task what the roster says (工单 #102).
  */
-function TaskBoard({ rows, over = false }: { rows: ReturnType<typeof useTaskRows>; over?: boolean }) {
+function TaskBoard({ rows, over = false, leaving = false }: { rows: ReturnType<typeof useTaskRows>; over?: boolean; leaving?: boolean }) {
   const { t } = useTranslation("common");
   const now = useNow(5_000);
   const groups = [
@@ -356,7 +366,7 @@ function TaskBoard({ rows, over = false }: { rows: ReturnType<typeof useTaskRows
   // Nothing on it: no column of two sentences (工单 #140 P26: 320 × 919 for "none yet").
   if (groups.length === 0) return null;
   return (
-    <aside className={`bot-bench bot-board ${over ? "over" : ""}`} aria-label={t("bots.board.title")}>
+    <aside className={`bot-bench bot-board ${over ? "over" : ""} ${leaving ? "leaving" : ""}`} inert={leaving} aria-label={t("bots.board.title")}>
       <div className="bot-sec-h">{t("bots.board.title")}</div>
       {groups.map((g) => (
         <section key={g.id} aria-label={t(`bots.board.${g.id}`)}>
@@ -455,9 +465,9 @@ function useConvList() {
 }
 
 /**
- * A coding agent's conversations (工单 #67) and the box to write to it (工单 #66): which one the next message goes on in
- * (its title and when it started, rule 3), a button for a new one (rule 2), every one to go back to (rule 5), the
- * archived ones apart (rule 6), and the work others handed it.
+ * A coding agent's conversations (工单 #67) and the box to write to it (工单 #66): one list, the one the next message
+ * goes on in first and lit (rule 3), a click opening any; on its heading every one to go back to (rule 5), the archived
+ * ones apart (rule 6), the work others handed it, and a button for a new one (rule 2).
  */
 function Conversations({ b, m }: { b: Bot; m: Machine }) {
   const st = useStore();
@@ -509,8 +519,6 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
   useEffect(() => {
     if (!listOpen) setListNote(null);
   }, [listOpen]);
-  // Every one, as the hint under the stream breaks it down (未归档 · 已归档 · 其它).
-  const totalConvs = convs.open.length + convs.archived.length + convs.others.length;
   // 全部对话's count, those not archived (工单 #221): the archived count under their own 已归档 (N), not in this.
   const listedConvs = convs.open.length + convs.others.length;
   const stuck = current ? stuckWhy(current, st.projects, m) : undefined;
@@ -671,7 +679,7 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
     const isCur = s.sessionId === current?.sessionId;
     const why = stuckWhy(s, st.projects, m);
     return (
-      <div key={s.sessionId} className={`conv-row ${isCur ? "cur" : ""}`} role="listitem" aria-current={isCur || undefined}>
+      <div key={s.sessionId} data-row={s.sessionId} className={`conv-row ${isCur ? "cur" : ""}`} role="listitem" aria-current={isCur || undefined}>
         <button className="conv-main" onClick={() => (choose(s.sessionId), closeList())} title={t("conv.goOnTip")}>
           <StatusDot s={s} />
           <span className="conv-t">
@@ -691,7 +699,7 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
   // One another agent handed it (工单 #312): opened by a click, and archived, brought back or deleted as the owner's own
   // are — the machine lets the owner, whoever started it.
   const handedRow = (s: Session, archived = false) => (
-    <div key={s.sessionId} className="conv-row" role="listitem">
+    <div key={s.sessionId} data-row={s.sessionId} className="conv-row" role="listitem">
       <WorkRow s={s} />
       {rowActs(s, archived)}
     </div>
@@ -702,37 +710,65 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
       {n.text}
     </div>
   );
-  const curArchived = current?.status === SessionStatus.ARCHIVED;
-  const curLive = !!current && (isActive(current) || current.status === SessionStatus.WAITING_INPUT);
-  const curPrefixKey = curArchived ? "conv.archivedIs" : curLive ? "conv.currentIs" : "conv.selectedIs";
-  const countDetail = [
-    convs.open.length > 0 ? t("conv.partOpen", { count: convs.open.length }) : "",
-    convs.archived.length > 0 ? t("conv.partArchived", { count: convs.archived.length }) : "",
-    convs.others.length > 0 ? t("conv.partOthers", { count: convs.others.length }) : "",
-  ].filter(Boolean).join(" · ");
-  // The archived stay apart in their group, folded (工单 #66/#67 rule 6); the count under the card says how many
-  // there are of each (#135 P33), so the list need not unfold to match it.
+  useRowMotion(flyoutRef, flyout.shown ? [...convs.open, showArchived && convs.archived, "g", showOthers && convs.others, "g", showOthersArchived && convs.othersArchived].flat().map((s) => (typeof s === "object" ? s.sessionId : s)).join() : "");
   const toggleList = () => setListOpen((v) => !v);
-  const recentOthers = current ? convs.open.filter((s) => s.sessionId !== current.sessionId).slice(0, 3) : convs.open.slice(0, 3);
-  const shownCount = (current ? 1 : 0) + recentOthers.length;
+  const recentOthers = convs.open.filter((s) => s.sessionId !== current?.sessionId).slice(0, 3);
   const excerpt = current?.progress?.lastMessageExcerpt?.trim() ?? "";
+  // The ⋯ of a row in the page's list: what is done with it besides opening it.
+  const [rowMenu, setRowMenu] = useState<{ s: Session; anchor: HTMLElement; keyboard: boolean } | null>(null);
+  const closeRowMenu = useCallback(() => setRowMenu(null), []);
+  const rowMenuItems = (s: Session): MenuEntry[] => {
+    const archived = s.status === SessionStatus.ARCHIVED;
+    return [
+      { id: "open", label: t("conv.open"), icon: "expand", run: () => st.select(s.sessionId) },
+      ...(s.sessionId === current?.sessionId ? [] : [{ id: "go", label: t("conv.goOn"), icon: "reply", run: () => (choose(s.sessionId), setState({ kind: "idle" })) }]),
+      { id: "archive", label: t(archived ? "conv.unarchive" : "conv.archive"), icon: archived ? "unarchive" : "archive", run: () => void archive(s, !archived) },
+    ];
+  };
+  const listRef = useRef<HTMLDivElement>(null);
+  useRowMotion(listRef, [current?.sessionId ?? "new", ...recentOthers.map((s) => s.sessionId)].join());
+  const listRow = (s: Session) => {
+    const isCur = s === current;
+    const why = stuckWhy(s, st.projects, m);
+    const project = st.projects.find((p) => p.machineId === s.machineId && p.projectId === s.projectId);
+    return (
+      <div key={s.sessionId} data-row={s.sessionId} className={`conv-row ${isCur ? "cur" : ""}`} role="listitem" aria-current={isCur || undefined}>
+        <button className="conv-main" onClick={() => st.select(s.sessionId)} title={`${t("conv.open")} · ${t("conv.startedAt", { when: listTime(new Date(Number(s.createdAt?.seconds ?? 0n) * 1000), now) })}`}>
+          <StatusDot s={s} />
+          <span className="conv-t">
+            <b>{displayTitle(s)}</b>
+            <span>
+              <StateText s={s} />
+              {s.projectId && <> · {project ? projectTitle(project) : s.projectId}</>} · {listTime(updatedDate(s), now)}
+              {why && why !== "archived" && <em className="conv-stuck"> · {t("conv.readOnly")}</em>}
+            </span>
+            {isCur && excerpt && <span className="conv-excerpt">{excerpt}</span>}
+          </span>
+          {/* Where the next message goes, only while it goes there: other choices start a new one, said over the box. */}
+          {isCur && <span className="conv-badge">{t(!fresh && (!stuck || stuck === "archived") ? "conv.nextHere" : "conv.current")}</span>}
+        </button>
+        <button
+          className={`tb ${rowMenu?.s.sessionId === s.sessionId ? "on" : ""}`}
+          title={t("conv.more")}
+          aria-label={t("conv.more")}
+          aria-haspopup="menu"
+          aria-expanded={rowMenu?.s.sessionId === s.sessionId}
+          onClick={(e) => setRowMenu(rowMenu?.s.sessionId === s.sessionId ? null : { s, anchor: e.currentTarget, keyboard: e.detail === 0 })}
+        >
+          <Icon name="more" />
+        </button>
+      </div>
+    );
+  };
   return (
     <main className="bot-main">
-      {/* 对话条（DESIGN-107 §0.5c #4A / #135 P03/P04/P33）：前缀与当前会话真实状态一致，计数与列表口径对齐 */}
+      {/* The list's heading (对话条, DESIGN-107 §0.5c #4A): every conversation, and a new one. */}
       <div className="conv-bar-wrap">
-        <div className="conv-head" role="status">
-          {current ? (
-            <>
-              <span className="conv-head-k">{t(curPrefixKey)}</span>
-              <button className="link conv-head-t" onClick={() => st.select(current.sessionId)}>{displayTitle(current)}</button>
-              <span className="muted">{t("conv.startedAt", { when: listTime(new Date(Number(current.createdAt?.seconds ?? 0n) * 1000), now) })}</span>
-            </>
-          ) : (
-            <span className="conv-head-k">{t(convs.open.length || convs.archived.length ? "conv.nextIsNew" : "conv.firstIsNew")}</span>
-          )}
+        <div className="conv-head">
+          <h2 className="conv-h">{t("conv.list")}</h2>
           <button
             ref={allBtnRef}
-            className={`btn sm conv-all-btn ${listOpen ? "primary" : ""}`}
+            className={`link conv-all-btn ${listOpen ? "on" : ""}`}
             aria-expanded={listOpen}
             aria-haspopup="dialog"
             onClick={toggleList}
@@ -757,7 +793,7 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
               {convs.open.length === 0 && convs.archived.length === 0 && <div className="bot-empty">{t("bots.noWork", { name: b.name })}</div>}
               {convs.open.map((s) => row(s))}
               {convs.archived.length > 0 && (
-                <button className="conv-group" aria-expanded={showArchived} onClick={() => setShowArchived(!showArchived)}>
+                <button data-row="g:archived" className="conv-group" aria-expanded={showArchived} onClick={() => setShowArchived(!showArchived)}>
                   {t("conv.archivedGroup", { count: convs.archived.length })}
                   <Icon name="caret" className={`sm ${showArchived ? "" : "shut"}`} />
                 </button>
@@ -765,14 +801,14 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
               {showArchived && convs.archived.map((s) => row(s, true))}
               {listNote && !listNote.handed && noteLine(listNote)}
               {(convs.others.length > 0 || convs.othersArchived.length > 0) && (
-                <button className="conv-group" aria-expanded={showOthers} onClick={() => setShowOthers(!showOthers)}>
+                <button data-row="g:others" className="conv-group" aria-expanded={showOthers} onClick={() => setShowOthers(!showOthers)}>
                   {t("conv.othersGroup", { count: convs.others.length })}
                   <Icon name="caret" className={`sm ${showOthers ? "" : "shut"}`} />
                 </button>
               )}
               {showOthers && convs.others.map((s) => handedRow(s))}
               {showOthers && convs.othersArchived.length > 0 && (
-                <button className="conv-group" aria-expanded={showOthersArchived} onClick={() => setShowOthersArchived(!showOthersArchived)}>
+                <button data-row="g:othersArchived" className="conv-group" aria-expanded={showOthersArchived} onClick={() => setShowOthersArchived(!showOthersArchived)}>
                   {t("conv.othersArchivedGroup", { count: convs.othersArchived.length })}
                   <Icon name="caret" className={`sm ${showOthersArchived ? "" : "shut"}`} />
                 </button>
@@ -785,54 +821,20 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
         )}
       </div>
       {b.agent === "antigravity" && <AgySearchBox b={b} onPicked={() => setListOpen(false)} />}
-      <div className="bot-stream" role="list" aria-label={t("conv.list")}>
-        {current ? (
-          <>
-            <div className="conv-current-card" role="listitem" aria-current="true">
-              <div className="conv-current-top">
-                <StatusDot s={current} />
-                <b>{displayTitle(current)}</b>
-                {!curArchived && <span className="conv-badge">{t("conv.current")}</span>}
-              </div>
-              <div className="conv-current-meta">
-                <span><StateText s={current} /></span>
-                <span>· {listTime(updatedDate(current), now)}</span>
-                {current.projectId && <span>· {current.projectId}</span>}
-                {stuck && stuck !== "archived" && <em className="conv-stuck">· {t("conv.readOnly")}</em>}
-              </div>
-              {excerpt && <p className="conv-current-excerpt">{excerpt}</p>}
-              <div className="conv-current-acts">
-                <button className="btn sm primary" onClick={() => st.select(current.sessionId)}>
-                  <Icon name="expand" className="sm" />
-                  {t("conv.open")}
-                </button>
-                {/* Unarchiving is where the owner meets it, under the composer (工单 #137 P13): not here too. */}
-                {!curArchived && (
-                  <button className="btn sm" onClick={() => void archive(current, true)}>
-                    {t("conv.archive")}
-                  </button>
-                )}
-              </div>
+      <div className="bot-stream">
+        <div className="conv-list" role="list" aria-label={t("conv.list")} ref={listRef}>
+          {current ? listRow(current) : (
+            <div key="new" data-row="new" className="conv-row cur conv-next" role="listitem" aria-current="true">
+              <span className="conv-main">
+                <Icon name="plus" className="sm" />
+                <b role="status">{t(convs.open.length || convs.archived.length ? "conv.nextIsNew" : "conv.firstIsNew")}</b>
+              </span>
             </div>
-            {recentOthers.length > 0 && (
-              <div className="conv-recent">
-                <div className="conv-recent-h">{t("conv.recentSwitch")}</div>
-                {recentOthers.map((s) => row(s))}
-              </div>
-            )}
-            {totalConvs > 1 && countDetail && (
-              <div className="conv-count-hint">{t("conv.countHint", { shown: shownCount, total: totalConvs, detail: countDetail })}</div>
-            )}
-          </>
-        ) : recentOthers.length > 0 ? (
-          <div className="conv-recent">
-            <div className="conv-recent-h">{t("conv.recentSwitch")}</div>
-            {recentOthers.map((s) => row(s))}
-            {totalConvs > 1 && countDetail && (
-              <div className="conv-count-hint">{t("conv.countHint", { shown: shownCount, total: totalConvs, detail: countDetail })}</div>
-            )}
-          </div>
-        ) : null /* No conversation yet: the line above says so, once (工单 #193); its other work is in the list. */}
+          )}
+          {recentOthers.map(listRow)}
+        </div>
+        {current && <p className="conv-tip">{t("conv.tip")}</p>}
+        {rowMenu && <PopMenu label={t("conv.more")} items={rowMenuItems(rowMenu.s)} anchor={rowMenu.anchor} keyboard={rowMenu.keyboard} align="right" onClose={closeRowMenu} />}
       </div>
       <Composer
         value={text}
@@ -1171,11 +1173,12 @@ function DirectChat({ b }: { b: Bot }) {
     });
   };
   const activeArchived = !!activeRoom && (directRooms.find((r) => r.roomId === activeRoom.roomId)?.archived ?? activeRoom.archived);
+  useRowMotion(flyoutRef, flyout.shown ? [...openRooms.map((r) => r.roomId), "g", ...(showArchived ? archivedRooms.map((r) => r.roomId) : [])].join() : "");
   const roomRow = (r: Room) => {
     const isCur = r.roomId === activeRoom?.roomId;
     const title = convTitle(r);
     return (
-      <div key={r.roomId} className={`conv-row ${isCur ? "cur" : ""}`} role="listitem" aria-current={isCur || undefined}>
+      <div key={r.roomId} data-row={r.roomId} className={`conv-row ${isCur ? "cur" : ""}`} role="listitem" aria-current={isCur || undefined}>
         <button className="conv-main" onClick={() => pick(r)} title={t("conv.goOnTip")}>
           <span className="conv-t">
             <b>{title}</b>
@@ -1251,7 +1254,7 @@ function DirectChat({ b }: { b: Bot }) {
             <div role="list" aria-label={t("conv.list")}>
               {openRooms.map(roomRow)}
               {archivedRooms.length > 0 && (
-                <button className="conv-group" aria-expanded={showArchived} onClick={() => setShowArchived(!showArchived)}>
+                <button data-row="g:archived" className="conv-group" aria-expanded={showArchived} onClick={() => setShowArchived(!showArchived)}>
                   {t("conv.archivedGroup", { count: archivedRooms.length })}
                   <Icon name="caret" className={`sm ${showArchived ? "" : "shut"}`} />
                 </button>
@@ -1284,7 +1287,7 @@ function DirectChat({ b }: { b: Bot }) {
         )}
         {activeRoom && <RoomTimeline room={activeRoom} msgs={msgs} resend={(m) => void resend(m)} remove={removeMsg} />}
       </div>
-      <p className="bot-mode-note">{t(light ? "rooms.lightHint" : "rooms.taskModeHint")}</p>
+      <p key={light ? "light" : "task"} className="bot-mode-note">{t(light ? "rooms.lightHint" : "rooms.taskModeHint")}</p>
       <Composer value={text} onChange={setText} onSend={() => void send()} placeholder={t("composer.placeholder", { name: b.name })} state={state} disabled={!room || !!cant} why={why} />
     </main>
   );

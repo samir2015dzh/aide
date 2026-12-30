@@ -447,7 +447,36 @@ account, not a machine: what it asked for counts under the coding agent that
 did it and the machine that ran it. The Android app's Home tab has the same
 card (`ui/Usage.kt`, `model/Usage.kt`).
 
-### 13.6 Tests
+### 13.6 A coding agent's page and a room's page
+
+Both say each thing once (the owner's clean-up, 2026-12-30).
+
+**A coding agent's page.** One list of conversations: the one the next
+message goes on in first, tinted, with "Next message goes here", then up to
+three other open ones. A click opens a conversation; its ⋯ has open, go on
+in this one, and archive. The heading has All Conversations (the flyout:
+every one, the archived and the handed-over ones apart; a click there goes
+on in that one) and New Conversation. With nothing to go on in, the first
+row says that the next message starts a new conversation.
+
+**A room's page.** The head is one row: the name, the members by name
+(pressed, each one's state and the way to its page), a run's state while
+there is one, with pause, stop, resume and reveal while they apply, one
+button for how the room runs, and ⋯ (new chat, new topic, rename, stop,
+webhooks, delete). The button's panel has the six ways, each with what it
+does, and the chosen one's own options (the round limit and the speaking
+order, or the default speaker). Topics take a row from the second one on.
+In the box, "@" (typed, or its button) lists the members not named yet; one
+taken is a chip. With no chip, a member whose name the words carry after an
+"@" is named (`roomNames.ts`). The placeholder says who will be woken; when
+no one will, a line over the box says so.
+
+**Motion** (`bots/rowMotion.ts`, `bots.css`): panels grow out of their
+button and go back; rows glide to their new places when a group folds, a
+bot is pinned or the current conversation changes; a new message rises into
+place. Only transform and opacity move, and nothing does with motion off.
+
+### 13.7 Tests
 
 - Units: `alwaysActive` and `quickChoice` in `@aide/core`;
   the layouts (`layout.test.ts`); the start page (`start.test.ts`).
@@ -456,7 +485,7 @@ card (`ui/Usage.kt`, `model/Usage.kt`).
   (places, marks, hiding the sidebar), `sessionlist.spec.ts`,
   `overview.spec.ts`, `onboarding.spec.ts` (the empty states).
 
-### 13.7 A message's files and diagrams (工单 #143)
+### 13.8 A message's files and diagrams (工单 #143)
 
 Taken from upstream after a diff-level review (the handover's delivery
 record has the assessment of each):

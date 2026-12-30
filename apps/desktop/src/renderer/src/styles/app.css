@@ -391,7 +391,7 @@ html[data-platform=win] .win-titlebar{padding-right:calc(var(--caption) + 8px)}
 .runbar{display:flex;align-items:center;gap:10px;min-height:40px;padding:4px 4px 4px 14px;border-radius:var(--radius-pill);background:var(--surface-flyout);box-shadow:inset 0 0 0 1px var(--sep);font-size:var(--text-caption);color:var(--l2)}
 .runbar-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 html.blurred .ctitle h2,html.blurred .set-top h1,html.blurred .update-title{color:var(--l2)}
-html.blurred :is(.nav-i.sel,.bot-row.sel,.srow.sel,.sesslist-row.cur,.conv-current-card)::before{background:var(--color-border-strong)}
+html.blurred :is(.nav-i.sel,.bot-row.sel,.srow.sel,.sesslist-row.cur,.conv-list .conv-row.cur)::before{background:var(--color-border-strong)}
 html.blurred .nav-i.sel .ic{color:var(--l2)}
 .cscroll{flex:1;overflow-y:auto;min-height:0}
 /* overview */

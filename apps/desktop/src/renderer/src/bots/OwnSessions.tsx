@@ -119,7 +119,7 @@ export function OwnSessions({ b, m }: { b: Bot; m: Machine }) {
     </div>
   );
   return (
-    <section className="own" aria-label={t("own.title")}>
+    <section data-row="own" className="own" aria-label={t("own.title")}>
       <button className="conv-group" aria-expanded={shown} onClick={() => st.set({ collapsed: shown ? [...st.collapsed, key] : st.collapsed.filter((c) => c !== key) })}>
         {t("own.title")}
         {reader && own && <span className="muted">{open_.length}</span>}
