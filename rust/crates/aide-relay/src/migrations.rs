@@ -125,25 +125,13 @@ ALTER TABLE machine_certs ADD COLUMN name TEXT NOT NULL DEFAULT '';
 
 #[cfg(test)]
 mod tests {
-    /// The Go migrations, word for word: a Go one added here must be added
-    /// to both, in order.
+    /// The migrations Go's relay released, word for word: a database made by
+    /// one of its versions goes on from there. New ones only come after them.
     #[test]
     fn same_as_go() {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../pkg/relay/store.go");
-        let src = std::fs::read_to_string(path).unwrap();
-        let start = src.find("var migrations = []string{").unwrap() + "var migrations = []string{".len();
-        let mut go = Vec::new();
-        let mut rest = &src[start..];
-        loop {
-            let tick = rest.find('`').unwrap();
-            let close = rest.find('}').unwrap();
-            if close < tick && rest[..close].trim_matches(|c: char| c == ',' || c.is_whitespace()).is_empty() {
-                break;
-            }
-            let end = tick + 1 + rest[tick + 1..].find('`').unwrap();
-            go.push(&rest[tick + 1..end]);
-            rest = &rest[end + 1..];
-        }
-        assert_eq!(go, super::MIGRATIONS);
+        use sha2::{Digest, Sha256};
+        let sum = Sha256::digest(super::MIGRATIONS[..12].join(";"));
+        let sum: String = sum.iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(sum, "94b3008bb1a6bd3f02afd7897dbb4a3889fcd159f64f6e9f31561a95d595d532");
     }
 }

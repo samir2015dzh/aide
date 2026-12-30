@@ -42,6 +42,12 @@ sha2 = "0.10"
 subtle = "2"
 
 [dev-dependencies]
+aide-cli = { path = "../aide-cli" }
+aide-fakes = { path = "../aide-fakes" }
+aide-machine = { path = "../aide-machine" }
+aide-provider = { path = "../aide-provider", features = ["fake"] }
+connectrpc = { workspace = true, features = ["client"] }
+flate2 = "1"
 serde_json.workspace = true
 regex = "1.13.2"
 tempfile = "3.27.0"
