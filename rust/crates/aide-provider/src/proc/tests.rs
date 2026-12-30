@@ -142,11 +142,24 @@ mod unix {
         let started = std::time::Instant::now();
         let args = s(&["-c", "echo started; sleep 30"]);
         let until = tokio::time::sleep(Duration::from_millis(500));
-        let (o, ended) = run_command_until("sh", &args, dir_s, None, until).await;
+        let (o, ended) = run_command_until("sh", &args, dir_s, None, Keep::All, until).await;
         assert!(ended && o.stdout == b"started\n", "{o:?}");
         assert!(o.result.is_err() && started.elapsed() < Duration::from_secs(10));
-        let (o, ended) = run_command_until("sh", &s(&["-c", "echo done"]), dir_s, None, std::future::pending()).await;
+        let never = std::future::pending();
+        let (o, ended) = run_command_until("sh", &s(&["-c", "echo done"]), dir_s, None, Keep::All, never).await;
         assert!(!ended && o.stdout == b"done\n" && o.result.is_ok(), "{o:?}");
+    }
+
+    // A command that prints more than is kept runs to its end, and only
+    // that much of it is held.
+    #[tokio::test]
+    async fn run_command_keeps_only_so_much() {
+        let args = s(&["-c", "echo first; head -c 20000000 /dev/zero; echo last; echo err >&2"]);
+        for (keep, want) in [(Keep::First(6), "first\n"), (Keep::Last(5), "last\n")] {
+            let (o, _) = run_command_until("sh", &args, "", None, keep, std::future::pending()).await;
+            assert!(o.result.is_ok() && o.stdout == want.as_bytes(), "{want:?}: {:?}", o.result);
+            assert!(o.stdout.capacity() < 1 << 20 && o.stderr.starts_with(b"err"), "{want:?}: {}", o.stdout.capacity());
+        }
     }
 
     #[tokio::test]
@@ -160,7 +173,8 @@ mod unix {
                     match h {
                         Some(h) => {
                             let ended = AtomicBool::new(false);
-                            run_spawned(h, bin, &args, &dir, env.as_deref(), std::future::pending(), &ended).await
+                            run_spawned(h, bin, &args, &dir, env.as_deref(), Keep::All, std::future::pending(), &ended)
+                                .await
                         }
                         None => run_command(bin, &args, &dir, env.as_deref()).await,
                     }
@@ -476,7 +490,7 @@ mod unix {
         let started = Instant::now();
         let r = tokio::time::timeout(
             DRAIN_GRACE + Duration::from_secs(10),
-            drain(Box::new(out), Box::new(errp), wait_pid(pid)),
+            drain(Box::new(out), Box::new(errp), Keep::All, wait_pid(pid)),
         )
         .await;
         // SAFETY: kill(2) of the group the test made (the sleep).

@@ -105,7 +105,7 @@ pub use probe::{Problem, app_without_cli, exists, probe, probe_env, search_path}
 #[cfg(unix)]
 pub use proc::use_spawn_helpers;
 pub use proc::{
-    Diagnosis, KEPT_OUTPUT, MAX_LINE, Proc, RunOutput, SpawnMode, dedup_env, keep_output, kill_group, look_path,
+    Diagnosis, KEPT_OUTPUT, Keep, MAX_LINE, Proc, RunOutput, SpawnMode, dedup_env, keep_output, kill_group, look_path,
     run_command, run_command_until, truncate,
 };
 pub use runningapp::running_app;

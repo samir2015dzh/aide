@@ -383,7 +383,9 @@ pub(crate) async fn version_within(path: &Path, limit: Duration) -> Result<Strin
     let mut tries = 0;
     loop {
         let until = tokio::time::sleep(limit);
-        let (out, ended) = aide_provider::run_command_until(&bin, &["version".to_string()], "", None, until).await;
+        let args = ["version".to_string()];
+        let keep = aide_provider::Keep::All;
+        let (out, ended) = aide_provider::run_command_until(&bin, &args, "", None, keep, until).await;
         return match out.result {
             _ if ended => Err("it did not end in time".into()),
             Ok(()) => Ok(String::from_utf8_lossy(&out.stdout).trim().to_string()),
