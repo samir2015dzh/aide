@@ -26,9 +26,12 @@ pub mod antigravity_models;
 pub mod antigravitycheck;
 pub mod antigravityinstall;
 pub mod applogin;
+pub mod apppreview;
 #[cfg(unix)]
 pub mod attention;
 pub mod auth;
+pub mod automations;
+pub mod background276;
 pub mod batche;
 #[cfg(unix)]
 pub mod batchj_login;
@@ -87,7 +90,9 @@ pub mod output;
 pub mod outputs;
 pub mod owner239;
 pub mod ownersession;
+pub mod personas;
 pub mod pinned_295;
+pub mod ports;
 pub mod profiles;
 pub mod projectagents;
 pub mod projectmerge298;
@@ -97,6 +102,7 @@ pub mod push_281;
 pub mod question;
 pub mod quota293;
 pub mod quotawarm278;
+pub mod ratelimit;
 pub mod receipts277;
 pub mod relay239;
 #[cfg(unix)]
@@ -109,6 +115,7 @@ pub mod remotesetup;
 pub mod replica;
 pub mod repo;
 pub mod restart_queued;
+pub mod retryinterrupt;
 pub mod revoke;
 pub mod rollback;
 pub mod rooms_159;
@@ -121,12 +128,16 @@ pub mod shadow_and_chat;
 pub mod share295_296;
 pub mod slowstart;
 pub mod stall;
+pub mod startdefaults;
 pub mod steer302;
 pub mod steererror;
 #[cfg(unix)]
 pub mod stuckwrite;
 pub mod survey;
+pub mod title;
+pub mod titles292;
 pub mod unfinished_306;
+pub mod unseen_285;
 pub mod upgrade;
 pub mod weaknet;
 #[cfg(unix)]
