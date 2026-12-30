@@ -29,5 +29,11 @@ export function assistantSteps(kind: string, state: MCPState): { steps: string[]
   return { steps: [`steps.${kind}`, "mcp2", "mcp3"], copy: true, note: null };
 }
 
+/**
+ * What 技术要求 opens on: the steps' full wording, with the rules of what counts as connected. The message an assistant
+ * is sent (common personal.connectMessage) carries them too; one connected by its MCP address is sent none.
+ */
+export const assistantRules = (kind: string): string[] => (byMCP.has(kind) ? ["mcp3Full"] : ["cli1Full", "cli2Full", "cli3Full"]);
+
 /** The app an MCP assistant is added in, as its steps name it. */
 export const mcpApp: Record<string, string> = { claude: "Claude Desktop", chatgpt: "ChatGPT" };

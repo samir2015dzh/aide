@@ -20,5 +20,6 @@ import "./firstrun/firstrun.css";
 import "./sheets/sheets.css";
 import "./settings/settings.css";
 import "./tray.css";
+import "./fold.css";
 import "./styles.css";
 import "./motion.css";

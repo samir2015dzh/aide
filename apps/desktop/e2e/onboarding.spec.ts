@@ -355,7 +355,7 @@ test("a new server's first assistant: it logs in with the account itself, shows 
   await snap(page, "first-08-connect");
   const muse = agentLogin(server, "Muse");
   await expect(page.getByText("Muse 已连接")).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText("它现在可以在你所有机器的项目里开始任务", { exact: false })).toBeVisible();
+  await expect(page.getByText("给它发一条消息试试，收到回复才算接通。")).toBeVisible();
   await expect(page.getByRole("radiogroup", { name: "选择助手" })).toBeHidden();
   expect(await muse.exit, muse.output()).toBe(0);
   // What it may use: every machine, project and coding agent, until signed out.

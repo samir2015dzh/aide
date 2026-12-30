@@ -162,11 +162,10 @@
     "usage5h": "5h",
     "usageWeek": "Week",
     "usageDay": "Day",
-    "usageNone": "Plan usage not read yet",
-    "usageNoneDetail": "Plan usage not read ({{detail}})",
+    "usageNone": "Usage not read",
     "usageReadAt": "read {{when}}",
     "usageLastRead": "last reading, {{when}}",
-    "usageRefreshFailed": "refresh failed: {{detail}}",
+    "usageRefreshFailed": "refresh failed",
     "usageRefresh": "Refresh",
     "usageRefreshing": "Refreshing…",
     "autoAllowHead": "Scoped read-only auto-allow (ACP workspace-write):",
@@ -260,7 +259,8 @@
       "acp_update": "An update during a task",
       "none": "Unknown",
       "other": "Other"
-    }
+    },
+    "usageWhy": "Why…"
   },
   "erased": {
     "done": "Aide erased everything",

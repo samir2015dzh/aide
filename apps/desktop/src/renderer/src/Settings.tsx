@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { dateOf } from "@aide/core";
 import { type Tab } from "./ConnectGuide";
@@ -64,6 +64,11 @@ function Settings() {
   const title = (p: Page) => (only && p === "machines" ? t("pages.machinesOnly") : only && p === "account" ? t("pages.accountOnly") : t(`pages.${p}`));
   const label = title(page);
   const open = (p: Page, it = "") => (setPage(p), setItem(it));
+  // Where what is shown comes from: an item from the right, back out of it from the left, another page from its side of
+  // the sidebar's list.
+  const from = useRef({ page, item, way: "" });
+  if (from.current.page !== page) from.current = { page, item, way: shown.findIndex((p) => p.id === page) > shown.findIndex((p) => p.id === from.current.page) ? "from-below" : "from-above" };
+  else if (from.current.item !== item) from.current = { page, item, way: item.length > from.current.item.length ? "step-on" : "step-back" };
   // An item within an item ("<machine>/<agent>") goes back to the one it is in;
   // a machine only's page is its machine already.
   const up = item.includes("/") && !only ? item.slice(0, item.lastIndexOf("/")) : "";
@@ -125,14 +130,14 @@ function Settings() {
       <main className="set-main" aria-label={label}>
         <div className="set-top drag">
           {item && (
-            <button className="set-back" title={backTo} aria-label={backTo} onClick={() => setItem(up)}>
+            <button className="set-back step-on" title={backTo} aria-label={backTo} onClick={() => setItem(up)}>
               <Icon name="chevR" />
             </button>
           )}
-          <h1>{label}</h1>
+          <h1 key={label} className="swap">{label}</h1>
         </div>
         <div className="set-body">
-          <div key={`${page}:${item}`} className="page-stage">
+          <div key={`${page}:${item}`} className={`page-stage ${from.current.way}`}>
             {page === "general" && <General open={item} />}
             {page === "connect" && <Connect key={item} line={connectLine(item)} />}
             {page === "grants" && <Grants open={item} select={setItem} />}

@@ -15,6 +15,7 @@ import { freshModels, useRecheckAgents } from "./agents";
 import { autoResumedAt, pauseOf, usageResetAt } from "./agentPause";
 import { local } from "./api";
 import { ClaudeLogin, claudeLoginWaiting, ConnPartsLine, ConnRowView, SignedInAccount } from "./Connections";
+import { More, Unfold } from "./Fold";
 import { presenceDot } from "./presence";
 import { signsInFromAide } from "./relogin";
 import { Icon } from "./icons";
@@ -199,12 +200,13 @@ export function AgentList({ m, agents, unknown, onOpen, connections }: { m: Mach
                       </span>
                     )}
                     <PausedTag a={a} />
-                    {/* The account it is signed in to, or that it names none (工单 #238). */}
-                    {signsInFromAide(a) && (a.loggedIn || a.loginUnconfirmed) && <span className={a.signedInAs ? "mono" : "muted"}>{a.signedInAs || t("prepare.accountUnsaid")}</span>}
+                    {/* The account it is signed in to, or that it names none (工单 #238), and its usage: with several
+                        accounts each is on its own line below (工单 #294), the one in use among them, so not here too. */}
+                    {!several(a) && signsInFromAide(a) && (a.loggedIn || a.loginUnconfirmed) && <span className={a.signedInAs ? "mono" : "muted"}>{a.signedInAs || t("prepare.accountUnsaid")}</span>}
                     <span>{projectsFor(projects, a.name).length > 0 ? t("prepare.projects", { count: projectsFor(projects, a.name).length }) : t("prepare.noProjects")}</span>
                     {set && <span>{set}</span>}
                     {/* Claude Code's reading (#86), and Codex's once a check asked it (#143): whichever the machine sends. */}
-                    {usageText(a, t) && <span className="mono ag-usage">{usageText(a, t)}</span>}
+                    {!several(a) && usageText(a, t) && <span className="mono ag-usage" title={usageWhy(a) || undefined}>{usageText(a, t)}</span>}
                   </span>
                   {/* Which program was found and answered: what tells an installed agent from one uninstalled elsewhere. */}
                   {a.binary && (
@@ -305,7 +307,9 @@ export function AgentList({ m, agents, unknown, onOpen, connections }: { m: Mach
               );
             })}
           </div>
-          {missingOpen && missing.includes(missingOpen) && <MissingPanel key={missingOpen} m={m} name={missingOpen} recheck={recheck} onClose={() => setMissingOpen(undefined)} />}
+          <Unfold show={!!missingOpen && missing.includes(missingOpen)}>
+            {missingOpen && <MissingPanel key={missingOpen} m={m} name={missingOpen} recheck={recheck} onClose={() => setMissingOpen(undefined)} />}
+          </Unfold>
         </>
       )}
     </>
@@ -449,12 +453,32 @@ export function usageGroup(label: string): string {
     .trim();
 }
 
+/** Why its usage could not be read, or read again, as its source said it (often its own English); "" when it was, or nothing was said. */
+export function usageWhy(a: Pick<AgentStatus, "usage">): string {
+  const u = a.usage;
+  if (!u) return "";
+  return (u.windows.length === 0 ? !!u.unavailable : u.stale || u.unavailable === "failed") ? u.detail : "";
+}
+
+/** The usage in one line (usageText), the raw reason of one not read behind 原因…. */
+export function UsageLine({ a, now }: { a: Pick<AgentStatus, "usage">; now?: Date }) {
+  const { t } = useTranslation("firstrun");
+  const text = <span className="mono">{usageText(a, t, now)}</span>;
+  const why = usageWhy(a);
+  if (!why) return text;
+  return (
+    <More line={text} label={t("prepare.usageWhy")}>
+      <p className="mono sel-text">{why}</p>
+    </More>
+  );
+}
+
+/** Its usage in one short line; what kept it from being read is usageWhy's. */
 export function usageText(a: Pick<AgentStatus, "usage">, t: T, now = new Date()): string {
   const u = a.usage;
   if (!u) return "";
   if (u.windows.length === 0) {
-    if (!u.unavailable) return "";
-    return u.detail ? t("prepare.usageNoneDetail", { detail: u.detail }) : t("prepare.usageNone");
+    return u.unavailable ? t("prepare.usageNone") : "";
   }
   const label = (k: string) =>
     k === "five_hour" ? t("prepare.usage5h") : k === "seven_day" ? t("prepare.usageWeek") : k === "window_1440m" ? t("prepare.usageDay") : k.replace("seven_day_", "7d ");
@@ -463,7 +487,7 @@ export function usageText(a: Pick<AgentStatus, "usage">, t: T, now = new Date())
   const at = u.fetchedAt ? new Date(Number(u.fetchedAt.seconds) * 1000) : undefined;
   const when = at ? agoText(at, now) : "";
   const read = !when ? "" : u.stale ? t("prepare.usageLastRead", { when }) : t("prepare.usageReadAt", { when });
-  const fail = (u.stale || u.unavailable === "failed") && u.detail ? t("prepare.usageRefreshFailed", { detail: u.detail }) : "";
+  const fail = usageWhy(a) ? t("prepare.usageRefreshFailed") : "";
   return [`${t("prepare.usageLabel")} ${parts.join(" · ")}`, read, fail].filter(Boolean).join(" · ");
 }
 
@@ -482,6 +506,9 @@ export function accountUsage(x: AgentAccount, t: TFunction<"common">, tf: T, now
   return x.noUsage ? t("accounts.noUsage") : usageText({ usage: x.usage }, tf, now);
 }
 
+/** The owner added an account beside its system default: each is listed with its own name and usage (AccountUsageList). */
+const several = (a: Pick<AgentStatus, "accounts">) => a.accounts.length > 1;
+
 /**
  * Every account of an agent on its machine with its name and its own usage (工单 #294), read only, for its entry on the
  * machine's page: shown once the owner added one beside the system default.
@@ -490,7 +517,7 @@ export function AccountUsageList({ a }: { a: AgentStatus }) {
   const { t } = useTranslation("common");
   const tf = useTranslation("firstrun").t;
   const now = useNow(30_000);
-  if (a.accounts.length < 2) return null;
+  if (!several(a)) return null;
   return (
     <ul className="acct-usage" aria-label={t("accounts.usageList")}>
       {a.accounts.map((x) => {
@@ -500,7 +527,7 @@ export function AccountUsageList({ a }: { a: AgentStatus }) {
           <li key={x.id || "default"} aria-label={t("accounts.rowLabel", { label })}>
             <b>{label}</b>
             {a.activeAccount === x.id && <span className="muted"> · {t("accounts.inUse")}</span>}
-            {parts.length > 0 && <span className="mono"> · {parts.join(" · ")}</span>}
+            {parts.length > 0 && <span className="mono" title={(!x.noUsage && usageWhy(x)) || undefined}> · {parts.join(" · ")}</span>}
           </li>
         );
       })}

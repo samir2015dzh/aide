@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { agentBotKey } from "../bots/OwnSessions";
 import { ConnectGuide, LinePicker, type Place, type Tab } from "../ConnectGuide";
-import { Assistants, useConnect } from "../connect";
+import { Assistants, AssistantsIntro, useConnect } from "../connect";
 import { Icon } from "../icons";
 import { SheetHost } from "../Sheets";
 import { useStore } from "../store";
@@ -66,8 +66,8 @@ export function Connect() {
       <LinePicker tab={tab} set={setTab} />
       {assistants ? (
         <>
-          {!first && <p className="ob-p">{tc("assistants.intro")}</p>}
-          <Assistants c={c} />
+          {!first && <AssistantsIntro className="ob-p" />}
+          <Assistants c={c} openChat={(id) => (setProgress(null), st.set({ selection: { kind: "bot", key: `c:${id}` } }))} />
         </>
       ) : (
         <ConnectGuide line={tab} place={place} />

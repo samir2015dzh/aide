@@ -73,7 +73,7 @@ export function TrayPanel() {
           </span>
         )}
       </div>
-      <div className="tp-line">{v ? line(v) : ""}</div>
+      <div className="tp-line"><span key={v?.state} className="swap">{v ? line(v) : ""}</span></div>
       {v?.state === "daemon" && (
         <div className="tp-daemon">
           <button className="tp-restart" disabled={restarting} onClick={() => void restartDaemon()}>

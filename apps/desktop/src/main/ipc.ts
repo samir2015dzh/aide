@@ -45,8 +45,8 @@ export function registerIPC() {
   ipcMain.on("open-settings", (e, tab?: string) => trusted(e) && showSettings(typeof tab === "string" ? tab : undefined));
   ipcMain.on("room-open", (e, id: unknown) => trusted(e) && setRoomOpen(typeof id === "string" ? id : ""));
   ipcMain.on("session-open", (e, id: unknown) => trusted(e) && setSessionOpen(typeof id === "string" ? id : "")); // 工单 #291 #42
-  // From the settings window: the main window's search, narrowed to a grant or a machine; a session; DSH's own sessions; the Claude app's; a bot's settings.
-  ipcMain.on("show-in-main", (e, f: { grant?: unknown; machine?: unknown; session?: unknown; dsh?: unknown; claude?: unknown; botSettings?: unknown }) => {
+  // From the settings window: the main window's search, narrowed to a grant or a machine; a session; DSH's own sessions; the Claude app's; a bot's page or settings.
+  ipcMain.on("show-in-main", (e, f: { grant?: unknown; machine?: unknown; session?: unknown; dsh?: unknown; claude?: unknown; bot?: unknown; botSettings?: unknown }) => {
     if (!trusted(e) || typeof f !== "object" || f === null) return;
     const c: Command | undefined =
       typeof f.grant === "string"
@@ -59,9 +59,11 @@ export function registerIPC() {
               ? "dsh"
               : f.claude === true
                 ? "claude"
-                : typeof f.botSettings === "string"
-                  ? `botSettings:${f.botSettings}`
-                  : undefined;
+                : typeof f.bot === "string"
+                  ? `bot:${f.bot}`
+                  : typeof f.botSettings === "string"
+                    ? `botSettings:${f.botSettings}`
+                    : undefined;
     if (!c) return;
     command(c);
   });

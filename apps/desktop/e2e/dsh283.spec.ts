@@ -62,7 +62,10 @@ test("DSH's plugin out of date: 插件过旧 on its bot, one reminder, the insta
   await expect(alert).toBeVisible();
   await expect(bot.locator("header").first()).toContainText("DSH 的 Aide 插件过旧（0.3.0，最新 0.10.0）");
   const card = alert.getByRole("region", { name: "安装 Aide 插件" });
-  await expect(card).toContainText("这一单落在 Aide 专用的项目 aide-dsh-bridge");
+  // One line and its button; where it works, behind 说明….
+  await expect(card.getByText("这一单落在 Aide 专用的项目 aide-dsh-bridge")).toBeHidden();
+  await card.getByText("说明…").click();
+  await expect(card.getByText("这一单落在 Aide 专用的项目 aide-dsh-bridge")).toBeVisible();
   await expect(card).toContainText("不进你的项目列表，装完自动注销");
   await snap(page, "283-bot-install-card");
 

@@ -3,7 +3,8 @@ import { useTranslation } from "react-i18next";
 import { Mark, personalAgents, type PersonalAgentKind } from "@aide/ui";
 import { PersonalAgentIcon } from "./components";
 import { Icon } from "./icons";
-import { assistantSteps, byMCP, mcpApp, mcpState } from "./assistantSteps";
+import { assistantRules, assistantSteps, byMCP, mcpApp, mcpState } from "./assistantSteps";
+import { More } from "./Fold";
 import { connectMessage, kindName } from "./personal";
 import { useStore } from "./store";
 import { i18n } from "../../shared/i18n";
@@ -61,21 +62,45 @@ export function useConnect() {
   };
 }
 
-/** The assistants' line: pick one, its steps and what to copy, then it shows here once it logged in. */
-export function Assistants({ c, size = 44 }: { c: ReturnType<typeof useConnect>; size?: number }) {
+/** What an assistant is, over its steps: one line, the rest behind 说明…. */
+export function AssistantsIntro({ className }: { className: string }) {
+  const { t } = useTranslation("connect");
+  return (
+    <div className={className}>
+      <More line={t("assistants.introShort")}>
+        <p>{t("assistants.intro")}</p>
+      </More>
+    </div>
+  );
+}
+
+/**
+ * The assistants' line: pick one, its steps and what to copy, then it shows here once it logged in, with the way to its
+ * chat (openChat) to try it. One short line a step; the rules for the assistant are behind 技术要求, and in the message.
+ */
+export function Assistants({ c, openChat, size = 44 }: { c: ReturnType<typeof useConnect>; openChat: (clientId: string) => void; size?: number }) {
   const { t } = useTranslation("connect");
   const st = useStore();
+  const words = { name: c.label, app: mcpApp[c.kind.id] ?? c.kind.name, password: `<${i18n.t("common:personal.passwordArg")}>` };
   if (c.arrived)
     return (
-      <div className="big-ok">
+      <div className="big-ok arrived">
         <span className="okc">
           <Icon name="check" />
         </span>
         <b style={{ fontSize: 15 }}>{t("assistants.connected", { name: c.arrived.label })}</b>
-        <span className="muted" style={{ fontSize: "var(--text-caption)" }}>{t("assistants.connectedBody")}</span>
-        <button className="link" onClick={() => st.set({ sheet: { kind: "scope", clientId: c.arrived!.clientId, renew: false } })}>
-          {t("assistants.scope")}
-        </button>
+        <span className="muted" style={{ fontSize: "var(--text-caption)" }}>{t("assistants.tryIt")}</span>
+        <div className="big-ok-acts">
+          <button className="btn primary" onClick={() => openChat(c.arrived!.clientId)}>
+            {t("assistants.openChat")}
+          </button>
+          <button className="btn" onClick={() => st.set({ sheet: { kind: "scope", clientId: c.arrived!.clientId, renew: false } })}>
+            {t("assistants.scope")}
+          </button>
+        </div>
+        <More label={t("assistants.rules")}>
+          <p>{t("assistants.connectedBody")}</p>
+        </More>
       </div>
     );
   return (
@@ -88,7 +113,7 @@ export function Assistants({ c, size = 44 }: { c: ReturnType<typeof useConnect>;
           </button>
         ))}
       </div>
-      <div className="pa-step">
+      <div key={c.kind.id} className="pa-step swap">
         {c.other && (
           <div className="pa-name">
             <label htmlFor="cf-name">{t("assistants.name")}</label>
@@ -98,7 +123,7 @@ export function Assistants({ c, size = 44 }: { c: ReturnType<typeof useConnect>;
         {c.shown.steps.length > 0 && (
           <ol className="cg-list">
             {c.shown.steps.map((k) => (
-              <li key={k}>{t(`assistants.${k}` as never, { name: c.label, app: mcpApp[c.kind.id] ?? c.kind.name, password: `<${i18n.t("common:personal.passwordArg")}>` })}</li>
+              <li key={k}>{t(`assistants.${k}` as never, words)}</li>
             ))}
           </ol>
         )}
@@ -113,7 +138,16 @@ export function Assistants({ c, size = 44 }: { c: ReturnType<typeof useConnect>;
             </button>
           </div>
         )}
-        <p className="cg-note">{t("assistants.password")}</p>
+        <More line={t("assistants.passwordShort")}>
+          <p>{t("assistants.password")}</p>
+        </More>
+        {c.shown.steps.length > 0 && (
+          <More label={t("assistants.rules")}>
+            {assistantRules(c.kind.id).map((k) => (
+              <p key={k}>{t(`assistants.${k}` as never, words)}</p>
+            ))}
+          </More>
+        )}
         <div className="pa-wait">
           <Mark size={16} variant="seq" />
           {t("assistants.waiting", { name: c.label })}

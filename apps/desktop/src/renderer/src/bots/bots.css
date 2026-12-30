@@ -230,6 +230,14 @@
 /* Under the conversation, over the box, where the box's own words begin (工单 #140 P27). */
 .bot-mode-note{margin:0;padding:0 16px 6px;font-size:12px;color:var(--l2)}
 
+/* A switch of its settings: its name, one line and what 说明… opens; the switch stays by the name when it does. */
+.frow.sw-card{align-items:flex-start}
+.sw-card>.ft{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.sw-card>.sw{flex:none;margin-top:2px}
+.signed-in{font-size:inherit}
+.signed-in .more-line{color:var(--l1)}
+.frow>.fv .more{text-align:left}
+.agent-usage .more-line,.acct-use .more-line{color:var(--l1)}
 /* Kickoff pack expandable guidance (#209) */
 .kickoff-details{width:100%;margin-top:4px}
 .kickoff-details>summary{cursor:pointer;font-size:var(--text-caption);user-select:none}

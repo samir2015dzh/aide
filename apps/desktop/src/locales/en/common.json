@@ -372,7 +372,9 @@
       },
       "where": "This uses Aide’s own project aide-dsh-bridge: the aide-bridge folder in the DSH folder (where the plugin’s package and the configuration backups are), and DSH installs it there, in place. The project is not in your list of projects and is removed when the install ends; the folder and the install’s record stay.",
       "copy_win": "Copy",
-      "copied_win": "Copied"
+      "copied_win": "Copied",
+      "short": "DSH installs it, restarts itself and tells you when it is done.",
+      "why": "Why…"
     },
     "takeoverToSend": "Turn on Take Over to send this session messages",
     "toolArgs": "Arguments",
@@ -979,22 +981,21 @@
     "retry": "Try again"
   },
   "agentSettings": {
-    "canUse": "What it can use",
-    "machine": "Machine",
-    "machineValue": "{{machine}} (where it runs)",
+    "machineValue": "Runs on {{machine}}",
     "rename": "Name and avatar",
     "hide": "Hide from the List",
     "hideMessage": "It leaves Aide's lists; nothing on {{machine}} is uninstalled or deleted, and its history stays. A rescan of the machine (Devices) shows it again.",
     "personalMeans": "Listed with your personal agents; it still runs on its machine, and work for it goes there.",
     "usage": "Plan usage",
-    "hidden": "Hid {{name}} from the list"
+    "hidden": "Hid {{name}} from the list",
+    "hideShort": "Only off the lists: nothing on {{machine}} is deleted."
   },
   "agy": {
     "noApp": "{{name}}: no Antigravity app data found.",
     "unreadable": "this version's format can't be read yet",
     "unreadableNote": "Aide can't read the way this version of Antigravity keeps its conversations yet, so it is only listed, its content not shown (rather than shown garbled). Why: {{why}}",
     "fromTranscript": "read from its plain log",
-    "readOnly": "Read only. A conversation in the Antigravity app can't go on in Aide itself: Aide's sessions with Antigravity go through its ACP server, which keeps its conversations elsewhere. To go on with it, use Remote Control below, or the Antigravity app.",
+    "readOnly": "Read only. A conversation in the Antigravity app can't go on in Aide itself: Aide's sessions with Antigravity go through its ACP server, which keeps its conversations elsewhere. To go on with it, use Remote Control here, or the Antigravity app.",
     "turns_one": "{{count}} message",
     "turns_other": "{{count}} messages",
     "tools_one": "{{count}} tool",
@@ -1059,15 +1060,18 @@
         "cleared": "Cleared ({{gap}})",
         "dropped": "Dropped ({{gap}})",
         "missed": "Missed ({{gap}})"
-      }
-    }
+      },
+      "open": "Details…"
+    },
+    "rcHow": "How it works…"
   },
   "kickoffPack": {
     "title": "Startup Snapshot & Stage Checklist Pack",
     "means": "Injects a lightweight workspace snapshot and stage-checklist guidance on turn 1 so Antigravity skips redundant orientation scans and reports live step progress.",
     "viewGuidance": "View injected guidance prompt",
     "on": "Enabled startup kickoff pack",
-    "off": "Disabled startup kickoff pack"
+    "off": "Disabled startup kickoff pack",
+    "short": "Gives it a workspace snapshot and a stage checklist on turn 1."
   },
   "quotaWarmup": {
     "title": "Automatic warm-up",
@@ -1113,14 +1117,19 @@
       "reset": "at its reset",
       "catch_up": "caught up after sleep",
       "daily": "daily time"
-    }
+    },
+    "short": "Sends one “hi” the moment a usage window may start, so it counts from then."
   },
   "clientName": {
     "title": "Connect as T3 Code",
     "means": "Antigravity's ACP server offers Claude, GPT and its other non-Gemini models only to the clients it knows (T3 Code, Zed, JetBrains and others), by the name a client gives when it connects; Aide gives its own, so it gets Gemini only. On, Aide connects to Antigravity on this machine as \"t3-code\", as T3 Code does, and asks again for its models.",
     "cost": "What it costs: Google sees T3 Code, not Aide; it may stop working if Google narrows that list or checks who connects; it keeps the list to \"clients that show these models right\", so run a few turns on a non-Gemini model to see they show right. Running sessions keep what they have; new ones take it. Off goes back.",
     "on": "Antigravity is now connected to as T3 Code; asking for its models again",
-    "off": "Antigravity is connected to as Aide again"
+    "off": "Antigravity is connected to as Aide again",
+    "short": "Has it offer Claude, GPT and other models too.",
+    "ask": "Connect as T3 Code?",
+    "go": "Turn it on",
+    "back": "Not now"
   },
   "accounts": {
     "title": "Accounts",
@@ -1154,7 +1163,8 @@
     "unnamed": "names no account",
     "unsaid": "account not named",
     "noUsage": "this agent gives no usage",
-    "usageList": "Usage by account"
+    "usageList": "Usage by account",
+    "short": "A folder for each account; the agent signs in to each itself."
   },
   "relogin": {
     "title": "Signed-in account",
@@ -1178,7 +1188,10 @@
     "modelGone": "The default model {{model}} isn't offered by the new account: new tasks that name no model will fail to start until it's changed.",
     "clearModel": "Use the new account's own default",
     "manualAntigravity": "The Antigravity ACP server on this machine has no sign-out (ACP logout), so Aide can't switch its account. To switch: update the Antigravity ACP server on the Connect page first, then come back; or send /logout in an Antigravity task on {{where}}, then sign in here.",
-    "manual": "Aide can't sign {{agent}} out: sign it out of its account in a terminal on {{where}}, then come back to sign it in."
+    "manual": "Aide can't sign {{agent}} out: sign it out of its account in a terminal on {{where}}, then come back to sign it in.",
+    "unsaidShort": "{{agent}} doesn't say which account it is signed in to.",
+    "manualShort": "Aide can't switch {{agent}}'s account.",
+    "manualHow": "How to switch…"
   },
   "bulk": {
     "label": "Act on all",
@@ -1247,6 +1260,7 @@
   "pageRetry": "Show it again",
   "copied": "Copied",
   "copyFailed": "Could not copy",
+  "explain": "More…",
   "confirmInline": {
     "cancel": "Cancel"
   },

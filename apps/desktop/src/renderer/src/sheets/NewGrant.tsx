@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { Assistants, useConnect } from "../connect";
+import { Assistants, AssistantsIntro, useConnect } from "../connect";
 import { useStore } from "../store";
 
 /**
@@ -9,14 +9,13 @@ import { useStore } from "../store";
  */
 export function NewGrantSheet() {
   const { t } = useTranslation("sheets");
-  const tc = useTranslation("connect").t;
   const st = useStore();
   const c = useConnect();
   return (
     <>
       <h3 id="sheet-title">{t("newGrant.title")}</h3>
-      {!c.arrived && <p className="sub">{tc("assistants.intro")}</p>}
-      <Assistants c={c} size={40} />
+      {!c.arrived && <AssistantsIntro className="sub" />}
+      <Assistants c={c} openChat={(id) => st.set({ sheet: null, selection: { kind: "bot", key: `c:${id}` } })} size={40} />
       <div className="sheet-foot">
         <button className="btn" onClick={() => st.set({ sheet: null })}>
           {c.arrived ? t("done") : t("cancel")}

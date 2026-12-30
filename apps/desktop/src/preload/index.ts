@@ -34,7 +34,7 @@ const bridge: Bridge = {
   sessionOpen: (sessionId: string) => ipcRenderer.send("session-open", sessionId),
   onSettingsTab: (cb: (tab: string) => void) => listen("settings-tab", cb),
   onWindowFocus: (cb: (focused: boolean) => void) => listen("window-focus", cb),
-  showInMain: (filter: { grant: string } | { machine: string } | { session: string } | { dsh: true } | { claude: true } | { botSettings: string }) => ipcRenderer.send("show-in-main", filter),
+  showInMain: (filter: { grant: string } | { machine: string } | { session: string } | { dsh: true } | { claude: true } | { bot: string } | { botSettings: string }) => ipcRenderer.send("show-in-main", filter),
   showUpgrade: () => ipcRenderer.send("show-upgrade"),
   showAppMenu: (x: number, y: number) => ipcRenderer.send("app-menu", x, y),
   popupMenu: (items: MenuItem[]) => ipcRenderer.invoke("popup-menu", items),

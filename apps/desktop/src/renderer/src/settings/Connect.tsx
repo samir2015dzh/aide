@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Assistants, useConnect } from "../connect";
+import { Assistants, AssistantsIntro, useConnect } from "../connect";
 import { ConnectGuide, LinePicker, type Place, type Tab } from "../ConnectGuide";
 
 /** What the guide opens goes to the main window: a task, or DeepSeek Harness's own sessions. */
@@ -20,8 +20,8 @@ export function Connect({ line }: { line?: Tab }) {
       <LinePicker tab={tab} set={setTab} />
       {tab === "assistants" ? (
         <div className="cg">
-          {!c.arrived && <p className="cg-intro">{t("assistants.intro")}</p>}
-          <Assistants c={c} size={40} />
+          {!c.arrived && <AssistantsIntro className="cg-intro" />}
+          <Assistants c={c} openChat={(id) => window.aide?.showInMain({ bot: `c:${id}` })} size={40} />
         </div>
       ) : (
         <ConnectGuide line={tab} place={place} />

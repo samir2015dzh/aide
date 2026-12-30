@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { Unfold } from "../Fold";
 import { i18n } from "../../../shared/i18n";
 import { useTranslation } from "react-i18next";
 import { Workspace } from "@aide/proto/identity";
@@ -354,7 +355,7 @@ export function AddProjectSheet({ machineId, agent, back }: { machineId?: string
             </span>
           </div>
         )}
-        {browsing && !away && (
+        <Unfold show={browsing && !away}>
           <div className="frow" style={{ flexDirection: "column", alignItems: "stretch", gap: 6 }}>
             <div className="dir-cur">
               <span className="mono" style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{browsePath || "/"}</span>
@@ -396,7 +397,7 @@ export function AddProjectSheet({ machineId, agent, back }: { machineId?: string
               ))}
             </div>
           </div>
-        )}
+        </Unfold>
         <div className="frow">
           <label className="fl" htmlFor="pj-id">{t("addProject.name")}</label>
           <span className="fv">
@@ -414,16 +415,16 @@ export function AddProjectSheet({ machineId, agent, back }: { machineId?: string
             />
           </span>
         </div>
-        {worktree && (
+        <Unfold show={worktree}>
           <div className="frow">
             <label className="fl" htmlFor="pj-base">{t("addProject.baseRef")}</label>
             <span className="fv">
               <input id="pj-base" className="field mono" style={{ width: 260 }} placeholder={t("addProject.baseRefPlaceholder")} value={base} onChange={(e) => setBase(e.target.value)} />
             </span>
           </div>
-        )}
+        </Unfold>
       </div>
-      <p className="sub" style={{ margin: "10px 0 0" }}>
+      <p key={String(worktree)} className="sub swap" style={{ margin: "10px 0 0" }}>
         {worktree ? t("addProject.worktreeHint") : t("addProject.inPlaceHint")}
       </p>
       <ErrorLine text={act.error} />

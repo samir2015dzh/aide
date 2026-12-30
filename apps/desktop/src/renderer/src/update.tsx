@@ -153,12 +153,12 @@ export function UpdatesWindow() {
     <header className="update-title drag">{t("title")}</header>
     <div className="update-scroll"><div className="update-content" ref={content}>
       <div className="update-heading"><Mark size={44} variant={busy ? "wait" : "seq"} /><div>
-        <h1 role="status" aria-label={t("status")}>{title}</h1>
+        <h1 role="status" aria-label={t("status")}><span key={state} className="swap">{title}</span></h1>
         <p>{ready || available || state === "downloading" ? t("transition", { current: info?.version, version }) : t("version", { version: info?.version ?? "" })}</p>
       </div></div>
-      {u?.state === "error" ? <div className="update-error">
+      {u?.state === "error" ? <div className="update-error swap">
         <p>{t(`error.${u.reason}`)}</p>
-        <details key={u.message}><summary>{t("details")}</summary><pre className="upd-raw">{u.message}</pre></details>
+        <details className="fold" key={u.message}><summary>{t("details")}</summary><pre className="upd-raw">{u.message}</pre></details>
       </div> : <>
         {ready && <p>{t("readyBody", { version })}</p>}
         {available && <p>{t("availableBody", { version })}</p>}
@@ -178,7 +178,7 @@ export function UpdatesWindow() {
         </>}
         {(ready || available || state === "downloading") && <>
           {highlights ? <ReleaseSummary note={highlights} /> : notes && <p className="update-muted">{t("notesMissing")}</p>}
-          {skipped.length > 0 && <details className="update-skipped"><summary>{t("intermediate")}</summary>{skipped.map((n) => <ReleaseSummary key={n.version} note={n} />)}</details>}
+          {skipped.length > 0 && <details className="fold update-skipped"><summary>{t("intermediate")}</summary>{skipped.map((n) => <ReleaseSummary key={n.version} note={n} />)}</details>}
           {ready && <div className="update-callout"><p>{t("installOnQuit")}</p><small>{t("laterHint")}</small></div>}
         </>}
         {state === "current" && <p className="update-muted">{info?.checkedAt ? t("checkedAt", { time: new Date(info.checkedAt).toLocaleString(i18n.language) }) : t("neverChecked")}</p>}

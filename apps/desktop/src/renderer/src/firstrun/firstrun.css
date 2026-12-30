@@ -21,6 +21,9 @@
 .step-icon{flex:none;align-self:center;width:52px;height:52px;margin-top:14px;border-radius:15px;display:flex;align-items:center;justify-content:center;color:var(--accent-t);background:linear-gradient(135deg,color-mix(in srgb,var(--aurora-0) 16%,transparent),color-mix(in srgb,var(--aurora-1) 14%,transparent),color-mix(in srgb,var(--aurora-2) 16%,transparent))}
 .step-icon .ic{width:26px;height:26px;stroke-width:1.5}
 .step-icon+.ob-h{margin-top:14px}
+/* On to the next step: the page comes from the right, its buttons with it (there is no way back to an earlier one). */
+.ob-body,.ob-foot{animation:step-on var(--motion-long) var(--motion-ease)}
+.ob-wrap{overflow-x:clip}
 /* Looking for the agents: every one Aide supports, lit in turn like a
    light passing along the row (opacity only, so the compositor runs it).
    Then the page comes in. */
@@ -46,7 +49,8 @@
 .pa-name{display:flex;align-items:center;gap:10px;margin:0 0 10px 2px;font-size:var(--text-caption);color:var(--l2)}
 .pa-name .field{width:220px}
 .pa-msg{position:relative}
-.pa-msg .msgbox{padding-right:92px;overflow-wrap:anywhere}
+.pa-msg .msgbox{max-height:220px;overflow-y:auto;padding-right:92px;overflow-wrap:anywhere}
+.pa-step>.more{margin-top:8px}
 .pa-msg>.btn{position:absolute;top:10px;right:10px}
 .pa-wait{display:flex;align-items:center;gap:8px;margin:14px 2px 0;font-size:var(--text-caption);color:var(--l2)}
 /* A status page (signing in, joining, removed, connected): its picture,
