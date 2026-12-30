@@ -232,39 +232,13 @@
     "filesBody_win": "{{used}} of {{limit}} open files in use. Restarting Aide helps; if this keeps happening, copy the diagnostics and send them to us."
   },
   "team": {
-    "title": "Team",
-    "today_one": "Today · {{count}} task",
-    "today_other": "Today · {{count}} tasks",
-    "close": "Close the team panel",
-    "nothingRunning": "Nothing is running now.",
-    "needsYou": "Needs You",
-    "inProgress": "In Progress",
-    "justFinished": "Just Finished",
     "recentlyFinished": "Recently Finished",
-    "waiting": "{{agent}} is waiting",
-    "needYou_one": "{{count}} needs you",
-    "needYou_other": "{{count}} need you",
-    "failed_one": "{{count}} failed",
-    "failed_other": "{{count}} failed",
-    "working_one": "{{count}} working",
-    "working_other": "{{count}} working",
     "answered": "Answered: {{answer}}",
-    "wantsToConnect": "Wants to connect",
-    "lastTurnFailed": "Its last turn failed",
     "changed_one": "{{count}} file · +{{add}} −{{del}}",
     "changed_other": "{{count}} files · +{{add}} −{{del}}",
-    "noChanges": "No changes",
-    "waitingForAnswer": "Waiting for an answer",
-    "done": "Done",
-    "sessionsToday": "tasks today",
-    "sessionsInDays": "tasks in {{count}} days",
-    "workSummary": "Done {{done}} · {{turns}} turns · {{tokens}} tokens",
-    "openWork": "Open Overview"
+    "noChanges": "No changes"
   },
   "needsUpdate": {
-    "mark": "Needs update",
-    "title": "Aide needs an update",
-    "body": "Aide on {{machine}} doesn’t have this yet. Update Aide there, and this page loads by itself.",
     "text": "Aide on that computer is older and doesn’t have this yet. Update Aide there, then try again."
   },
   "held": {
@@ -283,9 +257,6 @@
     "reason_unknown": "Held by your rules"
   },
   "claude": {
-    "title": "Claude sessions",
-    "note": "The Claude Code sessions the Claude app has on your machines (not those Aide started). Read only.",
-    "none": "The Claude app lists no Claude Code sessions on your machines.",
     "noApp": "{{name}}: no Claude app data found.",
     "completed": "Done",
     "blocked": "Needs you",
@@ -303,20 +274,12 @@
   },
   "dsh": {
     "title": "DSH sessions",
-    "note": "Sessions on your machines that DSH has of its own (opened in DSH, or by another tool). Read only, until you turn on Take Over for one: then you can send it messages from here.",
     "running": "Running",
     "idle": "Open in DSH",
     "ended": "Ended",
     "endedMidTurn": "Ended mid-turn",
     "unknown": "State unknown",
     "archived": "Archived",
-    "showArchived_one": "Show {{count}} archived",
-    "showArchived_other": "Show {{count}} archived",
-    "hideArchived": "Hide archived",
-    "none": "No DSH sessions of its own on your machines.",
-    "localOff": "This computer is not turned on as a machine, so its sessions don’t show here. Once on, you can turn it off again in Settings › Machines.",
-    "localOffTurnOn": "Turn On for This Computer",
-    "pick": "Choose a session to read it.",
     "unreachable": "{{name}} doesn't answer.",
     "unreachableLastKnown": "{{name}} is lost: its sessions below are as last read.",
     "lostNote": "{{name}} can't be reached: what is shown is as last read. Its conversation can be read once it is back.",
@@ -339,7 +302,6 @@
     "placeholder": "Message this session… (Enter to send, Shift+Enter for a new line)",
     "placeholderRunning": "A turn is running: this waits for the next turn… (Enter to send, Shift+Enter for a new line)",
     "send": "Send",
-    "sending": "Sending…",
     "sent": "Sent.",
     "queued": "Queued: DSH takes it up when this turn ends.",
     "steered": "Steered in: DSH sees it at its next step.",
@@ -451,7 +413,6 @@
     "loginNote": "Starts Claude Code's sign-in on {{where}}, which gives a sign-in address you open on any device; Aide never handles the account or the token.",
     "loginOpen": "Open the sign-in address",
     "loginCopy": "Copy address",
-    "loginCopied": "Copied",
     "loginCode": "Code",
     "loginCodePlaceholder": "Paste the code the page shows",
     "loginSend": "Submit code",
@@ -465,8 +426,7 @@
     "aideClientNote": "Aide’s command line on this machine is logged in to your account as “{{label}}”: a connection of this device, not an agent, so it is not on the bot roster.",
     "loginAgentOn": "Sign In to {{agent}}",
     "loginBrowserNote": "Starts {{agent}}’s sign-in on {{where}}: its Google sign-in page opens in that computer’s browser, where you sign in and allow it — no terminal needed. Aide never sees the account or the token.",
-    "loginCopy_win": "Copy address",
-    "loginCopied_win": "Copied"
+    "loginCopy_win": "Copy address"
   },
   "category": {
     "label": "Kind",
@@ -913,7 +873,6 @@
       "copyId_win": "Copy the task ID"
     },
     "agentsOwn": "{{agent}}’s own",
-    "notChosen": "{{agent}} doesn’t let Aide choose this: its own setting applies",
     "dropTitle": "Drop to attach",
     "dropHint": "Files or pictures",
     "sentFiles": "Files sent with it",

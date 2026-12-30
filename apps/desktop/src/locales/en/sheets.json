@@ -274,7 +274,6 @@
     "editTitle": "Edit Contact",
     "name": "Name",
     "avatar": "Avatar",
-    "color": "Colour",
     "presetsNote": "Changing the machine, project, agent, model, effort or mode starts a new task with the next message; a new name or avatar keeps the task. Deleting a contact keeps its tasks.",
     "delete": "Delete Contact",
     "save": "Save",

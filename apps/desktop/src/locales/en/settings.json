@@ -310,8 +310,6 @@
     "title": "Wake on New Messages",
     "note": "Aide calls its routine to wake it when a task it started finishes or another agent writes to it. For another bot on this connection, ask that bot.",
     "row": "Wake {{name}}",
-    "on": "On",
-    "broken": "Not Working",
     "lastRang": "Woken {{ago}}",
     "notYet": "Not woken yet",
     "allRead": "all read",

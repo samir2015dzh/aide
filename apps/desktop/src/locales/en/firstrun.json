@@ -9,7 +9,6 @@
   "welcome": {
     "title": "Let Agents Connect Securely",
     "lede": "Let Grok Bot and Muse in the cloud use Claude Code and Codex on your computer,<br/>and give specialist tasks to specialist agents.",
-    "start": "Get Started",
     "selfHosted": "Set Up a New Server…",
     "promise": "Tasks are end-to-end encrypted, so the server never sees your content."
   },

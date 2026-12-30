@@ -228,34 +228,12 @@
     "filesBody_win": "打开的文件数 {{used}} / {{limit}}。重新启动 Aide 可以缓解；如果反复出现，请复制诊断信息发给我们。"
   },
   "team": {
-    "title": "团队",
-    "today_other": "今天 · {{count}} 个任务",
-    "close": "关闭团队面板",
-    "nothingRunning": "现在没有在跑的活。",
-    "needsYou": "需要你处理",
-    "inProgress": "进行中",
-    "justFinished": "刚完成",
     "recentlyFinished": "最近完成",
-    "waiting": "{{agent}} 在等你",
-    "needYou_other": "{{count}} 个在等你",
-    "failed_other": "{{count}} 个失败",
-    "working_other": "{{count}} 个在忙",
     "answered": "已回答：{{answer}}",
-    "wantsToConnect": "请求连接",
-    "lastTurnFailed": "上一轮失败了",
     "changed_other": "{{count}} 个文件 · +{{add}} −{{del}}",
-    "noChanges": "没有改动",
-    "waitingForAnswer": "在等回答",
-    "done": "完成",
-    "sessionsToday": "个任务（今天）",
-    "sessionsInDays": "个任务（{{count}} 天内）",
-    "workSummary": "已完成 {{done}} · {{turns}} 轮 · {{tokens}} token",
-    "openWork": "打开概览"
+    "noChanges": "没有改动"
   },
   "needsUpdate": {
-    "mark": "需更新",
-    "title": "需要更新 Aide",
-    "body": "{{machine}} 上的 Aide 版本较旧，还没有这项功能。在那里更新 Aide 后，这里会自动恢复。",
     "text": "那台电脑上的 Aide 版本较旧，还没有这项功能。在那台电脑上更新 Aide 后再试。"
   },
   "held": {
@@ -274,9 +252,6 @@
     "reason_unknown": "按你的规则先拦下"
   },
   "claude": {
-    "title": "Claude 会话",
-    "note": "Claude 桌面应用里你机器上的 Claude Code 会话（不含 Aide 派的）。只读。",
-    "none": "Claude 桌面应用在你的机器上没有 Claude Code 会话。",
     "noApp": "{{name}}：没有找到 Claude 桌面应用的数据。",
     "completed": "已完成",
     "blocked": "等你处理",
@@ -294,19 +269,12 @@
   },
   "dsh": {
     "title": "DSH 会话",
-    "note": "你机器上 DSH 自己的会话（在 DSH 里开的，或经其他工具派的）。默认只读；开启「接管」后可以从这里给它发消息。",
     "running": "运行中",
     "idle": "在 DSH 中打开",
     "ended": "已结束",
     "endedMidTurn": "上一轮被打断",
     "unknown": "状态未知",
     "archived": "已归档",
-    "showArchived": "显示 {{count}} 个已归档",
-    "hideArchived": "隐藏已归档",
-    "none": "你的机器上没有 DSH 自己的会话。",
-    "localOff": "这台电脑还没有作为机器开启，所以它上面的会话不会出现在这里。开启后可以在「设置 › 机器」里随时关掉。",
-    "localOffTurnOn": "在这台电脑上开启",
-    "pick": "选一个会话查看内容。",
     "unreachable": "{{name}} 没有响应。",
     "unreachableLastKnown": "{{name}} 失联：下面是最后一次读到的会话。",
     "lostNote": "{{name}} 连不上：这里显示的是最后一次读到的样子，内容要等它重新连上才能读。",
@@ -329,7 +297,6 @@
     "placeholder": "给这个会话发消息…（Enter 发送，Shift+Enter 换行）",
     "placeholderRunning": "会话正在运行：这条消息会排到这一轮之后…（Enter 发送，Shift+Enter 换行）",
     "send": "发送",
-    "sending": "正在发送…",
     "sent": "已发送。",
     "queued": "已排队：这一轮结束后 DSH 接着处理。",
     "steered": "已插话：DSH 走到下一步就会看到。",
@@ -439,7 +406,6 @@
     "loginNote": "在{{where}}上启动 Claude Code 的登录，给出登录地址，你在任意设备上打开它登录；Aide 不经手账号和令牌。",
     "loginOpen": "打开登录地址",
     "loginCopy": "拷贝地址",
-    "loginCopied": "已拷贝",
     "loginCode": "授权码",
     "loginCodePlaceholder": "粘贴页面给出的授权码",
     "loginSend": "提交授权码",
@@ -453,8 +419,7 @@
     "aideClientNote": "这台机器上的 Aide 命令行以「{{label}}」登录你的账号：它是这台设备的连接，不是 Agent，不会出现在 Bot 名册里。",
     "loginAgentOn": "登录 {{agent}}",
     "loginBrowserNote": "在{{where}}上启动 {{agent}} 的登录，会在那台电脑的浏览器里打开 Google 账号授权页，你登录授权即可，不用开终端；Aide 不经手账号和令牌。",
-    "loginCopy_win": "复制地址",
-    "loginCopied_win": "已复制"
+    "loginCopy_win": "复制地址"
   },
   "category": {
     "label": "类别",
@@ -894,7 +859,6 @@
       "copyId_win": "复制任务 ID"
     },
     "agentsOwn": "跟随 {{agent}}",
-    "notChosen": "{{agent}} 不让在 Aide 里选这一项：按它自己的设置",
     "dropTitle": "松手添加附件",
     "dropHint": "文件或图片",
     "sentFiles": "随消息发送的附件",

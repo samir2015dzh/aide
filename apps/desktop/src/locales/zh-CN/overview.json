@@ -167,8 +167,7 @@
   "silentBurn": {
     "title": "后台静默消耗预警 · {{title}}",
     "safetyTitle": "安全守护升级预警 · {{title}}",
-    "stopNow": "立即停止",
-    "stopped": "已停止「{{title}}」"
+    "stopNow": "立即停止"
   },
   "updates": {
     "title_other": "有 {{count}} 项可以更新",

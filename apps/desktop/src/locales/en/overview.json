@@ -183,8 +183,7 @@
   "silentBurn": {
     "title": "Silent Burn · {{title}}",
     "safetyTitle": "Safety Monitor · {{title}}",
-    "stopNow": "Stop Now",
-    "stopped": "Stopped “{{title}}”"
+    "stopNow": "Stop Now"
   },
   "updates": {
     "title_one": "{{count}} update available",
