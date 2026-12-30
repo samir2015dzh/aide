@@ -1,7 +1,4 @@
-//! M3.2's tests: roomwatch_test.go, roomwatch_untaken_test.go,
-//! rooms_159_test.go's skip, wrap-up, member checks and taking, and
-//! rooms_239(b)_test.go's that need the rooms' look; then letters.go's
-//! DeliverMessage. A child of M3.1's tests, whose helpers it uses.
+//! A child of M3.1's tests, whose helpers it uses.
 
 use std::collections::HashMap;
 use std::sync::Arc;

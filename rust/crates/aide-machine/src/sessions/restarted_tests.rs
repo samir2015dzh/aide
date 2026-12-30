@@ -1,5 +1,4 @@
-//! What waits when aided restarts and what comes of it: unsent_test.go,
-//! forkrestart_test.go, fyirestart_test.go and fyi_test.go.
+//! What waits when aided restarts and what comes of it.
 
 use std::sync::atomic::AtomicBool;
 

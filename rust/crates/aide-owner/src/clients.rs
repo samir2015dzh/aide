@@ -1,4 +1,4 @@
-//! `owner.go`'s agents (clients, 2817–3142, with `grantFromSpec` of
+//! The owner's agents (clients, with `grantFromSpec` of
 //! 1034–1068): what a grant spec makes of a grant and back, the agents
 //! the relay lists whose grants this owner signed, and changing a grant
 //! (its spec, its name and icon, its kind) or revoking it, which every

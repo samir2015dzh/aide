@@ -1,4 +1,4 @@
-//! The MCP resource server (Go mcp.go with the MCP go-sdk v1.8.0 it runs
+//! The MCP resource server (as the MCP go-sdk v1.8.0 runs
 //! on): Streamable HTTP without sessions, each POST its own, behind the
 //! bearer token check and Go's cross-origin protection. What it answers,
 //! byte for byte, is the SDK's: the order of the checks, their texts, the

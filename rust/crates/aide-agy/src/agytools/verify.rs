@@ -1,4 +1,4 @@
-//! verify_unix.go / verify_windows.go, and running a command with its
+//! Running a command with its
 //! stdout and stderr on one pipe, as os/exec's CombinedOutput and the
 //! verify command's shared writer have it.
 

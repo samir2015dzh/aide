@@ -445,7 +445,6 @@ fn match_anchored_segments(pat_segs: &[String], path_segs: &[String]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    //! ignore_test.go.
     use super::*;
 
     fn check(r: &Rules, cases: &[(&str, bool, bool)]) {

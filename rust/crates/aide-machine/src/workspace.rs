@@ -3,7 +3,7 @@
 //! at each turn's end (a snapshot), and removed, restored, reset and read
 //! as archive, unarchive, rollback and the diff need; and the git helper
 //! every git command of the machine goes through: Go's options, its
-//! environment, its semaphore and its timeouts. Also `repo.go`'s git work
+//! environment, its semaphore and its timeouts. Also a session's git work
 //! (remoteBranch, syncClone, fetchRepo), whose remote commands run in the
 //! login shell's environment.
 

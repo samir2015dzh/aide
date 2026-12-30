@@ -48,7 +48,7 @@ impl Sessions {
             ));
         };
         // What it says it can do, else what its kind can (every kind
-        // resumes, acpregistry.go's defaultCapabilitiesFor).
+        // resumes, defaultCapabilitiesFor).
         if let Some((caps, _)) = prov.observed_capabilities()
             && !caps.restart
             && !caps.resume

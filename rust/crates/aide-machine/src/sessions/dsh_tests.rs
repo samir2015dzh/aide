@@ -1,9 +1,6 @@
 //! DSH's own sessions, taken over and written to through the Aide plugin
 //! in DSH Desktop (a stand-in here), the plugin's install and its going,
-//! and Aide's sessions in DSH Desktop's sidebar: dshtakeover_test.go,
-//! dshsessions_test.go, dshmail_test.go, dshnative_test.go,
-//! dshoffline_test.go, dshoutdated_test.go, dshinstall_test.go,
-//! dshattach_test.go and dsharchive_test.go.
+//! and Aide's sessions in DSH Desktop's sidebar.
 
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;

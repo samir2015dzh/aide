@@ -1,5 +1,3 @@
-//! modelcatalog_test.go.
-
 use std::sync::Arc;
 
 use aide_catalog::modelcatalog::{Catalog, Options};

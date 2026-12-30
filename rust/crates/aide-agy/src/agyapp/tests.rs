@@ -1,5 +1,3 @@
-//! agyapp_test.go and stats_search_test.go.
-
 use std::collections::HashSet;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
@@ -318,7 +316,6 @@ fn read_brain_artifacts_safely() {
     }
 }
 
-/// stats_search_test.go's genFixture.
 #[derive(Default)]
 pub(crate) struct GenFixture {
     pub step_indices: Vec<u64>,

@@ -1,4 +1,4 @@
-//! The gateway's tables, as `pkg/mcpgw` makes them: `Schema(false)`, the
+//! The gateway's tables: `Schema(false)`, the
 //! one migration of `mcp.db` (`sqlitedb.Open` counts it in user_version),
 //! and the tables `ensureInboxes` makes when the gateway starts, in its
 //! order. A column Go stores as BYTES is a BLOB in SQLite. A test checks

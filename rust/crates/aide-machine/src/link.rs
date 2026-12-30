@@ -1,4 +1,4 @@
-//! `link.go` and machine.go's `Run`: the relay connection (as
+//! `Machine::run`: the relay connection (as
 //! ROLE_MACHINE), kept up with jittered backoff; what the relay sends the
 //! machine (root chain, revocations, its cert, push targets, grants); and
 //! the tunnels of agents and owner devices, each an end-to-end handshake

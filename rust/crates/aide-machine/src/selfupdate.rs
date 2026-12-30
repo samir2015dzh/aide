@@ -8,7 +8,7 @@ use futures_util::future::BoxFuture;
 use crate::audit::AuditRecord;
 use crate::{Machine, Result, cerr};
 
-/// `Updater`: updates Aide itself on this machine (internal/update's
+/// `Updater`: updates Aide itself on this machine (aide-update's
 /// Remote, which aided sets).
 pub trait Updater: Send + Sync {
     /// `Status`: what the owner's devices show of it.

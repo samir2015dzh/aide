@@ -1,5 +1,3 @@
-//! catalog_test.go and firstparty_test.go.
-
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;

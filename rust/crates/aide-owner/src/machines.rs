@@ -1,4 +1,4 @@
-//! `owner.go`'s machines (962–1360, and the settings of 2485–2700):
+//! The owner's machines and their settings:
 //! names chosen at approval and set once a machine is online
 //! (`namePending`), the machines list (`ListMachines`, `machinesFrom`,
 //! `keepListed`, `withLocal`, `findMachine`), admin commands and how a

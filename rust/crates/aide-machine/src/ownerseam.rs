@@ -352,7 +352,7 @@ impl LocalMachine for Local {
         trigger_quota_recovery => rpc_trigger_quota_recovery: mach::TriggerQuotaRecoveryRequest => mach::TriggerQuotaRecoveryResponse;
     }
 
-    // ---- The owner seam: the rest of local.go that the owner's own
+    // ---- The owner seam: what else the owner's own
     // device asks of its machine (each the machine service's call of the
     // same name, as the owner; Go's `Local` method in brackets) ----
 

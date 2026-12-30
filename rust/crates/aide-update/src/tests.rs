@@ -1,4 +1,4 @@
-//! internal/update's tests, on signed releases served as GitHub serves
+//! Updating, on signed releases served as GitHub serves
 //! them, with programs that are shell scripts (on Windows the release's
 //! programs are real ones: e2e's TestWindowsUpdate).
 

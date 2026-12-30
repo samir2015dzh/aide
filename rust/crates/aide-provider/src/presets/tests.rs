@@ -1,5 +1,3 @@
-//! audit_regression_test.go.
-
 use std::path::Path;
 
 use super::*;

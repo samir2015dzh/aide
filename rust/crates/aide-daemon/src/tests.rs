@@ -1,5 +1,3 @@
-//! cmd/aided's main tests: help_test.go and machinedirs_test.go.
-
 use super::*;
 
 /// Every command a person can run says what it does, and no flag's help

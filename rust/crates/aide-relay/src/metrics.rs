@@ -6,7 +6,7 @@ use std::sync::{Arc, LazyLock};
 
 pub use aide_base::metrics::*;
 
-/// The relay's own metrics (server.go).
+/// The relay's own metrics.
 pub(crate) struct Relay {
     pub admission: Arc<Histogram>,
     pub admissions_ok: Arc<Counter>,

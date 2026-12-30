@@ -1,6 +1,6 @@
 //! The Android app's way in: the native methods of the Java class
 //! `io.aide.android.aidecore.Aidecore` (android/java), which keeps the
-//! names gomobile gave cmd/aide-mobile/android. A failed start is thrown
+//! names gomobile gave the core in Go. A failed start is thrown
 //! as java.lang.Exception with Go's text, as gomobile throws it.
 
 use std::ffi::{CStr, CString};

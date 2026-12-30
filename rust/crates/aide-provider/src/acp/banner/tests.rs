@@ -1,6 +1,3 @@
-//! banner_test.go's TestStreamedFailure and TestBackendFailure
-//! (TestStreamedFailureBanner runs the fake agent: tests/acp.rs).
-
 use std::time::{Duration, SystemTime};
 
 use aide_proto::aide::session::v1::FailureKind;

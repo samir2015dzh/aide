@@ -1,7 +1,3 @@
-//! The endpoints as Go's internal/localipc had them: the cases of its
-//! localipc_test.go, Listen's and Dial's errors word for word
-//! (golden/errors-linux.jsonl: Go's), and which process is at the other end.
-
 #![cfg(unix)]
 
 use std::os::unix::fs::{PermissionsExt, symlink};
@@ -34,7 +30,7 @@ fn mode(p: &Path) -> u32 {
     std::fs::metadata(p).unwrap().permissions().mode() & 0o777
 }
 
-/// Go's localipc_test.go TestEndpoint: an endpoint takes this user's
+/// An endpoint takes this user's
 /// connections, tells who is at the other end, and can be served again at
 /// the same path after a restart.
 #[tokio::test]

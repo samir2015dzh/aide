@@ -6,7 +6,7 @@
 //! coding agent. They wait here until the owner releases one to its
 //! session or discards it; a day later, unreleased, they expire.
 //!
-//! What held.go asks of other files stands at the end of this one: handing
+//! What it asks of other files stands at the end of this one: handing
 //! a released message to its session and telling the post office what
 //! became of a message (letters.rs), and the owner's information boundary
 //! from the contacts the post office hands (news.rs).
@@ -351,7 +351,7 @@ impl Machine {
     // ---- What other batches answer (see the file's head) ----
 
     /// `boundary`: the owner's information boundary, as the post office
-    /// last handed it with the contacts: news.go's contact book (M3.6)
+    /// last handed it with the contacts: the contact book (M3.6)
     /// keeps it in the slot, fetched again when older than a minute; none
     /// before.
     fn boundary(&self) -> Option<Arc<aide_cli::boundary::Checker>> {

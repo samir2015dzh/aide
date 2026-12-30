@@ -1,4 +1,4 @@
-//! Reading models.dev's and LiteLLM's catalogs (catalog.go's parsers), and
+//! Reading models.dev's and LiteLLM's catalogs, and
 //! the first-party rule: a bare model id (no "provider/")
 //! takes its metadata only from the publisher of its family; resellers that
 //! list the same id stay addressable under their provider-qualified key and

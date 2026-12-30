@@ -1,6 +1,4 @@
-//! M2.6's machine side, its tests: pausedagents_test.go,
-//! hiddenagents_test.go, agentcategory_test.go and agentclient_test.go's
-//! say. A child of M1.6's tests, whose harness it uses.
+//! A child of M1.6's tests, whose harness it uses.
 
 use aide_identity::pb::__buffa::oneof::admin_command::Command;
 use aide_identity::pb::{AdminCommand, SetAgentCategory, SetAgentClientName, SetAgentHidden, SetAgentPaused};

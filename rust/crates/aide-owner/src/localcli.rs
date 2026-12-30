@@ -40,7 +40,7 @@ pub(crate) fn clean_label(label: &str) -> String {
 impl Owner {
     /// `IssueLocalClient` signs and publishes an agent grant for pub_key,
     /// named label: every machine, project and coding agent, its own
-    /// tasks, until revoked (as a password login's, pkg/relay
+    /// tasks, until revoked (as a password login's, the relay's
     /// DefaultGrant).
     pub async fn issue_local_client(
         self: &Arc<Self>,

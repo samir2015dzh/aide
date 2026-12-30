@@ -30,7 +30,6 @@ pub(crate) struct State {
 /// M4.2's fields of Go's `Machine` that `n.mu` guards.
 #[derive(Default)]
 pub(crate) struct Acc {
-    // agentaccounts.go
     /// `accounts`: each agent's accounts, by name.
     pub(crate) accounts: BTreeMap<String, crate::agentaccounts::AgentAccounts>,
     /// `accountGen`: each agent's account selects.
@@ -39,7 +38,6 @@ pub(crate) struct Acc {
     pub(crate) account_holds: HashMap<String, i64>,
     pub(crate) account_uses: HashMap<String, u64>,
 
-    // claudeusage.go
     /// `usage`: the last Claude plan usage reading; `usageAt`, when;
     /// `usageFetch`, one is being fetched.
     pub(crate) usage: Option<ClaudeUsage>,
@@ -57,7 +55,6 @@ pub(crate) struct Acc {
     pub(crate) event_usage_at: HashMap<String, SystemTime>,
     pub(crate) event_usage_timers: HashMap<String, tokio::task::AbortHandle>,
 
-    // accountusage.go
     /// `acctReads`, `acctNoUsage`, `acctRound`.
     pub(crate) acct_reads: HashMap<String, crate::accountusage::AccountRead>,
     pub(crate) acct_no_usage: HashMap<String, bool>,
@@ -68,11 +65,9 @@ pub(crate) struct Acc {
     #[cfg(test)]
     pub(crate) acct_out_every: Option<std::time::Duration>,
 
-    // agentlogin.go
     /// `logins`: the sign-ins from Aide, by agent.
     pub(crate) logins: HashMap<String, crate::agentlogin::AgentLogin>,
 
-    // agentupdate.go
     /// `releases`, `updating`.
     pub(crate) releases: HashMap<String, crate::agentupdate::ReleaseRead>,
     pub(crate) updating: HashSet<String>,

@@ -1,4 +1,4 @@
-//! `health.go` and its platform files: what would keep the machine from
+//! What would keep the machine from
 //! working, read from the system without starting a process (the very
 //! thing that may fail) or reading the user's files, and sent with its
 //! status to every screen of the owner. It is read only while its status

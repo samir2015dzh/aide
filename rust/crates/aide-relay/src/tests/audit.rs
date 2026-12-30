@@ -1,5 +1,3 @@
-//! pkg/relay/audit_regression_test.go.
-
 use std::time::{Duration, SystemTime};
 
 use aide_identity::pb::*;

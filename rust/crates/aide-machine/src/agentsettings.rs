@@ -1,6 +1,4 @@
-//! What the owner says of each coding agent here (M2.6, the machine's
-//! side): pausedagents.go, hiddenagents.go, agentcategory.go and
-//! agentclient.go.
+//! What the owner says of each coding agent here (the machine's side).
 //!
 //! - Paused agents (SetAgentPaused): the owner's way to rest an agent on
 //!   this machine without removing it, typically while its plan's usage is

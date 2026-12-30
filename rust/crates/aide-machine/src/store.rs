@@ -258,7 +258,7 @@ ALTER TABLE projects ADD COLUMN dsh_preset TEXT NOT NULL DEFAULT '';
 const CHECKPOINT_EVERY: Duration = Duration::from_millis(200);
 
 /// The writer's connection and what belongs to it: the work counts' place
-/// (work.go's `workStore`, `workSeq`, `workKeys`, `workMerged`).
+/// (`workStore`, `workSeq`, `workKeys`, `workMerged`).
 pub(crate) struct WriterConn {
     pub(crate) db: Connection,
     pub(crate) work: WorkState,

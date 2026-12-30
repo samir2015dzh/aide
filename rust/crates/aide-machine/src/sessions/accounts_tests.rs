@@ -1,6 +1,5 @@
 //! Coding agents' accounts with sessions, checks, sign-ins and their own
-//! plan usage: agentaccounts_test.go, agentaccounts_race_test.go and
-//! accountusage_test.go. Shell scripts and Go's scripted ACP server stand
+//! plan usage. Shell scripts and Go's scripted ACP server stand
 //! in for the agents.
 
 use std::path::Path;

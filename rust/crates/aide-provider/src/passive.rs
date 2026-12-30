@@ -1,4 +1,4 @@
-//! `passive.go` and the ctx marks of `planusage.go`: what a check of a
+//! What a check of a
 //! coding agent may do.
 //!
 //! Checks are passive (工单 #112, after t3code's providers rule): a check

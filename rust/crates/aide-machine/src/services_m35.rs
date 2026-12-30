@@ -1,5 +1,5 @@
 //! M3.5's calls: a question's answer and a session's auto-allow scope
-//! (services.go's `sessionService`), and the owner's hooks and automations
+//! (`sessionService`), and the owner's hooks and automations
 //! (the admin service's, owner only).
 
 use std::sync::Arc;

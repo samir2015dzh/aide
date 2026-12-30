@@ -1,4 +1,4 @@
-//! What the owner needs of `internal/machine`'s `sessionlist.go`: session
+//! What the owner needs of the machine's sessions: session
 //! lists page newest first by (updated_at, session_id) and are kept current
 //! by watches (SessionService.ListSessions and WatchSessions). Pure
 //! helpers, here until the Rust machine (工单 #320 M) takes them.

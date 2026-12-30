@@ -1,6 +1,6 @@
 //! The relay's Connect services (`relayv1connect`): each call goes to the
 //! function of the module that keeps what Go keeps in the file of that name
-//! (services.go → services, account.go → account, …), with who called.
+//! (services, account, …), with who called.
 // The traits return `impl Future + Send`; these `async fn`s are that, and
 // clippy reads them as refining it.
 #![allow(refining_impl_trait)]

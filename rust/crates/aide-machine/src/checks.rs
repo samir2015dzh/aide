@@ -1,4 +1,4 @@
-//! `machine.go`'s checks of the coding agents and the machine's status.
+//! What is checked of the coding agents, and the machine's status.
 //!
 //! The coding agents are checked (installed, version, logged in: each CLI
 //! is run) only when something needs to know: the app showing them, an

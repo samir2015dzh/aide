@@ -1,4 +1,4 @@
-//! The rest of `work.go` (docs/work-stats.md §5): what owner devices copy
+//! The rest of the work counts (docs/work-stats.md §5): what owner devices copy
 //! of this machine's work counts (`PullWork`), the counts added up in
 //! process for the owner's own machine (`CountWork`), and the loop that
 //! marks the sessions at work each quarter hour and forgets old counts

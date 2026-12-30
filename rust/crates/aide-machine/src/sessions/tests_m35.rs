@@ -1,7 +1,3 @@
-//! M3.5's tests with M1.6's harness (a child of tests_m16, for it):
-//! questions_test.go, automations_test.go and hookforge_test.go's
-//! refusals. notify_test.go's and notify_239_test.go's are notify.rs's.
-
 use std::sync::atomic::AtomicI64;
 
 use aide_proto::aide::machine::v1::automation_run::Outcome;
@@ -266,8 +262,6 @@ async fn her_acts_on_every_session() {
     let e = h.s().delete(&her, &id).await.unwrap_err();
     assert_eq!(e.code, ErrorCode::PermissionDenied, "Her deletes it: {e:?}");
 }
-
-// automations_test.go
 
 fn zone(name: &str) -> TimeZone {
     TimeZone::get(name).unwrap()
@@ -950,8 +944,6 @@ async fn automation_due_while_a_run_now_starts() {
     let _ = h.s().interrupt_session(&h.p, &manual);
     h.wait(&manual, IDLE).await;
 }
-
-// hookforge_test.go
 
 /// TestForgedHookEventRefused (工单 #297 #1), its refusals: a HookEvent
 /// sealed by anyone who can seal to this inbox (an agent of the owner's

@@ -1,4 +1,4 @@
-//! `aidecore` (cmd/aide-mobile/android): the owner role as the phone apps
+//! `aidecore`: the owner role as the phone apps
 //! bind it, in Rust. One core per process, as the app keeps it: [`start`]
 //! opens it with its data in the app's folder (later calls answer the same
 //! port and token), and the others do nothing until it has. Everything

@@ -1,4 +1,4 @@
-//! M1.3's services: MachineOpsService (ops.go's `opsService`), which
+//! M1.3's services: MachineOpsService (`opsService`), which
 //! M1.5's `tunnel_router` (services_m15.rs) registers beside the others.
 
 // The handlers name their response type; the trait leaves it open.

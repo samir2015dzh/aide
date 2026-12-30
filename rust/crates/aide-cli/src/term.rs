@@ -1,4 +1,4 @@
-//! What a person types when a command asks (login.go's ask and
+//! What a person types when a command asks (`ask` and
 //! readPassword).
 
 use std::io::{IsTerminal, Read, Write};

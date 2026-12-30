@@ -1,5 +1,5 @@
-//! What one connection to the relay may make it hold (`pkg/transport`'s
-//! limits.go, 工单 #309), shared by both ends. What a session says (events,
+//! What one connection to the relay may make it hold (its
+//! limits, 工单 #309), shared by both ends. What a session says (events,
 //! attachments, outputs, however large) is bytes inside a tunnel, which the
 //! relay passes on as the reader takes them, a window at a time: none of
 //! these limits bounds it.

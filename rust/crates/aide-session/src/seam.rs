@@ -1,5 +1,5 @@
 //! The seam where this device's own execution machine plugs in (Go's
-//! `machine.Local`, the in-process access to `internal/machine`).
+//! `machine.Local`, the in-process access to the machine).
 //!
 //! The owner reaches a machine one way everywhere: when it is this
 //! device's own (`o.local()`, with its id), it asks it in process; else it
@@ -219,7 +219,7 @@ pub trait LocalMachine: Send + Sync {
         Box::pin(async { Err(not_local("ReadToolOutput")) })
     }
 
-    /// `WorkSeq`: where its work counts are (work.go's screenWorkVersion).
+    /// `WorkSeq`: where its work counts are (screenWorkVersion).
     fn work_seq(&self) -> i64 {
         0
     }
@@ -285,7 +285,7 @@ pub trait LocalMachine: Send + Sync {
     // ---- O1.5: machine features (methods go below this line) ----
 
     // What the owner asks of this device's own machine for a machine's
-    // features (owner.go's features):
+    // features:
     // each is the machine service's call of the
     // same name, in process (Go's `machine.Local` method in brackets).
 
@@ -835,7 +835,7 @@ pub trait LocalMachine: Send + Sync {
 
     // ---- O1.6: bots, quota, erase (methods go below this line) ----
 
-    /// `Get`: one of its sessions (personas.go's getSession).
+    /// `Get`: one of its sessions (getSession).
     fn get_session(&self, req: sess::GetSessionRequest) -> BoxFuture<'_, crate::Result<sess::Session>> {
         let _ = req;
         Box::pin(async { Err(not_local("GetSession")) })
@@ -958,7 +958,7 @@ pub trait MachineFiles: Send + Sync {
     ) -> BoxFuture<'a, crate::Result<()>>;
 }
 
-/// Where this device's machines come from (`internal/machine`'s `Open`,
+/// Where this device's machines come from (`Open`,
 /// `Run` and `Retire`): set by the program that has a machine (Config's
 /// `machine`); none on a phone, and until the Rust machine (工单 #320 M).
 pub trait MachineHost: Send + Sync {

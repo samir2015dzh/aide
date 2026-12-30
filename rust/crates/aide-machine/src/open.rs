@@ -1,5 +1,5 @@
-//! `machine.go`'s `Open`, its state, its name and its owner, and the parts
-//! of local.go a machine needs to open and leave (`Retire`, `Unpair`,
+//! `Open`, its state, its name and its owner, and the parts
+//! a machine needs to open and leave (`Retire`, `Unpair`,
 //! `Adopt`, `gone`).
 
 use std::path::{Path, PathBuf};
@@ -18,7 +18,7 @@ use crate::sessions::PrincipalKind;
 use crate::store::Store;
 use crate::{Result, plain};
 
-// The store's keys of machine.go.
+// The machine's keys in the store.
 pub(crate) const K_OWNER_ID: &str = "owner_id";
 pub(crate) const K_RELAY_URL: &str = "relay_url";
 pub(crate) const K_ROOT_CHAIN: &str = "root_chain";

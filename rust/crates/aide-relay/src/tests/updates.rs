@@ -1,5 +1,3 @@
-//! pkg/relay/updates_test.go.
-
 use aide_identity::pb::{RevocationList, RootChain};
 use aide_proto::aide::relay::v1::__buffa::oneof::machine_update::Update as Kind;
 use aide_proto::aide::relay::v1::MachineGrants;

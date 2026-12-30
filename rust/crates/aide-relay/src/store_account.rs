@@ -1,5 +1,5 @@
-//! The account's part of the store (`pkg/relay/account.go`'s store methods,
-//! and `SetupCode`, `setupCode`, `SaveSetup` of `store.go`): the setup code,
+//! The account's part of the store (its methods,
+//! and `SetupCode`, `setupCode`, `SaveSetup` of the store): the setup code,
 //! the server's key, the account, logins and the password login from before
 //! accounts. The same meta keys and rows as the Go store.
 

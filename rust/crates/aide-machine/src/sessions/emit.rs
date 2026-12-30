@@ -1,4 +1,4 @@
-//! `sessions.go` 4499–4932 and drafts.go's part of a turn: a session's
+//! The events of a turn, and the draft's part in it: a session's
 //! events numbered and queued in order with the rows they change (emit),
 //! its statuses, its row stored in order with them, the events handed on
 //! once committed (deliver), the reply the agent is still writing (its

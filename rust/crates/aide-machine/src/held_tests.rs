@@ -1,6 +1,3 @@
-//! held_test.go's TestHeldMessages: why a message is held, the queue, its
-//! release (reaching the session), discard and expiry.
-
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 

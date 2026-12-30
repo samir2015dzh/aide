@@ -1,7 +1,7 @@
 //! What the owner (aide-owner) and the machine (aide-machine) of the Rust
 //! rewrite (工单 #320) share: the seam where a device's own machine plugs
 //! into its owner ([`seam`]: Go's `machine.Local` and the parts of
-//! `internal/machine` the owner calls), and the pure helpers both sides of
+//! the machine the owner calls), and the pure helpers both sides of
 //! a session use (the machine's BASIC views and
 //! session lists). The owner depends on it, and so
 //! does the machine, so neither depends on the other.

@@ -4,7 +4,7 @@
 //! other device of the owner erases itself when the relay refuses it and
 //! shows it the order.
 //!
-//! Also what the owner needs of `internal/machine`'s erase.go
+//! Also what the owner needs of the machine's erasing
 //! (`ErrErased`, `AckErase`, `RemoveExcept`, `KeyPath`). Erasing this
 //! device's own machine goes through its host (`MachineHost::erase_her`,
 //! `MachineHost::erase`): the machine does it.

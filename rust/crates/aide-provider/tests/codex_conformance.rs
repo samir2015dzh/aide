@@ -1,11 +1,10 @@
-//! The conformance suite (Go's providertest) against the codex provider:
-//! with aide-fakes' scriptcodex, a stand-in Codex that runs the suite's
-//! scripts over the app-server protocol; and, with AIDE_REAL_CLI=1, against
-//! the Codex on PATH, with providertest's codexthreads_test.go. Then
-//! fakecodex, the stand-in the end-to-end tests run
-//! sessions with: its models and configuration, threads named, archived
-//! and resumed, a copy of a thread open elsewhere, the turns' usage, a
-//! failed turn, a compaction, and what a thread starts with.
+//! The conformance suite against the codex provider: with aide-fakes'
+//! scriptcodex, a stand-in Codex that runs the suite's scripts over the
+//! app-server protocol; and, with AIDE_REAL_CLI=1, against the Codex on
+//! PATH. Then fakecodex, the stand-in the end-to-end tests run sessions
+//! with: its models and configuration, threads named, archived and resumed,
+//! a copy of a thread open elsewhere, the turns' usage, a failed turn, a
+//! compaction, and what a thread starts with.
 #![cfg(all(unix, feature = "codex"))]
 
 use std::path::Path;

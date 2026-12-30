@@ -243,7 +243,7 @@ fn message_too_big_closes_1009() {
 }
 
 /// A peer the relay refuses reads why, even one that wrote on past its
-/// Hello (pkg/transport writes yamux frames before the answer): the relay
+/// Hello (aide-peer writes yamux frames before the answer): the relay
 /// closes as Go's `conn.Close` does, with the WebSocket close handshake,
 /// not by dropping the connection, which resets it with what came unread
 /// and can take the answer with it.

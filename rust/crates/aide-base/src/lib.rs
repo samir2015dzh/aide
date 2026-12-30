@@ -8,7 +8,7 @@
 //! `goquote`: strconv.Quote, `unicode`: Go's Unicode tables, `gofile`:
 //! os's file operations with Go's errors, `unixtime`: time.Unix on every
 //! system's clock); and what a process measures of
-//! itself (`metrics`: pkg/metrics); and keeping its output its own
+//! itself (`metrics`); and keeping its output its own
 //! (`stdio`).
 //! `tests/answers.rs` checks them against what Go answered.
 

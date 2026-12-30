@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "The official ACP Registry's agents and the open model catalog (Go's internal/acpregistry and internal/modelcatalog)."
+description = "The official ACP Registry's agents and the open model catalog."
 
 [dependencies]
 aide-base = { path = "../aide-base" }

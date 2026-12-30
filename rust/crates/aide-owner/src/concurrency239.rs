@@ -1,11 +1,11 @@
 //! Regression tests of 工单 #239 (the 2026-12-03 concurrency audit), the
-//! owner's relay path, as Go's concurrency239_test.go: O-03, O-08, O-L01,
+//! owner's relay path, together: O-03, O-08, O-L01,
 //! O-L03, O-L04 and 工单 #253's startup helpers, against a relay that
 //! answers as each test asks.
 //!
 //! Left out: O-05 (overlapping restarts leave one Run) counts goroutines,
 //! which a Rust task has no stack of to count; O-L05 (machinesFrom after
-//! Leave) is the machines list's (owner.go's machines, another batch).
+//! Leave) is the machines list's.
 
 use std::path::Path;
 use std::sync::Arc;

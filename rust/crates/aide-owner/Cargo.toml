@@ -1,6 +1,6 @@
 [package]
 name = "aide-owner"
-description = "The owner role in Rust (工单 #320 O1): internal/owner, with the Go code's data on disk"
+description = "The owner role: profiles, their replica of the owner's world, and the local API"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true

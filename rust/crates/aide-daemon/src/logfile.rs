@@ -1,4 +1,4 @@
-//! aided's log (main.go's logger, openLogFile and logFile): lines as slog's
+//! aided's log (logger, openLogFile and logFile): lines as slog's
 //! text handler writes them, on stderr and in `<data>/logs/aided.log`,
 //! which is moved aside to aided.log.1 once it grows past 20 MiB, at the
 //! start and while aided runs.
@@ -254,7 +254,7 @@ mod tests {
         assert_eq!(quote("ok"), "ok");
     }
 
-    // logfile_test.go's TestLogRotatesWhileRunning: the file is moved aside
+    // The file is moved aside
     // once it grows past the size, while the log goes on.
     #[test]
     fn log_rotates_while_running() {

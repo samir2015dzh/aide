@@ -1,10 +1,6 @@
-//! `internal/machine` in Rust (工单 #320 M): the execution machine, with the
-//! Go code's data on disk (`aided.db`, its keys and files), which either
-//! reads.
-//!
-//! One module a Go file, but for the largest: `machine.go` is `machine`
-//! (the type), `open`, `checks`, `link` and the services; `sessions.go` is
-//! `sessions` and its folder.
+//! The execution machine: `machine` (the type), `open`, `checks`, `link`
+//! and the services; `sessions` and its folder; a module for each of the
+//! other features. Its data on disk is `aided.db`, its keys and files.
 //!
 //! Where things are:
 //! - the state of a group of features in its own `mX_Y_state.rs`, held in

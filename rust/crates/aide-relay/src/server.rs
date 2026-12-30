@@ -190,7 +190,7 @@ pub struct Server {
     pub(crate) boundary_mu: Mutex<()>,
     /// One message taken into an inbox at a time, against its quota.
     pub(crate) inbox_mu: Mutex<()>,
-    /// When messages were last expired (messages.go maybeExpire).
+    /// When messages were last expired (`maybe_expire`).
     pub(crate) expired_at: Mutex<Option<std::time::Instant>>,
     /// Ids for watchers' entries.
     pub(crate) next_watch: AtomicU64,

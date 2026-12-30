@@ -1,6 +1,3 @@
-//! agy_integration_test.go's TestAntigravityArchiveStatsAndSearch, and
-//! the paging and paths of agysessions.go.
-
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};

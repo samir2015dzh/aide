@@ -1,5 +1,5 @@
 //! A session, its events and its review as the JSON documents show them,
-//! and its state as internal/sessionstate works it out.
+//! and its state as aide-session works it out.
 
 use std::time::{Duration, SystemTime};
 

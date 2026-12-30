@@ -1,5 +1,3 @@
-//! workspacereq_test.go.
-
 use std::collections::HashMap;
 use std::path::Path;
 

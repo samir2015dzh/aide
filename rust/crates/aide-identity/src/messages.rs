@@ -1,4 +1,4 @@
-//! `messages.go`'s checks: an agent's contact card, the owner's information
+//! What is checked of messages: an agent's contact card, the owner's information
 //! boundary (and its rules), a contact and its inbox registration, a room's
 //! charter. (Sealing a message to an inbox is `seal.rs`.)
 
@@ -257,7 +257,6 @@ mod tests {
         (sign(&card, dev).unwrap(), dc)
     }
 
-    // messages_test.go TestContacts.
     #[test]
     fn contacts() {
         let o = owner();

@@ -359,7 +359,7 @@ mod tests {
         Ok((status, b))
     }
 
-    /// logger.go's lines, as slog.TextHandler writes them.
+    /// The log's lines, as slog.TextHandler writes them.
     #[test]
     fn text_lines_as_slog_writes_them() {
         let line = text_line(

@@ -1,6 +1,5 @@
-//! proc_test.go, tree_contract_test.go, tree_identity_test.go and
-//! env_test.go. The test binary also plays the processes the tests start:
-//! the ignored tests at the end act only when their variable is set.
+//! The test binary also plays the processes the tests start: the ignored
+//! tests at the end act only when their variable is set.
 
 use super::*;
 

@@ -1,5 +1,3 @@
-//! config_test.go, with the file as JSON (the CLI's YAML form is M5's).
-
 use std::collections::HashMap;
 
 use aide_identity::pb::__buffa::oneof::admin_command::Command;

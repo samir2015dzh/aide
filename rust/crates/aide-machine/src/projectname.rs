@@ -7,7 +7,7 @@
 //! one still under such a placeholder is named so as the machine opens its
 //! store.
 //!
-//! With the folder helpers of projectmerge.go that adding a project uses
+//! With the folder helpers that adding a project uses
 //! (工单 #297: one folder is one project).
 
 use std::collections::{HashMap, HashSet};

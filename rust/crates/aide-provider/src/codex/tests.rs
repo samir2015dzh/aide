@@ -1,6 +1,3 @@
-//! codex_test.go, draft_test.go and usage_test.go's TestRateLimitsRead:
-//! what a session makes of the app-server's lines, played back with cat.
-
 use std::time::{Duration, UNIX_EPOCH};
 
 use aide_proto::aide::session::v1::FailureKind;

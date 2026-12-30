@@ -1,5 +1,4 @@
-//! The gateway's store (and the `SQLBackend` parts of
-//! `inbox.go`): `mcp.db`, beside the
+//! The gateway's store: `mcp.db`, beside the
 //! relay's own database. The same tables, statements and encodings as the
 //! Go gateway's, so either relay opens what the other wrote:
 //!

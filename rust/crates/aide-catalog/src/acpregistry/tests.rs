@@ -1,5 +1,5 @@
-//! registry_test.go. The servers are plain http on loopback, which
-//! secure_download allows (a local mirror's), where Go's tests serve TLS.
+//! The servers are plain http on loopback, which secure_download allows (a
+//! local mirror's), where Go's tests serve TLS.
 
 use std::collections::BTreeMap;
 use std::io::Write;

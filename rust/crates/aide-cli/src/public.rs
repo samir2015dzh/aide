@@ -1,5 +1,5 @@
 //! The relay's public service over plain HTTP, as Go reaches it with its
-//! http.Client, and what `internal/machine` asks of it for whoever logs in:
+//! http.Client, and what the machine asks of it for whoever logs in:
 //! logging in (`LogInTo`), whether an owner is still there (`OwnerGone`),
 //! and the owner's erase order. The command's, and a machine's and an
 //! owner's too.

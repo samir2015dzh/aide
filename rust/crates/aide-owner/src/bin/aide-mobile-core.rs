@@ -1,5 +1,5 @@
 //! `aide-mobile-core`: the phone app's owner role in a process of its own
-//! (e2e/mobile_test.go's TestMobileCoreProcess, in Rust). It starts the
+//! (TestMobileCoreProcess, in Rust). It starts the
 //! core with its data in the directory named by its argument, or else by
 //! `AIDE_TEST_MOBILE_CORE`, and says on stdout `core <port> <token>`, or
 //! `error <err>` (and exits 1). Then each line on stdin is done as the app

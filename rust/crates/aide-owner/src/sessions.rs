@@ -1,4 +1,4 @@
-//! `owner.go`'s sessions: the owner's calls on sessions, each on the
+//! The owner's calls on sessions, each on the
 //! machine that owns it (by the session id's prefix): this device's own in
 //! process, another end to end. ListSessions answers a followed machine's
 //! first page from the replica; a change to another machine's session is

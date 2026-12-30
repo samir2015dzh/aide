@@ -1,5 +1,3 @@
-//! power_windows.go, trim_windows.go and memory_windows.go.
-
 use std::sync::RwLock;
 
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE};

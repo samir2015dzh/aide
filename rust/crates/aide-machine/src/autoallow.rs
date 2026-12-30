@@ -1,4 +1,4 @@
-//! `autoallow.go`'s call: a live session's ACP scoped read-only
+//! A live session's ACP scoped read-only
 //! auto-allow setting changes (工单 #210). The session metadata it keeps is
 //! sessionmeta.rs's.
 

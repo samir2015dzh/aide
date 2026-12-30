@@ -1,4 +1,4 @@
-//! The snapshot built in (snapshot.go's `BuildSnapshot`).
+//! The snapshot built in (`BuildSnapshot`).
 
 use std::collections::BTreeSet;
 

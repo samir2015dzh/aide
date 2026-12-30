@@ -1,7 +1,7 @@
 //! Erasing everything (docs/erase-everything.md), the
 //! machine's side. A refused machine fetches the owner's signed order,
 //! verifies it against the root chain it holds, says it is erasing, and
-//! `aided` erases what Aide keeps here ([`erase`]). Also herlegacy.go's
+//! `aided` erases what Aide keeps here ([`erase`]). Also Her's
 //! `HerData` and `EraseHer`, which `aided erase` and `aided uninstall` ask.
 
 use std::path::{Path, PathBuf};
@@ -148,7 +148,7 @@ pub fn remove_except(dir: &Path, keep: &[PathBuf]) -> std::io::Result<()> {
     Ok(())
 }
 
-// ---- herlegacy.go: Her's data, kept from before Aide dropped her ----
+// ---- Her's data, kept from before Aide dropped her ----
 
 pub(crate) const K_HER: &str = "her";
 pub(crate) const HER_MARK: &str = ".her-home";

@@ -1,5 +1,5 @@
 //! A Codex session: one `codex app-server` process and the thread it runs
-//! (codex.go's session).
+//! (session).
 
 use std::any::Any;
 use std::collections::{HashMap, VecDeque};

@@ -76,7 +76,7 @@ const ROOM_LIGHT_MAX_RUNES: usize = 360;
 /// `shadowRetention`: ≥30 days retention for acked agent-to-agent messages (工单 #124).
 const SHADOW_RETENTION: Duration = Duration::from_secs(90 * 24 * 3600);
 /// `shadowMaxAge`: the oldest a shadow copy can honestly be: the post
-/// office keeps none longer (pkg/relay MessageRetention).
+/// office keeps none longer (its MESSAGE_RETENTION).
 const SHADOW_MAX_AGE: Duration = Duration::from_secs(30 * 24 * 3600);
 /// `roomMaxRounds`: a round table's hard limit.
 pub(crate) const ROOM_MAX_ROUNDS: u32 = 20;

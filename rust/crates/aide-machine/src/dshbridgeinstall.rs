@@ -1,5 +1,4 @@
-//! `bridge_install.go` and `bridge_prepare.go` (Go's dshnative), with
-//! apps/dsh-bridge's `embed.go`: the bridge plugin's package, carried in
+//! DSH's bridge plugin (apps/dsh-bridge): its package, carried in
 //! aided and written out as an npm tarball for DSH's plugin manager to
 //! install; the install handed to DSH itself (工单 #59) and its report.
 

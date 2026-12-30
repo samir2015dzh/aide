@@ -1,4 +1,4 @@
-//! The post office's golden samples shared with pkg/identity:
+//! The post office's golden samples:
 //! go_messages.json, made by the Go code,
 //! must check here exactly as it did there; rust_messages.json, made here
 //! (AIDE_UPDATE_GOLDEN=1), is checked by the Go tests.

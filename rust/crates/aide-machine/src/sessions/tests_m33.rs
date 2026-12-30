@@ -110,8 +110,6 @@ impl Harness {
     }
 }
 
-// fork_test.go.
-
 /// TestForkFromAnEarlierTurn: forking at turn 1 of 3 starts a new session
 /// of the caller's whose worktree is where turn 1 left the source, its
 /// first turn a fresh agent conversation told so; the source is not
@@ -280,8 +278,6 @@ async fn fork_refused() {
     assert!(e.code == ErrorCode::FailedPrecondition && key(&e) == "fork_in_place", "in place: {e:?}");
     assert!(h.audit_of("session.fork").is_empty(), "forks audited");
 }
-
-// continue_test.go.
 
 /// `continuePair`: two machines: a, its sessions the owner's, and b, with
 /// project "same", a clone of a's "demo" (the same root commit).
@@ -669,8 +665,6 @@ fn normalize_origin() {
     assert_eq!(crate::continues::normalize_origin(""), "");
 }
 
-// rollback_test.go.
-
 /// TestRollbackSnapshotReadErrors (工单 #246): a rollback whose snapshot
 /// cannot be read says which of the things happened — the snapshot is not
 /// in the repository, or it is but its files cannot be read there — never
@@ -711,8 +705,6 @@ async fn rollback_snapshot_read_errors() {
     let r = h.s().diff(&h.p, &GetDiffRequest { session_id: id.clone(), turn: 1, ..Default::default() }).await;
     check("diff, unavailable", r.map(|_| ()), "checkpoint_unavailable");
 }
-
-// checkpoints_test.go.
 
 /// TestCheckpointsGitMultiTurnAndRollback (#113): per-turn hidden refs
 /// under refs/aide/checkpoints/<session>/turn-<N>, the user's branch
@@ -886,8 +878,6 @@ async fn checkpoints_age_is_write_time() {
     );
     assert_eq!(ws.prune_checkpoints(&ctx, &repo, &id, def, SystemTime::now()).await.unwrap(), 0, "legacy prune");
 }
-
-// rollbackplan_test.go.
 
 /// `previewed`: a session of the owner's after its turns, for the tests of
 /// a rollback's preview (工单 #310).
@@ -1400,8 +1390,6 @@ async fn rollback_checkout_fails_midway() {
     );
 }
 
-// inplacediff_test.go.
-
 /// `review`: a session's changes as the owner reads them.
 async fn review(h: &Harness, id: &str) -> Result<aide_proto::aide::session::v1::GetDiffResponse> {
     h.s().diff(&Principal::owner(), &GetDiffRequest { session_id: id.into(), ..Default::default() }).await
@@ -1605,8 +1593,6 @@ fn tool_places() {
         assert!(e == edits && d == dirs, "{} {:?}: {e:?} {d:?}, want {edits:?} {dirs:?}", tc.kind, tc.summary);
     }
 }
-
-// diffbinary_test.go.
 
 /// TestBigBinaryDiffIsOnlyItsStat: a big binary's diff is only that it
 /// differs; a small one's is its patch; the pages are the whole diff.

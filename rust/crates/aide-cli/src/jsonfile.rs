@@ -1,4 +1,4 @@
-//! Editing one key of a person's JSON file (hook.go's rawObject and
+//! Editing one key of a person's JSON file (`rawObject` and
 //! addHooks): the hooks an agent runs, everything else in its settings
 //! left as it was.
 

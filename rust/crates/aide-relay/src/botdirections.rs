@@ -87,6 +87,6 @@ pub(crate) async fn message_status(
     Ok(res)
 }
 
-// botdirections_297_test.go TestOlderBotDirectionsNotKept is checked through
+// TestOlderBotDirectionsNotKept is checked through
 // both relays in tests/messages.rs (a kept policy whose device no longer
 // verifies).

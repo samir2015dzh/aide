@@ -74,7 +74,7 @@ impl Machine {
         self.trigger_quota_recovery(&p, &req).await
     }
 
-    /// M4.1's part of the machine's status (machine.go's Status, n.mu let
+    /// M4.1's part of the machine's status (n.mu let
     /// go): each agent's quota warm-up and recovery policy, and its usage
     /// with each window's burn rate and forecast.
     pub(crate) fn m4_1_status(&self, st: &mut mv1::MachineStatus) {

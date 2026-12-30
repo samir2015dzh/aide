@@ -1,6 +1,6 @@
-//! `owner.go`, the `Owner` type and its data: its configuration, the state
+//! The `Owner` type and its data: its configuration, the state
 //! the other modules share, the keys it keeps in `owner.db`, and opening a
-//! profile (`openProfile`, `load`, `Initialized`). The rest of `owner.go`
+//! profile (`openProfile`, `load`, `Initialized`). The rest
 //! is in `relay`, `machines`, `features`, `projects`, `clients` and
 //! `sessions`.
 

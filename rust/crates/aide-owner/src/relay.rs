@@ -1,4 +1,4 @@
-//! `owner.go`'s relay connection (306–785): Run, dialing and keeping the
+//! The owner's relay connection: Run, dialing and keeping the
 //! relay (`relay`, `connectOrKeep`, `keepRelay`, `reconnect`), the control
 //! services on it, the status, checking a relay before logging in to it,
 //! its public service, and keeping the identity a login gave.

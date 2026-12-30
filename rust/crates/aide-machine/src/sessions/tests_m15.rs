@@ -1,9 +1,4 @@
-//! M1.5's tests that need no running turn: sessions_test.go's archive,
-//! rename and interrupt of a queued turn, seen_test's and pinned_test's
-//! refusals and what is kept, memory_test's hold, diffpage_test, the
-//! rollback's gate and what it reads of the turns, the streams, and the
-//! services' dispatch. Those that run a turn are in
-//! tests_m16.rs.
+//! Those that run a turn are in tests_m16.rs.
 
 use std::sync::Arc;
 use std::time::Duration;

@@ -1,4 +1,4 @@
-//! aidecore_test.go, and the C interface the iPhone's wrapper calls.
+//! The core, and the C interface the iPhone's wrapper calls.
 
 use std::ffi::{CStr, CString, c_char};
 use std::io::{Read, Write};

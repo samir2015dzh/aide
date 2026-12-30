@@ -1,6 +1,3 @@
-//! acpregistry_test.go, acp_generic_test.go, antigravityinstall_test.go
-//! and model_catalogs_test.go.
-
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::path::Path;
 use std::sync::Mutex;

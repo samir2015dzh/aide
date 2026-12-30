@@ -1,6 +1,3 @@
-//! memguard_linux_test.go's and proc_linux_test.go's cases, on export_test.go's
-//! fake tree.
-
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard};
 

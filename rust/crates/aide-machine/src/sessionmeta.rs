@@ -1,13 +1,13 @@
 //! `sessionMeta`: a session's auxiliary metadata, kept in kv
 //! ("session_meta/<id>") as Go's encoding/json writes it, field for field
 //! and in Go's order, with the types of the files that own its parts
-//! (outputs.go's check, receipts277.go's unfinished and receipt, dshtidy.go's
-//! result read, drafts.go's draft); and the serde helpers that write JSON
+//! (the outputs' check, the unfinished and the receipt, the
+//! result read, the draft); and the serde helpers that write JSON
 //! as Go does (time.Time, []byte, nil slices, HTML escapes).
 //!
-//! Also autoallow.go's start scope (`resolveStartAutoAllow`) and the
+//! Also the start scope (`resolveStartAutoAllow`) and the
 //! project's (`ProjectAutoAllow`), which a start reads; the rest of
-//! autoallow.go's call is autoallow.rs's.
+//! the call is autoallow.rs's.
 
 use std::collections::BTreeMap;
 use std::time::SystemTime;
@@ -465,7 +465,7 @@ mod tests {
     use super::*;
 
     // Go's json.Marshal of a sessionMeta with one field of each kind, as
-    // internal/machine writes it (made with the Go code).
+    // the machine writes it.
     const GO_META: &str = r#"{"forked_from_session_id":"s_a","forked_from_turn":2,"acp_auto_allow":"once","last_cache_at":"2026-12-01T10:00:00.5Z","skills":["x"],"mcp_servers":[{"Name":"m","Command":"c","Args":null,"Env":{"A":"1"}}],"output_check":{"missing":["out.md"],"turn":3},"unfinished":{"turn":3,"reasons":[{"kind":1}]},"receipt":{"turn":3,"kind":"turn_done","to":[{"inbox":"c_x","state":2,"message_id":"m1","asker":true}]},"result_read":{"turn":3,"by":null},"pinned":true,"draft":{"text":"\u003cb\u003e \u0026","at":"0001-01-01T00:00:00Z"},"title_by":"set"}"#;
 
     fn go_meta() -> SessionMeta {

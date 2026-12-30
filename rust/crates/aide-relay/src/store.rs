@@ -66,7 +66,7 @@ pub struct Store {
 #[cfg(test)]
 pub(crate) type Mid = Box<dyn FnOnce() + Send>;
 
-/// What a test has a store call do (issue239_test.go's `midCall` and
+/// What a test has a store call do (`midCall` and
 /// `failingGrants`): the method is named as it is here ("grants",
 /// "put_grant", "set_root_chain", "push_targets", "persona", "boundary",
 /// "waiting_messages", "waiting_size").

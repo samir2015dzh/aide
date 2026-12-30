@@ -1,6 +1,6 @@
 [package]
 name = "aide-local"
-description = "Aide's processes on one computer reaching each other (工单 #320): Unix sockets and Windows named pipes only this user can open, and which process is at the other end (internal/localipc, internal/peercred)"
+description = "Aide's processes on one computer reaching each other (工单 #320): Unix sockets and Windows named pipes only this user can open, and which process is at the other end"
 version = "0.0.0"
 edition.workspace = true
 rust-version.workspace = true

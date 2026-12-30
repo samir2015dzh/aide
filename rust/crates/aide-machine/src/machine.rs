@@ -1,6 +1,6 @@
-//! `machine.go`'s types: the [`Machine`], its [`Config`] and the state its
+//! The [`Machine`], its [`Config`] and the state its
 //! batches share. M1.1 has the fields its own files use and the slots of
-//! the batches after it; M1.3 the fields of machine.go's own (the key, the
+//! the batches after it; M1.3 the fields of the machine's own (the key, the
 //! data folder's lock, the agents' checks, health, tunnels), with `Open` in
 //! open.rs, `Run` and the link in link.rs.
 
@@ -176,7 +176,7 @@ pub struct Machine {
     /// M4.2 usage, accounts, logins, agent updates.
     pub(crate) m4_2: m4_2_state::State,
 
-    // M1.3: machine.go's own.
+    // The machine's own.
     /// `key`: the machine's key (keys/machine.key), whose fingerprint is
     /// its id.
     pub(crate) key: SoftwareKey,
@@ -187,7 +187,7 @@ pub struct Machine {
     /// The link's own: the status kick, the stop and the tunnel ids.
     pub(crate) link: crate::link::Link,
 
-    // M1.4: the sessions, and what machine.go keeps for them.
+    // M1.4: the sessions, and what the machine keeps for them.
     /// `sessions`: the session kernel.
     pub(crate) sessions: Arc<crate::sessions::Sessions>,
     /// `chains`, `lastChain`, `handedTurns`.

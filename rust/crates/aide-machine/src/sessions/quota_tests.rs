@@ -1,7 +1,3 @@
-//! A session the quota ended: when it resets, the resume that waits for
-//! it, a switch of accounts, and the warm-up's own turn: quotareset_test.go,
-//! quotaresume_test.go and quotawarm_test.go's TestQuotaWarmTurn.
-
 use aide_proto::aide::machine::v1::{
     ClaudeUsage, QuotaRecoveryPolicy, SetQuotaRecoveryPolicyRequest, TriggerQuotaRecoveryRequest, UsageWindow,
 };

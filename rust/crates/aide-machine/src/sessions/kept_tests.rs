@@ -1,10 +1,3 @@
-//! What of a session is kept, and what goes: archivekeep_test.go,
-//! archivesync_test.go's account, deletearchived_test.go, sessions_test.go's
-//! archives, deletes and owner's sessions, seen_test.go, titles_test.go,
-//! title_test.go, insights_test.go on a real session, startdefaults_test.go
-//! and TestStreamWaitsForWhatIsStored (a child of tests_m33, for its
-//! helpers).
-
 use aide_identity::pb::__buffa::oneof::admin_command::Command;
 use aide_identity::pb::{AdminCommand, AgentDefaults, Grant, TaskVisibility};
 use aide_proto::aide::session::v1::{

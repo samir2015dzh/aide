@@ -1,4 +1,4 @@
-//! `sessions.go` 2997–3220 and repo.go's Push: what a session's screens
+//! Watching a session, and pushing its branch: what a session's screens
 //! read of it: its events (Stream, ListEvents) and its diff, and its
 //! branch pushed.
 
