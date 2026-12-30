@@ -136,7 +136,7 @@ class BatchJBotSettingsTest {
     @Test fun aBotPageSetsNothingAndHasItsSettingsEntry() {
         show { BotPage(model, "m:m1/deepseek", openSession = {}, edit = {}) {} }
         rule.onNodeWithContentDescription("设置").assertIsDisplayed()
-        rule.onNodeWithText("任务动态").assertIsDisplayed()
+        rule.onNodeWithText("对话").assertIsDisplayed()
         for (gone in listOf("它的设置", "机器", "项目", "类别", "自动判断 · 本机编码 Agent", "名字和头像", "名字与头像", "给它起名字、换头像", "暂停", "从列表中隐藏…", "接入凭据")) {
             assertEquals("「$gone」is not on the bot page", 0, count(gone))
         }
@@ -244,7 +244,7 @@ class BatchJBotSettingsTest {
         rule.waitForIdle()
         assertTrue("its page has its new name", count("前端助手") > 0)
         assertEquals(0, count("DSH"))
-        rule.onNodeWithText("已暂停").assertIsDisplayed()
+        rule.onAllNodesWithText("已暂停", substring = true).onFirst().assertIsDisplayed()
         // Filed personal: in the roster's personal agents.
         rule.onNodeWithContentDescription("返回").performClick()
         rule.waitForIdle()
@@ -301,8 +301,9 @@ class BatchJBotSettingsTest {
         assertEquals(1, count(running))
         tab = false
         rule.waitForIdle()
-        assertEquals(1, count("任务动态"))
-        assertEquals(1, count(running))
+        // The owner's own is on its page once: in its conversations, with the same words.
+        assertEquals(0, count("任务动态"))
+        assertEquals(1, rule.onAllNodesWithText(running, substring = true).fetchSemanticsNodes().size)
     }
 
     private fun world(): World {

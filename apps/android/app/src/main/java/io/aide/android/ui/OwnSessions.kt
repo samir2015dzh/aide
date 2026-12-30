@@ -114,11 +114,13 @@ class OwnSessions {
     /** Where its app's data was read on that machine (DSH's home, the Claude app's index folders, Antigravity's folder), "" when none. */
     var readFrom by mutableStateOf("")
     var showArchived by mutableStateOf(false)
+    /** Folded open on its page; kept on this phone. */
+    var open by mutableStateOf(false)
 }
 
 @Composable
 fun rememberOwnSessions(model: AppModel, b: Bot): OwnSessions {
-    val own = remember(b.key) { OwnSessions() }
+    val own = remember(b.key) { OwnSessions().also { it.open = model.ownShown(b.key) } }
     LaunchedEffect(b.key) {
         if (!readsOwn(b.agent)) return@LaunchedEffect
         while (true) {
@@ -156,7 +158,10 @@ fun rememberOwnSessions(model: AppModel, b: Bot): OwnSessions {
     return own
 }
 
-/** The place on its page: a header, a plain line of what it is (or that Aide can't read it), the rows, the archived apart. */
+/**
+ * The place on its page: a heading with its count that folds open to a plain line of what it is (or that Aide can't
+ * read it), the rows, the archived apart. Folded, it still says that they could not be read.
+ */
 fun LazyListScope.ownSessionItems(
     own: OwnSessions,
     b: Bot,
@@ -165,13 +170,19 @@ fun LazyListScope.ownSessionItems(
     model: AppModel? = null,
     openSearchHit: (AntigravitySearchHitEntry) -> Unit = {},
 ) {
+    val app = agentTitle(b.agent)
+    val list = own.entries.orEmpty()
+    val shown = list.filter { !it.archived }
+    val archived = list.filter { it.archived }
     item(key = "own") {
-        val app = agentTitle(b.agent)
-        val list = own.entries.orEmpty()
-        val shown = list.filter { !it.archived }
-        val archived = list.filter { it.archived }
-        Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            SectionHeader(t("Its own sessions", "它自己的会话"), count = if (readsOwn(b.agent) && own.entries != null) shown.size else null)
+        FoldHeading(
+            t("Its own sessions", "它自己的会话"), if (readsOwn(b.agent) && own.entries != null) shown.size else null, own.open, Modifier.itemMotion(this),
+            warn = when { own.lost -> t("lost", "失联"); own.error != null -> t("couldn’t be read", "没读到"); else -> null },
+        ) { own.open = !own.open; model?.showOwn(b.key, own.open) }
+    }
+    if (!own.open) return
+    item(key = "own-note") {
+        Column(Modifier.itemMotion(this).fillMaxWidth().padding(bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val note = when {
                 !readsOwn(b.agent) -> t("Aide can't read the sessions $app has in its own app yet.", "Aide 还读不到 $app 在它自己应用里开的会话。")
                 b.agent == "deepseek" -> t("Opened in DSH itself (or by another tool), not by Aide. Read only until you take one over.", "在 DSH 里开的（或经其他工具派的），不是 Aide 开的。默认只读，开启「接管」后可以发消息。")
@@ -191,14 +202,17 @@ fun LazyListScope.ownSessionItems(
                 t("No sessions of $app's own here.", "这里没有 $app 自己的会话。") + if (own.readFrom.isNotEmpty()) t(" Read from on $machineName: ${own.readFrom}", " $machineName 上读取的目录：${own.readFrom}") else "",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp),
             )
-            val rows = shown + if (own.showArchived) archived else emptyList()
-            if (rows.isNotEmpty()) Column { rows.forEachIndexed { i, e -> Box(Modifier.groupRow(i, rows.size, inset = 38.dp)) { OwnRow(e) { open(e) } } } }
-            if (archived.isNotEmpty()) Text(
-                if (own.showArchived) t("Hide archived", "收起已归档") else t("Archived (${archived.size})", "已归档（${archived.size}）"),
-                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.dimPress { own.showArchived = !own.showArchived }.padding(vertical = 6.dp, horizontal = 16.dp),
-            )
         }
     }
+    fun rows(kind: String, of: List<OwnEntry>) = of.forEachIndexed { i, e ->
+        item(key = "$kind-${e.id}", contentType = "own") { Box(Modifier.itemMotion(this).groupRow(i, of.size, inset = 38.dp)) { OwnRow(e) { open(e) } } }
+    }
+    rows("own", shown)
+    if (archived.isEmpty()) return
+    item(key = "own-arch") {
+        Fold(if (own.showArchived) t("Hide archived", "收起已归档") else t("Archived (${archived.size})", "已归档（${archived.size}）"), own.showArchived, Modifier.itemMotion(this)) { own.showArchived = !own.showArchived }
+    }
+    if (own.showArchived) rows("owna", archived)
 }
 
 /** Cross-session search across Antigravity sessions (#208) with scope chips (All / Text / Code). */

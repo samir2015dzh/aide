@@ -38,23 +38,6 @@ fun handedArchived(machineId: String, agent: String, sessions: Collection<Sessio
     sessions.filter { it.machineId == machineId && it.agent == agent && it.createdBy != "owner" && it.status == SessionStatus.ARCHIVED }
         .sortedByDescending { instant(it.updatedAt) }
 
-/** How many there are of all (its own open and archived, those handed to it by other agents). */
-val BotConversations.total: Int get() = open.size + archived.size + others.size
-
-/**
- * The count beside the list when it has more than one (工单 #135 P33, the desktop's conv.countHint): how many are shown
- * of all and of which kinds, so the count and the list never disagree; null with one or none.
- */
-fun convCountHint(c: BotConversations, shown: Int): String? {
-    if (c.total <= 1) return null
-    val detail = listOfNotNull(
-        c.open.size.takeIf { it > 0 }?.let { t("$it open", "$it 条未归档") },
-        c.archived.size.takeIf { it > 0 }?.let { t("$it archived", "$it 条已归档") },
-        c.others.size.takeIf { it > 0 }?.let { t("$it handed over", "$it 条由别的 Agent 派发") },
-    ).joinToString(" · ")
-    return t("Showing $shown of ${c.total} ($detail)", "当前展示 $shown 条，共 ${c.total} 条（$detail）")
-}
-
 /** The conversation the next message goes to: the one chosen ("new" for a new one), else the one last active. */
 fun currentConversation(c: BotConversations, chosen: String?): Session? {
     if (chosen == "new") return null

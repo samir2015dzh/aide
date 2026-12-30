@@ -561,11 +561,10 @@ private fun DSHComposer(
     // Not there, or not coming up (工单 #307): why, then installing it, here, and how that goes.
     val plugin = if (problem != null) bridgeRow(bridge, null).takeIf { it.install || it.installSession.isNotEmpty() } else null
     val m = world.machines.firstOrNull { it.machineId == entry.machineId }
-    if (plugin != null && m != null) Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(problem.orEmpty(), style = MaterialTheme.typography.labelMedium, color = Warning)
+    if (plugin != null && m != null) Box(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 4.dp)) {
         val at = bridgeView(bridge)
-        if (at == BridgeView.INSTALLING || at == BridgeView.INSTALL_FAILED) Text("${plugin.text} ${plugin.lacks.orEmpty()}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        PluginInstall(model, m, plugin, handed = failed)
+        val how = if (at == BridgeView.INSTALLING || at == BridgeView.INSTALL_FAILED) plugin.lacks else null
+        PluginInstall(model, m, plugin, lead = "${plugin.title} · ${plugin.text}", why = listOfNotNull(problem, how).joinToString(" "), handed = failed)
     }
     if (running && queueNeed != DSHFilesNeed.NONE) Text(
         if (queueNeed == DSHFilesNeed.PLUGIN) t("To steer into the running turn, or change what waits, the plugin must be updated: install the new one. Until then a message waits for the next turn.", "要插话或修改排队的消息，得先更新插件：装上新版。装好之前，消息会排到下一轮。")

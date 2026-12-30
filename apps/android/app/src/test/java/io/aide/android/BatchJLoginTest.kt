@@ -127,7 +127,7 @@ class BatchJLoginTest {
         rule.onNodeWithText("取消登录").assertIsDisplayed()
         world.value = world.value.copy(machines = listOf(machine(claude(loggedIn = true, login = AgentLogin("AGENT_LOGIN_STATE_SUCCEEDED")))))
         rule.waitForIdle()
-        rule.onNodeWithText("已登录").assertIsDisplayed()
+        rule.onNodeWithText("已登录", substring = true).assertIsDisplayed()
         assertEquals(0, count("在 workstation 上登录"))
 
         // Its sign-in gone: not signed in again, the entry back.

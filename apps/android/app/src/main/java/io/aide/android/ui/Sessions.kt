@@ -565,15 +565,19 @@ fun PageTitle(text: String, summary: String? = null, collapsed: Boolean = false)
 
 /**
  * An inset group's header (HIG Lists and tables): Footnote in the secondary label colour above the card, its words in
- * line with the rows' words, its count beside it.
+ * line with the rows' words, its count beside it, and at its [end] what can be done with the group.
  */
 @Composable
-fun SectionHeader(text: String, color: Color = MaterialTheme.colorScheme.onSurfaceVariant, count: Int? = null, tone: Tone = Tone.Quiet) {
+fun SectionHeader(text: String, color: Color = MaterialTheme.colorScheme.onSurfaceVariant, count: Int? = null, tone: Tone = Tone.Quiet, end: (@Composable () -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 16.dp, top = 22.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.2.sp), color = color)
         count?.let {
             HSpace(6)
             CountBadge(it, tone)
+        }
+        end?.let {
+            Spacer(Modifier.weight(1f))
+            it()
         }
     }
 }

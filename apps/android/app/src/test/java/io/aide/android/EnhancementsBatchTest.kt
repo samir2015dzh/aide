@@ -286,6 +286,8 @@ class EnhancementsBatchTest {
                 openSearchHit = { searchHitTurn = it.hit.turn },
             ) {}
         }
+        // Folded under its heading until opened, its search with it.
+        rule.onNodeWithText("它自己的会话").performClick()
         rule.waitUntil(5_000) { rule.onAllNodesWithText("本地排查重构").fetchSemanticsNodes().isNotEmpty() }
         assertEquals(0, rule.onAllNodesWithText("Aide 还读不到", substring = true).fetchSemanticsNodes().size)
 

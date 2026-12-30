@@ -139,7 +139,7 @@ class ParityShots {
     @Test fun roomFailed() = model().let { m -> shot("145-p02-p28-room", waitFor = "重发") { RoomPage(m, "m1", "room_2", openSession = {}) {} } }
     @Test fun rosterDots() = model().let { m -> shot("145-p25-roster") { BotsTab(m) {} } }
     @Test @Config(qualifiers = "zh-rCN-w392dp-h850dp-port-notnight-xxhdpi") fun rosterDotsLight() = model().let { m -> shot("145-p25-roster-light") { BotsTab(m) {} } }
-    // P33: Claude Code on workstation, its conversations counted as its list shows them.
-    @Test @Config(qualifiers = "zh-rCN-w392dp-h1400dp-port-night-xxhdpi") fun claudeCount() = model().let { m -> shot("145-p33-claude", waitFor = "当前展示") { BotPage(m, "m:m1/claude", openSession = {}, edit = {}) {} } }
+    // P33: Claude Code on workstation, its conversations in one list, the current first.
+    @Test @Config(qualifiers = "zh-rCN-w392dp-h1400dp-port-night-xxhdpi") fun claudeCount() = model().let { m -> shot("145-p33-claude", waitFor = "开启新对话") { BotPage(m, "m:m1/claude", openSession = {}, edit = {}) {} } }
     @Test fun devicesDots() = model().let { m -> shot("145-p25-devices") { DevicesTab(m) {} } }
 }

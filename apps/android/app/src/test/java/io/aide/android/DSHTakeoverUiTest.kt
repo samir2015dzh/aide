@@ -192,6 +192,10 @@ class DSHTakeoverUiTest {
         val entry = DSHSessionEntry("m1", "workstation", DSHSession("d1", "整理发版检查清单", cwd = "/repo/aide", state = "DSH_SESSION_STATE_IDLE", takeover = true))
         show { DSHSessionPage(model, entry) {} }
         rule.waitUntil(5_000) { rule.onAllNodesWithText("重新安装／更新插件").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("DSH 的 Aide 插件 · 已安装，但没上线").assertExists()
+        rule.onAllNodesWithText("配置备份都在那里", substring = true).assertCountEquals(0)
+        rule.onNodeWithText("为什么").performClick()
+        rule.waitForIdle()
         rule.onNodeWithText("装的是 0.3.0，配套的是 0.7.0，可能太旧", substring = true).assertExists()
         rule.onNodeWithText("配置备份都在那里", substring = true).assertExists()
         rule.onNodeWithText("重新安装／更新插件").performClick()
@@ -215,6 +219,9 @@ class DSHTakeoverUiTest {
             settings = page
             rule.waitForIdle()
             rule.onAllNodesWithText(if (page) "已安装，但没上线" else "插件没上线").onFirst().assertExists()
+            // On DSH's page its why folds under the one line.
+            if (!page) rule.onNodeWithText("为什么").performClick()
+            rule.waitForIdle()
             rule.onAllNodesWithText("重启解决不了", substring = true).onFirst().assertExists()
             rule.onNodeWithText("重新安装／更新插件").performClick()
             rule.waitUntil(5_000) { synchronized(asked) { asked["InstallDSHBridge"].orEmpty().size } == if (page) 2 else 1 }

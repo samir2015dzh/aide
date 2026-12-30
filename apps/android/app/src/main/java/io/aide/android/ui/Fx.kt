@@ -1,7 +1,18 @@
 package io.aide.android.ui
 
 import android.provider.Settings
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -14,16 +25,19 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
@@ -45,6 +59,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -66,6 +82,45 @@ fun reducedMotion(): Boolean {
 
 /** A test or preview may say whether motion is reduced; null reads the system's setting. */
 val LocalReducedMotion = compositionLocalOf<Boolean?> { null }
+
+/** A list's row: it fades in where it is new, out where it went, and slides to its new place; nothing moves by scrolling. */
+fun Modifier.itemMotion(at: LazyItemScope): Modifier = with(at) {
+    this@itemMotion.animateItem(tween(Motion.Medium, easing = Motion.EaseOut), Motion.spring(IntOffset.VisibilityThreshold), tween(Motion.Short, easing = Motion.EaseOut))
+}
+
+/** What folds open and shut in place under something: it grows out from its top edge, what is below making room. */
+@Composable
+fun Reveal(visible: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) = AnimatedVisibility(
+    visible, modifier,
+    enter = expandVertically(Motion.smooth(IntSize.VisibilityThreshold), Alignment.Top) + fadeIn(tween(Motion.Medium, easing = Motion.EaseOut)),
+    exit = shrinkVertically(Motion.snappy(IntSize.VisibilityThreshold), Alignment.Top) + fadeOut(tween(Motion.Short, easing = Motion.EaseOut)),
+) { Column { content() } }
+
+/** [Reveal] of what there is to say, or null: folding away it still says the last, not nothing. */
+@Composable
+fun <T : Any> RevealOf(value: T?, modifier: Modifier = Modifier, content: @Composable (T) -> Unit) {
+    val last = remember { mutableStateOf(value) }
+    if (value != null) last.value = value
+    Reveal(value != null, modifier) { last.value?.let { content(it) } }
+}
+
+/** A small thing that comes and goes in a line (a button, a tag): it grows a little as it fades in, and leaves the same way. */
+@Composable
+fun Appear(visible: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) = AnimatedVisibility(
+    visible, modifier,
+    enter = fadeIn(tween(Motion.Medium, easing = Motion.EaseOut)) + scaleIn(Motion.smooth(), initialScale = 0.8f),
+    exit = fadeOut(tween(Motion.Short, easing = Motion.EaseOut)) + scaleOut(Motion.snappy(), targetScale = 0.8f),
+) { content() }
+
+/** Words that change in place: the new over the old, faded; where only their numbers change, they just change. */
+@Composable
+fun WordFade(text: String, modifier: Modifier = Modifier, content: @Composable (String) -> Unit) = AnimatedContent(
+    text, modifier,
+    transitionSpec = { fadeIn(tween(Motion.Medium, easing = Motion.EaseOut)) togetherWith fadeOut(tween(Motion.Short, easing = Motion.EaseOut)) using SizeTransform(clip = false) },
+    contentAlignment = Alignment.CenterStart,
+    contentKey = { it.filterNot(Char::isDigit) },
+    label = "words",
+) { content(it) }
 
 /** The keys of the cards that have already risen in, so a card scrolled back into view does not rise again. */
 val LocalRisen = compositionLocalOf<MutableSet<Any>?> { null }

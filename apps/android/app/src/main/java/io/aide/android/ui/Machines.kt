@@ -219,15 +219,18 @@ fun connTone(s: ConnState): Tone = when (s) {
 
 /**
  * Installing DSH's bridge plugin (工单 #59), for its row p: handed to DSH with one press; its task to open (where the
- * page can) while it works or after. The same wherever the plugin's state shows (工单 #307).
+ * page can) while it works or after. The same wherever the plugin's state shows (工单 #307): one line, [lead] where the
+ * page has not said it, with the button; [why] and how the install works (工单 #283) fold under it.
  */
 @Composable
-internal fun PluginInstall(model: AppModel, m: Machine, p: ConnRow, openSession: ((String) -> Unit)? = null, handed: suspend () -> Unit = {}) {
+internal fun PluginInstall(model: AppModel, m: Machine, p: ConnRow, openSession: ((String) -> Unit)? = null, lead: String? = null, why: String? = null, handed: suspend () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     val task = p.installSession.takeIf { it.isNotEmpty() && openSession != null }
-    if (p.install || task != null) Row(verticalAlignment = Alignment.CenterVertically) {
-        if (p.install && m.online && m.unreachable.isEmpty()) PlainButton(enabled = !busy, contentPadding = PaddingValues(end = 10.dp, top = 8.dp, bottom = 8.dp), onClick = {
+    var open by rememberSaveable(m.machineId) { mutableStateOf(false) }
+    if (!p.install && task == null && lead == null) return
+    @Composable fun Install() {
+        if (p.install && m.online && m.unreachable.isEmpty()) TintedButton(enabled = !busy, onClick = {
             busy = true
             scope.launch {
                 model.installDSHBridge(m.machineId)
@@ -244,16 +247,28 @@ internal fun PluginInstall(model: AppModel, m: Machine, p: ConnRow, openSession:
                 },
             )
         }
-        if (task != null) PlainButton(onClick = { openSession?.invoke(task) }) { Text(t("Open the install task", "看安装任务")) }
     }
-    // Where the install works (工单 #283): Aide's own project, named, and what becomes of it.
-    if (p.install) Text(
-        t(
-            "This uses Aide’s own project aide-dsh-bridge: the aide-bridge folder in the DSH folder (where the plugin’s package and the configuration backups are), and DSH installs it there, in place. The project is not in your list of projects and is removed when the install ends; the folder and the install’s record stay.",
-            "这一单落在 Aide 专用的项目 aide-dsh-bridge：它就是 DSH 目录下的 aide-bridge 文件夹（插件包、配置备份都在那里），DSH 在那里就地安装。这个项目不进你的项目列表，装完自动注销，文件夹和安装记录留着。",
-        ),
-        style = MaterialTheme.typography.labelSmall, color = aide.faint,
-    )
+    // Where the install works: Aide's own project, named, and what becomes of it.
+    val how = if (p.install) t(
+        "This uses Aide’s own project aide-dsh-bridge: the aide-bridge folder in the DSH folder (where the plugin’s package and the configuration backups are), and DSH installs it there, in place. The project is not in your list of projects and is removed when the install ends; the folder and the install’s record stay.",
+        "这一单落在 Aide 专用的项目 aide-dsh-bridge：它就是 DSH 目录下的 aide-bridge 文件夹（插件包、配置备份都在那里），DSH 在那里就地安装。这个项目不进你的项目列表，装完自动注销，文件夹和安装记录留着。",
+    ) else null
+    val more = listOfNotNull(why, how)
+    Column(Modifier.fillMaxWidth()) {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            if (lead != null) Text(lead, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = Warning)
+            Install()
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            if (more.isNotEmpty()) ExpandLink(if (why != null) t("Why", "为什么") else t("How it installs", "怎么装的"), open, Modifier.padding(vertical = 6.dp)) { open = !open }
+            if (task != null) PlainButton(contentPadding = PaddingValues(vertical = 6.dp), onClick = { openSession?.invoke(task) }) { Text(t("Open the install task", "看安装任务")) }
+        }
+        Reveal(open && more.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                more.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+        }
+    }
 }
 
 /**
