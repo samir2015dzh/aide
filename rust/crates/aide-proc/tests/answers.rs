@@ -4,6 +4,8 @@
 //! so all cases are one test. Linux: the numbers are its own.
 #![cfg(target_os = "linux")]
 
+use std::process::{Command, Stdio};
+
 use aide_fakes::golden::Golden;
 use aide_proc::spawn::{WaitStatus, exit_err};
 use aide_proc::{gosys, shellenv};
@@ -109,9 +111,7 @@ fn answers_as_go() {
     for (i, (sh, profile, path)) in shell_cases.iter().enumerate() {
         let home = base.path().join(format!("home{i}"));
         std::fs::create_dir_all(&home).unwrap();
-        if let Some(p) = profile {
-            std::fs::write(home.join(".profile"), p).unwrap();
-        }
+        let its_profile = home.join(".profile");
         let home = home.to_string_lossy().into_owned();
         let path = if path.is_empty() { path0.clone() } else { format!("{path}:{path0}") };
         set(&[
@@ -121,11 +121,23 @@ fn answers_as_go() {
             ("PATH", Some(path.as_str())),
             ("AIDE_T_BOTH", Some("from-daemon")),
         ]);
+        // The folders this computer's own profiles add are no answer.
+        let bare = if sh.is_empty() { "/bin/sh" } else { sh };
+        let bare = Command::new(bare).args(["-lic", r#"printf %s "$PATH""#]).stdin(Stdio::null()).output();
+        let theirs = bare.map(|o| String::from_utf8(o.stdout).unwrap()).unwrap_or_default();
+        let theirs: Vec<&str> = theirs.split(':').filter(|d| !path.split(':').any(|p| p == *d)).collect();
+        let ours_of = |path: &str| path.split(':').filter(|d| !theirs.contains(d)).collect::<Vec<_>>().join(":");
+        if let Some(p) = profile {
+            std::fs::write(its_profile, p).unwrap();
+        }
         shellenv::forget();
         let tmp = if i % 2 == 0 { "/tmp/session" } else { "" };
-        let p = shellenv::path();
+        let p = ours_of(&shellenv::path());
         let mut ours: Vec<String> = shellenv::environ();
         ours.retain(|kv| kv.starts_with("AIDE_T_") || kv.starts_with("PATH="));
+        for kv in ours.iter_mut().filter(|kv| kv.starts_with("PATH=")) {
+            *kv = format!("PATH={}", ours_of(&kv[5..]));
+        }
         let temps: Vec<_> = shellenv::env(tmp).into_iter().filter(|kv| kv.starts_with("TMPDIR=")).collect();
         let got = json!({"path": p, "problem": shellenv::last_problem(), "environ": ours, "tmpdir": temps,
             "source": shellenv::source()});
