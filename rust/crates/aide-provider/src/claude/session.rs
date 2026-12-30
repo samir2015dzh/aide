@@ -1,4 +1,4 @@
-//! A running Claude Code session (claude.go's session): what is written
+//! A running Claude Code session: what is written
 //! to it, and what its stream-json lines say.
 
 use std::any::Any;

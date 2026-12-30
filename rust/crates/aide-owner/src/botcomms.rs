@@ -1,4 +1,4 @@
-//! `botcomms.go`: the owner's directional bot-to-bot messaging policy, and
+//! The owner's directional bot-to-bot messaging policy, and
 //! the ledger of bot-to-bot messages across rooms and sessions (工单
 //! #257).
 //!

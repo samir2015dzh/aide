@@ -1,4 +1,4 @@
-//! The vault (`vault.go`): seals the private keys the gateway holds for
+//! The vault: seals the private keys the gateway holds for
 //! agents, under one master key kept in a file. A sealed key opens only
 //! with the aad it was sealed with, so a key copied to another
 //! connection's row doesn't.
@@ -125,6 +125,10 @@ mod tests {
         assert_eq!(s.len(), 1 + 12 + 3 + 16);
         assert_eq!(v.open(&s, b"aad").unwrap(), b"key");
         assert_eq!(v.open(&s, b"other").unwrap_err().0, "cipher: message authentication failed");
+        let mut tampered = s.clone();
+        *tampered.last_mut().unwrap() ^= 1;
+        assert!(v.open(&tampered, b"aad").is_err());
+        assert!(Vault::new(&[8u8; 32]).unwrap().open(&s, b"aad").is_err(), "opened with another master key");
         assert_eq!(v.open(&s[..5], b"aad").unwrap_err().0, "vault: not a sealed key");
         assert_eq!(Vault::new(&[1; 31]).err().unwrap().0, "vault key is 31 bytes, want 32");
     }

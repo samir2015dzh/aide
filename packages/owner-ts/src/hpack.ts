@@ -1,4 +1,4 @@
-// HPACK (RFC 7541) for the HTTP/2 client (PORT-SPEC M6): headers decoded as the Go servers encode them (indexed
+// HPACK (RFC 7541) for the HTTP/2 client (PORT-SPEC M6): headers decoded as the relay and the machines encode them (indexed
 // fields, the dynamic table, Huffman strings), and encoded as literals never added to the table (valid for any
 // decoder, and nothing to keep in step).
 

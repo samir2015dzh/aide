@@ -1,4 +1,4 @@
-//! Automatic quota warm-up (quotawarm.go, 工单 #222, #278): with it on for
+//! Automatic quota warm-up (工单 #222, #278): with it on for
 //! a coding agent, the machine sends the agent one tiny turn ("hi", its
 //! cheapest model, no tools, no project, nothing kept) to start a usage
 //! window the moment one may start, so the window counts from then.

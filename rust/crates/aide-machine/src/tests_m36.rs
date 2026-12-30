@@ -497,7 +497,7 @@ async fn closing_waits_for_the_receipt() {
 async fn unfinished_turn_receipt() {
     let (h, pb) = news_harness();
     let id = h
-        .start("say 采集端与主系统两个分支任务还在跑，待收拢后跑验证、开成对 PR。\nbackground 800ms 采集端分支任务")
+        .start("say 采集端与主系统两个分支任务还在跑，待收拢后跑验证、开成对 PR。\nbackground 3s 采集端分支任务")
         .await;
     h.wait_turns(&id, 1, IDLE).await;
     let n = pb.wait_news(&id, 1).await.remove(0);

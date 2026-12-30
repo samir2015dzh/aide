@@ -1,4 +1,4 @@
-//! `hooks.go`: a machine's inbound webhooks (工单 #281 A), an endpoint per
+//! A machine's inbound webhooks (工单 #281 A), an endpoint per
 //! hook, `<relay>/hooks/<hook id>`, which the MCP gateway serves and keeps.
 //! A request it lets in becomes a HookEvent sealed to the machine's inbox
 //! (`messages::deliver_hook_event`). The machine's calls go to the

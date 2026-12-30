@@ -12,6 +12,13 @@
 > runs" row of §15 describes Her before. The rest (the machine, the app,
 > packaging, updates, Her's seams) holds.
 
+> Paths under `internal/`, `pkg/`, `cmd/` and `e2e/`, and `.go` files, are
+> those of the Go code, which [`rust/`](../rust/README.md) replaced in
+> v0.2.42; it is in git history, before its deletion. The seams of §4 are
+> now in `rust/crates`: `aide-base` (`paths`, `flock`), `aide-local` (the
+> endpoints), `aide-provider` (`proc`, `tree`), `aide-proc` (`shellenv`)
+> and `aide-sys` (`service`).
+
 Status: accepted 2026-10-30, with the owner's decisions in §12; phases W0 to W3 are built, and §14 lists what is checked on a real PC next and what is left. Her on a PC is §15 (2026-11-17). It replaces [desktop-app.md](desktop-app.md) §9 for Windows. Windows goes into [technical-design.md](technical-design.md) §6.1 and [aided.md](aided.md) as it is built.
 
 ## 1. Goal
@@ -277,7 +284,7 @@ What signing would take, checked 2026-10-30:
 
 - `package-win.mjs` builds the app's files on any system (the page, main, Go for the target, the fuses the Mac has) and, on Windows, Setup.exe, the update's package and its feed, signed when given the release key (electron-winstaller); `windows-icons.mjs` draws the program's icon from the Mac icon's mark. `build-app.mjs` stays the Mac's.
 - The Go programs carry version resources and the icon: Task Manager, Startup apps and Defender show them.
-- `ci.yml`: `windows` runs the Go unit tests, `TestWindowsInstall` and `TestWindowsSigner`; `windows-e2e` the whole Go suite; `windows-app` the desktop spec for Windows, then makes Setup.exe and installs, opens and uninstalls it (`check-windows-setup.ps1`), updates between two builds (`check-windows-update.ps1`), and makes the arm64 Setup.exe for Arm PCs and VMs. First of all (W0) came a compile check, `GOOS=windows go vet ./...`.
+- `ci.yml`: `rust-windows` runs the unit tests; `windows-e2e` the end-to-end suite; `windows-app` the desktop spec for Windows, then makes Setup.exe and installs, opens and uninstalls it (`check-windows-setup.ps1`), updates between two builds (`check-windows-update.ps1`), and makes the arm64 Setup.exe for Arm PCs and VMs. First of all (W0) came a compile check, `GOOS=windows go vet ./...`.
 - `release.yml`: a Windows job per architecture makes Setup.exe, the package and the feed, signed with the release key; on x64 it installs, opens and uninstalls the app; it uploads them, with the icon Installed apps shows (`Aide.ico`). `release-check.sh` checks the feeds' signatures, versions and packages' hashes.
 
 ## 7. A trusted device on Windows

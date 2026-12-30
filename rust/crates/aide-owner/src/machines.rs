@@ -1,4 +1,4 @@
-//! `owner.go`'s machines (962–1360, and the settings of 2485–2700):
+//! The owner's machines and their settings:
 //! names chosen at approval and set once a machine is online
 //! (`namePending`), the machines list (`ListMachines`, `machinesFrom`,
 //! `keepListed`, `withLocal`, `findMachine`), admin commands and how a
@@ -119,7 +119,7 @@ fn is_setting(c: &Command) -> bool {
 use crate::herlegacy::{HER_ERASED, HER_OFF};
 
 /// `herErased` reads a machine's answer to being asked to erase Her's
-/// data (herlegacy.go; O1.6 has the rest of it).
+/// data (O1.6 has the rest of it).
 pub(crate) fn her_erased(msg: &str) -> Result<()> {
     match msg {
         HER_ERASED => Ok(()),
@@ -679,7 +679,7 @@ impl Owner {
 }
 
 // ---------------------------------------------------------------------
-// Her's leftovers on a machine removed (herlegacy.go, whose rest is
+// Her's leftovers on a machine removed (whose rest is
 // O1.6's).
 
 /// `eraseHerData` has a machine erase the data Her left there, signed by

@@ -1,4 +1,4 @@
-//! `resources.go`: the skills and MCP servers installed on this machine,
+//! The skills and MCP servers installed on this machine,
 //! for Saved Agents' configuration and their strict check as a session
 //! starts (工单 #267).
 

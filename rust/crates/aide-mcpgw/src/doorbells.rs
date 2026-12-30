@@ -1,4 +1,4 @@
-//! Doorbells (Go doorbells.go, wakerequests.go; docs/agent-names.md §7): a
+//! Doorbells (docs/agent-names.md §7): a
 //! webhook per address, an agent or a name under it, rung when messages
 //! wait for it. The gateway keeps them for every kind of agent, their keys
 //! in its vault, and serves the relay's doorbell calls. A sender puts the

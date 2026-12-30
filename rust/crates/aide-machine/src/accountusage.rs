@@ -1,4 +1,4 @@
-//! `accountusage.go`: every account of a coding agent with its own name
+//! Every account of a coding agent with its own name
 //! and plan usage, read only (工单 #294): the active account's are the
 //! agent's own (its check's signed_in_as, its usage of claudeusage.rs);
 //! each of the others is asked with its folder, as the active one is,

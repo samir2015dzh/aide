@@ -1,4 +1,4 @@
-//! `writer.go`: persists events and session rows in batched transactions
+//! Persists events and session rows in batched transactions
 //! (one fsync per batch instead of per event) and hands each event on only
 //! after it is committed, so subscribers never see an event that a crash
 //! could lose.
@@ -45,7 +45,7 @@ pub(crate) struct WriteOp<L> {
     /// ev's tool output, whole (its event holds the first part).
     pub(crate) output: String,
     /// For a turn's start and end, the session's creator, agent and project,
-    /// which its work is counted under (work.go).
+    /// which its work is counted under.
     pub(crate) who: Option<WorkWho>,
     /// A quarter in which the sessions with a turn in progress are marked at
     /// work (Sessions.CountWork).

@@ -1,4 +1,4 @@
-//! The store's side of `work.go` (docs/work-stats.md §5): the work of this
+//! The store's side of the work counts (docs/work-stats.md §5): the work of this
 //! machine's sessions, counted once as it happens, in quarter hours, in the
 //! write transactions that store their events. Presence says which session
 //! was at work (a turn in progress) in a quarter; measures add up what turns

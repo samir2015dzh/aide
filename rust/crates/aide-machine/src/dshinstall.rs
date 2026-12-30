@@ -1,4 +1,4 @@
-//! `dshinstall.go`: installing the bridge plugin is handed to DSH (工单 #59):
+//! Installing the bridge plugin is handed to DSH (工单 #59):
 //! the owner presses Install once; aided prepares the package and starts a
 //! DSH session in the plugin's folder (a project of its own,
 //! AIDE_BRIDGE_PROJECT, that works in place) whose task is

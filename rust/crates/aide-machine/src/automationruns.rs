@@ -1,4 +1,4 @@
-//! `automationruns.go`: an automation's run history (工单 #275): every
+//! An automation's run history (工单 #275): every
 //! run, as it went (started, failed to start, missed, skipped or
 //! deferred), and once its session's turn ended, how. Kept per automation
 //! in the machine's store, newest first: the last AUTOMATION_RUNS_FOR, at

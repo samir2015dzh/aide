@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// The iPhone app (工单 #232 P2): the owner role runs in this process (the Go core), the pages talk to it on
+/// The iPhone app (工单 #232 P2): the owner role runs in this process (the core, rust/crates/aide-mobile), the pages talk to it on
 /// 127.0.0.1; in front it follows the owner's world, in the background iOS suspends it.
 @main
 struct AideApp: App {

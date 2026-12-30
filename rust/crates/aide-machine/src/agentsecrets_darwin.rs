@@ -1,10 +1,9 @@
-//! `agentsecrets_darwin.go`: on a Mac a custom agent's secrets are sealed
+//! On a Mac a custom agent's secrets are sealed
 //! with a key kept in the owner's login keychain (工单 #232 裁定第 11 条
 //! (a)): the file beside the machine's keys holds only ciphertext, which
 //! opens nowhere without this user's keychain. aided runs as the owner's
 //! LaunchAgent, in their session, where the login keychain is unlocked.
-//! The keychain is reached through /usr/bin/security, as Go's (built
-//! without cgo) does; the key goes in on its standard input (security
+//! The keychain is reached through /usr/bin/security; the key goes in on its standard input (security
 //! -i), never in a process's arguments, which other users can read. The
 //! item is the security tool's, so reading it back asks nothing.
 
@@ -16,8 +15,9 @@ use aes_gcm::aead::{Aead, KeyInit, Payload};
 use aes_gcm::{Aes256Gcm, Nonce};
 use rand_core::{OsRng, RngCore};
 
-/// `keychainService` and `keychainAccount`: the item's names.
-const KEYCHAIN_SERVICE: &str = "com.aide.app.agent-secrets";
+/// The item's names; the tests have one of their own.
+const KEYCHAIN_SERVICE: &str =
+    if cfg!(test) { "com.aide.app.agent-secrets.test" } else { "com.aide.app.agent-secrets" };
 const KEYCHAIN_ACCOUNT: &str = "aided";
 
 /// `sealedPrefix`: marks a value sealed here; one without it is from
@@ -140,4 +140,34 @@ pub(crate) fn open_secret(b: &[u8]) -> std::io::Result<Vec<u8>> {
     let nonce: [u8; 12] = rest[..12].try_into().expect("12 bytes");
     gcm.decrypt(&Nonce::from(nonce), Payload { msg: &rest[12..], aad: SEALED_PREFIX })
         .map_err(|_| std::io::Error::other("cipher: message authentication failed"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A secret sealed with the keychain's key opens again, and the file
+    /// holds no trace of it; a value kept from before opens as it is
+    /// (工单 #232 P1). It writes to the login keychain, so it runs where
+    /// asked (the Mac workflow).
+    #[test]
+    fn keychain_secrets() {
+        if std::env::var_os("AIDE_KEYCHAIN_TEST").is_none() {
+            eprintln!("skipped: it writes to the login keychain; set AIDE_KEYCHAIN_TEST=1");
+            return;
+        }
+        struct Clean;
+        impl Drop for Clean {
+            fn drop(&mut self) {
+                let args = ["delete-generic-password", "-s", KEYCHAIN_SERVICE, "-a", KEYCHAIN_ACCOUNT];
+                let _ = Command::new("/usr/bin/security").args(args).output();
+            }
+        }
+        let _clean = Clean;
+        let sealed = seal_secret(b"sk-test-123").unwrap();
+        assert!(sealed.starts_with(SEALED_PREFIX) && !sealed.windows(7).any(|w| w == b"sk-test"));
+        *SECRET_KEY.lock().unwrap() = None; // read the key back from the keychain
+        assert_eq!(open_secret(&sealed).unwrap(), b"sk-test-123");
+        assert_eq!(open_secret(b"kept-before").unwrap(), b"kept-before");
+    }
 }

@@ -1,4 +1,4 @@
-//! The two kinds of agent (pkg/identity category.go): a personal agent is
+//! The two kinds of agent: a personal agent is
 //! the owner's and follows the account; a coding agent on a machine follows
 //! that machine. Go's regular expressions, by hand: `\s` and `\b` are
 //! ASCII's, as RE2's are.

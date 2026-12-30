@@ -1,4 +1,4 @@
-//! `botdirections.go`: the owner's bot-to-bot directional permission policy
+//! The owner's bot-to-bot directional permission policy
 //! (工单 #257). Open by default (every direction allowed); the policy lists
 //! only the directed pairs the owner turned off.
 
@@ -74,7 +74,7 @@ mod tests {
     use super::*;
     use crate::pb::BotDirection;
 
-    // botdirections_test.go: open by default; a disabled direction is one way.
+    // Open by default; a disabled direction is one way.
     #[test]
     fn directions() {
         assert!(is_bot_direction_allowed(None, "m:m1/claude", "m:m2/codex"));

@@ -1,4 +1,4 @@
-//! Pushing a ring over the agent's own MCP connection (Go push.go, 工单
+//! Pushing a ring over the agent's own MCP connection (工单
 //! #281 B): an agent that keeps a subscriptions/listen open on its inbox
 //! is told the moment a message lands there, as
 //! notifications/resources/updated whose _meta "aide/ring" is the

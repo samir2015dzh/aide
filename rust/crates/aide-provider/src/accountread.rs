@@ -1,4 +1,4 @@
-//! `accountread.go`: asking an agent of one of its accounts.
+//! Asking an agent of one of its accounts.
 
 use async_trait::async_trait;
 

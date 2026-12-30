@@ -1,4 +1,4 @@
-//! Unpacking a download (registry.go's extractArchive and its helpers): a
+//! Unpacking a download (extractArchive and its helpers): a
 //! .zip, .tar.gz or .tar.bz2, or a bare executable, each entry kept inside
 //! the target folder, without links, and within the size and count limits.
 

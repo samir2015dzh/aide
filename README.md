@@ -408,7 +408,7 @@ aide auth login relay.example.com --account me --name "Windows 上的调度助�
 
 ## 自建中继服务器详解
 
-`aide-relay` 源码位于 `cmd/aide-relay`，支持 `linux/amd64` 与 `linux/arm64`。**重要提醒**：请务必在 HTTPS 下运行中继服务器，并定期备份 `/data` 数据目录（其中保存着服务端根密钥、你的账号密码哈希以及 MCP 密钥库）。
+`aide-relay` 源码位于 `rust/crates/aide-relay`，支持 `linux/amd64` 与 `linux/arm64`。**重要提醒**：请务必在 HTTPS 下运行中继服务器，并定期备份 `/data` 数据目录（其中保存着服务端根密钥、你的账号密码哈希以及 MCP 密钥库）。
 
 ### 方式 A：Docker 独立占用 80/443（自动 Let's Encrypt HTTPS）
 
@@ -525,7 +525,7 @@ sudo -u aide-relay /usr/local/bin/aide-relay mcp-url --data-dir /var/lib/aide-re
 
 ### 退回 Go 版中继
 
-从 v0.2.42 起，中继（镜像和静态二进制）是 Rust 实现的，协议、数据目录、配置和 MCP 网关都与原来的 Go 版一致，直接升级即可。遇到问题可以换回 Go 版：每次发版同时推送 `ghcr.io/samir2015dzh/aide-relay:v<版本>-go`，用同一个 `/data` 卷和同样的参数启动。差异与切换方法见 [docs/rust-relay.md](docs/rust-relay.md)。
+从 v0.2.42 起，中继（镜像和静态二进制）是 Rust 实现的，协议、数据目录、配置和 MCP 网关都与原来的 Go 版一致，直接升级即可。Go 版不再构建；遇到问题可以换回最后一个 Go 版镜像 `ghcr.io/samir2015dzh/aide-relay:v0.2.42-go`，用同一个 `/data` 卷和同样的参数启动。差异与切换方法见 [docs/rust-relay.md](docs/rust-relay.md)。
 
 ### 服务端运维命令与配置项速查
 

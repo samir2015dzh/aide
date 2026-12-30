@@ -13,9 +13,9 @@ use super::session::is_stdin_closed;
 use super::*;
 use crate::{Error, McpServer, ToolKind};
 
-/// claude's Go testdata, shared with the Go tests.
+/// What Claude Code said, kept.
 fn testdata(name: &str) -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../internal/provider/claude/testdata").join(name)
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/claude").join(name)
 }
 
 fn fixture(name: &str) -> Line {

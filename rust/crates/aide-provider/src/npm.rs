@@ -1,4 +1,4 @@
-//! `NPMLatest` (update.go): the version npm's registry tags latest for a
+//! `NPMLatest`: the version npm's registry tags latest for a
 //! package, the channel Claude Code's and Codex's own updaters read
 //! (工单 #178). One GET over HTTP/1.1 (TLS for https), through the proxy
 //! the environment names as Go's `http.DefaultClient` does.

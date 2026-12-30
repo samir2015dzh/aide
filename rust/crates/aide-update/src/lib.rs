@@ -1,4 +1,4 @@
-//! Aide updating itself (工单 #320 S1; internal/update): newer releases
+//! Aide updating itself (工单 #320 S1): newer releases
 //! installed over the programs in place, for `aided update`, `aide update`,
 //! the owner's devices and aided's background updater
 //! (docs/machine-updates.md). Go's programs install these, and these Go's:

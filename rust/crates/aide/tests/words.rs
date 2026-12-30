@@ -166,6 +166,25 @@ fn words() {
     text(&golden("json"), &told(&aide, home, &[("AIDE_OUTPUT", "json")], &wrong[commands.len()..]));
 }
 
+/// JSON is never translated: the same bytes in any language, where the text
+/// is in the person's.
+#[test]
+fn json_is_not_translated() {
+    let aide = PathBuf::from(env!("CARGO_BIN_EXE_aide"));
+    let home = tempfile::tempdir().unwrap();
+    let status = |lang: &str, more: &str| {
+        let args: Vec<String> = format!("auth status{more}").split(' ').map(String::from).collect();
+        let (_, out, err) = run(&aide, home.path(), &[("AIDE_LANG", lang)], &args);
+        (out, err)
+    };
+    let en = status("en", " -o json").0;
+    assert_eq!(en, status("zh-CN", " -o json").0);
+    assert!(en.contains("not logged in"), "{en}");
+    let (out, err) = status("zh-CN", "");
+    let text = out + &err;
+    assert!(text.contains("未登录") && !text.contains("not logged in"), "{text}");
+}
+
 /// `agent login antigravity` with the fake ACP server in its place: signed
 /// in, refused, and given up at an interrupt, the server gone with it.
 #[cfg(unix)]

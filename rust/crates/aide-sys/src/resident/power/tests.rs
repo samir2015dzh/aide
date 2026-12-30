@@ -1,5 +1,3 @@
-//! power_test.go's cases.
-
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI32, AtomicUsize};

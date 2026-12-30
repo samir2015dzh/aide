@@ -1,4 +1,4 @@
-//! message wake (message.go, docs/agent-names.md §7.2): asks for a one-time
+//! message wake (docs/agent-names.md §7.2): asks for a one-time
 //! link with which the owner sets up the caller's doorbell: the webhook's
 //! key goes from the owner to Aide, never through the agent.
 

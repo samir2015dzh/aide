@@ -1,4 +1,4 @@
-//! `dshattach.go`: the DSH sessions Aide starts put in DSH Desktop's
+//! The DSH sessions Aide starts put in DSH Desktop's
 //! sidebar (工单 #313): each in the workspace of its folder (an Aide
 //! worktree: a workspace "<project> · Aide" of its own), through the
 //! plugin's attach. Once placed, or once there is nothing to place, its

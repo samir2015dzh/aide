@@ -1,6 +1,6 @@
 [package]
 name = "aide-peer"
-description = "Aide's peers in Rust (工单 #320): the relay connection, tunnels to machines and the end-to-end TLS in them, both ends (pkg/transport, internal/peer, internal/reason)"
+description = "Aide's peers in Rust (工单 #320): the relay connection, tunnels to machines and the end-to-end TLS in them, both ends"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true

@@ -1,8 +1,5 @@
-//! The library as the Android app loads it: the Java classes in
-//! android/java, compiled and run on this computer's JVM against the
-//! library built for it, calling the native methods the app calls (as
-//! e2e/android_test.go drives the Go core's binding). Skipped where there
-//! is no JDK.
+//! The library through its Java classes, in a JVM: the binding the Android
+//! app calls. Skipped where there is no JDK.
 
 #![cfg(unix)]
 

@@ -1,4 +1,4 @@
-//! machine exec (machine.go).
+//! machine exec.
 
 use aide_proto::aide::machine::v1::{ExecRequest, ExecResponse};
 use base64::Engine as _;

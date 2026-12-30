@@ -1,5 +1,5 @@
 // The phone core (rust/crates/aide-mobile) as the iPhone app calls it: the
-// names gomobile gave cmd/aide-mobile/android, so the app builds the same
+// names gomobile gave the core in Go, so the app builds the same
 // against this core's framework or the Go one's.
 #ifndef __Aidecore_H__
 #define __Aidecore_H__

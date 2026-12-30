@@ -1,4 +1,4 @@
-//! weaknet_test.go: a message sent again over a bad network is one
+//! A message sent again over a bad network is one
 //! message (工单 #115). TestReserveSentMessagePersistsAcrossStoreReopen
 //! is in store/tests.rs.
 

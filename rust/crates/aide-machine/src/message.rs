@@ -1,4 +1,4 @@
-//! `attach.go`'s message: a user message as the agent gets it, the text
+//! A user message as the agent gets it, the text
 //! (listing any attached files) and the saved files, and how messages join
 //! into one turn. M1.4 ports it with the sessions' queue, which keeps them;
 //! the attachment limits, names and kinds come with it.

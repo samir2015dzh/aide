@@ -1,7 +1,7 @@
 //! M1.5's services: the dispatch of SessionService, MachineService and
-//! MachineAdminService (services.go's `sessionService`, `machineService`
+//! MachineAdminService (`sessionService`, `machineService`
 //! and `adminService`), registered in the router a tunnel serves beside
-//! M1.3's MachineOpsService, and the handlers of services.go 1–345 (the
+//! M1.3's MachineOpsService, and the handlers (the
 //! sessions' calls, GetInfo, ListProjects) with the admin calls whose
 //! parts are here (ApplyAdminCommand, PushRevocations, ListExecLog,
 //! UpdateMachine).
@@ -273,7 +273,7 @@ impl MachineAdminService for AdminSvc {
 }
 
 impl Machine {
-    /// The services a tunnel serves (link.go's `handler`).
+    /// The services a tunnel serves (`handler`).
     pub(crate) fn tunnel_router(self: &Arc<Self>) -> connectrpc::Router {
         let r = crate::services_m13::ops_router(self, connectrpc::Router::new());
         let r = SessionServiceExt::register(Arc::new(SessionSvc(self.clone())), r);
@@ -290,7 +290,7 @@ fn owner_only(p: &Principal) -> Result<()> {
     Ok(())
 }
 
-// The sessions' calls (services.go's `sessionService`).
+// The sessions' calls (`sessionService`).
 impl Machine {
     pub(crate) async fn rpc_start_session(
         self: &Arc<Self>,

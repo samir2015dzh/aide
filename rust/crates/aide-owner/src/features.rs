@@ -1,4 +1,4 @@
-//! `owner.go`'s features of a machine (1361–2484): its repositories and
+//! What the owner uses of a machine: its repositories and
 //! folders, its coding agents (signing in, accounts, Test, custom and ACP
 //! Registry agents, updates), updating Aide on it, its ops log, the
 //! DeepSeek Harness, Claude desktop and Antigravity sessions it has, its

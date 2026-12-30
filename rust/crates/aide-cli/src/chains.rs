@@ -1,5 +1,4 @@
-//! What this agent keeps of the chains of messages (chains.go,
-//! docs/agent-messages.md §15), in its home: the chain each message it took
+//! What this agent keeps of the chains of messages (docs/agent-messages.md §15), in its home: the chain each message it took
 //! belongs to, so that a reply goes on with it; when a reply came to a
 //! message it sent (replied, which only the sender sees); and when each
 //! chain reached it, to hold one that goes round.

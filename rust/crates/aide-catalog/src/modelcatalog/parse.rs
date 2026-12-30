@@ -1,5 +1,5 @@
-//! Reading models.dev's and LiteLLM's catalogs (catalog.go's parsers), and
-//! the first-party rule (firstparty.go): a bare model id (no "provider/")
+//! Reading models.dev's and LiteLLM's catalogs, and
+//! the first-party rule: a bare model id (no "provider/")
 //! takes its metadata only from the publisher of its family; resellers that
 //! list the same id stay addressable under their provider-qualified key and
 //! never overwrite a first-party field (审计 G, 工单 #114).

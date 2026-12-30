@@ -1,4 +1,4 @@
-//! `owner.go`'s agents (clients, 2817–3142, with `grantFromSpec` of
+//! The owner's agents (clients, with `grantFromSpec` of
 //! 1034–1068): what a grant spec makes of a grant and back, the agents
 //! the relay lists whose grants this owner signed, and changing a grant
 //! (its spec, its name and icon, its kind) or revoking it, which every
@@ -607,8 +607,8 @@ mod tests {
         }
     }
 
-    /// Go's TestClientsFromRejectsForgedGrantKeepsVerifiedExpired
-    /// (audit_regression_test.go): a grant signed by a key the root chain
+    /// Go's TestClientsFromRejectsForgedGrantKeepsVerifiedExpired:
+    /// a grant signed by a key the root chain
     /// does not list is dropped, even at a higher version; an expired one
     /// that verifies is kept, offline.
     #[test]

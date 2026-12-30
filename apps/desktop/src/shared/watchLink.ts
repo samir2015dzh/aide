@@ -1,6 +1,6 @@
 // The app's link to aided on this computer (工单 #87): one watch (LocalService.Watch) each for a window and for the
 // main process, kept up here. A watch that fails or ends is watched again; so is one that hears nothing, not even
-// aided's beat (an empty message every 15 s with nothing new, internal/owner screens.go), for watchSilence: it hangs,
+// aided's beat (an empty message every 15 s with nothing new, aide-owner/src/screens.rs), for watchSilence: it hangs,
 // and only a new watch would ever bring news. While it is down the screens say the link is being restored — what they
 // last knew is not what is, and nothing is called offline for it — and each break and its end is kept for the
 // settings' records (main/linklog.ts).

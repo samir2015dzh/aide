@@ -1,4 +1,4 @@
-//! `dshtakeover.go`: taking over a DSH session (docs/dsh-takeover.md): the
+//! Taking over a DSH session (docs/dsh-takeover.md): the
 //! owner turns it on for one of DSH's own sessions, then sends it messages
 //! and stops its turn through the Aide bridge plugin in DSH Desktop
 //! (dshbridge::Bridge), which hands them to the DSH Host that owns the

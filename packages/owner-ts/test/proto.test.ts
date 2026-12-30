@@ -1,31 +1,28 @@
-// The generated message classes (src/gen, tools/protogen) against Go: every message the owner role uses, filled in
-// by testdata/protofill (all fields, negative and 2^53-ish numbers, doubles, maps, oneofs, presence with zeros) and
-// marshaled by Go, decodes and re-encodes to the same bytes.
+// The generated message classes (src/gen, tools/protogen) against protobuf-es: every message the owner role uses,
+// filled in by filled.ts (all fields, negative and 2^53-ish numbers, doubles, maps, oneofs, presence with zeros),
+// decodes and re-encodes to the same message, with nothing written twice or needlessly.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { resolve } from "node:path";
+import { fromBinary, toBinary } from "@bufbuild/protobuf";
 import { ProtoReader, ProtoWriter } from "../src/bytes";
 import { Session } from "../src/gen/session";
 import { WatchResponse } from "../src/gen/machine";
+import { filled, messages } from "./filled";
 import { REENCODE, registerAll } from "./registry";
 
-const repo = resolve(import.meta.dirname, "../../..");
-
-test("generated classes give Go's bytes back", () => {
+test("generated classes give the same message back", () => {
   registerAll();
-  const filled: Record<string, string> = JSON.parse(
-    execFileSync("go", ["run", "./packages/owner-ts/testdata/protofill"], { cwd: repo, maxBuffer: 1 << 26 }).toString(),
-  );
-  let checked = 0;
-  for (const [name, f] of REENCODE) {
-    const want = filled[name];
-    assert.ok(want !== undefined, "protofill has no " + name);
-    const got = Buffer.from(f(new Uint8Array(Buffer.from(want, "base64")))).toString("base64");
-    assert.equal(got, want, name);
-    checked++;
+  const all = new Map([...messages()].map((m) => [m.typeName, m]));
+  for (const [name, reencode] of REENCODE) {
+    const desc = all.get(name);
+    assert.ok(desc, "no message " + name);
+    const want = toBinary(desc, filled(desc).message);
+    const got = reencode(want);
+    // Fields may come in another order (a oneof's after the others), so they are put in one again.
+    assert.deepEqual(toBinary(desc, fromBinary(desc, got)), want, name);
+    assert.equal(got.length, want.length, name);
   }
-  assert.ok(checked > 100, "only " + checked + " messages");
+  assert.ok(REENCODE.size > 100, "only " + REENCODE.size + " messages");
 });
 
 test("signed varints and doubles", () => {

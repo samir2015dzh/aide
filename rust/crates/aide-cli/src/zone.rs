@@ -1,5 +1,5 @@
 //! Time zones as Go's time package has them, and the days and hours of a
-//! range in one (`internal/workstats`, docs/work-stats.md).
+//! range in one (docs/work-stats.md).
 
 use std::time::SystemTime;
 

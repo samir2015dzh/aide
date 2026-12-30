@@ -1,4 +1,4 @@
-//! Endpoints on Windows (Go: localipc_windows.go): a named pipe that only
+//! Endpoints on Windows: a named pipe that only
 //! this user can open. Its name is random, and the file at the endpoint's
 //! path holds it: no other user can read that file (it is in this user's
 //! data folder), so no other user can learn the name, take it first or pose

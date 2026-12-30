@@ -47,7 +47,7 @@ import java.util.Locale
  * 工单 #105, as the desktop's batchj-failures spec: a failed turn says what happened in words the owner can act on —
  * which agent, what kind of problem, what to do — and keeps the agent's raw message folded under 详情. What the
  * machine could not tell apart says so, and that the original is in 详情. Through the session page, against a local
- * core that streams the session's events as the machine sorted them (internal/provider/failure.go).
+ * core that streams the session's events as the machine sorted them (rust/crates/aide-provider/src/failure.rs).
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

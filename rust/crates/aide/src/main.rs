@@ -1,4 +1,4 @@
-//! aide, the command agents run (工单 #320 C1; cmd/aide): the commands are
+//! aide, the command agents run (工单 #320 C1): the commands are
 //! aide-cli's.
 
 use std::io::Write;

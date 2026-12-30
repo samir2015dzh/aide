@@ -10,6 +10,10 @@
 > gone. The Electron app, the daemon as the only process that talks to
 > relays and machines, the UI, updates and languages hold.
 
+> Paths under `internal/`, `pkg/`, `cmd/` and `e2e/`, and `.go` files, are
+> those of the Go code, which [`rust/`](../rust/README.md) replaced in
+> v0.2.42; it is in git history, before its deletion.
+
 Status: accepted 2026-10-19, being built. It replaces [technical-design.md](technical-design.md) §7 and settled decision #3, and amends decision #4.
 
 ## 1. Decision
@@ -242,7 +246,7 @@ The app speaks English and Simplified Chinese. English is the source language; C
 
 ### 6.7 Installation on macOS
 
-> **Now (工单 #232 P1, 2026-12-01).** `apps/desktop/scripts/package-mac.mjs` builds the app per architecture (arm64 and x64), its zip and feed, and on macOS its DMG (`hdiutil`, a plain Aide + Applications window; the dmgbuild layout below is not restored). The icon is drawn from `build/AppIcon.icon`'s mark by `mac-icons.mjs`, no Xcode needed. The owner has no Apple developer account yet, so releases are **signed ad hoc**: Gatekeeper asks before the first start (System Settings › Privacy & Security › Open Anyway), and Squirrel.Mac cannot install updates over it, so the feed says `"signed": false` and the app's Download Update opens the new DMG in the browser instead. With `MAC_SIGN_IDENTITY` (and the notarization key) the same script signs with the hardened runtime, notarizes and staples, and in-app updates work as below. The release workflow's `mac-app` job builds both architectures on `macos-latest`; `.github/workflows/mac.yml` checks the packaging on a Mac when it changes. A custom agent's secrets are sealed with a key in the login keychain (`internal/machine/agentsecrets_darwin.go`). The signer app and the Mac-only end-to-end tests below are not restored.
+> **Now (工单 #232 P1, 2026-12-01).** `apps/desktop/scripts/package-mac.mjs` builds the app per architecture (arm64 and x64), its zip and feed, and on macOS its DMG (`hdiutil`, a plain Aide + Applications window; the dmgbuild layout below is not restored). The icon is drawn from `build/AppIcon.icon`'s mark by `mac-icons.mjs`, no Xcode needed. The owner has no Apple developer account yet, so releases are **signed ad hoc**: Gatekeeper asks before the first start (System Settings › Privacy & Security › Open Anyway), and Squirrel.Mac cannot install updates over it, so the feed says `"signed": false` and the app's Download Update opens the new DMG in the browser instead. With `MAC_SIGN_IDENTITY` (and the notarization key) the same script signs with the hardened runtime, notarizes and staples, and in-app updates work as below. The release workflow's `mac-app` job builds both architectures on `macos-latest`; `.github/workflows/mac.yml` checks the packaging on a Mac when it changes. A custom agent's secrets are sealed with a key in the login keychain (`rust/crates/aide-machine/src/agentsecrets_darwin.rs`). The signer app and the Mac-only end-to-end tests below are not restored.
 
 
 - **Disk image.** `package-mac.mjs` makes a read-only, compressed DMG with Aide on the left and an Applications shortcut on the right. A light background and an arrow show the drag. `build/dmg/settings.py` fixes the Finder window and icon positions; the background has 1× and 2× versions. The build uses `dmgbuild`, pinned with hashes in a separate Python virtual environment; it needs no Finder scripting on CI.

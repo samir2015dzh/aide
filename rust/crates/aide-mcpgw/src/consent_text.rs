@@ -1,4 +1,4 @@
-//! The consent page's words (`consent.go`'s enText, zhText and zhErrors) and
+//! The consent page's words (enText, zhText and zhErrors) and
 //! its head, generated from the Go source; the pages are checked against
 //! the Go gateway's (aide-relay's tests/mcpgw.rs).
 // (Generated; do not edit by hand.)

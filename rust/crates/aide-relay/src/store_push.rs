@@ -1,5 +1,5 @@
 //! The owner's devices' push registrations in the store
-//! (`pkg/relay/store.go`: `PushTargets`, `PutPushTarget`, `DeletePushTarget`):
+//! (`PushTargets`, `PutPushTarget`, `DeletePushTarget`):
 //! the relay keeps them across restarts, so it has no in-memory `memoryPush`.
 
 use std::collections::BTreeMap;

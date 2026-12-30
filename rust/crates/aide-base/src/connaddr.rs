@@ -1,4 +1,4 @@
-//! `internal/connaddr`: connection addresses such as
+//! Connection addresses such as
 //! "relay.example.com/o_7k3m9x2q…", a relay URL plus the owner id that
 //! agents and machines pin as their trust anchor, and the server a
 //! command or app is pointed at. (`Discover`, which asks the server, is

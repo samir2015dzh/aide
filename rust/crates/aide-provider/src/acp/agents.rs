@@ -1,4 +1,4 @@
-//! `agents.go`: the ACP agents Aide knows, and how each is started.
+//! The ACP agents Aide knows, and how each is started.
 
 use std::sync::LazyLock;
 

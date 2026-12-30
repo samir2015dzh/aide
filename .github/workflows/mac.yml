@@ -11,7 +11,7 @@ on:
       - apps/desktop/build/**
       - apps/desktop/src/main/platform/mac.ts
       - apps/desktop/src/main/updater.ts
-      - internal/machine/agentsecrets_darwin*.go
+      - rust/crates/aide-machine/src/agentsecrets_darwin.rs
       - .github/workflows/mac.yml
   workflow_dispatch:
 concurrency:
@@ -22,9 +22,6 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -46,4 +43,4 @@ jobs:
           hdiutil detach "$mnt"
           grep -q '"currentRelease": "0.0.1-ci"' dist/RELEASES-darwin-arm64.json
       - name: secrets through the keychain
-        run: AIDE_KEYCHAIN_TEST=1 go test ./internal/machine/ -run 'TestKeychainSecrets|Custom' -count=1
+        run: cd rust && AIDE_KEYCHAIN_TEST=1 cargo test --locked -p aide-machine --lib -- keychain_secrets customagents

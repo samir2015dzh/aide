@@ -1,4 +1,4 @@
-//! The machine's open model catalog (machine.go, 工单 #114): context
+//! The machine's open model catalog (工单 #114): context
 //! windows, limits, capabilities and reference prices of models, from a
 //! snapshot built in and synced in the background (aide-catalog); its state
 //! as the machine's status shows it.

@@ -1,4 +1,4 @@
-//! `dshbridge.go` and `dshbridgeacp.go`: `aided dsh-bridge`, the Aide
+//! `aided dsh-bridge`, the Aide
 //! plugin in DSH Desktop, through which a DSH session you take over gets
 //! your messages: status, prepare, report, and acp (hidden: aided runs it
 //! for a session in DSH Desktop).

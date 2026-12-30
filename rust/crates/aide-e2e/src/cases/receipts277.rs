@@ -73,8 +73,8 @@ pub fn TestUnfinishedTurnReceipt(t: &T) {
 
     // The session once the receipt of the turn says want. It is read before
     // it is acknowledged, when it can only be on its way or sent: once it is,
-    // the machine makes it handled whenever it next asks the post office
-    // (receiptack.go), at any moment (工单 #301).
+    // the machine makes it handled whenever it next asks the post office,
+    // at any moment (工单 #301).
     let receipt = |within, turn: u32, want: &str| {
         let mut g = Value::Null;
         eventually(t, within, &format!("the receipt of turn {turn} {want}"), || {

@@ -1,5 +1,5 @@
 # The iPhone app (工单 #232 P2): `xcodegen generate` here makes Aide.xcodeproj
-# (not kept in the repository). The Go core is build/Aidecore.xcframework,
+# (not kept in the repository). The core is build/Aidecore.xcframework,
 # from scripts/build-core.sh.
 name: Aide
 options:

@@ -1,5 +1,5 @@
-//! The post office's part of the store (`pkg/relay/store.go`, from
-//! `PutMessage` on, and `botdirections.go`'s): messages, inbox
+//! The post office's part of the store (from
+//! `PutMessage` on, and the bots' directions): messages, inbox
 //! registrations, contact cards, the information boundary and the bot
 //! directions. Message times are Unix nanoseconds, so messages keep their
 //! order of arrival; the others' `updated_at` are Unix seconds, as Go's.
@@ -276,7 +276,6 @@ mod tests {
         Signed { r#type: typ.into(), ..Default::default() }
     }
 
-    // messages_test.go TestMessageStores (the SQLite store's part).
     #[test]
     fn message_store() {
         let dir = tempfile::tempdir().unwrap();

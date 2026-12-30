@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-// The product's name before it was called Aide (internal/legacy mirrors it,
+// The product's name before it was called Aide (rust/crates/aide-base/src/legacy.rs mirrors it,
 // docs/aide-rename.md): what an installation from before the rename made on
 // this computer, looked for so that it keeps working. Nothing else in the app
 // says the old name.
@@ -15,7 +15,7 @@ export const envPrefix = "HERMESH_";
 
 /**
  * What in a data directory says it holds an identity (the owner's device, the machine): one with
- * none of these is not in use, whatever else it holds. Mirrors dataIdentity in internal/paths.
+ * none of these is not in use, whatever else it holds. Mirrors DATA_IDENTITY in rust/crates/aide-base/src/paths.rs.
  */
 const identity = [path.join("owner", "current"), path.join("owner", "owner.db"), path.join("machine", "keys", "machine.key")];
 
@@ -31,7 +31,7 @@ function holds(dir: string): boolean {
  * used where it is. Whether dir exists does not decide: something can make
  * it (the service's definition, the CLI's home inside it) before anything is
  * kept there. An old directory without an identity is still used while dir
- * does not exist, as before. Mirrors kept in internal/paths.
+ * does not exist, as before. Mirrors kept in rust/crates/aide-base/src/paths.rs.
  */
 export function kept(dir: string): string {
   const base = path.basename(dir);

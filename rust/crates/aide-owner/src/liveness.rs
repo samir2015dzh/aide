@@ -1,4 +1,4 @@
-//! `liveness.go`: whether each machine is there, as the screens show it
+//! Whether each machine is there, as the screens show it
 //! next to its sessions' states (docs/session-states.md §3–4): when it was
 //! last heard from, since when it cannot be read, and the times it was
 //! lost.

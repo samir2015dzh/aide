@@ -1,4 +1,4 @@
-//! `feed.go`: MachineService.Watch (docs/state-sync.md §3.3): what a
+//! MachineService.Watch (docs/state-sync.md §3.3): what a
 //! watcher may see of this machine, then each change, resumable after a
 //! reconnect.
 
@@ -23,7 +23,7 @@ pub(crate) const CHANGE_LOG_KEPT: usize = 4096;
 /// it last sent (counts of sessions, pausing, agents checked).
 const STATUS_EVERY: Duration = Duration::from_secs(1);
 
-/// `watchEvery` (sessionlist.go): a watch's messages are this far apart,
+/// `watchEvery`: a watch's messages are this far apart,
 /// so a busy session costs one message per interval, not one per event.
 const WATCH_EVERY: Duration = Duration::from_millis(100);
 
@@ -169,7 +169,7 @@ pub(crate) fn project_changed(s: &Sessions, id: &str) {
     }
 }
 
-/// `deletedFor` (sessionlist.go): id is a deleted session p could read.
+/// `deletedFor`: id is a deleted session p could read.
 fn deleted_for(s: &Sessions, p: &Principal, id: &str) -> bool {
     if !matches!(s.st.session(id), Ok(None)) {
         return false;

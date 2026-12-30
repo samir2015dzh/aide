@@ -1,4 +1,4 @@
-//! aided's log (main.go's logger, openLogFile and logFile): lines as slog's
+//! aided's log (logger, openLogFile and logFile): lines as slog's
 //! text handler writes them, on stderr and in `<data>/logs/aided.log`,
 //! which is moved aside to aided.log.1 once it grows past 20 MiB, at the
 //! start and while aided runs.
@@ -254,7 +254,7 @@ mod tests {
         assert_eq!(quote("ok"), "ok");
     }
 
-    // logfile_test.go's TestLogRotatesWhileRunning: the file is moved aside
+    // The file is moved aside
     // once it grows past the size, while the log goes on.
     #[test]
     fn log_rotates_while_running() {
@@ -272,5 +272,40 @@ mod tests {
         let new = std::fs::metadata(&path).unwrap().len();
         assert_eq!(old, 5000);
         assert_eq!(new, 5000);
+    }
+
+    /// Under the launchd job, stdout and stderr are aided.log already: each
+    /// log line is in it once, and once it is rotated, in the new file, not
+    /// in the one moved aside, stderr's own writes too (工单 #239 I-06). The
+    /// test's own program, run again, is that aided.
+    #[cfg(unix)]
+    #[test]
+    fn i06_log_file_is_stderr() {
+        const RUN: &str = "AIDE_T_I06";
+        if let Some(data) = std::env::var_os(RUN) {
+            open_log_file(Path::new(&data));
+            logger(false)("INFO", "i06 logged", &[]);
+            std::io::stderr().write_all(b"i06 stderr\n").unwrap();
+            std::process::exit(0);
+        }
+        for rotate in [false, true] {
+            let data = tempfile::tempdir().unwrap();
+            let path = data.path().join("logs").join("aided.log");
+            std::fs::create_dir(path.parent().unwrap()).unwrap();
+            let f = open_append(&path).unwrap();
+            if rotate {
+                f.set_len(21 << 20).unwrap();
+            }
+            let mut cmd = std::process::Command::new(std::env::current_exe().unwrap());
+            cmd.args(["logfile::tests::i06_log_file_is_stderr", "--exact", "--nocapture"]).env(RUN, data.path());
+            cmd.stdout(f.try_clone().unwrap()).stderr(f);
+            assert!(cmd.status().unwrap().success());
+            let read = |p: &Path| String::from_utf8_lossy(&std::fs::read(p).unwrap()).into_owned();
+            let now = read(&path);
+            assert_eq!(now.matches("i06 logged").count(), 1, "rotate {rotate}: {now:?}");
+            assert_eq!(now.matches("i06 stderr").count(), 1, "rotate {rotate}: {now:?}");
+            assert_eq!(aside(&path).exists(), rotate);
+            assert!(!rotate || !read(&aside(&path)).contains("i06"), "written to the file moved aside");
+        }
     }
 }

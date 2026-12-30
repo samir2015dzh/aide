@@ -1,5 +1,5 @@
 //! The part of go.yaml.in/yaml/v3's `Node` that DSH's configuration
-//! needs (dshpresets.go, dshproviders.go): a document read as nodes, each
+//! needs: a document read as nodes, each
 //! with its tag (`!!str`, `!!bool`, and DSH's `!!js` expressions, kept as
 //! written), and an overlay written back the way yaml.v3's Marshal writes
 //! it (block style, four spaces a level). What is written reads as what

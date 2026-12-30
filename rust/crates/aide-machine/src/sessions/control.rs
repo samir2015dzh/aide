@@ -1,4 +1,4 @@
-//! `sessions.go` 1876–2236 and 2556–2995: a turn stopped (Interrupt and
+//! A turn stopped (Interrupt and
 //! what it does to a queued or starting turn), an idle agent process let
 //! go, archiving and unarchiving, deleting, renaming, a session's mode and
 //! model changed while it lives, and what the owner has seen of it.
@@ -15,7 +15,7 @@ use crate::writer::snapshot_row;
 /// `deleteWait`: how long Delete waits for an interrupted turn to stop.
 const DELETE_WAIT: Duration = Duration::from_secs(15);
 
-/// `maxAutoWarmupsPerTurn` (cachewarm.go): the automatic warm-ups a turn
+/// `maxAutoWarmupsPerTurn`: the automatic warm-ups a turn
 /// may make.
 const MAX_AUTO_WARMUPS_PER_TURN: u32 = 3;
 
@@ -329,7 +329,7 @@ impl Sessions {
         r.meta = self.load_session_meta(id);
         r.meta_loaded = true;
         if let Some(rc) = r.meta.receipt.as_mut().filter(|rc| !rc.kept) {
-            // Brought back: not put away again for the same turn (dshtidy.go).
+            // Brought back: not put away again for the same turn.
             rc.kept = true;
             self.save_session_meta(id, &r.meta);
         }

@@ -1,4 +1,4 @@
-//! What differs by platform (Go's hook_unix.go, hook_windows.go).
+//! What differs by platform.
 
 use std::process::{Command, Stdio};
 

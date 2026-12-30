@@ -1,4 +1,4 @@
-//! Files an agent attaches through the gateway (Go uploads.go, 工单 #240):
+//! Files an agent attaches through the gateway (工单 #240):
 //! file_upload gives an address, which the agent's shell PUTs the file to
 //! (curl -T), and session_start and message_send name the file in attach,
 //! passed on as the CLI's --file. An upload is its connection's alone,
@@ -18,10 +18,10 @@ use crate::store::{Connection, STATE_ACTIVE};
 use crate::tools::failure;
 use crate::web::{Resp, write_json};
 
-const UPLOAD_TTL: i64 = 30 * 60 * 1000;
+pub(crate) const UPLOAD_TTL: i64 = 30 * 60 * 1000;
 /// What a message carries at most, as the machine takes it: 20 files,
 /// 32 MiB in all. A connection's waiting uploads stay within the same.
-const MAX_UPLOADS: usize = 20;
+pub(crate) const MAX_UPLOADS: usize = 20;
 pub(crate) const MAX_UPLOAD_BYTES: i64 = 32 << 20;
 
 pub(crate) const UPLOAD_LIMITS: &str = "a message carries at most 20 files, 32 MiB in all";

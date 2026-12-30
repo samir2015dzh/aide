@@ -1,5 +1,4 @@
-//! What the provider reads of DeepSeek Harness's (DSH's) home (Go's
-//! `internal/provider/acp/dshnative`, the part acp uses): where the home is,
+//! What the provider reads of DeepSeek Harness's (DSH's) home (the part acp uses): where the home is,
 //! a session's log (its compactions, 工单 #292), DSH Desktop's archived
 //! sessions (工单 #67) and the session id DSH Desktop gives one Aide names.
 //! It only reads DSH's files. Listing and reading DSH's sessions as
@@ -732,7 +731,7 @@ mod tests {
         assert_eq!(compactions(home, "other", 0).unwrap_err().to_string(), NOT_FOUND);
     }
 
-    // ---- List and Read (dshnative_test.go) ----
+    // ---- List and Read ----
 
     /// t0: when the fixtures' sessions start.
     const T0: i64 = 1_793_523_600_000; // 2026-11-01T09:00:00Z
@@ -1139,5 +1138,161 @@ mod tests {
         }
         let g = std::fs::File::open(idle.join("session.lock")).unwrap();
         assert_ne!(unsafe { libc::flock(g.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) }, 0, "the lock was let go");
+    }
+
+    /// The person's messages of a session: what each says, and from whom.
+    fn said(evs: &[SessionEvent]) -> Vec<(&str, &str)> {
+        user_messages(evs).iter().map(|m| (m.text.as_str(), m.from.as_str())).collect()
+    }
+
+    fn user_messages(evs: &[SessionEvent]) -> Vec<&aide_proto::aide::session::v1::UserMessage> {
+        use aide_proto::aide::session::v1::session_event::Kind;
+        evs.iter()
+            .filter_map(|e| match e.kind.as_ref() {
+                Some(Kind::UserMessage(m)) => Some(&**m),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// A message sent through the RPC id rpc ("" for one typed in DSH).
+    fn sent(rpc: &str, content: serde_json::Value) -> serde_json::Value {
+        let mut source = serde_json::json!({"kind": "user"});
+        if !rpc.is_empty() {
+            source["rpcId"] = rpc.into();
+        }
+        appended(ev(
+            "user/message",
+            serde_json::json!({"id": format!("m{rpc}"), "role": "user", "content": content, "source": source}),
+        ))
+    }
+
+    /// A message Aide sent (its RPC id starts "aide-") is the owner's; one
+    /// typed in DSH itself, or another tool's, names no one.
+    #[test]
+    fn messages_from_aide_are_the_owners() {
+        let d = tempfile::tempdir().unwrap();
+        let home = d.path().to_str().unwrap();
+        let msgs = vec![
+            user_msg("typed in DSH"),
+            sent("aide-01abc", text("from Aide")),
+            sent("web-7", text("from the web page")),
+        ];
+        write_session(d.path(), serde_json::json!({"id": "s"}), true, &[events(0, msgs)]);
+        let evs = read(home, "s").unwrap().1.unwrap();
+        assert_eq!(said(&evs), [("typed in DSH", ""), ("from Aide", "owner"), ("from the web page", "")]);
+        assert!(is_not_found(&held(home, "nope").unwrap_err()));
+        assert!(!held(home, "s").unwrap().0, "held, and nothing has it open");
+    }
+
+    /// The files Aide sent with a message (工单 #315) come back as its
+    /// attachments, its pictures among them and not a second time as
+    /// "[image]"; words that only look like the list stay words, and a
+    /// picture added in DSH is still named.
+    #[test]
+    fn messages_with_files() {
+        let d = tempfile::tempdir().unwrap();
+        let list = "看图\n\n[Aide] Attached files, saved on this machine outside the worktree:\n\
+                    - /d/a (1).png (image/png, 12.0 KiB, shown as an image)\n- C:\\d\\n.txt (text/plain, 3 bytes)";
+        let quote = "你说的「[Aide] Attached files, saved on this machine outside the worktree:\n- 」是什么";
+        let block = |t: &str| serde_json::json!({"type": "text", "text": t});
+        let img = serde_json::json!({"type": "image", "mediaType": "image/png", "data": "AAAA"});
+        let msgs = vec![
+            sent("aide-1", serde_json::json!([block(list), img])),
+            sent("aide-2", serde_json::json!([block(quote)])),
+            sent("web-1", serde_json::json!([block("in DSH"), img])),
+        ];
+        write_session(d.path(), serde_json::json!({"id": "s"}), true, &[events(0, msgs)]);
+        let evs = read(d.path().to_str().unwrap(), "s").unwrap().1.unwrap();
+        let texts: Vec<&str> = said(&evs).iter().map(|(t, _)| *t).collect();
+        assert_eq!(texts, [list, quote, "in DSH\n[image]"]);
+        let files: Vec<Vec<_>> = user_messages(&evs)
+            .iter()
+            .map(|m| m.attachments.iter().map(|a| (a.name.as_str(), a.path.as_str(), a.size, a.image)).collect())
+            .collect();
+        let sent = vec![("a (1).png", "/d/a (1).png", 12 << 10, true), ("n.txt", "C:\\d\\n.txt", 3, false)];
+        assert_eq!(files, [sent, vec![], vec![]]);
+    }
+
+    /// An agent's message reads as it was written, without the preface the
+    /// model gets; one typed in DSH that looks alike is kept whole.
+    #[test]
+    fn an_agents_message_without_its_preface() {
+        let d = tempfile::tempdir().unwrap();
+        let prefaced = "[Aide] A message (msg_01abc) from the agent Muse (c_muse), through the owner's Aide. \
+                        To answer, call aide_message_send.\n\nhow far?";
+        let typed = "[Aide] A message typed in DSH\n\nkept";
+        let msgs = vec![sent("aide-01abc", text(prefaced)), sent("", text(typed))];
+        write_session(d.path(), serde_json::json!({"id": "s"}), true, &[events(0, msgs)]);
+        let who: Sender = &|_| ("c_muse".into(), "Muse".into());
+        let evs = read_as(d.path().to_str().unwrap(), "s", Some(who)).unwrap().1.unwrap();
+        assert_eq!(said(&evs), [("how far?", "c_muse"), (typed, "")]);
+    }
+
+    /// Each session listed: its id, title, folder and what is wrong with it.
+    fn listed(home: &Path) -> Vec<(String, String, String, String)> {
+        let all = list(home.to_str().unwrap(), None).unwrap();
+        all.into_iter().map(|s| (s.session_id, s.title, s.cwd, s.error)).collect()
+    }
+
+    fn of(id: &str, title: &str, cwd: &str) -> (String, String, String, String) {
+        (id.into(), title.into(), cwd.into(), String::new())
+    }
+
+    /// DSH_HOME far from the user's home, its path with spaces and letters
+    /// beyond ASCII; logs not compressed; a project's folder with ~HEX
+    /// escapes in its name; a workspace registry that lists no session; one
+    /// with no title (shown by its first prompt's first line); a session's
+    /// folder with no log yet, and an empty project.
+    #[test]
+    fn a_home_of_ones_own() {
+        use serde_json::json;
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().join("Data Drive").join("工具").join("dsh home");
+        assert_eq!(Path::new(&home(&[format!("DSH_HOME={}", root.display())]).unwrap()), root);
+        let cwd = d.path().join("项目 一").to_str().unwrap().to_string();
+        let (a, b) = ("7d1c0b6e-0a4f-4c43-9f0e-2b8f6f1d2a11", "c0ffee00-1111-2222-3333-444455556666");
+        let title = ev("session/title", json!({"title": "看看仓库", "source": "auto", "messageSeqs": [1]}));
+        let talk = conversation(0, 1, "列出文件", "有 README");
+        let titled = write_session(&root, json!({"id": a, "cwd": cwd}), false, &[talk, events(9, vec![title])]);
+        let later = conversation(100, 1, "第二个问题\n后面的行", "好");
+        let untitled = write_session(&root, json!({"id": b, "cwd": cwd}), false, &[later]);
+        let escaped = root.join("sessions").join("--X-~9879~76EE-~4E00--");
+        std::fs::create_dir_all(escaped.join("a0a0a0a0-no-log-yet")).unwrap();
+        for s in [&titled, &untitled] {
+            std::fs::rename(s, escaped.join(s.file_name().unwrap())).unwrap();
+        }
+        std::fs::remove_dir(titled.parent().unwrap()).unwrap();
+        std::fs::create_dir_all(root.join("sessions").join("--E-empty--")).unwrap();
+        std::fs::create_dir_all(root.join("storages")).unwrap();
+        let registry = json!({"unit": {"name": "workspace", "version": 2}, "global": {"archivedSessionIds": []},
+            "tables": {"workspaces": {"w": {"path": "X:\\x", "sessionIds": []}}}});
+        std::fs::write(root.join("storages").join("workspace.json"), registry.to_string()).unwrap();
+
+        assert_eq!(listed(&root), [of(b, "第二个问题", &cwd), of(a, "看看仓库", &cwd)]);
+        let (s, evs) = read(root.to_str().unwrap(), a).unwrap();
+        assert!(s.title == "看看仓库" && !evs.unwrap().is_empty(), "{s:?}");
+    }
+
+    /// DSH 0.4.0: a session names the environment it follows, with an event
+    /// of some later release; its workspace registry (version 3) keeps the
+    /// folders apart from the workspaces.
+    #[test]
+    fn a_home_of_dsh_040() {
+        use serde_json::json;
+        let d = tempfile::tempdir().unwrap();
+        let cwd = d.path().join("proj").to_str().unwrap().to_string();
+        let first = vec![ev("environment/change", json!({"id": "0b5f"})), ev("some-later/release", json!({}))];
+        let talk = conversation(2, 1, "列出文件", "有 README");
+        write_session(d.path(), json!({"id": "session-040", "cwd": cwd}), true, &[events(0, first), talk]);
+        std::fs::create_dir_all(d.path().join("storages")).unwrap();
+        let registry = json!({"unit": {"name": "workspace", "version": 3}, "global": {"archivedSessionIds": ["session-040"]},
+            "tables": {
+                "workspaces": {"w": {"title": "proj", "defaultEnvironmentId": "0b5f", "sessionIds": ["session-040"]}},
+                "environments": {"0b5f": {"resources": [{"kind": "dir", "path": "/x"}]}}}});
+        std::fs::write(d.path().join("storages").join("workspace.json"), registry.to_string()).unwrap();
+        assert_eq!(listed(d.path()), [of("session-040", "列出文件", &cwd)]);
+        let (s, evs) = read(d.path().to_str().unwrap(), "session-040").unwrap();
+        assert!(s.archived && !evs.unwrap().is_empty(), "{s:?}");
     }
 }

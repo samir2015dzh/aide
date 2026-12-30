@@ -1,5 +1,5 @@
 //! Go's Unicode (`unicode`, `strconv.IsPrint`), from `unicode_tables.rs`,
-//! which pkg/identity's Go tests make from the Go that builds Aide.
+//! made once from Go's own unicode package.
 
 use crate::unicode_tables::{ALNUM, ASSIGNED, CLASSES, LOWER, PRINT};
 

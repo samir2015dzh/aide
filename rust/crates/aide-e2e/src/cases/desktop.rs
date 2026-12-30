@@ -372,7 +372,8 @@ esac
 /// 工单 #99), and runs a session on the one --model names, saying so in its
 /// init line and in each answer.
 fn models_claude(t: &T) -> String {
-    let answer = repo_file(&["internal", "provider", "claude", "testdata", "claude-2.1.330-initialize.jsonl"]);
+    let answer =
+        repo_file(&["rust", "crates", "aide-provider", "testdata", "claude", "claude-2.1.330-initialize.jsonl"]);
     let bin = join(&[&t.temp_dir(), "claude"]);
     let text = r#"#!/bin/sh
 case "$1" in --version) echo "2.1.330 (Claude Code)"; exit;; auth) echo '{"loggedIn":true}'; exit;; esac

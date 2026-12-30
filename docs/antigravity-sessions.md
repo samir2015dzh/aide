@@ -12,7 +12,7 @@ app).
 ## 1. Where they are read from
 
 All under the app's folder, `$GEMINI_HOME/antigravity`, else
-`~/.gemini/antigravity` (`internal/agyapp`). A conversation is named by a
+`~/.gemini/antigravity` (`rust/crates/aide-agy/src/agyapp`). A conversation is named by a
 UUID; nothing else in these folders is taken for one, and an id given to
 read is never a path.
 

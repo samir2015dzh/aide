@@ -1,4 +1,4 @@
-//! `projectmerge.go`: one folder is one project (工单 #297); MergeProjects
+//! One folder is one project (工单 #297); MergeProjects
 //! folds duplicates, made before AddProject merged them, into the oldest.
 //! What the store and the counts keep of merges (`project_merges`,
 //! `recordMerge`, `MergedInto`, `MoveProjectSessions`) and the folders'
@@ -16,7 +16,7 @@ use crate::store::{Project, ProjectMerge};
 use crate::writer::WriteOp;
 use crate::{Machine, Result, cerr};
 
-/// `kAutomations` (automations.go, M3.5): the automations, one
+/// `kAutomations` (M3.5): the automations, one
 /// ListAutomationsResponse.
 const K_AUTOMATIONS: &str = "automations";
 

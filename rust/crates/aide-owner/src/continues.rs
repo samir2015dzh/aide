@@ -1,4 +1,4 @@
-//! `continue.go`: Continue On (工单 #250, docs/continue-on.md). This device
+//! Continue On (工单 #250, docs/continue-on.md). This device
 //! moves a session from its machine to another, carrying the snapshot and
 //! the events between them over its own connections to each, through the
 //! relay (this device's own machine in process): the machines are never in
@@ -406,7 +406,7 @@ impl Owner {
 
     /// `continueSessionWithHandoff` moves session id to machine to_machine
     /// as Continue On does, the other machine taking it up with
-    /// target_agent (and model) and the summary (quota_and_handoff.go): no
+    /// target_agent (and model) and the summary: no
     /// progress, never interrupting, and a move cut short undone at the
     /// session's machine only.
     pub(crate) async fn continue_session_with_handoff(

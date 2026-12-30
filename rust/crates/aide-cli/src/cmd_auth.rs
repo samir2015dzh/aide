@@ -1,4 +1,4 @@
-//! auth status (auth.go).
+//! auth status.
 
 use std::time::{Duration, Instant, SystemTime};
 

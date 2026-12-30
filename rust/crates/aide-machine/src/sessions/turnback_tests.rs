@@ -1,7 +1,3 @@
-//! rollback_test.go, rollbacklock_test.go, and what checkpoints_test.go
-//! and rollbackplan_test.go keep of agents that can't roll back, ACP ones
-//! and a restart (a child of tests_m33, for its helpers).
-
 use super::*;
 use crate::customagents::tests::fake_acp;
 

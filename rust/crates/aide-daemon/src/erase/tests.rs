@@ -1,5 +1,3 @@
-//! erase_test.go and uninstall_test.go.
-
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 

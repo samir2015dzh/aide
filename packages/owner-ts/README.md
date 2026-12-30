@@ -1,8 +1,8 @@
 # owner-ts
 
 The phone's owner role in TypeScript, for the HarmonyOS app (工单 #232 P4, route R1: the protocol stack rewritten
-in ArkTS instead of loading the Go core as a `.so`). It speaks to the relay and the machines exactly as the Go core
-in the Android and iPhone apps does, and gives the app the same fifteen LocalService methods, in process.
+in ArkTS instead of loading the shared core as a `.so`). It speaks to the relay and the machines exactly as the core
+in the Android and iPhone apps does (`rust/crates/aide-owner`), and gives the app the same fifteen LocalService methods, in process.
 
 The code is written in the ArkTS subset of TypeScript (typed classes, no `any`, no object literals as types, no
 structural typing), so the same files build in the HarmonyOS app and run under Node for the tests. The port's
@@ -29,11 +29,12 @@ The platform comes in through interfaces (`Platform` in `src/owner.ts`, `TlsCryp
 ## Checks
 
 ```sh
-npm test               # Node 22+, Go: against the real relay, machines and TLS peer built from this repository
+pnpm install           # at the repository's root, once
+npm test               # Node 22+, Rust: against the real relay, machines and TLS peer built from this repository
 npm run lint:arkts     # HarmonyOS's ArkTS checker over src (needs the OpenHarmony SDK; ARKTS_SDK=<sdk>/ets)
-go run ./packages/owner-ts/tools/protogen   # from the repository root, after a .proto changes
+npm run generate       # src/gen and test/registry.ts, after a .proto changes (`make generate` does it too)
 ```
 
-The tests check each layer against what Go makes: message bytes (`testdata/protofill`), signatures and chains
-(`testdata/gen`), TLS with Go's `crypto/tls` (`testdata/tlspeer`), and the whole role against a relay and machines
-(`testdata/world`).
+The tests check each layer against another implementation: message bytes against protobuf-es, signatures and chains
+against samples `aide-identity` reads too (`testdata/identity.json`), TLS with a machine's own end of the tunnel
+(`aide-peer`'s `tlspeer` example), and the whole role against `aide-relay` and `aided`.

@@ -1,11 +1,12 @@
-//! What waits when aided restarts and what comes of it: unsent_test.go,
-//! forkrestart_test.go, fyirestart_test.go and fyi_test.go.
+//! What waits when aided restarts and what comes of it.
 
 use std::sync::atomic::AtomicBool;
 
 use aide_proto::aide::session::v1::ForkSessionRequest;
 
-use super::steer_tests::{Answered, NoSteer, pass_on};
+use super::steer_tests::NoSteer;
+#[cfg(unix)]
+use super::steer_tests::{Answered, pass_on};
 use super::*;
 
 /// A machine kept in a folder, opened again as aided starts again.

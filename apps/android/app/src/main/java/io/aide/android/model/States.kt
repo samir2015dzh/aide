@@ -11,8 +11,8 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 // What every screen says of a session (docs/session-states.md): what it is doing (SessionState) and how fresh
-// that is (SessionLink), never folded into one. The same table as internal/sessionstate (Go) and packages/core
-// states.ts; StatesTest checks it against the cases they share (internal/sessionstate/testdata/cases.json).
+// that is (SessionLink), never folded into one. The same table as aide-cli/src/sessionstate.rs and packages/core
+// states.ts; StatesTest checks it against the cases they share (cases.json).
 
 enum class SessionState { UNKNOWN, QUEUED, RUNNING, WAITING_INPUT, WAITING_APPROVAL, DONE_UNSEEN, DONE, FAILED, INTERRUPTED, ARCHIVED }
 
@@ -97,7 +97,7 @@ fun lastEventAt(s: Session): Instant? = instantOrNull(s.progress?.lastEventAt.or
 
 private fun nonNegative(d: Duration): Duration = if (d.isNegative) Duration.ZERO else d
 
-/** What is shown of a session at now (internal/sessionstate Of). */
+/** What is shown of a session at now (aide-cli/src/sessionstate.rs of). */
 fun sessionStateOf(s: Session, m: Liveness, limits: StateLimits, now: Instant): StateView {
     val state = stateOf(s)
     val last = lastEventAt(s)

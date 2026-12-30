@@ -1,4 +1,4 @@
-//! `rooms_modes.go`: the rooms' discussion modes (工单 #256): the speaking
+//! The rooms' discussion modes (工单 #256): the speaking
 //! order, who an owner's word wakes in each mode, the independent review's
 //! blind rounds and their reveal, and pausing and resuming a round table.
 

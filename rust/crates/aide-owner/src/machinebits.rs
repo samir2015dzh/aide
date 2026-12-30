@@ -1,4 +1,4 @@
-//! What the owner needs of `internal/machine` even without a machine of its
+//! What the owner needs of the machine even without a machine of its
 //! own (a phone's): pure helpers, here until the Rust machine (工单 #320 M)
 //! takes them.
 

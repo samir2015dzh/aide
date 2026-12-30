@@ -1,4 +1,4 @@
-//! `insights.go`: session insights (docs/session-insights.md), a review of
+//! Session insights (docs/session-insights.md), a review of
 //! a session worked out from its stored events by rules, never by a model,
 //! made when the session is archived or when someone asks, and kept in kv
 //! until a newer event comes.

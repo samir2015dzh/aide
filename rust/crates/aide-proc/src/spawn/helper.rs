@@ -1,4 +1,4 @@
-//! The spawn helper (Go's `helper_darwin.go`). The kernel copies the
+//! The spawn helper. The kernel copies the
 //! parent's whole descriptor table on every spawn while holding its
 //! descriptor lock, so spawning from a daemon that holds three pipes per
 //! agent gets slower with every agent and stalls the daemon's other I/O

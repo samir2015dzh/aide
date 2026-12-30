@@ -7,9 +7,9 @@ use std::time::Duration;
 use aide_identity::pb::__buffa::oneof::credentials::Subject as CredSubject;
 use aide_identity::pb::{Credentials, RevocationList};
 use aide_identity::{SoftwareKey, Trust};
-use aide_proto::aide::machine::v1::{
-    ExecRequest, ListExecLogRequest, MachineAdminServiceClient, MachineOpsServiceClient,
-};
+use aide_proto::aide::machine::v1::{ExecRequest, MachineOpsServiceClient};
+#[cfg(unix)]
+use aide_proto::aide::machine::v1::{ListExecLogRequest, MachineAdminServiceClient};
 use buffa::MessageField;
 use connectrpc::ErrorCode;
 use connectrpc::client::ClientConfig;
@@ -17,6 +17,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::Machine;
 use crate::open::tests::{TestOwner, paired};
+#[cfg(unix)]
 use crate::ops::EXEC_NOT_GRANTED;
 use crate::text;
 

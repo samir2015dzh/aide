@@ -1,5 +1,3 @@
-//! expand_test.go, through a lookup in place of the harness's sessions.
-
 use aide_proto::aide::session::v1::DiffStat;
 use connectrpc::ErrorCode;
 

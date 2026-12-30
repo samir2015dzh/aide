@@ -1,4 +1,4 @@
-//! `burnmonitor.go`: Antigravity sessions using quota while nobody
+//! Antigravity sessions using quota while nobody
 //! watches, and Safety Monitor escalations, gathered without ever stopping
 //! a session (工单 #215). Only what is happening is reported (工单 #243): a
 //! turn running with no owner input for 10 minutes, or the agent going on

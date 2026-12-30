@@ -1,4 +1,4 @@
-//! `pkg/metrics`: counters, gauges and fixed-bucket latency histograms in
+//! Counters, gauges and fixed-bucket latency histograms in
 //! the Prometheus text format, under Go's names. Go's runtime samples
 //! (`go_*`) have no counterpart; `process_open_fds` is kept. There is no
 //! pprof.

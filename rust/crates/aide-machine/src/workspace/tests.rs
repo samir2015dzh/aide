@@ -1,4 +1,4 @@
-//! workspace_test.go: worktrees, snapshots, base refs, the files a
+//! Worktrees, snapshots, base refs, the files a
 //! worktree is given, and the git helper.
 
 use std::path::Path;
@@ -549,7 +549,7 @@ fn include_pathspecs_of_patterns() {
     }
 }
 
-/// TestMoveWorktree (erase_worktree_test.go): a worktree whose metadata
+/// TestMoveWorktree: a worktree whose metadata
 /// is not where git keeps it is removed by git worktree remove; one under
 /// the repository's own goes directly, and so does its metadata.
 #[tokio::test]

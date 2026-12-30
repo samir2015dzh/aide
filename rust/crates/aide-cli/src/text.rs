@@ -1,5 +1,5 @@
 //! What commands print for a person or a model to read, without -o json
-//! (session.go's writeSession, printEvent, writeQuestion).
+//! (writeSession, printEvent, writeQuestion).
 
 use aide_proto::aide::session::v1::__buffa::oneof::session_event::Kind;
 use aide_proto::aide::session::v1::{

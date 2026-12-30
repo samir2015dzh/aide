@@ -1,4 +1,4 @@
-//! `news.go`: the machine's inbox, and news for the agents that start
+//! The machine's inbox, and news for the agents that start
 //! sessions on it (docs/agent-messages.md §7.3): when a turn ends, asks a
 //! question or fails, the machine writes the agent that asked for it a
 //! message from the session, sealed to that agent's inbox, unless the
@@ -142,7 +142,7 @@ impl ReceiptFacts {
     }
 }
 
-/// `inboxAddress` (letters.go).
+/// `inboxAddress`.
 pub(crate) fn inbox_address(a: Option<&Address>) -> String {
     match a {
         None => String::new(),
@@ -151,12 +151,12 @@ pub(crate) fn inbox_address(a: Option<&Address>) -> String {
     }
 }
 
-/// `oneLineText` (rooms.go).
+/// `oneLineText`.
 fn one_line_text(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// `clip` (rooms.go): at most n characters, … after a cut.
+/// `clip`: at most n characters, … after a cut.
 fn clip(s: &str, n: usize) -> String {
     crate::receipts277::clip_runes(s, n)
 }
@@ -325,7 +325,7 @@ impl Machine {
         Ok(info)
     }
 
-    /// `boundary` (held.go): the owner's information boundary, as the post
+    /// `boundary`: the owner's information boundary, as the post
     /// office last handed it with the contacts (fetched again when older
     /// than a minute); None when there is none or it does not verify.
     pub(crate) async fn news_boundary(&self) -> Option<Arc<aide_cli::boundary::Checker>> {
@@ -415,7 +415,7 @@ impl Machine {
         }
     }
 
-    /// The rest of the notice hook (machine.go's `n.sessions.notice`): a
+    /// The rest of the notice hook (`n.sessions.notice`): a
     /// receipt in its automation's run history (工单 #275, M3.5), the
     /// owner's notices (M3.5), the news for its agents (M3.6), and what a
     /// session that talks for a room said (M3.1).

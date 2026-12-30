@@ -1,4 +1,4 @@
-//! `internal/agyapp`: reads the conversations, telemetry and transcripts the
+//! Reads the conversations, telemetry and transcripts the
 //! Antigravity app keeps on this computer (tickets #184, #207, #208, #214;
 //! docs/antigravity-sessions.md).
 //!

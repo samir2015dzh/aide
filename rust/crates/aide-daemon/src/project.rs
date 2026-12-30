@@ -1,4 +1,4 @@
-//! `aided project` and `aided roots` (project.go, roots.go): through the
+//! `aided project` and `aided roots`: through the
 //! running machine's control socket, or the machine opened when none runs.
 
 use std::path::Path;

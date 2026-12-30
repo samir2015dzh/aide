@@ -1,4 +1,4 @@
-//! `services.go`: info and erase acks (anybody), the machines' and agents'
+//! Info and erase acks (anybody), the machines' and agents'
 //! control, and the owner's lists and publishing.
 
 use std::sync::Arc;

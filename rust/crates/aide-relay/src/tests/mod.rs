@@ -1,4 +1,4 @@
-//! pkg/relay's unit tests that reach into the relay's state, ported (工单
+//! Unit tests that reach into the relay's state, ported (工单
 //! #320 阶段 5): each test is named after the Go one and says which. Where
 //! the Go test wraps the store (`midCall`) or watches goroutines block on a
 //! mutex (`runAside`), these use the store's test hooks (`store::Hooks`) and

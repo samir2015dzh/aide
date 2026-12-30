@@ -1,4 +1,4 @@
-//! The `aide` command in Rust (Go's internal/cli): [`main`] is the program,
+//! The `aide` command in Rust: [`main`] is the program,
 //! which an agent on this computer runs, its login in files both the Go and
 //! the Rust one read and write; [`exec`] runs the tool commands (what an
 //! agent reaches through the MCP gateway's tools) for credentials the caller

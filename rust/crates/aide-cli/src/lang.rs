@@ -1,4 +1,4 @@
-//! The CLI's words in the owner's language (Go's lang.go, lang_table.go).
+//! The CLI's words in the owner's language.
 //! What a person reads (help, progress, status lines, errors and hints) is in
 //! Chinese on a Chinese system; -o json is never touched. The help is
 //! replaced in place (lang_zh::HELP), and what commands print in text mode

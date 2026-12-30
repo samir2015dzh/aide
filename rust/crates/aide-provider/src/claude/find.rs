@@ -1,4 +1,4 @@
-//! Finding Claude Code (claude.go's binary and the desktop app's copies of
+//! Finding Claude Code (the `claude` program and the desktop app's copies of
 //! it): on the PATH, where its installers put it, or the newest copy the
 //! Claude desktop app keeps for itself (macOS; Windows by the rule its
 //! folders follow).

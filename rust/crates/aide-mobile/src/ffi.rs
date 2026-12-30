@@ -1,6 +1,6 @@
 //! The iPhone app's way in: a C interface (include/aidecore.h), which
 //! ios/Aidecore.m wraps in the Objective-C names gomobile gave
-//! cmd/aide-mobile/android (AidecoreStart, AidecoreInfo, ...).
+//! the core in Go (AidecoreStart, AidecoreInfo, ...).
 
 use std::ffi::{CStr, CString, c_char};
 

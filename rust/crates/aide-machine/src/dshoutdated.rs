@@ -1,4 +1,4 @@
-//! `dshoutdated.go`: the bridge plugin out of date (工单 #283). The machine
+//! The bridge plugin out of date (工单 #283). The machine
 //! works it out, not each screen: a plugin that answers with a version
 //! older than the one this aided ships (or answers in a way it can't use)
 //! is out of date, said on DSHBridge.outdated. And the owner is reminded of

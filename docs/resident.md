@@ -122,7 +122,7 @@ changed:
 | Screen comparison of a Watch (`screenTick`) | every 1 s, one per Watch; the app's main process keeps one for good | 1 s for a window; 5 s for any other Watch. The relay connecting or dropping kicks the screens, so the status is as quick as before |
 | Machines' liveness (`livenessEvery`) | every 2 s | every 10 s while no window looks; at once when one comes, then every 2 s |
 | Pending machine names | a store read every 3 s | none once nothing is pending (nothing asks for it since approvals went) |
-| Relay connection watch (`pkg/transport`) | every 2 s per connection, a ping after 15 s of quiet | unchanged: it notices the PC waking from sleep |
+| Relay connection watch (`rust/crates/aide-peer`) | every 2 s per connection, a ping after 15 s of quiet | unchanged: it notices the PC waking from sleep |
 | Session janitor | every 10 s | unchanged (cheap) |
 | Remote machine info, tunnel pings | every 30 s / 15 s per followed machine | unchanged: they keep other machines' state current |
 | Her waiting messages | every 30 s | unchanged |
@@ -134,13 +134,14 @@ check (every 4 h) and a check of whether the network is up (every 60 s).
 The two `aidedw.exe` processes Task Manager shows are the service's
 supervisor (about 0.4 MB, waiting on its child) and the daemon itself.
 
-The Go runtime's memory limit is 96 MiB by default (`GOMEMLIMIT` overrides
-it, `off` for none): the collector works harder as the heap nears it; above
-it the daemon only collects more often, it is never stopped for it. 64 MiB
-was the starting point; under load it made the collector thrash, so the
-owner's allowance of 96 MiB is used (`go run ./bench -sessions 300
--concurrency 100 -commands 4 -output-bytes 65536 -deltas 50`, Linux, one
-run each):
+aided in Rust (from v0.2.42) has no garbage collector and no such limit.
+What follows is of the Go one before it: its runtime's memory limit was
+96 MiB by default (`GOMEMLIMIT` overrode it, `off` for none): the collector
+worked harder as the heap neared it; above it the daemon only collected more
+often, it was never stopped for it. 64 MiB was the starting point; under load
+it made the collector thrash, so the owner's allowance of 96 MiB was used (a
+load test of 300 sessions, 100 at once, 4 commands of 64 KiB and 50 deltas a
+turn, Linux, one run each):
 
 | GOMEMLIMIT | GC cycles | aided avg CPU | aided peak RSS | StartSession p50 / p99 | sessions/s |
 |---|---|---|---|---|---|
@@ -148,8 +149,8 @@ run each):
 | 96 MiB | 94 | 50% | 123 MiB | 19 / 58 ms | 65 |
 | 64 MiB | 355 | 78% | 90 MiB | 57 / 254 ms | 54 |
 
-An idle daemon's heap (a few MB) is far under either: the limit only
-matters under load.
+An idle daemon's heap (a few MB) was far under either: the limit only
+mattered under load.
 
 ## 5. Measuring
 

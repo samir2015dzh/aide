@@ -1,4 +1,4 @@
-//! `gitreadonly.go`: whether a git command is strictly read-only, by exact
+//! Whether a git command is strictly read-only, by exact
 //! per-subcommand option whitelists (against git's unique-prefix option
 //! abbreviation and bundled short options), with every path argument kept
 //! inside the workspace.

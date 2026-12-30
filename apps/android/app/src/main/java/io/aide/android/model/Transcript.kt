@@ -168,7 +168,7 @@ class Transcript(turn: Int = 0) {
 }
 
 // What the machine adds after a message's words, for its agent, listing the files that went with it
-// (internal/machine/attach.go newMessage; packages/core transcript.ts userWords).
+// (aide-machine/src/message.rs new_message; packages/core transcript.ts userWords).
 private const val ATTACHED_LIST = "[Aide] Attached files, saved on this machine outside the worktree:"
 
 /** A message's words as its writer wrote them: without the list of its files the machine added for the agent (工单 #143). */

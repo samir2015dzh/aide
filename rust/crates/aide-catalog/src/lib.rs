@@ -1,7 +1,7 @@
 //! The catalogs Aide reads from the open web: the official Agent Client
-//! Protocol Registry's agents, installed as custom agents (Go's
-//! internal/acpregistry), and the open model catalog of context windows,
-//! limits, capabilities and reference prices (Go's internal/modelcatalog).
+//! Protocol Registry's agents, installed as custom agents,
+//! and the open model catalog of context windows,
+//! limits, capabilities and reference prices.
 //! Both work offline from snapshots built in, and keep what they fetched in
 //! the machine's data folder.
 

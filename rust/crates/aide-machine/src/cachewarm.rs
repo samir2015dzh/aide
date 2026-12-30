@@ -1,4 +1,4 @@
-//! An Antigravity session's prompt cache (cachewarm.go, 工单 #214): what a
+//! An Antigravity session's prompt cache (工单 #214): what a
 //! turn's end says of it, how warm it is now, and the silent keepalive
 //! turn that warms it, asked for or by the janitor.
 

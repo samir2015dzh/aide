@@ -4,7 +4,7 @@ import io.aide.android.ui.t
 
 // A failure in words (工单 #105, as the desktop's failureHeadline / failureAdvice in @aide/core): what happened to which
 // agent and what the owner can do, never the agent's raw message, which the page keeps folded under Details. The machine
-// sorts failures into kinds and finds the model provider a message names (internal/provider/failure.go); the words are
+// sorts failures into kinds and finds the model provider a message names (rust/crates/aide-provider/src/failure.rs); the words are
 // here, so each app says them in its own language.
 
 /** Kinds the app has its own words for; any other (unknown, or newer than this app) is not told apart. */

@@ -26,7 +26,7 @@ export function folderName(path: string): string {
 
 /**
  * Whether a and b are one folder written two ways (工单 #297), as the machine
- * tells (internal/paths FolderKey): a Windows path (a drive, or a "\" in it)
+ * tells (folder_key in rust/crates/aide-base/src/paths.rs): a Windows path (a drive, or a "\" in it)
  * with either separator, in any case, with or without a trailing one; any
  * other with or without a trailing "/".
  */

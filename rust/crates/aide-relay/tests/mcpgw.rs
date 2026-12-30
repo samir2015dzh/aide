@@ -15,10 +15,10 @@ use std::time::Duration;
 use aide_fakes::golden::Golden;
 use aide_identity::pb::{AddProject, AdminCommand, Grant, Signed, Workspace, admin_command};
 use aide_machine::Machine;
-use aide_proto::aide::relay::v1::{JoinKind, SetUpRequest};
+use aide_proto::aide::relay::v1::{JoinKind, ListClientsRequest, SetUpRequest};
 use base64::Engine;
 use buffa::Message;
-use common::{Relay, joiner};
+use common::{Peer, Relay, joiner};
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -631,16 +631,22 @@ fn connections(dir: &Path, s: &Side) -> Vec<String> {
 
 /// A relay set up by its owner.
 async fn relay() -> Relay {
+    relay_and_pc().await.0
+}
+
+/// The same, and the owner's device.
+async fn relay_and_pc() -> (Relay, Peer) {
     let r = Relay::new().await;
+    let (key, j) = joiner(JoinKind::JOIN_KIND_DEVICE, "pc");
     let req = SetUpRequest {
         setup_code: r.server.setup_code().unwrap(),
         account: ACCOUNT.into(),
         password: PASSWORD.into(),
-        joiner: joiner(JoinKind::JOIN_KIND_DEVICE, "pc").1.into(),
+        joiner: j.clone().into(),
         ..Default::default()
     };
-    r.public().set_up(req).await.unwrap();
-    r
+    let pc = Peer::new(&r.url, key, &j, r.public().set_up(req).await.unwrap().into_owned());
+    (r, pc)
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1584,4 +1590,102 @@ async fn the_mcp_server_answers_as_go() {
     s.as_go(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/mcp.jsonl"), &events, |label, t| {
         settle(label, &t, dir.path(), &id)
     });
+}
+
+/// c's grant.
+fn grant_of(c: &aide_mcpgw::Connection) -> Grant {
+    aide_identity::unverified(&Signed::decode_from_slice(c.grant.as_deref().unwrap()).unwrap()).unwrap()
+}
+
+/// Asks until ok says so: a gateway names and links the connections of
+/// before once it started, beside its other work.
+async fn until(what: &str, mut ok: impl FnMut() -> bool) {
+    for _ in 0..1000 {
+        if ok() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("not {what} within 10 s");
+}
+
+/// A connection named as before 工单 #85, "Test (127.0.0.1)", is named by
+/// its app alone once the gateway starts, in the gateway and on its grant,
+/// signed again as the next version. One the owner renamed since keeps the
+/// owner's name.
+#[tokio::test(flavor = "multi_thread")]
+async fn old_connection_names_are_renamed() {
+    let (r, pc) = relay_and_pc().await;
+    let url = format!("{}/mcp/{KEY}", r.url);
+    r.server.start_gateway(&url, vec![]).unwrap();
+    let mut s = Side::new(&r.url, HEADERS);
+    let app = register(&mut s, "Test").await;
+    connect(&mut s, "app", &app, &"v".repeat(43)).await;
+    let db = aide_mcpgw::Store::open(&r.dir.path().join("mcp.db")).unwrap();
+    let mut c = db.list_connections(&Default::default()).unwrap().remove(0);
+    let relay = r.server.for_gateway();
+    let dev = common::owner(&pc.dial().await).await;
+    let listed = async || {
+        let all = dev.list_clients(ListClientsRequest::default()).await.unwrap().into_owned().clients;
+        assert_eq!(all.len(), 1);
+        let g: Grant = aide_identity::unverified(all[0].grant.as_option().unwrap()).unwrap();
+        (g.client_label, g.version)
+    };
+    for (now, after, version) in [("Test (127.0.0.1)", "Test", 3), ("My test", "My test", 4)] {
+        let signed = relay.rename_grant(&c.grant_id, &grant_of(&c).client_label, now).unwrap().unwrap();
+        c.grant = Some(signed.encode_to_vec());
+        c.client_name = "Test (127.0.0.1)".into();
+        db.put_connection(&c).unwrap();
+        r.server.start_gateway(&url, vec![]).unwrap();
+        until("renamed", || {
+            c = db.get_connection(&c.id).unwrap().unwrap();
+            c.client_name == "Test"
+        })
+        .await;
+        let g = grant_of(&c);
+        assert_eq!((g.client_label.as_str(), g.version, c.live()), (after, version, true));
+        assert_eq!(listed().await, (after.to_string(), version));
+    }
+}
+
+/// The same app connecting again is a new client, whose grant names the
+/// clients of the app's earlier connections, oldest first, and not another
+/// app's (工单 #234). A connection made before grants said so is told as the
+/// gateway starts.
+#[tokio::test(flavor = "multi_thread")]
+async fn connecting_again_names_what_it_replaces() {
+    let r = relay().await;
+    let url = format!("{}/mcp/{KEY}", r.url);
+    r.server.start_gateway(&url, vec![]).unwrap();
+    let mut s = Side::new(&r.url, HEADERS);
+    let v = "v".repeat(43);
+    let app = register(&mut s, "app").await;
+    let other = register(&mut s, "other").await;
+    connect(&mut s, "first", &app, &v).await;
+    connect(&mut s, "other", &other, &v).await;
+    connect(&mut s, "second", &app, &v).await;
+    connect(&mut s, "third", &app, &v).await;
+    let db = aide_mcpgw::Store::open(&r.dir.path().join("mcp.db")).unwrap();
+    let mut conns = db.list_connections(&Default::default()).unwrap();
+    conns.retain(|c| c.client_id == app);
+    conns.sort_by_key(|c| c.created_at);
+    assert_eq!(conns.iter().map(|c| c.live()).collect::<Vec<_>>(), [false, false, true]);
+    let grants: Vec<Grant> = conns.iter().map(grant_of).collect();
+    let earlier = [grants[0].client_id.clone(), grants[1].client_id.clone()];
+    assert!(grants[0].replaces_client_ids.is_empty());
+    assert_eq!(grants[2].replaces_client_ids, earlier);
+
+    let relay = r.server.for_gateway();
+    let mut live = conns.remove(2);
+    live.grant = Some(relay.set_grant_replaces(&live.grant_id, vec![]).unwrap().unwrap().encode_to_vec());
+    db.put_connection(&live).unwrap();
+    r.server.start_gateway(&url, vec![]).unwrap();
+    until("linked", || {
+        live = db.get_connection(&live.id).unwrap().unwrap();
+        grant_of(&live).replaces_client_ids == earlier
+    })
+    .await;
+    assert_eq!(grant_of(&live).version, grants[2].version + 2);
+    let again = relay.set_grant_replaces(&live.grant_id, earlier.to_vec()).unwrap();
+    assert!(again.is_none(), "signed again what it says already");
 }

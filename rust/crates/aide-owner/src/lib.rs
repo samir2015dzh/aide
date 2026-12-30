@@ -1,9 +1,5 @@
-//! `internal/owner` in Rust (工单 #320 O1): the owner role of an owner's
-//! trusted device (the phone's core, first), with the Go code's data on
-//! disk: the same profiles, `owner.db` and keys, which either reads.
-//!
-//! One module a Go file; `owner.go`, the largest, is split by what it does
-//! (`owner` the type and its data, `relay`, `machines`, `features`,
+//! The owner role of an owner's trusted device: its profiles, `owner.db`
+//! and keys. The owner itself is split by what it does (`owner` the type and its data, `relay`, `machines`, `features`,
 //! `projects`, `clients`, `sessions`).
 
 mod botcomms;

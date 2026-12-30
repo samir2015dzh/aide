@@ -1,5 +1,5 @@
-//! A session, its events and its review as the JSON documents show them
-//! (output.go), and its state as internal/sessionstate works it out.
+//! A session, its events and its review as the JSON documents show them,
+//! and its state as aide-session works it out.
 
 use std::time::{Duration, SystemTime};
 
@@ -411,7 +411,7 @@ pub(crate) fn insights_view(i: &SessionInsights) -> Json {
     }
 }
 
-// DSH native sessions (native.go).
+// DSH native sessions.
 
 pub(crate) const NATIVE_PREFIX: &str = "dsh_";
 

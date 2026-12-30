@@ -1,7 +1,4 @@
-//! defaults_test.go, as far as it needs no sessions: setting and refusing
-//! defaults, the default workspace, what an ACP agent offered (kept, read
-//! back, given way to), and the checks a session's start makes. Those that
-//! start sessions are in sessions/settings_tests.rs.
+//! Those that start sessions are in sessions/settings_tests.rs.
 
 use std::sync::Arc;
 use std::time::Duration;

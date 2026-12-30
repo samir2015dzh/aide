@@ -1,4 +1,4 @@
-//! `ownerwatch.go`: WatchOwner (docs/state-sync.md §3.2). An owner's devices
+//! WatchOwner (docs/state-sync.md §3.2). An owner's devices
 //! are told what ListMachines, ListClients and ListDevices return whenever
 //! it changes; where presence, names, grants and logins change, the
 //! tenant's watchers are woken, and each sends the lists that changed.
@@ -14,7 +14,9 @@ use tokio::sync::Notify;
 use crate::rpc::{Call, unknown};
 use crate::server::{Server, Tenant};
 
-/// Spaces a watcher's messages.
+/// Spaces a watcher's messages, and lets what belongs together come in one: a
+/// machine says its name a moment after it connects, and a new one told of
+/// before that would show as its id.
 const OWNER_WATCH_EVERY: Duration = Duration::from_millis(200);
 /// A watcher also looks this often, for a change made where none is woken.
 const OWNER_WATCH_CHECK: Duration = Duration::from_secs(30);

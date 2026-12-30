@@ -5720,9 +5720,9 @@ export const SessionStatusSchema: GenEnum<SessionStatus> = /*@__PURE__*/
  * SessionState is what a session is doing, as every screen and the CLI
  * say it (docs/session-states.md §2). It is worked out from Session.status
  * and progress by whoever shows it, never sent by machines; one table for
- * all (internal/sessionstate, packages/core states.ts, Android States.kt,
+ * all (aide-cli sessionstate.rs, packages/core states.ts, Android States.kt,
  * checked against the same cases in
- * internal/sessionstate/testdata/cases.json).
+ * rust/crates/aide-session/testdata/cases.json).
  *
  * @generated from enum aide.session.v1.SessionState
  */

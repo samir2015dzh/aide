@@ -10,7 +10,7 @@ import { envPrefix, kept } from "./legacy";
 declare const __AIDE_TEST_DATA_DIR__: string;
 export const testDataDir = __AIDE_TEST_DATA_DIR__;
 
-// Mirrors DataDir and LocalAPI in internal/paths.
+// Mirrors data_dir and local_api in rust/crates/aide-base/src/paths.rs.
 export function dataDir(): string {
   if (testDataDir) return testDataDir;
   // AIDE_DATA_DIR, or the name it had before the rename (legacy.ts).
@@ -33,7 +33,7 @@ export function socketPath(): string {
 
 /**
  * On Windows aided serves a pipe with a random name, written in a file
- * only this user can read (internal/localipc): read again for each
+ * only this user can read (rust/crates/aide-local): read again for each
  * connection, since it changes whenever aided starts. Before it has
  * started there is no name, and connecting to the file's path fails as
  * a missing socket does.

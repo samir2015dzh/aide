@@ -1,4 +1,4 @@
-//! `dshnative.go` (the machine's): a DSH session runs in DSH Desktop, as
+//! A DSH session runs in DSH Desktop, as
 //! one of its own (工单 #303), when the Aide plugin is installed there:
 //! its process is `aided dsh-bridge acp`, which hands ACP over to the DSH
 //! Host behind the plugin. Not the plugin's own install session (it runs

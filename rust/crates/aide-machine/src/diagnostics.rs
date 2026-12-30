@@ -1,4 +1,4 @@
-//! `diagnostics.go`: this machine described for a person to send when
+//! This machine described for a person to send when
 //! something does not work.
 
 use std::fmt::Write as _;

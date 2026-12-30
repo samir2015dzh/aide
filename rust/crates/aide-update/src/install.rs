@@ -55,7 +55,7 @@ fn present(dir: &Path, name: &str) -> bool {
 /// `placeLegacy`: makes each of names' old names that is in dir the program
 /// again: a link to it, or on Windows a copy, the running one renamed aside
 /// first.
-fn place_legacy(dir: &Path, names: &[&str]) -> io::Result<()> {
+pub(crate) fn place_legacy(dir: &Path, names: &[&str]) -> io::Result<()> {
     for name in names {
         let old = legacy_of(name);
         let path = dir.join(&old);

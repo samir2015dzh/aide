@@ -1,4 +1,4 @@
-//! A conversation's stats (`stats.go`): context use and its categories,
+//! A conversation's stats: context use and its categories,
 //! token totals, speed, reference cost, compactions and the cache's state;
 //! from the app's archive, or from an Aide session's events.
 

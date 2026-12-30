@@ -1,4 +1,4 @@
-//! power_other.go and memory_other.go: power saving is Windows'; elsewhere
+//! Power saving is Windows'; elsewhere
 //! the saver only says it does nothing.
 
 use super::Memory;

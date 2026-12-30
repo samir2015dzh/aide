@@ -1,4 +1,4 @@
-//! The MCP gateway (`pkg/mcpgw`), in the relay's process.
+//! The MCP gateway, in the relay's process.
 //!
 //! So far: its store, the same SQLite database (`mcp.db`) the Go gateway
 //! keeps, table for table, so that either relay opens what the other

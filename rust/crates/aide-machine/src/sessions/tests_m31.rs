@@ -1,8 +1,3 @@
-//! M3.1's tests with M1.6's harness (a child of tests_m16, for it):
-//! rooms_test.go, rooms_123_124_test.go, rooms_202_test.go,
-//! rooms_audit_test.go, roommove_test.go, roomresend_test.go,
-//! roomkeys_test.go and rooms_159_test.go's table.
-
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::SystemTime;

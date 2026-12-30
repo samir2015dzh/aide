@@ -1,6 +1,3 @@
-//! appversion_test.go and acp_test.go's desktop apps, Windows' own record
-//! of where they are installed stood in for.
-
 use std::collections::BTreeMap;
 
 use serde_json::json;

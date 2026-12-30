@@ -1,4 +1,4 @@
-//! `herlegacy.go`: Her is no longer part of Aide. What is left is for the
+//! Her is no longer part of Aide. What is left is for the
 //! machines that ran her once: saying so to the apps that still ask, and
 //! letting go of what she kept. Her home's erasing (`HerData`, `EraseHer`,
 //! `eraseHerHome`) is M1.7's, in erase.rs.

@@ -1,4 +1,4 @@
-//! `defaults.go`: a coding agent's defaults on this machine are what its
+//! A coding agent's defaults on this machine are what its
 //! sessions run with when the client starting one names no model: a setting
 //! from the owner's devices (AdminCommand.set_agent_defaults). They are
 //! passed per session; the agent's own configuration is never changed.
@@ -6,7 +6,6 @@
 //! An ACP agent tells what it offers (models, their reasoning efforts,
 //! modes) and runs with only in a session: the last new one on this machine
 //! says it for the next ones, and for picking defaults (agent_offers/).
-//!
 
 use std::collections::BTreeMap;
 use std::sync::LazyLock;

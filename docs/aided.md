@@ -125,7 +125,7 @@ this user only, as the machine's own key in the same folder is.
 
 On Linux each coding agent aided starts runs, with every program it starts
 (builds, tests, servers), in a cgroup v2 group of its own with a memory
-limit (`internal/memguard`, 工单 #249). One agent that runs away is stopped
+limit (`rust/crates/aide-sys/src/memguard`, 工单 #249). One agent that runs away is stopped
 alone: the kernel ends that group, and the machine, aided and the other
 sessions go on. The session says so: its turn ends with the failure
 `memory_limit` (the apps: "… went over its memory limit and was stopped",

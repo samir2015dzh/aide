@@ -213,7 +213,7 @@ jobs:
       - name: build
         run: |
           v="${GITHUB_REF_NAME#v}"
-          AIDE_CORE=rust VERSION="$v" apps/ios/scripts/build-core.sh
+          VERSION="$v" apps/ios/scripts/build-core.sh
           brew install xcodegen
           cd apps/ios && xcodegen generate
           # The bundle's version is numbers only: 0.2.25-rc.1 is 0.2.25.
@@ -268,7 +268,7 @@ jobs:
           AIDE_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           AIDE_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           AIDE_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: AIDE_CORE=rust VERSION="$TAG" apps/android/scripts/build.sh
+        run: VERSION="$TAG" apps/android/scripts/build.sh
       - name: the APK's signature
         run: apps/android/scripts/check-signature.sh apps/android/build/Aide-${TAG#v}.apk
       - uses: actions/setup-node@v4

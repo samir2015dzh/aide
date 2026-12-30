@@ -129,6 +129,7 @@
 {"case":{"fn":"netif","in":"198.20.0.1"},"is":{"ip":"198.20.0.1","ipUsable":true,"name":true}}
 {"case":{"fn":"netif","in":"192.168.1.2"},"is":{"ip":"192.168.1.2","ipUsable":true,"name":true}}
 {"case":{"fn":"netif","in":"10.0.0.1"},"is":{"ip":"10.0.0.1","ipUsable":true,"name":true}}
+{"case":{"fn":"netif","in":"100.64.0.2"},"is":{"ip":"100.64.0.2","ipUsable":true,"name":true}}
 {"case":{"fn":"netif","in":"fe80::1"},"is":{"ip":"fe80::1","ipUsable":false,"name":true}}
 {"case":{"fn":"netif","in":"ff02::1"},"is":{"ip":"ff02::1","ipUsable":false,"name":true}}
 {"case":{"fn":"netif","in":"fd00::1"},"is":{"ip":"fd00::1","ipUsable":false,"name":true}}

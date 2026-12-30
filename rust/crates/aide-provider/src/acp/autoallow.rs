@@ -1,4 +1,4 @@
-//! `autoallow.go`: ACPAutoAllow (工单 #210): in workspace-write mode a
+//! ACPAutoAllow (工单 #210): in workspace-write mode a
 //! session's read-only calls confined to its folder are allowed without
 //! asking, the owner is asked about the rest, and what they allow for the
 //! session is remembered by a key; destructive calls are never.

@@ -6,11 +6,9 @@ strictly excluded.
 
 ## ACP Protocol & Registry (#110)
 
-- **coder/acp-go-sdk** (Apache-2.0) — https://github.com/coder/acp-go-sdk
-  Official Go client/protocol SDK reference for Agent Client Protocol (ACP).
 - **agentclientprotocol/registry** (Apache-2.0) — https://github.com/agentclientprotocol/registry
   Official ACP Registry catalog schema, platform distribution metadata, and
-  bundled fallback snapshot (`internal/acpregistry/snapshot.json`).
+  bundled fallback snapshot (`rust/crates/aide-catalog/data/acp-registry.json`).
 - **pingdotgg/t3code** (MIT) — https://github.com/pingdotgg/t3code
   Architectural reference for generic ACP provider layering, v2/v1 protocol
   negotiation, SHA-256 verified registry installs, and truthful capability
@@ -24,6 +22,8 @@ strictly excluded.
 - **BerriAI/litellm** (MIT) — https://github.com/BerriAI/litellm
   `model_prices_and_context_window.json` pricing and token-limit reference.
 
+A snapshot of both is built in (`rust/crates/aide-catalog/data/model-catalog.json`).
+
 ## Session Checkpoints & Weak-Network Recovery (#113, #115)
 
 - **entireio/cli** (MIT) — https://github.com/entireio/cli
@@ -34,7 +34,7 @@ strictly excluded.
 ## Question answers and agent CLI updates (#179, #178)
 
 - **getpaseo/paseo** (Apache-2.0) — https://github.com/getpaseo/paseo
-  `provider.SplitAnswer` is adapted from its `splitMultiSelectAnswer`
+  `split_answer` (`rust/crates/aide-provider/src/types.rs`) is adapted from its `splitMultiSelectAnswer`
   (`packages/server/src/server/agent/providers/question-card-answer.ts`) and
   its tests; the agent CLI update check follows its `release-check.ts` and
   `update-command.ts`.
@@ -44,7 +44,7 @@ strictly excluded.
 
 - **stablyai/orca** (MIT) — https://github.com/stablyai/orca
   Copyright (c) 2026 Lovecast Inc. — MIT License.
-  `internal/machine/pullrequest.go` ports its check status/conclusion
+  `rust/crates/aide-machine/src/pullrequest.rs` ports its check status/conclusion
   mapping (`src/main/github/api/github-read-response.ts`) and its "no pull
   request" error match (`src/main/github/client/gh-error-predicates.ts`);
   `apps/desktop/src/renderer/src/session/prMessages.ts` adapts its broken-check
@@ -56,7 +56,7 @@ strictly excluded.
   (#191) follow its Annotate AI Diff, Automations and Codex account designs
   without its code.
 
-## The Rust relay (`rust/`, #320)
+## The programs (`rust/`)
 
 Its crates come from crates.io only, and `cargo deny check` (`rust/deny.toml`,
 in CI) fails on any license outside this list: MIT, Apache-2.0 (also WITH
@@ -64,7 +64,7 @@ LLVM-exception), BSD-1-Clause, BSD-3-Clause, ISC, Zlib, Unicode-3.0, CC0-1.0,
 MIT-0, Unlicense, CDLA-Permissive-2.0. A crate that offers a copyleft license
 as one choice beside a permissive one (`r-efi`, only for UEFI targets) is taken
 under the permissive one. `cargo deny list` in `rust/` gives every crate with
-its license. The main ones in the relay's binary:
+its license. The main ones, first those of the relay:
 
 - **tokio**, **hyper**, **h2**, **tower**, **tokio-tungstenite** (MIT) — async
   runtime, HTTP/1.1 and HTTP/2, WebSocket.
@@ -87,7 +87,7 @@ also Zlib) and **moxcms** (BSD-3-Clause OR Apache-2.0); and, for the days and
 hours of the work counts in a time zone, **jiff** (Unlicense OR MIT).
 
 The phone core as a Rust library (`aide-mobile`, built into the Android and
-iPhone apps with `AIDE_CORE=rust`) adds, for its JNI methods, **jni-sys**
+iPhone apps) adds, for its JNI methods, **jni-sys**
 (MIT OR Apache-2.0; its **jni-sys-macros**, the same, only builds it).
 
 The ACP registry's installs (`aide-catalog`) add, to unpack an agent's
@@ -106,3 +106,15 @@ The `aide` command line (`aide-cli`) carries the shell completion scripts that
 **spf13/cobra** (Apache-2.0) — https://github.com/spf13/cobra — generates for
 it (`rust/crates/aide-cli/src/completion/`), and words its help and errors as
 cobra does.
+
+Code carried over from Go projects, rewritten in Rust:
+
+- **golang/go** (BSD-3-Clause) — https://github.com/golang/go
+  Parts of its standard library: among them `net/url`, `strconv.Quote` and its
+  Unicode tables (`rust/crates/aide-base`), `encoding/pem`, `crypto/x509`'s
+  PKCS #8 and `regexp/syntax`'s checks (`rust/crates/aide-identity`), and
+  `syscall`'s error texts (`rust/crates/aide-proc`).
+  Copyright (c) 2009 The Go Authors.
+- **hashicorp/yamux** (MPL-2.0) — https://github.com/hashicorp/yamux
+  `rust/crates/aide-yamux` is a port of its session and stream state machines.
+  Copyright (c) 2014 HashiCorp, Inc.

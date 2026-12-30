@@ -18,110 +18,96 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   # What the Linux line runs (work order #33): everything on main's pushes, the
-  # daily run and runs by hand; on a pull request, the unit tests its
-  # changes reach (scripts/ci_select.py, which runs everything
-  # when in doubt). Its log and summary list what runs and what is skipped.
+  # daily run and runs by hand; on a pull request, what its changes reach
+  # (scripts/ci_select.py, which runs everything when in doubt). Its log and
+  # summary say what runs and why.
   select:
     runs-on: ubuntu-latest
     outputs:
       mode: ${{ steps.select.outputs.mode }}
-      unit: ${{ steps.select.outputs.unit }}
       e2e: ${{ steps.select.outputs.e2e }}
       rust: ${{ steps.select.outputs.rust }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
       - id: select
         run: python3 scripts/ci_select.py --base "origin/${GITHUB_BASE_REF:-main}"
-  go:
+  # The protocol, the installers and release scripts, and the TypeScript.
+  checks:
     needs: select
-    strategy:
-      # Linux alone (the owner's servers run Debian; there's no Mac app): kept by
-      # the owner's ruling, 2026-11-18, while Windows runs everything else.
-      matrix:
-        os: [ubuntu-latest]
-    runs-on: ${{ matrix.os }}
+    if: needs.select.outputs.mode != 'docs'
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-      # Docs or the Android app alone (select's docs mode): nothing here reads them.
-      - name: lint
-        if: needs.select.outputs.mode != 'docs'
-        run: make lint
-      - name: contract compatibility
-        if: github.event_name == 'pull_request' && needs.select.outputs.mode != 'docs'
-        run: go tool buf breaking --against '.git#branch=origin/main'
-      # make test's packages, or a pull request's share of them (select).
-      - name: unit tests
-        if: needs.select.outputs.unit != ''
-        run: go test ${{ needs.select.outputs.unit }} -count=1
-      # The Go relay image builds from its own context (.dockerignore): built here,
-      # not pushed, so that a package that context leaves out fails on the PR,
-      # not first in relay-image (2026-11-20: apps/dsh-bridge).
-      - name: relay image (Go's)
-        if: needs.select.outputs.mode != 'docs'
-        run: docker build -f deploy/relay/Dockerfile.golang .
-      - name: installer terminal interaction
-        if: needs.select.outputs.mode != 'docs'
-        run: python3 scripts/test_install.py
-      - name: release relay image checks
-        if: needs.select.outputs.mode != 'docs'
-        run: python3 scripts/test_release_relay.py
-      # The agents' CLI as this commit builds it, for a dispatcher to fetch
-      # from the run before a release carries it (work order #15): the same
-      # flags as scripts/release.sh, so no build names a server.
-      - name: agent CLI
-        if: needs.select.outputs.mode != 'docs'
-        run: |
-          v="$(git describe --tags --always)-ci"
-          for p in linux/amd64 linux/arm64 windows/amd64; do
-            ext=""; [ "${p%/*}" = windows ] && ext=.exe
-            GOOS=${p%/*} GOARCH=${p#*/} CGO_ENABLED=0 go build -trimpath \
-              -ldflags "-s -w -X github.com/samir2015dzh/aide/internal/machine.Version=${v#v}" \
-              -o "dist/cli/aide-${p%/*}-${p#*/}$ext" ./cmd/aide
-          done
-          (cd dist/cli && sha256sum aide-* > checksums.txt)
-      - uses: actions/upload-artifact@v4
-        if: needs.select.outputs.mode != 'docs'
-        with:
-          name: aide-cli
-          path: dist/cli/
-          retention-days: 30
-      # The desktop app's TypeScript: types and unit tests (they ran on
-      # the macOS app job, gone with the Mac app). After the end-to-end tests:
-      # with pnpm here, TestDesktop would run, and Electron's sandbox can't on
-      # this runner (the desktop's end-to-end tests run on windows-app).
       # pnpm first, at package.json's packageManager (no version here), so setup-node can cache its store.
       - uses: pnpm/action-setup@v4
-        if: needs.select.outputs.mode != 'docs'
       - uses: actions/setup-node@v4
-        if: needs.select.outputs.mode != 'docs'
         id: setup-node-cache
         with:
           node-version: 24
           cache: pnpm
       # One readable line per cache, in the log and the run summary.
       - name: cache hit
-        if: needs.select.outputs.mode != 'docs'
-        shell: bash
         run: |
-          echo "cache hit, setup-node (pnpm) in go: ${{ steps.setup-node-cache.outputs.cache-hit }}" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "cache hit, setup-node (pnpm) in checks: ${{ steps.setup-node-cache.outputs.cache-hit }}" | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: pnpm install --frozen-lockfile
+      - name: lint
+        run: make lint
+      - name: contract compatibility
+        if: github.event_name == 'pull_request'
+        run: packages/proto/node_modules/.bin/buf breaking --against '.git#branch=origin/main'
+      - name: generated code matches proto/
+        run: |
+          make generate
+          git diff --exit-code || { echo "::error::run make generate"; exit 1; }
+      - name: installer terminal interaction
+        run: python3 scripts/test_install.py
+      - name: release relay image checks
+        run: python3 scripts/test_release_relay.py
+      - name: what CI chooses and splits
+        run: python3 scripts/test_ci_select.py && python3 scripts/test_e2e_shards.py
+      # The desktop's end-to-end tests run on Windows.
       - name: types and unit tests (TypeScript)
-        if: needs.select.outputs.mode != 'docs'
         run: |
-          pnpm install --frozen-lockfile
           pnpm -r typecheck
           pnpm --filter @aide/core test
           pnpm --filter @aide/desktop test
           pnpm --filter @aide/dsh-bridge test
+  # The agents' CLI as main has it, for a dispatcher to fetch from the run
+  # before a release carries it (work order #15); on a branch, by hand.
+  agent-cli:
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    needs: windows-programs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: rust-programs-${{ runner.os }}-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: rust-programs-${{ runner.os }}-
+      - run: scripts/install-zig.sh
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-programs
+          path: programs
+      - run: |
+          v="$(git describe --tags --always)-ci"
+          for arch in amd64 arm64; do VERSION=$v scripts/build-programs.sh linux $arch programs; done
+          mkdir -p dist/cli && cp programs/aide-linux-* programs/aide-windows-amd64.exe dist/cli/
+          (cd dist/cli && sha256sum aide-* > checksums.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aide-cli
+          path: dist/cli/
+          retention-days: 30
   # The end-to-end tests (rust/crates/aide-e2e) and the programs they run,
   # built once for all the shards below (work order #127).
   e2e-build:
@@ -246,9 +232,7 @@ jobs:
             AIDE_E2E_UPGRADE_FROM="$from" "$AIDE_E2E_BIN_DIR/aide-e2e" -v -run '^TestUpgradeFromRelease$' -timeout 10m
             echo "::endgroup::"
           done
-  # The Rust components (工单 #320, rust/): formatted, linted, tested; the
-  # descriptor set their code is generated from matches proto/; the golden
-  # samples shared with pkg/identity check both ways (the Go half runs in go).
+  # The Rust components (工单 #320, rust/): formatted, linted, tested.
   rust:
     needs: select
     if: needs.select.outputs.mode != 'docs'
@@ -258,14 +242,6 @@ jobs:
         working-directory: rust
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-      - name: descriptor set matches proto/
-        working-directory: .
-        run: |
-          go tool buf build --exclude-source-info --as-file-descriptor-set -o rust/crates/aide-proto/aide.binpb
-          git diff --exit-code -- rust/crates/aide-proto/aide.binpb || { echo "::error::run make generate"; exit 1; }
       - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
       - uses: actions/cache@v4
         with:
@@ -320,7 +296,7 @@ jobs:
           AWS_LC_SYS_PREBUILT_NASM: 1
       # And what else reads a path, starts a program or tells the time by
       # Windows' rules.
-      - run: cargo test --locked --no-fail-fast --lib --features aide-provider/acp,aide-provider/claude,aide-provider/codex -p aide-provider -p aide-agy -p aide-cli -p aide-catalog -p aide-session -p aide-update
+      - run: cargo test --locked --no-fail-fast --lib --features aide-provider/acp,aide-provider/claude,aide-provider/codex -p aide-provider -p aide-agy -p aide-cli -p aide-catalog -p aide-session -p aide-update -p aide-machine -p aide-owner
         env:
           AWS_LC_SYS_PREBUILT_NASM: 1
   # The end-to-end tests in containers: the relay's image
@@ -358,12 +334,12 @@ jobs:
   # One check for the whole Linux line, whatever select skipped: red when any
   # part of it failed, green when each passed or was skipped by select.
   linux:
-    needs: [select, go, e2e-build, e2e, e2e-ledger, upgrade, rust, rust-image]
+    needs: [select, checks, e2e-build, e2e, e2e-ledger, upgrade, rust, rust-image]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - env:
-          RESULTS: select=${{ needs.select.result }} go=${{ needs.go.result }} e2e-build=${{ needs.e2e-build.result }} e2e=${{ needs.e2e.result }} e2e-ledger=${{ needs.e2e-ledger.result }} upgrade=${{ needs.upgrade.result }} rust=${{ needs.rust.result }} rust-image=${{ needs.rust-image.result }}
+          RESULTS: select=${{ needs.select.result }} checks=${{ needs.checks.result }} e2e-build=${{ needs.e2e-build.result }} e2e=${{ needs.e2e.result }} e2e-ledger=${{ needs.e2e-ledger.result }} upgrade=${{ needs.upgrade.result }} rust=${{ needs.rust.result }} rust-image=${{ needs.rust-image.result }}
           MODE: ${{ needs.select.outputs.mode }}
         run: |
           echo "mode: $MODE; $RESULTS"
@@ -372,22 +348,16 @@ jobs:
           done
           case "$RESULTS" in select=success*) ;; *) echo "::error::select did not succeed"; exit 1 ;; esac
   # Known vulnerabilities in what we depend on (工单 #316), daily and by hand: one published
-  # since is no fault of a pull request. govulncheck fails on those our code reaches, pnpm audit
-  # from high up; what is only built with counts too, as it runs on the release's machines.
+  # since is no fault of a pull request. pnpm audit fails from high up; what is only built with counts too, as it runs on the release's machines.
   vulnerabilities:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Go
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
       - name: npm
         if: always()
         run: pnpm audit --audit-level high
@@ -421,54 +391,6 @@ jobs:
           "$RUNNER_TEMP/dsh/node_modules/.bin/dsh" --version
       - name: e2e
         run: AIDE_REAL_DSH="$RUNNER_TEMP/dsh/node_modules/.bin/dsh" cargo run --locked --manifest-path rust/Cargo.toml -p aide-e2e -- -v -run '^TestRealDSH'
-  # Windows (docs/windows.md): what is ported so far.
-  windows:
-    if: github.event_name != 'schedule'
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-      - name: vet
-        run: go vet ./...
-      # internal/machine alone took 535-600 s here, against go test's 10-minute
-      # timeout per run (工单 #299): it runs on its own, in two halves balanced by
-      # scripts/machine_windows_times.json, each with the whole timeout to itself,
-      # and the ledger checks that every test in it ran exactly once.
-      - name: unit tests (all but internal/machine)
-        shell: bash
-        run: go test $(go list ./cmd/... ./internal/... ./pkg/... | grep -v '/internal/machine$') -count=1
-      - name: internal/machine tests
-        shell: bash
-        run: go test ./internal/machine -list '^Test' | tr -d '\r' | grep '^Test' > "$RUNNER_TEMP/machine-tests.txt"
-      - name: internal/machine (1/2)
-        shell: bash
-        run: |
-          set -o pipefail
-          run=$(python3 scripts/e2e_shards.py run-pattern --times scripts/machine_windows_times.json --of 2 --shard 1 "$RUNNER_TEMP/machine-tests.txt")
-          go test ./internal/machine -count=1 -v -timeout 10m -run "$run" 2>&1 | tee "$RUNNER_TEMP/machine-1.log"
-      - name: internal/machine (2/2)
-        if: success() || failure()
-        shell: bash
-        run: |
-          set -o pipefail
-          run=$(python3 scripts/e2e_shards.py run-pattern --times scripts/machine_windows_times.json --of 2 --shard 2 "$RUNNER_TEMP/machine-tests.txt")
-          go test ./internal/machine -count=1 -v -timeout 10m -run "$run" 2>&1 | tee "$RUNNER_TEMP/machine-2.log"
-      - name: internal/machine ledger
-        if: success() || failure()
-        shell: bash
-        run: |
-          python3 scripts/e2e_shards.py ledger --times scripts/machine_windows_times.json --of 2 "$RUNNER_TEMP/machine-tests.txt" "$RUNNER_TEMP/machine-1.log" "$RUNNER_TEMP/machine-2.log" | tee "$RUNNER_TEMP/machine-ledger.txt"
-          { echo "internal/machine on Windows, two halves"; echo '```'; sed -n '/^| shard/,/^$/p' "$RUNNER_TEMP/machine-ledger.txt"; grep -E ' (PASS|FAIL|SKIP) ' "$RUNNER_TEMP/machine-ledger.txt" | sort -k4 -rn | head -15; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-machine-tests
-          path: |
-            ${{ runner.temp }}/machine-*.log
-            ${{ runner.temp }}/machine-ledger.txt
-          retention-days: 7
   # aided, aidedw and aide in Rust (工单 #320) for the Windows jobs below, as a
   # release has them.
   windows-programs:
@@ -670,9 +592,6 @@ jobs:
         with:
           name: windows-programs
           path: programs
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
       # pnpm first, at package.json's packageManager (no version here), so setup-node can cache its store.
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4

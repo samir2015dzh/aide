@@ -1,4 +1,4 @@
-//! `sessions.go` 4499–4932 and drafts.go's part of a turn: a session's
+//! The events of a turn, and the draft's part in it: a session's
 //! events numbered and queued in order with the rows they change (emit),
 //! its statuses, its row stored in order with them, the events handed on
 //! once committed (deliver), the reply the agent is still writing (its
@@ -16,7 +16,7 @@ use crate::writer::snapshot_row;
 /// `draftEvery`: subscribers get new reply text at most this often.
 pub(crate) const DRAFT_EVERY: Duration = Duration::from_millis(100);
 
-/// `noticeSession` (notify.go): what a notice of a session's event says of
+/// `noticeSession`: what a notice of a session's event says of
 /// it, taken as the event is.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct NoticeSession {
@@ -54,7 +54,7 @@ impl NoticeSession {
     }
 }
 
-/// `isReceipt` (news.go): an event a turn's receipt is sent for: its end,
+/// `isReceipt`: an event a turn's receipt is sent for: its end,
 /// or a crash.
 pub(crate) fn is_receipt(e: &SessionEvent) -> bool {
     match &e.kind {
@@ -190,7 +190,7 @@ impl Sessions {
         }
     }
 
-    /// `n.sessions.notice` (machine.go): what the machine does with a
+    /// `n.sessions.notice`: what the machine does with a
     /// session's notice: a receipt's expected outputs are checked
     /// (工单 #274), then the notices, news, rooms and usage of later
     /// batches have it.

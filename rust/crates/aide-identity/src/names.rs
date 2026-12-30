@@ -1,4 +1,4 @@
-//! `names.go`: names under an agent (docs/agent-names.md §4). The bots or
+//! Names under an agent (docs/agent-names.md §4). The bots or
 //! chats sharing one agent, and the conversations of one computer, are told
 //! apart by a name in their addresses (inbox.v1.Address.session).
 //!
@@ -65,7 +65,7 @@ pub(crate) use aide_base::goquote::quote as go_quote;
 mod tests {
     use super::*;
 
-    // The ways a bot may write its own name are one name (names_test.go).
+    // The ways a bot may write its own name are one name.
     #[test]
     fn normalize_name_cases() {
         for (input, want) in [

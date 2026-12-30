@@ -592,7 +592,12 @@ pub fn TestUserJourney(t: &T) {
     }
 
     // A6: narrow the agent to Codex only; the change applies to new sessions
-    // and the old (broader) grant version stops working.
+    // and the old (broader) grant version stops working. (An agent may reach
+    // a machine that is back a moment before the owner is told that it is.)
+    eventually(t, secs(10), "the owner sees vps-1 back", || {
+        let ms = app.list_machines(Default::default()).or_fatal(t, "machines").machines;
+        ms.iter().filter(|m| m.online).count() == 2
+    });
     let clients = app.list_clients(Default::default()).or_fatal(t, "clients").clients;
     if clients.len() != 1 {
         fatal!(t, "clients: {clients:?}");

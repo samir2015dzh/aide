@@ -1,4 +1,4 @@
-//! `internal/paths`: where Aide keeps its things on this computer
+//! Where Aide keeps its things on this computer
 //! (docs/windows.md §4.1). apps/desktop/src/main/paths.ts mirrors
 //! `data_dir` and `local_api`.
 //!

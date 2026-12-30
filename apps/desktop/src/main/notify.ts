@@ -286,7 +286,7 @@ export function watch() {
         createConnectTransport({ baseUrl: "http://aided", httpVersion: "1.1", useBinaryFormat: true, nodeOptions: { socketPath: socketPath() } }),
       );
       // This process's pid: when aided saves power (no window, nothing running), the app's processes give back
-      // their idle memory with its own (internal/owner AppHeader, docs/resident.md §1.2).
+      // their idle memory with its own (aide-owner/src/localapi.rs APP_HEADER, docs/resident.md §1.2).
       return local.watch({}, { signal, headers: { "aide-app-pid": String(process.pid) } });
     },
     message: (m) => {

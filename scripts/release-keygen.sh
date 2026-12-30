@@ -9,4 +9,4 @@ openssl ecparam -name prime256v1 -genkey -noout -out release-signing.key
 chmod 600 release-signing.key
 openssl ec -in release-signing.key -pubout -out release-pubkey.new.pem
 ./release-usekey.sh release-pubkey.new.pem && rm -f release-pubkey.new.pem
-echo "Wrote scripts/release-pubkey.pem and internal/update's publicKey (commit them) and scripts/release-signing.key (do NOT commit)."
+echo "Wrote scripts/release-pubkey.pem and aide-update's PUBLIC_KEY (commit them) and scripts/release-signing.key (do NOT commit)."

@@ -1,4 +1,4 @@
-//! `config.go`: a machine's configuration as one file (`aided config
+//! A machine's configuration as one file (`aided config
 //! export` and `apply`, docs/machine-ops.md §6): its workspace roots,
 //! projects, agent defaults and custom agents, for a version control
 //! repository. No secret is in it: a custom agent's secret variable is

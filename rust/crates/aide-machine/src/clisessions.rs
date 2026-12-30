@@ -1,4 +1,4 @@
-//! `clisessions.go`: the coding agents' own terminal sessions on this
+//! The coding agents' own terminal sessions on this
 //! machine (Claude Code's under ~/.claude/projects, Codex's under
 //! ~/.codex/sessions), listed for the owner to import into Aide with their
 //! native session and earlier transcript (工单 #266).
@@ -81,7 +81,7 @@ fn content_text(v: Option<&Value>) -> String {
     }
 }
 
-/// `clipLine` (handoff.go): s on one line, its spaces single, at most max
+/// `clipLine`: s on one line, its spaces single, at most max
 /// bytes and "…".
 pub(crate) fn clip_line(s: &str, max: usize) -> String {
     let s = s.split_whitespace().collect::<Vec<_>>().join(" ");

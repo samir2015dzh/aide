@@ -1,6 +1,3 @@
-//! winapps_test.go, and what of winapps.go is not Windows' own record
-//! (winapps_windows_test.go reads the registry: Windows only).
-
 use super::*;
 
 /// The program a DisplayIcon or UninstallString names, as installers

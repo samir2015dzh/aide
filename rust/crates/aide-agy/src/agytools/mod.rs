@@ -1,4 +1,4 @@
-//! `internal/agytools`: inline tool output slimming (工单 #213; ported
+//! Inline tool output slimming (工单 #213; ported
 //! from agy-fast src/utils/output-filter.ts and src/utils/spill.ts) and
 //! Antigravity's three batch MCP tools, batch_search, apply_edits and
 //! quick_outline (工单 #212; ported from agy-fast src/tools/* and agy-dart

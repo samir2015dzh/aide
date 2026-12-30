@@ -1,4 +1,4 @@
-//! `replica.go`: this device's copy of the owner's world
+//! This device's copy of the owner's world
 //! (docs/state-sync.md): the machines, agents and devices as the relay
 //! lists them, and each other machine's state, projects and newest
 //! sessions, followed end to end (the relay only carries the tunnel). The

@@ -1,4 +1,4 @@
-//! pi's Go tests (pi_test.go), each with a shell script playing pi's side
+//! pi's Go tests, each with a shell script playing pi's side
 //! of its rpc protocol, and what the Rust port adds: agent_end's messages,
 //! a session file resumed, not found.
 #![cfg(all(unix, feature = "pi"))]

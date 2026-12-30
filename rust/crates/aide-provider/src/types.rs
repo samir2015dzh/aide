@@ -1,4 +1,4 @@
-//! `provider.go`: what a provider and its sessions are, and the data they
+//! What a provider and its sessions are, and the data they
 //! exchange with the kernel.
 
 use std::any::Any;

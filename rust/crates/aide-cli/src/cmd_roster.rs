@@ -1,4 +1,4 @@
-//! roster (roster.go, category.go): everyone and every session a message
+//! roster: everyone and every session a message
 //! can go to.
 
 use std::collections::HashMap;

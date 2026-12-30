@@ -247,16 +247,11 @@ the denial as an error event naming what ran, and cancels the turn.
 
 ## Verification and limits
 
-The opt-in tests use real Google requests and consume account quota:
+The opt-in test uses real Google requests and consumes account quota:
 
 ```sh
 # Official server through the real relay, daemon and aide CLI:
 AIDE_REAL_CLI=1 make e2e RUN='^TestAntigravityACP$$/real$$'
-
-# Denied edits, cancellation, streamed replies, attachments and process resume:
-AIDE_REAL_CLI=1 go test ./internal/provider/providertest \
-  -run '^(TestAntigravityPermissions|TestTwoTurns|TestDraftsAddUpToMessages|TestAttachedFiles)$/^antigravity$' \
-  -count=1 -v -timeout=10m
 ```
 
 Scripted ACP tests cover registration, auth-state discovery, login cancellation,
@@ -264,8 +259,9 @@ permission mode, errors and the relay flow without Google access. The desktop
 onboarding test covers the Antigravity row and login command.
 The iPhone `testAntigravitySetup` UI test covers joining a real test relay,
 opening the machine's Antigravity page and displaying the login command.
-On 2026-11-01, the real-agent tests above, desktop onboarding and iPhone UI
-test all passed on Apple silicon with official server 1.4.5. Linux and Windows
+On 2026-11-01, the real-agent test above, those of denied edits,
+cancellation, streamed replies, attachments and process resume (in the Go
+code of then), desktop onboarding and iPhone UI test all passed on Apple silicon with official server 1.4.5. Linux and Windows
 runtime behavior has not been exercised on this machine.
 
 Google ACP 1.4.5 can emit an edit under a second tool ID, then report its

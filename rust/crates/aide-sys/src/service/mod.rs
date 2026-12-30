@@ -1,4 +1,4 @@
-//! `internal/service`: aided as a per-user background service: a launchd
+//! Aided as a per-user background service: a launchd
 //! LaunchAgent on macOS, a systemd user unit on Linux, a Task Scheduler
 //! logon task on Windows.
 //!

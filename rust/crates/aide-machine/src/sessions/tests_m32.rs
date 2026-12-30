@@ -1,7 +1,4 @@
-//! M3.2's tests: roomwatch_test.go, roomwatch_untaken_test.go,
-//! rooms_159_test.go's skip, wrap-up, member checks and taking, and
-//! rooms_239(b)_test.go's that need the rooms' look; then letters.go's
-//! DeliverMessage. A child of M3.1's tests, whose helpers it uses.
+//! A child of M3.1's tests, whose helpers it uses.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -572,7 +569,7 @@ async fn room_reply_kept_across_restart_239() {
     assert!(s.len() == 1 && s[0].room_reply.wake_id == "w1" && s[0].text == "做完了", "sent after the restart: {s:?}");
 }
 
-/// letters.go: what the coding agent is given of a message, and the
+/// What the coding agent is given of a message, and the
 /// checks of one.
 #[test]
 fn letter_text_and_checks() {

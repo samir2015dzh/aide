@@ -291,7 +291,7 @@ function PlainWarning() {
 /**
  * Whether a server address is plain HTTP to another computer: "http://…", or
  * an IP address, which the app reaches by HTTP (the relay gets certificates
- * for domain names only; internal/owner's normalizeRelayURL).
+ * for domain names only; normalize_relay_url in aide-owner/src/relay.rs).
  */
 function plainHTTP(address: string): boolean {
   const s = address.trim();

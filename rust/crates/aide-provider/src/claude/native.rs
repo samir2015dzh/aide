@@ -1,4 +1,4 @@
-//! `native.go`: the Claude Code sessions the Claude desktop app keeps, read
+//! The Claude Code sessions the Claude desktop app keeps, read
 //! only, so the owner sees in Aide those he has there
 //! (docs/claude-sessions.md). The app lists each in its own index, one
 //! record a session (<index>/<account>/<workspace>/local_<id>.json: its

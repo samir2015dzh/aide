@@ -1,4 +1,4 @@
-//! `resolve_windows.go`: reading a link while resolving a path on Windows:
+//! Reading a link while resolving a path on Windows:
 //! symlinks, NTFS directory junctions and mount points, other reparse
 //! points by the path Windows opens for them, and 8.3 short names
 //! (PROGRA~1) by the name the disk has; canonical folders the same way.

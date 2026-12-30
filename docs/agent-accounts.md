@@ -104,12 +104,12 @@ is active.
   usage as above. When its check names no account (Codex's), the name alone
   is asked as below.
 - Every other account is asked with its folder, never the provider's own
-  (`provider.AccountReader`): Claude Code's `claude auth status` and the
+  (`AccountReader`): Claude Code's `claude auth status` and the
   usage sources above (the usage endpoint for the system default alone);
   Codex's `app-server` `account/read` and `account/rateLimits/read`;
   Antigravity's settings and its server's `/usage` (it never names an
   account).
-- Paced (`machine/accountusage.go`): one round at a time reads the accounts
+- Paced (`rust/crates/aide-machine/src/accountusage.rs`): one round at a time reads the accounts
   due one after another, 10 seconds apart; an account is due 15 minutes
   after it was last asked, a reading kept from when it was active counting.
   A read that fails keeps the last reading, stale, with when it was read.
@@ -173,21 +173,24 @@ was last active, or from a sign-in or a session of it.
 
 ## 6. Code
 
-- `internal/provider/home.go`: `provider.Home` and `provider.Homed`. Claude
-  Code, Codex and the ACP provider (Antigravity only) embed `Home`. It adds
+- `rust/crates/aide-provider/src/home.rs`: `Home` and `Homed`. Claude
+  Code, Codex and the ACP provider (Antigravity only) hold a `Home`. It adds
   the account's variable to what they run themselves.
-- `internal/machine/agentaccounts.go`: the accounts, their folders,
-  switching and removal. `accountEnv` is the variable a session's process
+- `rust/crates/aide-machine/src/agentaccounts.rs`: the accounts, their folders,
+  switching and removal. `account_env` is the variable a session's process
   is given.
-- `internal/machine/sessions.go`: records a session's account and gives its
+- `rust/crates/aide-machine/src/sessions.rs`: records a session's account and gives its
   process that account's folder.
 - Desktop: `apps/desktop/src/renderer/src/bots/AgentAccounts.tsx`, on the
   agent's settings page.
 - Tests:
-  - `internal/machine/agentaccounts_test.go`, `agentaccounts_race_test.go`
-    (switching or removing while a check, a start or a sign-in is under way);
-  - `internal/provider/{claude,codex,acp}/home_test.go`;
-  - `apps/desktop/e2e/accounts.spec.ts` (world: `e2e/accounts_test.go`).
+  - `rust/crates/aide-machine/src/tests_m42.rs` and
+    `src/sessions/accounts_tests.rs` (also switching or removing while a
+    check, a start or a sign-in is under way);
+  - each provider's account folder: `rust/crates/aide-provider/tests/claude.rs`,
+    `tests/codex.rs` and `src/acp/antigravity/tests.rs`;
+  - `apps/desktop/e2e/accounts.spec.ts` (world: `accounts_world` in
+    `rust/crates/aide-e2e/src/signins.rs`).
 - The scripted agents keep their sign-in in the account's folder:
   - `fakeacp` with `FAKE_ACP_AUTH_HOME=1`;
   - `fakeclaude` with `CLAUDE_CONFIG_DIR`.

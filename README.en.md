@@ -320,7 +320,7 @@ docker run -d --name aide-relay --restart unless-stopped \
   ghcr.io/samir2015dzh/aide-relay
 ```
 
-> **Version alignment**: update the server, machines, and apps together. Every release publishes its multi-arch container image `ghcr.io/samir2015dzh/aide-relay:v<version>` on GHCR and updates `:latest` on promotion; you can also build `deploy/relay/Dockerfile` from the release tag (it compiles Rust, which takes memory and time) or run the signed `aide-relay-linux-*` release binary. From v0.2.42 the relay is the Rust one; the Go one is pushed beside it as `:v<version>-go`, to go back to ([docs/rust-relay.md](docs/rust-relay.md)).
+> **Version alignment**: update the server, machines, and apps together. Every release publishes its multi-arch container image `ghcr.io/samir2015dzh/aide-relay:v<version>` on GHCR and updates `:latest` on promotion; you can also build `deploy/relay/Dockerfile` from the release tag (it compiles Rust, which takes memory and time) or run the signed `aide-relay-linux-*` release binary. From v0.2.42 the relay is the Rust one; the Go one is no longer built, and its last image, `:v0.2.42-go`, is the way back ([docs/rust-relay.md](docs/rust-relay.md)).
 
 ### Option B: Behind Nginx, Caddy, or Cloudflare Tunnel
 

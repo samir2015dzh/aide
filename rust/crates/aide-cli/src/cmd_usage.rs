@@ -1,4 +1,4 @@
-//! usage (usage.go): the Claude plan usage read on each machine, for the
+//! usage: the Claude plan usage read on each machine, for the
 //! scheduler to pace work by. The token it is read from never leaves the
 //! machine; only the windows and when they reset are reported.
 

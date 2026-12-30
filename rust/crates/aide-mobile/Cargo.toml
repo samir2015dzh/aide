@@ -1,6 +1,6 @@
 [package]
 name = "aide-mobile"
-description = "The phone apps' core in Rust (工单 #320 O2): cmd/aide-mobile/android's aidecore, through JNI for Android and a C interface for iOS"
+description = "The phone apps' core, `aidecore`: through JNI for Android and a C interface for iOS"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true

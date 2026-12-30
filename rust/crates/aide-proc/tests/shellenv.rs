@@ -1,5 +1,5 @@
-//! Go's shellenv tests (shellenv_test.go, shellenv_unix_test.go,
-//! shellenv_linux_test.go). They change this process's environment and
+//! Go's shellenv tests.
+//! They change this process's environment and
 //! what shellenv read, so they run one at a time.
 #![cfg(unix)]
 

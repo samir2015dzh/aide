@@ -1,4 +1,4 @@
-//! `oscrypt.go`: Chromium's OSCrypt seals a value as "v10" followed by a
+//! Chromium's OSCrypt seals a value as "v10" followed by a
 //! 12-byte AES-GCM nonce, the ciphertext, and its 16-byte tag, under a
 //! 256-bit key the browser (here the Claude desktop app, built on
 //! Electron/Chromium) keeps in its Local State. Only the key's retrieval is

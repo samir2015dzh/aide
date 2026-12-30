@@ -1,4 +1,4 @@
-//! `machine.go`'s revocations and grant checks: what the owner took back
+//! Revocations and grant checks: what the owner took back
 //! (grants, machines, devices, grant versions) and whether a grant lets
 //! its agent in now.
 

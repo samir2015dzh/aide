@@ -10,7 +10,7 @@ request yet, they can ask the agent to open a draft one.
 
 Aide talks to GitHub only through the **GitHub CLI (`gh`) already installed and
 signed in on the session's machine**. It runs on the PATH the machine gives its
-agents (`internal/shellenv`: the login shell's), in the project's folder, as the
+agents (`rust/crates/aide-proc/src/shellenv`: the login shell's), in the project's folder, as the
 machine's user. Aide never stores, reads or forwards a GitHub token. It does
 not read what `gh auth status` prints (that names the account and part of a
 token), only its exit code.
@@ -114,7 +114,7 @@ it. The fix and review messages are adapted from stablyai/orca's
 
 ## 4. Tests
 
-- `internal/machine/pullrequest_test.go`: a fake `gh` shell script in a temp
+- `rust/crates/aide-machine/src/pullrequest.rs`: a fake `gh` shell script in a temp
   folder, answering canned JSON, never the network. It covers parsing (check
   runs, commit statuses, unknown entries, null lines, long bodies), gh
   missing, signed out, no pull request, and garbled output. It checks that
@@ -124,7 +124,7 @@ it. The fix and review messages are adapted from stablyai/orca's
   classification and the messages, including that GitHub's text cannot pass
   for the message's own lines.
 - Desktop e2e `prpanel` (`apps/desktop/e2e/prpanel.spec.ts`, world in
-  `e2e/prpanel_test.go`): a fake gh first on the daemon's PATH, with pull
+  `add_pull_requests` of `rust/crates/aide-e2e`): a fake gh first on the daemon's PATH, with pull
   request #7 of one owner session's branch (one failed check, one review
   comment). The panel shows them, failed check first. 「交给 agent 修」 sends one
   message with the failed check's name and link. The chosen comment goes with

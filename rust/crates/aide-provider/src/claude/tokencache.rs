@@ -1,4 +1,4 @@
-//! `tokencache.go`: the account's OAuth access token on the machine, to
+//! The account's OAuth access token on the machine, to
 //! read Claude plan usage with. It never leaves aided's memory, never goes
 //! to a log or over the wire, and is never cached to disk by us; only the
 //! usage windows it buys are reported. Two sources, in order:

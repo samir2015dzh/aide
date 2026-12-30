@@ -1,6 +1,6 @@
 //! Agents from the official Agent Client Protocol Registry
 //! (agentclientprotocol/registry, Apache-2.0): fetched, cached, checked and
-//! installed (Go's internal/acpregistry).
+//! installed.
 //!
 //! A binary distribution is installed only from an https URL whose entry
 //! declares its SHA-256, which the download must match; one without falls
@@ -54,8 +54,9 @@ const INDEX_TIMEOUT: Duration = Duration::from_secs(20);
 const USER_AGENT: &str = "aide-acp-registry/1.0";
 
 /// The official Registry index, verbatim (indented), as of when it was last
-/// regenerated: a copy of Go's internal/acpregistry/snapshot.json, which a
-/// test keeps the same.
+/// regenerated: `curl -fsSL <DEFAULT_REGISTRY_URL> | python3 -m
+/// json.tool --indent 2 >
+/// data/acp-registry.json`, then this crate's tests.
 static EMBEDDED_SNAPSHOT: &[u8] = include_bytes!("../data/acp-registry.json");
 
 fn is_empty_str(s: &str) -> bool {

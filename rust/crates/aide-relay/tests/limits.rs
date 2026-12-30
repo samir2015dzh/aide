@@ -1,5 +1,5 @@
 //! What one connection may make the relay hold, and what it and the log say
-//! past it (Go: `pkg/relay/limits_test.go`, 工单 #309).
+//! past it (工单 #309).
 //!
 //! They run one at a time: the log's copy and the memory are this process's,
 //! and the timings want the CPU.

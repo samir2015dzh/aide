@@ -1,4 +1,4 @@
-//! `quota_and_handoff.go`: recovering from a coding agent's exhausted
+//! Recovering from a coding agent's exhausted
 //! quota and scheduled dispatch (工单 #265), handing a session to another
 //! engine (#266), the bare CLI sessions on the machines (#266), and a
 //! machine's skills and MCP servers (#267).
@@ -6,7 +6,7 @@
 //! Each goes to the machine named, in process when it is this device's
 //! own, else end to end (`onDSHMachine`, [`Owner::on_machine`]); a
 //! session's calls go to the session's machine ([`Owner::reach_session`]).
-//! Handing a session to another machine is a Continue On (continue.go)
+//! Handing a session to another machine is a Continue On
 //! carrying the other engine and the summary.
 
 use std::sync::Arc;

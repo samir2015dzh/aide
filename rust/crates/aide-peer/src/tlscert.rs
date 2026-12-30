@@ -1,4 +1,4 @@
-//! The certificates of the end-to-end handshake (pkg/identity/tlscert.go):
+//! The certificates of the end-to-end handshake:
 //! self-signed for a day, with the presenter's Aide credentials in an
 //! extension. Trust comes from the credentials, never from the certificate.
 

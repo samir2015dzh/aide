@@ -1,6 +1,5 @@
 //! Coding agents' accounts with sessions, checks, sign-ins and their own
-//! plan usage: agentaccounts_test.go, agentaccounts_race_test.go and
-//! accountusage_test.go. Shell scripts and Go's scripted ACP server stand
+//! plan usage. Shell scripts and the scripted ACP server stand
 //! in for the agents.
 
 use std::path::Path;
@@ -36,7 +35,8 @@ pub(super) fn script(dir: &Path, name: &str, text: &str) -> String {
 
 /// `accountWorld`: a machine with Antigravity's server (the scripted agent)
 /// keeping its sign-in where GEMINI_HOME says, as the real one does; home
-/// is its normal folder, where it is signed out.
+/// is its normal folder, where it is signed out; more is what a shell script
+/// does before it.
 pub(super) struct World {
     pub(super) h: Harness,
     pub(super) _dir: tempfile::TempDir,
@@ -49,22 +49,27 @@ pub(super) fn account_world(more: &str) -> World {
     keep_sign_in(&home, "");
     let state = dir.path().join("state");
     std::fs::create_dir(&state).unwrap();
-    // Under no account's folder, its normal one.
-    let bin = script(
-        dir.path(),
-        "antigravity",
-        &format!(
-            "#!/bin/sh\ncase \"$GEMINI_HOME\" in */accounts/{AGY}/*) ;; *) export GEMINI_HOME='{}';; esac\n\
-             export FAKE_ACP_STATE='{}' FAKE_ACP_AUTH=oauth-personal FAKE_ACP_AUTH_HOME=1\n{more}\nexec '{}' \"$@\"\n",
-            home.display(),
-            state.display(),
-            fake_acp()
-        ),
-    );
-    let agent =
-        acp::Agent { name: AGY.into(), command: "fakeacp".into(), args: vec!["acp".into()], ..Default::default() };
+    let env = [
+        format!("FAKE_ACP_HOME={}", home.display()),
+        format!("FAKE_ACP_STATE={}", state.display()),
+        "FAKE_ACP_AUTH=oauth-personal".into(),
+        "FAKE_ACP_AUTH_HOME=1".into(),
+    ];
+    let agent = acp::Agent {
+        name: AGY.into(),
+        command: "fakeacp".into(),
+        args: vec!["acp".into()],
+        env: env.into(),
+        ..Default::default()
+    };
     let mut p = acp::Provider::new(agent, "");
-    p.binary = bin;
+    p.binary = if more.is_empty() {
+        fake_acp()
+    } else {
+        // Under no account's folder, its normal one.
+        let home = format!("export GEMINI_HOME=\"${{GEMINI_HOME:-{}}}\"", home.display());
+        script(dir.path(), "antigravity", &format!("#!/bin/sh\n{home}\n{more}\nexec '{}' \"$@\"\n", fake_acp()))
+    };
     let h = harness_with(Limits::default_limits(), vec![(AGY, Arc::new(p))]);
     World { h, home: home.to_string_lossy().into_owned(), _dir: dir }
 }
@@ -91,11 +96,6 @@ impl Harness {
 
     async fn remove_account(&self, agent: &str, id: &str) -> Result<()> {
         self.change(agent, Change::Remove(id.into())).await.map(|_| ())
-    }
-
-    /// agent's row, as the owner sees it now.
-    pub(super) fn agent_row(&self, agent: &str) -> AgentStatus {
-        self.n.status().agents.into_iter().find(|a| a.name == agent).unwrap_or_default()
     }
 
     /// `agentStatus`: agent's row, once its check under way ended.
@@ -594,6 +594,7 @@ fn used(key: &str, pct: f64, at: SystemTime) -> Usage {
 /// once in USAGE_EVERY however often the status is read; a read that fails
 /// keeps its last reading, stale, with when it was read.
 #[tokio::test(flavor = "multi_thread")]
+#[cfg_attr(windows, ignore = "its agent is a shell script")]
 async fn accounts_read_each_their_own() {
     let gap = Duration::from_millis(150);
     let dir = tempfile::tempdir().unwrap();
@@ -681,6 +682,7 @@ async fn accounts_read_each_their_own() {
 /// signed in, as one just added is, is read again ACCOUNT_OUT_EVERY later,
 /// not left unread for USAGE_EVERY.
 #[tokio::test(flavor = "multi_thread")]
+#[cfg_attr(windows, ignore = "its agent is a shell script")]
 async fn accounts_read_once_signed_in() {
     let dir = tempfile::tempdir().unwrap();
     let def = dir.path().join("def");
@@ -727,6 +729,7 @@ async fn accounts_read_once_signed_in() {
 /// kept: after a restart its name and last reading show at once, stale, and
 /// it is not read again before it is due.
 #[tokio::test]
+#[cfg_attr(windows, ignore = "its agent is a shell script")]
 async fn accounts_read_across_restart() {
     let dir = tempfile::tempdir().unwrap();
     let open = || {
@@ -808,6 +811,7 @@ done
 /// signed in with an API key gives no usage, said so, and no name; the
 /// system default, signed out, neither.
 #[tokio::test(flavor = "multi_thread")]
+#[cfg_attr(windows, ignore = "its agent is a shell script")]
 async fn codex_accounts_read_each_their_own() {
     let dir = tempfile::tempdir().unwrap();
     let codex =
@@ -857,6 +861,7 @@ async fn codex_accounts_read_each_their_own() {
 /// account not in use says its own plan usage, its server's /usage asked
 /// with its folder; its server names no account, so none is said.
 #[tokio::test(flavor = "multi_thread")]
+#[cfg_attr(windows, ignore = "its agent is a shell script")]
 async fn antigravity_accounts_read_each_their_own() {
     let w = account_world(
         "export FAKE_ACP_AGENT_VERSION=1.5.2 FAKE_ACP_AGY_STORE=\"$GEMINI_HOME\" \

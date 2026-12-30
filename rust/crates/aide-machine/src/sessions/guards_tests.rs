@@ -1,7 +1,7 @@
-//! What a machine holds to: whom it lets write and what it leaves alone
-//! (audit_regression_test.go), what stops with an agent's process
-//! (background_test.go, memguard_test.go), broken-off work put away
-//! (interruptions_test.go), handing work over (features_265_268_test.go)
+//! What a machine holds to: whom it lets write and what it leaves alone,
+//! what stops with an agent's process,
+//! broken-off work put away,
+//! handing work over
 //! and what two calls at once make. A child of tests_m33, for its helpers.
 
 use aide_identity::pb::{AgentDefaults, AgentSpeed, RevocationList, TaskVisibility};

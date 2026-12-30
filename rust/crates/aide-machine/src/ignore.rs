@@ -1,4 +1,4 @@
-//! `ignore.go`: a project's `.antigravityignore` (工单 #216): read and
+//! A project's `.antigravityignore` (工单 #216): read and
 //! written for the owner, and copied into a session's worktree, kept out of
 //! git there.
 

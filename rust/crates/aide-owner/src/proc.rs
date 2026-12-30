@@ -1,4 +1,4 @@
-//! `proc_other.go`, `proc_windows.go`: what differs by platform. Go's
+//! What differs by platform. Go's
 //! `hideWindow` (a program the owner runs opens no console window on
 //! Windows).
 

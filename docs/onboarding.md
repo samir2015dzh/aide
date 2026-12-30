@@ -9,6 +9,10 @@
 > and [mcp-gateway.md](mcp-gateway.md). Getting the iPhone app onto phones
 > (TestFlight, then the App Store) is the owner's and is left out.
 
+> Paths under `internal/`, `pkg/`, `cmd/` and `e2e/`, and `.go` files, are
+> those of the Go code, which [`rust/`](../rust/README.md) replaced in
+> v0.2.42; it is in git history, before its deletion.
+
 In one sentence: **someone with only an iPhone signs in, runs one command on
 a Linux server, scans what the server shows, connects their agent and sees
 its first task, in about five minutes; later a Linux computer can approve

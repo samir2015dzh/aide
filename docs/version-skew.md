@@ -1,5 +1,9 @@
 # When devices and machines run different versions
 
+> Paths under `internal/`, `pkg/`, `cmd/` and `e2e/`, and `.go` files, are
+> those of the Go code, which [`rust/`](../rust/README.md) replaced in
+> v0.2.42; it is in git history, before its deletion.
+
 Status: accepted 2026-11-15 with the owner's decisions (§9). Built the same day: §6.1–§6.3, and §6.6 for
 an assistant's memory. Not built: the waiting row of §6.4, §6.5, Update Now from a device.
 
@@ -21,7 +25,7 @@ Ten minutes later the Mac's app updated, and the same screen worked.
 
 | Side | How it updates | Behind for |
 |---|---|---|
-| iPhone app (and its core, `cmd/aide-mobile`) | TestFlight or the App Store, when the owner allows it | Days |
+| iPhone app (and its core, `rust/crates/aide-mobile`) | TestFlight or the App Store, when the owner allows it | Days |
 | Mac app (with its `aided`, `her` and, before 2026-11-20, its signer) | Squirrel.Mac on quit or restart ([desktop-app.md](desktop-app.md) §6.5) | Hours to days |
 | A Mac app's own `aided` | Restarted by the new app, after any running session ends (desktop-app.md §6.5) | Minutes, or until a session ends |
 | Machines from `install.sh` | Every 6 hours, after their sessions end ([machine-updates.md](machine-updates.md)) | Up to a day, or for good when automatic updates are off |

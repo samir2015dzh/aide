@@ -14,6 +14,10 @@
 > approvals are gone too ([her-server.md](her-server.md)), so the approval
 > lines of §3 and §8 describe her before. The rest holds.
 
+> Paths under `internal/`, `pkg/`, `cmd/` and `e2e/`, and `.go` files, are
+> those of the Go code, which [`rust/`](../rust/README.md) replaced in
+> v0.2.42; it is in git history, before its deletion.
+
 Status: accepted 2026-11-17, with the owner's decisions in §10, after a cold-start test of Her on two fresh Linux computers (§2). §3 to §8 are built on the branch `her-linux`; §9 says how each was checked and what is left. This fork (samir2015dzh/aide) takes Her on Linux, §3 to §6 and §8, but not §7, the desktop app and its protected signer (owner, 2026-11-18): §7 is built upstream only. It takes up [desktop-app.md](desktop-app.md) §9 and the "Later" row of [windows.md](windows.md) §9 for Linux, and [her-server.md](her-server.md) §12 for computer use.
 
 ## 1. Goal

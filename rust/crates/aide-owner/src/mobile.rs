@@ -1,4 +1,4 @@
-//! `internal/mobile`: the owner role as the phone app runs it. The app
+//! The owner role as the phone app runs it. The app
 //! starts a [`Core`] with its data directory; the core opens the owner
 //! there (one that can never be an execution machine) and serves
 //! LocalService on a loopback port, each call bearing the token the core
@@ -261,7 +261,7 @@ impl Core {
     }
 }
 
-/// `Logger` (logger.go): the core's log, as the app keeps it: slog's text
+/// `Logger`: the core's log, as the app keeps it: slog's text
 /// lines on stderr and in dataDir/logs/core.log (made 0600 in a folder made
 /// 0700, appended to; set aside as core.log.1 once past 5 MiB, when the core
 /// starts), so a phone's log can be read back after the fact.
@@ -359,7 +359,7 @@ mod tests {
         Ok((status, b))
     }
 
-    /// logger.go's lines, as slog.TextHandler writes them.
+    /// The log's lines, as slog.TextHandler writes them.
     #[test]
     fn text_lines_as_slog_writes_them() {
         let line = text_line(

@@ -1,4 +1,4 @@
-//! `handshake.go`: the agent started once for ACP's handshake (initialize
+//! The agent started once for ACP's handshake (initialize
 //! and, in a folder, session/new), and Discover by it (工单 #176): every
 //! ACP agent answers initialize, which need not be so of --version.
 

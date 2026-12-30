@@ -1,4 +1,4 @@
-//! `internal/provider/acp` (feature `acp`): coding agents that speak the
+//! Coding agents that speak the
 //! Agent Client Protocol (JSON-RPC 2.0 over stdio, one message a line):
 //! Gemini CLI, Cursor, Copilot, OpenCode, Qwen, Goose and the others of
 //! [`AGENTS`], and any the owner adds.
@@ -40,7 +40,7 @@ mod login;
 mod models;
 mod session;
 mod yaml;
-// M5.3: DSH's sessions read as Aide's (transcript.go, lock_*.go).
+// M5.3: DSH's sessions read as Aide's.
 mod dshlock;
 pub mod dshtranscript;
 

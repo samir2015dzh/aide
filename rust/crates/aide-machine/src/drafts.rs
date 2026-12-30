@@ -1,4 +1,4 @@
-//! `drafts.go`: the owner's draft of a session's next message, kept with
+//! The owner's draft of a session's next message, kept with
 //! the session so every device of the owner's goes on with it (工单 #296):
 //! text only (files stay on the device they were added on), of the owner's
 //! own sessions. Devices write it a moment after the typing stops; each

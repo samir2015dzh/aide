@@ -1,4 +1,4 @@
-//! `failure.go`: why a turn or a session start failed, told from what the
+//! Why a turn or a session start failed, told from what the
 //! provider or its CLI said.
 
 use std::sync::LazyLock;

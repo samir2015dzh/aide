@@ -337,6 +337,16 @@ mod tests {
             ("fe80::1", false, false),
             ("2606:4700::1111", true, true),
             ("64:ff9b::808:808", false, false),
+            ("64:ff9b::7f00:1", false, false),
+            ("64:ff9b:1::a00:1", false, false),
+            ("192.0.0.1", false, false),
+            ("100::1", false, false),
+            ("2002:c000:201::1", false, false),
+            ("100.64.0.1", false, true),
+            ("100.127.255.254", false, true),
+            ("100.128.0.1", true, true),
+            ("172.16.0.1", false, false),
+            ("fd7a:115c:a1e0::1", false, false),
             ("2002::1", false, false),
             ("::ffff:127.0.0.1", false, false),
             ("::ffff:8.8.8.8", true, true),
@@ -350,6 +360,12 @@ mod tests {
 
     #[tokio::test]
     async fn refuses_private_addresses() {
+        // A ring neither: only a tailnet's private addresses are allowed.
+        let e = fetch(Method::POST, "https://127.0.0.1:1/h", HeaderMap::new(), Bytes::new(), Allowed::Doorbell, 10)
+            .await
+            .err()
+            .unwrap();
+        assert_eq!(e.kind, Kind::Refused("127.0.0.1".parse().unwrap()));
         let e = fetch(Method::GET, "https://127.0.0.1/x.json", HeaderMap::new(), Bytes::new(), Allowed::Public, 10)
             .await
             .err()

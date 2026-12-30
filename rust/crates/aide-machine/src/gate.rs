@@ -1,4 +1,4 @@
-//! `gate.go`: the tool gate for a session. A grant fully trusts its client,
+//! The tool gate for a session. A grant fully trusts its client,
 //! so every tool call is allowed except during cache warmup turns; each
 //! call is audited. M1.4 hands it each live session (its id, creator and
 //! warming flag).

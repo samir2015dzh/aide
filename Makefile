@@ -1,27 +1,22 @@
-.PHONY: generate lint test test-rust test-app e2e e2e-real e2e-chaos build app-windows release clean
+.PHONY: generate lint test-rust test-app e2e e2e-real e2e-chaos build app-windows release clean
 
+BUF = packages/proto/node_modules/.bin/buf
+
+# What is generated from proto/: the TypeScript messages, the descriptor set
+# rust/crates/aide-proto generates its code from, and packages/owner-ts's
+# classes.
 generate:
-	go tool buf generate
 	pnpm install --frozen-lockfile
-	go tool buf generate --template buf.gen.ts.yaml
-	# What rust/crates/aide-proto generates its code from (工单 #320).
-	go tool buf build --exclude-source-info --as-file-descriptor-set -o rust/crates/aide-proto/aide.binpb
+	$(BUF) generate
+	$(BUF) build --exclude-source-info --as-file-descriptor-set -o rust/crates/aide-proto/aide.binpb
+	npm run --silent --prefix packages/owner-ts generate
 
-# Windows is vetted too, so that nothing Unix-only creeps back (docs/windows.md, W0).
 lint:
-	go tool buf lint
-	go vet ./...
-	GOOS=windows go vet ./...
-	test -z "$$(gofmt -l cmd internal pkg e2e)"
+	$(BUF) lint
 	# What the READMEs show, nothing over 500 KB: videos go in a release.
 	test -z "$$(find docs/assets -type f -size +500k)"
 
-test:
-	go test ./cmd/... ./internal/... ./pkg/... -count=1
-
-# The Rust components (rust/, 工单 #320).
 test-rust:
-	go vet ./rust/crates/*/tests/testdata/*/
 	cd rust && cargo fmt --all --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked
 
 # The desktop app's pure logic and types.
@@ -40,7 +35,6 @@ e2e:
 # End-to-end with this machine's real Claude Code and Codex (costs tokens).
 e2e-real:
 	AIDE_REAL_CLI=1 $(E2E) -v -timeout 30m
-	AIDE_REAL_CLI=1 go test ./internal/provider/providertest/ -count=1 -v -timeout 30m
 
 # Real Codex under injected faults: killed processes, relay restart,
 # provider outage, missing login, concurrency, agent git rewrites.
@@ -48,8 +42,8 @@ e2e-chaos:
 	AIDE_CHAOS=1 $(E2E) -run TestChaos -v -timeout 90m
 
 build:
-	mkdir -p bin
-	go build -o bin/ ./cmd/...
+	cd rust && cargo build --locked --release --bins -p aide-relay -p aide-daemon -p aide
+	mkdir -p bin && cp rust/target/release/aide-relay rust/target/release/aided rust/target/release/aide bin/
 
 # The Windows app: its files from any system, the .msix on Windows (docs/windows.md §6.1).
 app-windows:

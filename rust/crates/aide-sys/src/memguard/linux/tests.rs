@@ -1,6 +1,3 @@
-//! memguard_linux_test.go's and proc_linux_test.go's cases, on export_test.go's
-//! fake tree.
-
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard};
 
@@ -295,7 +292,7 @@ fn guard_group_files() {
 
 /// An agent's process in its group: killed at the group's limit, it ends
 /// with the guard's error; one that ends by itself ends as it would without
-/// the guard (proc_linux_test.go, the guard's part of it: the provider that
+/// the guard (the guard's part of it: the provider that
 /// starts agents is not this crate's).
 #[test]
 fn agent_process_in_its_group() {

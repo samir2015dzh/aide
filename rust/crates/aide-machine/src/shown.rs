@@ -1,4 +1,4 @@
-//! `shown.go`: files a session keeps, given back to any device (工单
+//! Files a session keeps, given back to any device (工单
 //! #156): what a user message attached, and the pictures the agent's
 //! replies showed, kept when their turn ends (工单 #158). Both are known by
 //! their SHA-256, so the same picture is one, however often shown. And a
@@ -461,8 +461,9 @@ mod tests {
             "![d](data:image/png;base64,AAAA) ![e](file:///tmp/e.png) ![a again](/tmp/a.png) ![w](C:\\shots\\w.png) [link](/tmp/l.png)"
         ));
         assert_eq!(got, ["/tmp/a.png", "shots/b c.png", "file:///tmp/e.png", r"C:\shots\w.png"]);
-        assert_eq!(picture_file("shots/b.png", "/work"), "/work/shots/b.png");
-        assert_eq!(picture_file("file:///tmp/e%20f.png", "/work"), "/tmp/e f.png");
+        let native = |p: &str| p.replace('/', std::path::MAIN_SEPARATOR_STR);
+        assert_eq!(picture_file("shots/b.png", "/work"), native("/work/shots/b.png"));
+        assert_eq!(picture_file("file:///tmp/e%20f.png", "/work"), native("/tmp/e f.png"));
         assert_eq!(picture_file("shots/b.png", ""), "");
     }
 

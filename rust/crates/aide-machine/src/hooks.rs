@@ -1,4 +1,4 @@
-//! `hooks.go`: inbound webhooks (工单 #281 A). A hook puts external events
+//! Inbound webhooks (工单 #281 A). A hook puts external events
 //! into one of the rooms this machine hosts, and wakes its members, as the
 //! owner's word does but read as external data. The machine keeps which
 //! room each hook is for; the relay serves its endpoint, <relay>/hooks/<hook
@@ -176,7 +176,7 @@ fn no_hook(id: &str) -> Error {
     reason(ErrorCode::NotFound, "hook_not_found", format!("no hook {id} here"), &[])
 }
 
-/// `oneLineText` (rooms.go).
+/// `oneLineText`.
 fn one_line_text(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }

@@ -1,4 +1,4 @@
-//! `dshoffline.go`: the bridge plugin installed and not answering
+//! The bridge plugin installed and not answering
 //! (工单 #307). The machine works out why (dshbridgeoffline::why_offline)
 //! and says it on DSHBridge.offline, so every page of every app says the
 //! same, and "restart DSH Desktop" only where a restart is what is

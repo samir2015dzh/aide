@@ -1,4 +1,4 @@
-//! `outputs.go`: a session's expected outputs (工单 #274): files its
+//! A session's expected outputs (工单 #274): files its
 //! starter says it leaves in its workspace. At each turn's end the machine
 //! checks they are there and keeps what it found with the session
 //! (Session.output_check), and the turn's receipt carries it (news). Only
@@ -16,11 +16,11 @@ use crate::sessionmeta::{GoTime, OutputCheckMeta};
 use crate::sessions::Sessions;
 use crate::{Result, cerr};
 
-/// `maxExpectedOutputs`, `maxExpectedOutputLen` (outputs.go).
+/// `maxExpectedOutputs`, `maxExpectedOutputLen`.
 const MAX_EXPECTED_OUTPUTS: usize = 50;
 const MAX_EXPECTED_OUTPUT_LEN: usize = 1024;
 
-/// `expectedOutputs` (outputs.go): the paths a start declares, relative to
+/// `expectedOutputs`: the paths a start declares, relative to
 /// the workspace, within it, at most 50; cleaned (slash-separated), in
 /// order, without repeats.
 pub(crate) fn expected_outputs(raw: &[String]) -> Result<Vec<String>> {

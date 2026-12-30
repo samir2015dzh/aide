@@ -1,4 +1,4 @@
-//! `agentsteady.go`: an agent's state does not follow one check alone
+//! An agent's state does not follow one check alone
 //! (工单 #201). A check that got no answer in time (an ACP server's cold
 //! start on a busy machine) says nothing of whether the agent works, yet
 //! it showed the agent unavailable and refused its sessions until the next

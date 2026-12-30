@@ -1,6 +1,5 @@
-//! proc_test.go, tree_contract_test.go, tree_identity_test.go and
-//! env_test.go. The test binary also plays the processes the tests start:
-//! the ignored tests at the end act only when their variable is set.
+//! The test binary also plays the processes the tests start: the ignored
+//! tests at the end act only when their variable is set.
 
 use super::*;
 
@@ -15,6 +14,20 @@ fn dedup_env_as_go() {
     let got = dedup_env(&s(&["A=1", "PATH=/bin", "B=", "A=2", "C", "B=x", "C=3"]));
     assert_eq!(got, s(&["PATH=/bin", "A=2", "B=x", "C=3"]));
     assert!(dedup_env(&[]).is_empty());
+}
+
+/// A program that reads its stdin no more is known by the error's number,
+/// whatever words the system's language has for it (工单 #126).
+#[test]
+fn a_closed_stdin_is_known_by_its_number() {
+    let gone: &[i32] = if cfg!(windows) { &[232, 109] } else { &[32] }; // no data, broken pipe; EPIPE
+    let mut errs: Vec<io::Error> = gone.iter().map(|&n| io::Error::from_raw_os_error(n)).collect();
+    errs.push(io::Error::new(io::ErrorKind::BrokenPipe, "管道正在被关闭。"));
+    for e in errs {
+        assert_eq!(write_error(&e).to_string(), "write |1: broken pipe", "{e}");
+    }
+    let denied = io::Error::from_raw_os_error(if cfg!(windows) { 5 } else { 13 });
+    assert!(!write_error(&denied).to_string().contains("pipe"), "access denied taken for a closed pipe");
 }
 
 /// An output up to 1 MiB is kept whole; a longer one keeps its first and
@@ -554,5 +567,39 @@ mod unix {
             assert!(Instant::now() < deadline, "still running: agent {}, child {pid}", p.pgid());
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
+    }
+}
+
+#[cfg(windows)]
+mod windows {
+    use super::*;
+
+    /// An agent that exited, its process tree released and its output still
+    /// being drained.
+    async fn released() -> Proc {
+        let p = Proc::start("cmd.exe", &s(&["/c", "exit 0"]), "", None).unwrap();
+        for _ in 0..1000 {
+            if *lock(&p.0.group) {
+                return p;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("the job was not released");
+    }
+
+    /// Ending an agent whose tree was released already leaves its pid
+    /// alone: another agent may have it by then (工单 #239 P-L02).
+    #[tokio::test]
+    async fn pl02_a_released_trees_pid_is_left_alone() {
+        let p = released().await;
+        p.stop(Duration::ZERO).await;
+        assert!(!crate::proc_windows::killed(p.0.pid), "stop marked the pid cancelled");
+
+        // As does an over-long line, read once the tree was released.
+        let p = released().await;
+        *lock(&p.0.stdout) = Some(Box::new(std::io::Cursor::new(vec![b'x'; MAX_LINE + 1])));
+        assert!(p.lines(|_| {}).await.is_err());
+        assert!(!crate::proc_windows::killed(p.0.pid), "an over-long line marked the pid cancelled");
+        p.done().wait().await;
     }
 }

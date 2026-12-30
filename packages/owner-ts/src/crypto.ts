@@ -1,6 +1,6 @@
 // The cryptography the owner role needs (PORT-SPEC §4), as the platform gives it: Node's in the tests
 // (test/nodecrypto.ts), HarmonyOS's Crypto Architecture Kit and HUKS in the app. Keys cross as bytes: public keys
-// as SPKI DER (P-256, uncompressed point), signatures as ASN.1 DER, as the Go side (pkg/identity) has them.
+// as SPKI DER (P-256, uncompressed point), signatures as ASN.1 DER, as aide-identity has them.
 
 export interface Crypto {
   sha256(data: Uint8Array): Promise<Uint8Array>;

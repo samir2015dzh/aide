@@ -1,4 +1,4 @@
-//! `acpregistry.go`: the official ACP Registry's agents (工单 #110): listed
+//! The official ACP Registry's agents (工单 #110): listed
 //! as this machine can run them, and installed here as custom agents (or,
 //! for a built-in agent's own program, where that agent finds it); and what
 //! each coding agent can truly do (工单 #110, #112).

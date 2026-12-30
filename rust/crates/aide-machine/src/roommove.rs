@@ -1,4 +1,4 @@
-//! `roommove.go`: a personal agent that connected again (工单 #234): the
+//! A personal agent that connected again (工单 #234): the
 //! MCP gateway gives each connection a key of its own, so a client id of
 //! its own, and revokes the app's older connection. The rooms named the
 //! older client: its direct conversations no longer opened for it, what was

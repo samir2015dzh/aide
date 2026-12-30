@@ -1,5 +1,5 @@
 // The phone core (rust/crates/aide-mobile) as the Android app calls it:
-// the names gomobile gave cmd/aide-mobile/android (package aidecore, with
+// the names gomobile gave the core in Go (package aidecore, with
 // -javapkg io.aide.android), so the app builds the same against this core
 // or the Go one. The methods are libaidecore's (src/jvm.rs).
 package io.aide.android.aidecore;

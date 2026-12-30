@@ -1,4 +1,4 @@
-//! `checkpoints.go` (M3.3): per-turn checkpoints, hidden git refs
+//! Per-turn checkpoints, hidden git refs
 //! (refs/aide/checkpoints/<session>/turn-<N>) beside the session branch,
 //! with their retention; ListCheckpoints and ClearCheckpoints; and why a
 //! snapshot could not be read (工单 #113, #246).
@@ -272,7 +272,7 @@ impl Sessions {
         }
     }
 
-    /// `writeCheckpoint` as a turn ends (sessions.go): the turn's snapshot
+    /// `writeCheckpoint` as a turn ends: the turn's snapshot
     /// kept as its checkpoint, the oldest pruned.
     pub(crate) async fn write_checkpoint(&self, repo: &str, id: &str, turn: u32, commit: &str) {
         let ctx = Ctx::none();

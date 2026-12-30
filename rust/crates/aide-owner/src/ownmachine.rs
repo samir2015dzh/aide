@@ -1,4 +1,4 @@
-//! `owner.go`'s local execution machine (786–961): its cert, installing,
+//! This device's own execution machine: its cert, installing,
 //! starting and stopping it. The machine itself is the host's (Config's
 //! `machine`, [`MachineHost`]): nothing of it runs in this crate, and with
 //! none this device is one that cannot run agents (`errNoLocalMachine`).
@@ -120,7 +120,7 @@ impl Owner {
                 String::from_utf8_lossy(&dir).into_owned().into()
             },
             // A device that is only a machine has no owner of its own to
-            // hear an erase on: its machine does (erase.go).
+            // hear an erase on: its machine does.
             self_erase: !self.initialized() && self.machine_only(),
         }
     }

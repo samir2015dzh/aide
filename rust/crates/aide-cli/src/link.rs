@@ -1,4 +1,4 @@
-//! The link (docs/cli.md, Go's link.go): one process per CLI home that keeps
+//! The link (docs/cli.md): one process per CLI home that keeps
 //! the relay connection and the end-to-end tunnels between commands, as the
 //! MCP gateway does for the agents it serves ([`Peer`]). A command reaches
 //! the relay's control services and its machines through it, over a local

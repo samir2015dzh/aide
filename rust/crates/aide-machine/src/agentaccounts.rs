@@ -1,4 +1,4 @@
-//! `agentaccounts.go`: several accounts for one coding agent (工单 #191,
+//! Several accounts for one coding agent (工单 #191,
 //! docs/agent-accounts.md).
 //!
 //! An account is only a folder: Aide makes it under its data folder
@@ -576,7 +576,7 @@ impl Machine {
         Ok(ChangeAgentAccountResponse { account: MessageField::some(out), ..Default::default() })
     }
 
-    /// `recheck` (customagents.go) as a select needs it: one agent checked
+    /// `recheck` as a select needs it: one agent checked
     /// again, in the background, as CheckAgents does. One that ran under an
     /// account no longer active is not taken.
     pub(crate) fn recheck_account(self: &Arc<Self>, name: &str) {
@@ -799,7 +799,7 @@ impl Machine {
         Ok((account.into(), dir.to_string_lossy().into_owned(), hold))
     }
 
-    /// `sessionSignedIn` (machine.go): what a session of the agent with
+    /// `sessionSignedIn`: what a session of the agent with
     /// account (工单 #191) just showed of its sign-in: the agent's, when
     /// account is the active one; else only that account's, kept for it.
     pub(crate) fn session_signed_in(&self, name: &str, account: &str, signed_in: bool, why: &str) {

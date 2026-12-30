@@ -1,4 +1,4 @@
-//! `personas.go`: contacts (docs/personas.md), names the owner hands work
+//! Contacts (docs/personas.md), names the owner hands work
 //! to, kept on the owner's server so that every device has the same.
 //! Talking to one goes on in the session it talks in, or starts one with
 //! its presets.

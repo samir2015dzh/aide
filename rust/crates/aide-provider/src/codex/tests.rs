@@ -1,6 +1,3 @@
-//! codex_test.go, draft_test.go and usage_test.go's TestRateLimitsRead:
-//! what a session makes of the app-server's lines, played back with cat.
-
 use std::time::{Duration, UNIX_EPOCH};
 
 use aide_proto::aide::session::v1::FailureKind;
@@ -260,7 +257,7 @@ impl Call for Answer {
 /// reading.
 #[tokio::test]
 async fn rate_limits_read() {
-    let b = include_str!("../../../../../internal/provider/codex/testdata/codex-0.171-rate-limits-read.json");
+    let b = include_str!("../../testdata/codex/codex-0.171-rate-limits-read.json");
     let m: Value = serde_json::from_str(b).unwrap();
     let got = usage_from(&mut Answer(m.get("result").cloned(), None)).await;
     let want = vec![UsageWindow {

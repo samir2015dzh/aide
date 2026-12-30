@@ -45,7 +45,7 @@ is bounded:
 | No MCP connection reaches a machine without the owner's Touch ID | A connection gets its power from a CLIENT pairing that a trusted device signs (§4); before that it can only report its own state (§5.7) |
 | The server cannot widen a connection's access | Machines check the Grant on every RPC; a wider Grant needs the root key |
 | Ordinary agents (CLI clients) and machines are unaffected | The server holds no keys for them |
-| The server cannot undo a revocation | The owner device pushes revocations end to end to its machines (owner.go `revoke`); a hostile server can only delay them by dropping traffic, until the Grant expires |
+| The server cannot undo a revocation | The owner device pushes revocations end to end to its machines (`rust/crates/aide-owner/src/clients.rs`); a hostile server can only delay them by dropping traffic, until the Grant expires |
 | A connection ends on its own | Grants approved with a lifetime expire (90 days at most); without one, the default, they last until revoked |
 
 The other P2 shape, a local stdio `aide mcp` that holds the client key on
@@ -93,38 +93,24 @@ agent product ──HTTPS──▶ server (hosted center or self-hosted relay)
 owner's trusted Mac ◀─ pairing request (existing flow) ─ relay
 ```
 
-Package `pkg/mcpgw`, embedded like `pkg/relay`:
+Crate `rust/crates/aide-mcpgw`, run in the relay's process:
+`Gateway::new(Config)` takes the issuer and the canonical MCP URL, the relay
+it runs in (the `Relay` trait: signing grants, revocations, inboxes), its
+store (SQLite, `mcp.db`), the vault that seals the client private keys (§10),
+the hosts of verified clients (default claude.ai, chatgpt.com, openai.com)
+and the proxies it trusts (`src/gateway.rs`). It serves the OAuth, consent
+page, MCP and webhook routes.
 
-```go
-type Config struct {
-    Issuer       string        // e.g. https://aide.io (where sign-in cookies live)
-    ResourceURL  string        // canonical MCP URL, e.g. https://mcp.aide.io/mcp
-    Relay        *relay.Server // pairing, grants, revocations, admission, owner presence
-    RelayHandler http.Handler  // the relay's endpoints, dialed in-process (default Relay.Handler())
-    Backend      Backend       // SQLBackend: SQLite in aide-relay, PostgreSQL in the center
-    Vault        Vault         // seals client private keys (§10)
-    Accounts     Accounts      // who is asking in the browser; SingleOwner for a self-hosted relay
-    SetupURL     string        // where to get the Mac app (default the GitHub releases; the hosted center: its console's onboarding)
-    VerifiedClients []string   // CIMD hosts shown as verified (default claude.ai, chatgpt.com, openai.com)
-    Logger       *slog.Logger
-}
+The consent page is the gateway's own (English and Chinese by
+`Accept-Language`), on both the hosted center and a self-hosted relay.
 
-func New(Config) (*Gateway, error)
-func (g *Gateway) Mount(mux *http.ServeMux)                   // OAuth, consent page and MCP routes
-func (g *Gateway) OwnerLinked(ctx context.Context, accountID string) // an account just got its owner
-func (g *Gateway) Close()
-```
-
-The consent page is the gateway's own (Go templates, English and Chinese
-by `Accept-Language`), on both the hosted center and a self-hosted relay.
-
-**Tools are the CLI.** `internal/cli` runs a command for an identity the
-caller holds (`cli.Exec` with a key, root chain and grant in memory, no
-files) and lists its commands as tools (`cli.Tools`, from the cobra tree:
-flags become parameters). Each MCP tool call runs the matching `aide`
+**Tools are the CLI.** `rust/crates/aide-cli` runs a command for an identity the
+caller holds (`aide_cli::exec` with a key, root chain and grant in memory, no
+files) and lists its commands as tools (`aide_cli::tools`, from the command
+tree: flags become parameters). Each MCP tool call runs the matching `aide`
 command with `-o json` and answers with its document, so the tools, their
 parameters and their output contract (docs/cli-output.md) stay the CLI's.
-The command dials the relay through an in-memory listener (`net.Pipe`), so
+The command dials the relay through an in-memory connection, so
 it passes the relay's normal admission, grant and revocation checks; the
 connection keeps that relay connection and its tunnels for its next calls
 (§8).
@@ -133,9 +119,9 @@ What the gateway reuses:
 
 | Need | Existing piece |
 |---|---|
-| Ask the owner for a Grant | `PairingRequest{Kind: CLIENT}`, submitted with relay `SubmitCustodialPairing`, approved by `Owner.ApproveClientPairing` (owner.go), picked up with relay `PairingResult` |
+| Ask the owner for a Grant | `PairingRequest{Kind: CLIENT}`, submitted with relay `SubmitCustodialPairing`, approved by `Owner.ApproveClientPairing`, picked up with relay `PairingResult` |
 | Know whether the owner's Mac is reachable | relay `OwnerOnline(ownerID)` |
-| Run tools | `cli.Exec` (the CLI's commands, its connection and grant sync) |
+| Run tools | `aide_cli::exec` (the CLI's commands, its connection and grant sync) |
 | Revoke | relay `ApplyRevocations` (server side) and owner `RevokeClient` (device side) |
 
 ## 4. Identity: one client per MCP connection
@@ -143,15 +129,15 @@ What the gateway reuses:
 An **MCP connection** is one (account, agent product) pair, created by one
 consent. It owns:
 
-- a P-256 client key generated by the gateway (an `identity.SoftwareKey`),
+- a P-256 client key generated by the gateway (a `SoftwareKey`),
   stored sealed (§10);
 - once the owner approves, the Grant they signed for that key;
 - its OAuth tokens. Tokens belong to the connection, not to the Grant, so a
   connection that is approved, renewed or re-approved keeps its tokens: the
   agent product never has to reconnect.
 
-Because sessions belong to the client that started them (`canWrite`,
-internal/machine/sessions.go:230) and `max_concurrent_sessions` counts per
+Because sessions belong to the client that started them (`can_write`
+in `rust/crates/aide-machine/src/sessions.rs`) and `max_concurrent_sessions` counts per
 client, separate identities keep two agent products (or two people's Claude
 accounts) from steering each other's sessions.
 
@@ -497,7 +483,7 @@ fixed order with `ttlMs` set, as 2026-07-28 asks.
 
 ## 7. Tools
 
-`aide_status`, then every command of `cli.Tools`, named by its path:
+`aide_status`, then every command of `aide_cli::tools`, named by its path:
 
 | Tool | Command |
 |---|---|
@@ -528,7 +514,7 @@ fixed order with `ttlMs` set, as 2026-07-28 asks.
   and removed once a message carried them, when they expire, or when the
   gateway stops.
 - Tool and parameter descriptions have MCP-specific overrides in
-  `pkg/mcpgw/descriptions.go`; CLI help is unchanged. They use MCP names,
+  `rust/crates/aide-mcpgw/src/descriptions_text.rs`; CLI help is unchanged. They use MCP names,
   describe the returned `session.session_id`, and do not advertise local
   file attachments. A non-empty `prompt` is needed to start a session.
   `aide_status` explains setup and approval; `auth_status` diagnoses
@@ -580,10 +566,10 @@ fixed order with `ttlMs` set, as 2026-07-28 asks.
 ## 8. Running a tool
 
 A call loads the connection, unseals its key (cached in memory for at most
-10 minutes), and runs the command with `cli.Exec`.
+10 minutes), and runs the command with `aide_cli::exec`.
 
 The connection keeps what its commands connect with from one call to the
-next (a `cli.Peer`, given to `cli.Exec` in `ExecOptions.Peer`): its relay
+next (a `Peer`, given to `aide_cli::exec` in its `ExecOptions`): its relay
 connection, opened in memory, the E2E tunnels to the machines it reached,
 and the last machine list. Each command still checks the grant
 (`GetLatestGrant`) and lists the machines, in memory over the kept relay
@@ -718,8 +704,7 @@ to the app with `302 Location: <redirect_uri>?code=…&iss=…&state=…`, where
 `<redirect_uri>` is exactly what the app asked for (for Claude Code, Codex
 and the like `http://127.0.0.1:<port>/callback`, a port of the moment).
 Nothing of how the request reached it changes that: the issuer is
-`--public-url`, never the request's `Host` or `X-Forwarded-*`
-(`TestCallbackIsTheRegisteredRedirect`). A proxy that rewrites `Location`
+`--public-url`, never the request's `Host` or `X-Forwarded-*`. A proxy that rewrites `Location`
 headers can still change it on the way out. Lucky's automatic reverse proxy
 was seen to (2026-11-23, twice): the browser landed on
 `https://<relay domain>/lucky_auto_reverseproxy_<hash>/callback?code=…&state=…`
@@ -751,7 +736,8 @@ itself; the gateway's side is settled by the code and that test.
 
 ## 14. Testing
 
-- `pkg/mcpgw` unit tests: authorization request validation (errors shown
+- The gateway's tests (`rust/crates/aide-mcpgw`, and
+  `rust/crates/aide-relay/tests/mcpgw.rs` in a relay): authorization request validation (errors shown
   versus redirected with `state` and `iss`, loopback ports, the consent page
   bound to its browser, CSRF), code replay revoking its tokens, refresh
   rotation with the retry window and theft detection, unapproved
@@ -760,12 +746,12 @@ itself; the gateway's side is settled by the code and that test.
   vault binding, redirect matching, labels; a connection's calls sharing one
   relay connection, closed after 10 minutes without a call and when the
   connection ends, and going on after the owner re-issued the grant.
-- `internal/cli`: the tools mirror the commands; arguments map to flags
-  (values starting with "-" stay values); `Exec` answers with documents; a
+- `rust/crates/aide-cli`: the tools mirror the commands; arguments map to flags
+  (values starting with "-" stay values); `exec` answers with documents; a
   `Peer` keeps one relay connection for its commands, presents the newest
   grant any of them picked up, and stays open for a command still using it.
 - Signer: a custodial grant's card says who holds the key.
-- `e2e/mcp_test.go` (`TestMCPGateway`), real binaries: an app discovers the
+- `TestMCPGateway` (`rust/crates/aide-e2e/src/cases/mcp.rs`), real binaries: an app discovers the
   server from a 401, registers, and connects before Aide is set up (every
   tool says how to set it up); the owner sets up the Mac and the approval
   request reaches it by itself with its custodian; approval makes the same
@@ -776,7 +762,7 @@ itself; the gateway's side is settled by the code and that test.
   steerable; refresh; a second app approved on the consent page itself, its
   code replayed, then disconnecting (RFC 7009) and its grant revoked; the
   owner revoking the first connection.
-- `e2e/latency_test.go` (`TestMCPRoundTrips`), real binaries, the Mac's link
+- `TestMCPRoundTrips` (`rust/crates/aide-e2e/src/cases/latency.rs`), real binaries, the Mac's link
   behind a proxy that delays every byte: a connection's first call costs the
   E2E handshake and the call, later ones one round trip to the machine; after
   the owner renames the connection, the next call makes a tunnel with the
@@ -790,7 +776,7 @@ itself; the gateway's side is settled by the code and that test.
 
 1. Done: protocol (`custodian`), relay (`SubmitCustodialPairing`,
    `PairingResult`), owner (custodian carried into the grant, visibility ALL
-   by default), signer and app display, `cli.Exec`/`cli.Tools`, `pkg/mcpgw`,
+   by default), signer and app display, the CLI as tools, the gateway,
    `aide-relay serve --mcp`, tests.
 2. Hosted wiring in the center (PostgreSQL backend, routing for
    `mcp.aide.io`, vault key file, sign-in for the consent page,

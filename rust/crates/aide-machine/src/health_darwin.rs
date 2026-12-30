@@ -1,4 +1,4 @@
-//! `health_darwin.go`: this user's processes on macOS, from sysctl
+//! This user's processes on macOS, from sysctl
 //! (kern.proc.uid), against the per-user limit (kern.maxprocperuid, or a
 //! lower RLIMIT_NPROC), and the process that leaves the most of them
 //! unreaped, named as the person sees its app.

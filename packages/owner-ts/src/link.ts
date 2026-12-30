@@ -1,4 +1,4 @@
-// Staying connected to the relay, and the tunnels through it (PORT-SPEC §2.5, M9 and M10; Go: owner.go stayConnected,
+// Staying connected to the relay, and the tunnels through it (PORT-SPEC §2.5, M9 and M10; aide-owner's stay_connected,
 // relay, connectOrKeep; peer.Client.Machine): one relay connection at a time, dialed again after it drops (1 s, then
 // twice as long each time, up to 10 s); one control client on it; one tunnel per machine, shared by the calls at the
 // same time, dropped when a call through it fails; all of them gone with the connection they ran on.

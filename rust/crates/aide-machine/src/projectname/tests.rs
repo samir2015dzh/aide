@@ -1,6 +1,3 @@
-//! projectname_test.go (TestProjectDSHPreset is in
-//! sessions/settings_tests.rs), and the folder helpers of projectmerge.go.
-
 use aide_identity::pb::__buffa::oneof::admin_command::Command;
 use aide_identity::pb::{AddProject, AdminCommand, Workspace};
 use buffa::EnumValue;

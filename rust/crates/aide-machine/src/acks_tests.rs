@@ -1,6 +1,6 @@
 //! What a receipt's acknowledgement by the agent that asked for the turn
-//! stands for: receiptack_test.go; and DSH sessions tidied after their
-//! work, once it was read back: dshtidy_test.go. And TestReceiptWaitingIsShown.
+//! stands for; and DSH sessions tidied after their work, once it was read
+//! back.
 
 use std::time::SystemTime;
 

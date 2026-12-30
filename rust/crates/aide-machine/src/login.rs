@@ -1,4 +1,4 @@
-//! `login.go`: a machine made one of the owner's (docs/accounts.md): it
+//! A machine made one of the owner's (docs/accounts.md): it
 //! logs in to the owner's server with the account and password, and the
 //! server signs its machine cert itself; `Install` keeps what it signed.
 

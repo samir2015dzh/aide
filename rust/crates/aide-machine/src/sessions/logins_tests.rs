@@ -1,6 +1,4 @@
-//! Coding agents signed in, tested and updated from Aide: agentlogin_test.go,
-//! acplogin_test.go, relogin_test.go, testsignin_test.go,
-//! agentupdate_test.go and agentupdatestop_test.go.
+//! Coding agents signed in, tested and updated from Aide.
 
 use std::path::Path;
 use std::sync::atomic::AtomicUsize;

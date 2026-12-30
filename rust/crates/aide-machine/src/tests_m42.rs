@@ -1,5 +1,4 @@
-//! M4.2's tests, after the Go ones (claudeusage_test.go,
-//! agentaccounts_test.go, agentaccounts_race_test.go, accountusage_test.go).
+//! M4.2's tests, after the Go ones.
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};

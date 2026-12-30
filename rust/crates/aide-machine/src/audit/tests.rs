@@ -1,5 +1,3 @@
-//! audit_regression_test.go's chain and checkpoints.
-
 use super::*;
 
 #[test]

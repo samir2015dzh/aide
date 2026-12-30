@@ -1,4 +1,4 @@
-//! `held.go`: messages held for the owner before they reach a session
+//! Messages held for the owner before they reach a session
 //! (docs/agent-messages.md §15.5). The owner's ruling holds a message from
 //! an agent let in less than newAgentDays() ago, and one in a chain at hop
 //! holdHop or more, to a session that agent did not start; the owner's
@@ -6,7 +6,7 @@
 //! coding agent. They wait here until the owner releases one to its
 //! session or discards it; a day later, unreleased, they expire.
 //!
-//! What held.go asks of other files stands at the end of this one: handing
+//! What it asks of other files stands at the end of this one: handing
 //! a released message to its session and telling the post office what
 //! became of a message (letters.rs), and the owner's information boundary
 //! from the contacts the post office hands (news.rs).
@@ -96,7 +96,7 @@ impl HeldEntry {
     }
 }
 
-/// `inboxAddress` (letters.go): an address as people write it.
+/// `inboxAddress`: an address as people write it.
 pub(crate) fn inbox_address<P: buffa::message_field::ProtoBox<Address>>(a: &MessageField<Address, P>) -> String {
     match a.as_option() {
         None => String::new(),
@@ -351,7 +351,7 @@ impl Machine {
     // ---- What other batches answer (see the file's head) ----
 
     /// `boundary`: the owner's information boundary, as the post office
-    /// last handed it with the contacts: news.go's contact book (M3.6)
+    /// last handed it with the contacts: the contact book (M3.6)
     /// keeps it in the slot, fetched again when older than a minute; none
     /// before.
     fn boundary(&self) -> Option<Arc<aide_cli::boundary::Checker>> {

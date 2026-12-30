@@ -1,9 +1,4 @@
-//! M1.5's tests that need no running turn: sessions_test.go's archive,
-//! rename and interrupt of a queued turn, seen_test's and pinned_test's
-//! refusals and what is kept, memory_test's hold, diffpage_test, the
-//! rollback's gate and what it reads of the turns, the streams, and the
-//! services' dispatch. Those that run a turn are in
-//! tests_m16.rs.
+//! Those that run a turn are in tests_m16.rs.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -599,6 +594,21 @@ async fn rollback_refusals_and_what_it_reads_of_the_turns() {
     let e = s.turn_begun_by(&id, second).unwrap_err();
     assert_eq!(crate::text(&e), format!("event {second} of session {id} began turn 2, which a rollback discarded"));
     assert_eq!(s.turn_begun_by(&id, first).unwrap(), 1);
+}
+
+/// The owner's own list of its machine's projects, which an open window
+/// reads every second, asks git nothing; the call agents make says each
+/// project's base branch.
+#[tokio::test]
+async fn the_owners_list_asks_git_nothing() {
+    use aide_session::LocalMachine as _;
+    let (_d, n) = harness();
+    let demo = n.st.project("demo").unwrap().unwrap();
+    n.st.put_project(&Project { default_base_ref: "HEAD".into(), ..demo }).unwrap();
+    let mut told = n.rpc_list_projects(owner(), Default::default()).await.unwrap();
+    assert_ne!(told.projects[0].base, "", "the call says the base");
+    told.projects[0].base.clear();
+    assert_eq!(n.local().list_projects().await.unwrap(), told);
 }
 
 #[tokio::test]

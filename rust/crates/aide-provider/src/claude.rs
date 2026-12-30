@@ -1,5 +1,4 @@
-//! Claude Code in headless stream-json mode (Go's `internal/provider/claude`,
-//! 工单 #320 M2.1 and M2.2): finding the CLI and checking it, the
+//! Claude Code in headless stream-json mode (工单 #320 M2.1 and M2.2): finding the CLI and checking it, the
 //! stream-json protocol (`claude -p --input-format stream-json
 //! --output-format stream-json`), its process (an aide-provider [`Proc`]),
 //! Aide as its permission host (PreToolUse hooks for Aide's gate,
@@ -12,8 +11,8 @@
 //! lists (read only).
 //!
 //! Not here: the machine's choice between the plan usage sources
-//! (claudeusage.go) and its service of the desktop app's sessions
-//! (claudesessions.go) are aide-machine's. Windows' running programs and
+//! and its service of the desktop app's sessions
+//! are aide-machine's. Windows' running programs and
 //! Store packages are winapps.rs' (none off Windows).
 //!
 //! # From Go's goroutines

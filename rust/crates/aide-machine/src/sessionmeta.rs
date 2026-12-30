@@ -1,13 +1,13 @@
-//! `sessionMeta` (autoallow.go): a session's auxiliary metadata, kept in kv
+//! `sessionMeta`: a session's auxiliary metadata, kept in kv
 //! ("session_meta/<id>") as Go's encoding/json writes it, field for field
 //! and in Go's order, with the types of the files that own its parts
-//! (outputs.go's check, receipts277.go's unfinished and receipt, dshtidy.go's
-//! result read, drafts.go's draft); and the serde helpers that write JSON
+//! (the outputs' check, the unfinished and the receipt, the
+//! result read, the draft); and the serde helpers that write JSON
 //! as Go does (time.Time, []byte, nil slices, HTML escapes).
 //!
-//! Also autoallow.go's start scope (`resolveStartAutoAllow`) and the
+//! Also the start scope (`resolveStartAutoAllow`) and the
 //! project's (`ProjectAutoAllow`), which a start reads; the rest of
-//! autoallow.go's call is autoallow.rs's.
+//! the call is autoallow.rs's.
 
 use std::collections::BTreeMap;
 use std::time::SystemTime;
@@ -139,7 +139,7 @@ impl MetaMcpServer {
     }
 }
 
-/// `outputCheckMeta` (outputs.go).
+/// `outputCheckMeta`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct OutputCheckMeta {
     #[serde(default, skip_serializing_if = "Vec::is_empty", deserialize_with = "nullable")]
@@ -150,7 +150,7 @@ pub(crate) struct OutputCheckMeta {
     pub(crate) at: GoTime,
 }
 
-/// `unfinishedWhy` (receipts277.go).
+/// `unfinishedWhy`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct UnfinishedWhy {
     /// `sessionv1.UnfinishedReason_Kind`, a number.
@@ -160,7 +160,7 @@ pub(crate) struct UnfinishedWhy {
     pub(crate) detail: String,
 }
 
-/// `unfinishedMeta` (receipts277.go).
+/// `unfinishedMeta`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct UnfinishedMeta {
     #[serde(default, skip_serializing_if = "is_zero_u32")]
@@ -171,7 +171,7 @@ pub(crate) struct UnfinishedMeta {
     pub(crate) at: GoTime,
 }
 
-/// `receiptTo` (receipts277.go).
+/// `receiptTo`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct ReceiptTo {
     #[serde(default, deserialize_with = "nullable")]
@@ -191,12 +191,12 @@ pub(crate) struct ReceiptTo {
     pub(crate) redirected_from: String,
     /// Asker: written to as the agent that asked for the turn (not only as
     /// the session's creator); its acknowledgement counts as the owner told
-    /// (receiptack.go, 工单 #285).
+    /// (工单 #285).
     #[serde(default, skip_serializing_if = "is_false")]
     pub(crate) asker: bool,
 }
 
-/// `receiptMeta` (receipts277.go).
+/// `receiptMeta`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct ReceiptMeta {
     #[serde(default, skip_serializing_if = "is_zero_u32")]
@@ -206,13 +206,12 @@ pub(crate) struct ReceiptMeta {
     #[serde(default, skip_serializing_if = "Vec::is_empty", deserialize_with = "nullable")]
     pub(crate) to: Vec<ReceiptTo>,
     /// Kept: the session was brought back from the archive since
-    /// (Unarchive), so it is not archived for this turn's receipt again
-    /// (dshtidy.go).
+    /// (Unarchive), so it is not archived for this turn's receipt again.
     #[serde(default, skip_serializing_if = "is_false")]
     pub(crate) kept: bool,
 }
 
-/// `resultRead` (dshtidy.go): which agents fetched the last turn's whole
+/// `resultRead`: which agents fetched the last turn's whole
 /// result.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct ResultRead {
@@ -223,7 +222,7 @@ pub(crate) struct ResultRead {
     pub(crate) by: Option<Vec<String>>,
 }
 
-/// `draftMeta` (drafts.go).
+/// `draftMeta`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct DraftMeta {
     #[serde(default, skip_serializing_if = "String::is_empty", deserialize_with = "nullable")]
@@ -298,21 +297,20 @@ pub struct SessionMeta {
     pub(crate) skills: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty", deserialize_with = "nullable")]
     pub(crate) mcp_servers: Vec<MetaMcpServer>,
-    /// Expected outputs and their last check (工单 #274, outputs.go).
+    /// Expected outputs and their last check (工单 #274).
     #[serde(default, skip_serializing_if = "Vec::is_empty", deserialize_with = "nullable")]
     pub(crate) expected_outputs: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) output_check: Option<OutputCheckMeta>,
     /// A pull request expected, why the last turn is not the end of the
-    /// work, and where its receipt went (工单 #277, receipts277.go).
+    /// work, and where its receipt went (工单 #277).
     #[serde(default, skip_serializing_if = "is_false")]
     pub(crate) expect_pull_request: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) unfinished: Option<UnfinishedMeta>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) receipt: Option<ReceiptMeta>,
-    /// Which agents fetched the last turn's whole result (工单 #317,
-    /// dshtidy.go).
+    /// Which agents fetched the last turn's whole result (工单 #317).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) result_read: Option<ResultRead>,
     /// What the client that started it asked for (工单 #280): its model,
@@ -330,7 +328,7 @@ pub struct SessionMeta {
     /// interruptions.rs), until the next turn.
     #[serde(default, skip_serializing_if = "is_false")]
     pub(crate) interruption_dismissed: bool,
-    /// The owner's draft of its next message (工单 #296, drafts.go).
+    /// The owner's draft of its next message (工单 #296).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) draft: Option<DraftMeta>,
     /// Who titled it (titles.rs): "" Aide, by default, from its first
@@ -467,7 +465,7 @@ mod tests {
     use super::*;
 
     // Go's json.Marshal of a sessionMeta with one field of each kind, as
-    // internal/machine writes it (made with the Go code).
+    // the machine writes it.
     const GO_META: &str = r#"{"forked_from_session_id":"s_a","forked_from_turn":2,"acp_auto_allow":"once","last_cache_at":"2026-12-01T10:00:00.5Z","skills":["x"],"mcp_servers":[{"Name":"m","Command":"c","Args":null,"Env":{"A":"1"}}],"output_check":{"missing":["out.md"],"turn":3},"unfinished":{"turn":3,"reasons":[{"kind":1}]},"receipt":{"turn":3,"kind":"turn_done","to":[{"inbox":"c_x","state":2,"message_id":"m1","asker":true}]},"result_read":{"turn":3,"by":null},"pinned":true,"draft":{"text":"\u003cb\u003e \u0026","at":"0001-01-01T00:00:00Z"},"title_by":"set"}"#;
 
     fn go_meta() -> SessionMeta {

@@ -1,4 +1,4 @@
-//! `internal/workstats`: what machines and owner devices share of counting
+//! What machines and owner devices share of counting
 //! work (docs/work-stats.md): quarter hours, the hours and days of a range
 //! in a time zone, the queries that add up a range, and how a turn's time
 //! spreads over quarters (`Spread`, which only a machine uses).

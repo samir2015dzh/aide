@@ -1,4 +1,4 @@
-//! The Chinese words (Go's lang_zh.go, lang_table.go): the help of every
+//! The Chinese words: the help of every
 //! command, the flags several share, and what commands print as a person
 //! reads it. Commands, flags, ids, addresses and names stay as they are.
 

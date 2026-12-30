@@ -1,4 +1,4 @@
-//! `cacheusage.go`: plan usage as this machine's Claude Code last read it
+//! Plan usage as this machine's Claude Code last read it
 //! (工单 #104). Claude Code keeps the usage endpoint's last answer in its
 //! global config, ~/.claude.json (or $CLAUDE_CONFIG_DIR/.claude.json), so
 //! that its own usage displays have figures before they ask again:

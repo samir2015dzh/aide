@@ -3,7 +3,7 @@
 //! and `MachineFiles` here for the machine it opens.
 //!
 //! `LocalMachine` is implemented one section at a time, as each batch
-//! ports the Go method (local.go) behind it: a batch adds methods only
+//! ports the Go method behind it: a batch adds methods only
 //! under its own marker below. A method not implemented yet answers as
 //! the trait's default does (not on this machine).
 
@@ -197,7 +197,9 @@ impl LocalMachine for Local {
     fn list_projects(
         &self,
     ) -> BoxFuture<'_, aide_session::Result<aide_proto::aide::machine::v1::ListProjectsResponse>> {
-        Box::pin(self.n.rpc_list_projects(Principal::owner(), Default::default()))
+        // Without each one's base branch, a git call per project: no app of
+        // the owner's is told it, and an open window lists them every second.
+        Box::pin(async { self.n.projects(&Principal::owner(), false).await })
     }
 
     // ---- M1.4–M1.6 / O1.4: replica, sessions, work ----
@@ -267,7 +269,7 @@ impl LocalMachine for Local {
         test_hook => rpc_test_hook: mach::HookRef => mach::TestHookResult;
     }
 
-    // M3.5: automations (automations.go, automationruns.go).
+    // M3.5: automations.
     owner_calls! {
         list_automations => rpc_list_automations: mach::ListAutomationsRequest => mach::ListAutomationsResponse;
         save_automation => rpc_save_automation: mach::SaveAutomationRequest => mach::SaveAutomationResponse;
@@ -276,7 +278,7 @@ impl LocalMachine for Local {
         list_automation_runs => rpc_list_automation_runs: mach::ListAutomationRunsRequest => mach::ListAutomationRunsResponse;
     }
 
-    // M3.1: rooms (rooms.go, rooms_modes.go, roomresend.go).
+    // M3.1: rooms.
     owner_calls! {
         list_rooms => rpc_list_rooms: mach::ListRoomsRequest => mach::ListRoomsResponse;
         open_direct_room => rpc_open_direct_room: mach::OpenDirectRoomRequest => mach::Room;
@@ -293,7 +295,7 @@ impl LocalMachine for Local {
         reveal_independent_round => rpc_reveal_independent_round: mach::RevealIndependentRoundRequest => mach::Room;
     }
 
-    // M3.2: rooms II (roomcheck.go).
+    // M3.2: rooms II.
     owner_calls! {
         check_room_members => rpc_check_room_members: mach::CheckRoomMembersRequest => mach::CheckRoomMembersResponse;
     }
@@ -314,8 +316,7 @@ impl LocalMachine for Local {
 
     // ---- M3.x / O1.5: machine features ----
 
-    // M3.6: the owner's own machine's work counts, added up in process
-    // (work.go).
+    // M3.6: the owner's own machine's work counts, added up in process.
     fn work_seq(&self) -> i64 {
         self.n.st.work_seq()
     }
@@ -353,7 +354,7 @@ impl LocalMachine for Local {
         trigger_quota_recovery => rpc_trigger_quota_recovery: mach::TriggerQuotaRecoveryRequest => mach::TriggerQuotaRecoveryResponse;
     }
 
-    // ---- The owner seam: the rest of local.go that the owner's own
+    // ---- The owner seam: what else the owner's own
     // device asks of its machine (each the machine service's call of the
     // same name, as the owner; Go's `Local` method in brackets) ----
 
@@ -383,13 +384,13 @@ impl LocalMachine for Local {
         });
     }
 
-    // `Diagnostics` (diagnostics.go).
+    // `Diagnostics`.
     fn diagnostics(&self) -> String {
         self.n.diagnostics()
     }
 
-    // The custom agents and the official ACP Registry's (customagents.go,
-    // acpregistry.go), and Claude Code's own sessions (claudesessions.go).
+    // The custom agents and the official ACP Registry's,
+    // and Claude Code's own sessions.
     owner_calls! {
         list_custom_agents => rpc_list_custom_agents: mach::ListCustomAgentsRequest => mach::ListCustomAgentsResponse;
         save_custom_agent => rpc_save_custom_agent: mach::SaveCustomAgentRequest => mach::SaveCustomAgentResponse;
@@ -434,7 +435,7 @@ impl LocalMachine for Local {
         Ok(())
     }
 
-    // `HeldMessages` and `ReleaseHeldMessage` (held.go).
+    // `HeldMessages` and `ReleaseHeldMessage`.
     fn held_messages(&self) -> aide_session::Result<mach::ListHeldMessagesResponse> {
         Ok(self.n.held_messages())
     }

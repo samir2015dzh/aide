@@ -1,5 +1,5 @@
 //! The MCP gateway in this relay's process (aide-mcpgw, `serve --mcp`):
-//! what it asks of the relay (`*relay.Server`'s methods pkg/mcpgw calls),
+//! what it asks of the relay (the methods of its server that aide-mcpgw calls),
 //! and what the relay tells it.
 
 use std::collections::HashMap;

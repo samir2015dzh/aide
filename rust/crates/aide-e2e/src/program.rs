@@ -61,10 +61,8 @@ pub fn bin_dir(t: &T) -> String {
 }
 
 fn build() -> Result<PathBuf, String> {
-    let rust = repo_root().join("rust");
-    let mut c = Command::new("cargo");
-    c.current_dir(&rust).args(["build", "--locked", "--bins"]);
-    c.args([
+    let made = cargo_build(&[
+        "--bins",
         "-p",
         "aide-relay",
         "-p",
@@ -75,16 +73,22 @@ fn build() -> Result<PathBuf, String> {
         "aide-fakes",
         "-p",
         "aide-owner",
-        "--message-format=json",
-    ]);
+    ])?;
+    let exe = made.last().ok_or("cargo build made no program")?;
+    Ok(exe.parent().unwrap_or(exe).to_path_buf())
+}
+
+/// The programs `cargo build` with args makes.
+pub fn cargo_build(args: &[&str]) -> Result<Vec<PathBuf>, String> {
+    let mut c = Command::new("cargo");
+    c.current_dir(repo_root().join("rust")).args(["build", "--locked", "--message-format=json"]).args(args);
     let out = c.stderr(Stdio::inherit()).output().map_err(|e| format!("cargo: {e}"))?;
+    if !out.status.success() {
+        return Err(format!("cargo build: {}", out.status));
+    }
     let made = String::from_utf8_lossy(&out.stdout);
     let made = made.lines().filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok());
-    let exe = made.filter_map(|m| m["executable"].as_str().map(PathBuf::from)).next_back();
-    match exe {
-        Some(p) if out.status.success() => Ok(p.parent().unwrap_or(&p).to_path_buf()),
-        _ => Err(format!("cargo build: {}", out.status)),
-    }
+    Ok(made.filter_map(|m| m["executable"].as_str().map(PathBuf::from)).collect())
 }
 
 /// A folder with dir's programs, but name is the one at prog.
@@ -109,6 +113,49 @@ pub fn link(from: &Path, to: &Path) -> std::io::Result<()> {
     return std::os::unix::fs::symlink(from, to);
     #[cfg(not(unix))]
     std::fs::copy(from, to).map(|_| ())
+}
+
+/// Keeps the programs under test off this computer's own state; the folders
+/// it made go when the tests are over.
+pub fn isolate() -> Vec<tempfile::TempDir> {
+    let temp = |prefix: &str| tempfile::Builder::new().prefix(prefix).tempdir().expect("a temp folder");
+    // Real Codex runs (AIDE_REAL_CLI, AIDE_CHAOS) must not write threads or
+    // trusted projects into the user's own Codex state; its sign-in stays.
+    let codex = temp("aide-codex-home-");
+    let user = std::env::var_os("CODEX_HOME").filter(|h| !h.is_empty()).map(PathBuf::from);
+    let user = user.or_else(|| std::env::home_dir().map(|h| h.join(".codex")));
+    if let Some(user) = user {
+        let _ = link(&user.join("auth.json"), &codex.path().join("auth.json"));
+    }
+    std::fs::write(codex.path().join("config.toml"), "").expect("Codex's configuration");
+    let dsh = temp("aide-dsh-home-");
+    let mut env = vec![
+        ("CODEX_HOME", codex.path().as_os_str().to_owned()),
+        // These tests' agents stand for agents on other computers, though
+        // they run on this one beside the machines: they reach them through
+        // the relay. TestLocalAgent turns the local way on for its own.
+        ("AIDE_LOCAL", "off".into()),
+        // Every agent here was let in a moment before: none is new, but in
+        // TestHeldForTheOwner, which holds a new one's messages as the owner
+        // ruled (docs/agent-messages.md §15.5).
+        ("AIDE_TEST_NEW_AGENT_DAYS", "0".into()),
+        // The CLI's words are read in English here, whatever this computer's
+        // language (work order #38); TestCLIInChinese asks for Chinese.
+        ("AIDE_LANG", "en".into()),
+        // The machines started here keep to the built-in model catalog
+        // snapshot rather than download models.dev and LiteLLM (#114).
+        ("AIDE_NO_MODEL_CATALOG_SYNC", "1".into()),
+    ];
+    // Nor may a machine here run its DSH sessions in the user's own DSH
+    // Desktop (工单 #303): a test names its DSH home.
+    if std::env::var_os("AIDE_REAL_DSH").is_none_or(|v| v.is_empty()) {
+        env.push(("DSH_HOME", dsh.path().as_os_str().to_owned()));
+    }
+    for (name, value) in env {
+        // SAFETY: no other thread runs yet.
+        unsafe { std::env::set_var(name, value) };
+    }
+    vec![codex, dsh]
 }
 
 /// The program `name` of the folder dir.

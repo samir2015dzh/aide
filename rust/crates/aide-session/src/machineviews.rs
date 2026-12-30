@@ -1,4 +1,4 @@
-//! `internal/machine`'s views (`views.go`, AIP-157, docs/state-sync.md
+//! The machine's views (AIP-157, docs/state-sync.md
 //! §3.1) and its rooms' ids, as both the owner and the machine use them:
 //! BASIC is what lists and conversations show, FULL what callers that
 //! predate views get.

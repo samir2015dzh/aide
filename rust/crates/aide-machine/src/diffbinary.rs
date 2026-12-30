@@ -1,4 +1,4 @@
-//! `diffbinary.go` (M3.3): a diff without the bytes of big binary files.
+//! A diff without the bytes of big binary files.
 //! A changed 200 MiB model weighs 270 MiB of base85 in `git diff
 //! --binary`, page after page that no viewer shows (工单 #297 #3).
 

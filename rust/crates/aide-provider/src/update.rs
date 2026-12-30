@@ -1,4 +1,4 @@
-//! `update.go`: agent CLI updates (工单 #178), after paseo's
+//! Agent CLI updates (工单 #178), after paseo's
 //! release-check.ts and update-command.ts (<https://github.com/getpaseo/paseo>,
 //! Apache License 2.0): an agent whose CLI updates itself says the newest
 //! release its channel offers and the command that updates it; Aide

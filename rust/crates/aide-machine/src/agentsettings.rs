@@ -1,6 +1,4 @@
-//! What the owner says of each coding agent here (M2.6, the machine's
-//! side): pausedagents.go, hiddenagents.go, agentcategory.go and
-//! agentclient.go.
+//! What the owner says of each coding agent here (the machine's side).
 //!
 //! - Paused agents (SetAgentPaused): the owner's way to rest an agent on
 //!   this machine without removing it, typically while its plan's usage is
@@ -444,7 +442,7 @@ impl Machine {
         (g.categories.get(name).cloned().unwrap_or_default(), g.client_names.get(name).cloned().unwrap_or_default())
     }
 
-    /// `recheck` (customagents.go): the agent checked again now, in the
+    /// `recheck`: the agent checked again now, in the
     /// background; what the last check found is forgotten meanwhile.
     pub(crate) fn recheck(&self, name: &str) {
         if let (Some(n), Ok(_)) = (self.sessions.machine(), tokio::runtime::Handle::try_current()) {

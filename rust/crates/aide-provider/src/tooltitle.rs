@@ -1,4 +1,4 @@
-//! `tooltitle.go`: the line a tool call shows by.
+//! The line a tool call shows by.
 
 use serde_json::{Map, Value};
 

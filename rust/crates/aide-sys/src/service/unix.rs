@@ -1,4 +1,4 @@
-//! `service_unix.go`: launchd on macOS, systemd on Linux.
+//! Launchd on macOS, systemd on Linux.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};

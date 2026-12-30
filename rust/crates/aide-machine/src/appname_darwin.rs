@@ -1,4 +1,4 @@
-//! `appname_darwin.go`: the name the person sees for the app a process
+//! The name the person sees for the app a process
 //! belongs to (in Finder, the Dock, Activity Monitor): its bundle's
 //! display name in the user's language ("千问办公", not the executable's
 //! "QwenWorkCN"). Read from files: nothing is started. Go reads property
@@ -570,5 +570,5 @@ pub(crate) mod plist {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests;

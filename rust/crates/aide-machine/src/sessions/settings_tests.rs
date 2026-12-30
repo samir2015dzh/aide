@@ -1,4 +1,4 @@
-//! What sessions run with (defaults_test.go, projectname_test.go): the
+//! What sessions run with: the
 //! machine's defaults, the models, efforts and modes an agent has, and what
 //! an ACP agent offers in its sessions.
 

@@ -205,7 +205,7 @@ mod tests {
         }
     }
 
-    /// keptAlive (keepalive_test.go): a yamux client connected to a server
+    /// keptAlive: a yamux client connected to a server
     /// kept alive with quiet, the client frozen for frozen_for; whether the
     /// server's session is still open a while after it thawed. With busy, the
     /// client is heard from all along (it sends, on a link too busy for its

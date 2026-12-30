@@ -1,5 +1,5 @@
-//! The PATH and environment a new terminal of the user's would have (Go's
-//! `internal/shellenv`): the login shell's on Unix, where launchd and
+//! The PATH and environment a new terminal of the user's would have:
+//! the login shell's on Unix, where launchd and
 //! systemd start daemons with a minimal PATH that misses user-installed
 //! CLIs, and none of what ~/.profile exports; the registry's PATH on
 //! Windows.

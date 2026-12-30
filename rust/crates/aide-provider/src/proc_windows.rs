@@ -1,4 +1,4 @@
-//! `proc_windows.go`: each agent runs in a job object of its own
+//! Each agent runs in a job object of its own
 //! (docs/windows.md §4.3). It starts suspended and joins its job before it
 //! runs, so none of its descendants ever runs outside the job. Ending the
 //! job ends them all, and so does aided's exit: its jobs' last handles
@@ -54,7 +54,7 @@ fn last_error() -> std::io::Error {
 
 /// `setGroup`: the child starts suspended, with a console no window
 /// shows, at normal priority: without it a child of aided's power saving
-/// would take its below normal (internal/resident), and agents never run
+/// would take its below normal, and agents never run
 /// slowed.
 pub(crate) fn set_group(cmd: &mut tokio::process::Command) {
     cmd.creation_flags(CREATE_SUSPENDED | CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP | NORMAL_PRIORITY_CLASS);
@@ -160,6 +160,12 @@ pub(crate) fn kill_group(pgid: i32) {
             CloseHandle(h);
         }
     }
+}
+
+/// Whether the tree of pid was marked as ended before it joined its job.
+#[cfg(test)]
+pub(crate) fn killed(pid: i32) -> bool {
+    jobs().killed.contains(&pid)
 }
 
 /// `releaseGroup`: ends what is left of the tree and forgets its job.

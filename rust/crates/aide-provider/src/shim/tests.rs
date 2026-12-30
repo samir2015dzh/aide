@@ -1,6 +1,3 @@
-//! shim_windows_test.go's TestStartable, run anywhere: the shims are read
-//! as files, and Volta and node are found as the test says.
-
 use super::*;
 
 /// npm's shims give way to the program they start, Volta's to Volta

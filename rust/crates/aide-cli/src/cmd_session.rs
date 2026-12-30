@@ -1,4 +1,4 @@
-//! The session commands (session.go, native.go).
+//! The session commands.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};

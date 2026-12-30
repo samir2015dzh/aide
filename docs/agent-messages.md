@@ -415,7 +415,7 @@ the session to the turn's asker, and to the session's creator when that's
 someone else (`session_news`: the kind, title, turn, asker, the result's
 first 2,000 characters, the question and its options, or the failure).
 These are the moments the owner's iPhone is told
-([notify.go](../internal/machine/notify.go)).
+([notify.rs](../rust/crates/aide-machine/src/notify.rs)).
 
 **A turn's receipt** (工单 #273). Each turn's end is written once, as one
 message per recipient, whatever it ended as: `kind` `turn_done`,
@@ -466,7 +466,7 @@ its last receipt (`Session.receipt`, `session get`): per recipient,
 agent that connected again since it asked (a new MCP connection is a
 client of its own, the old one revoked) is written where it is now: the
 grant of its new client names the one it took the place of
-(`replaces_client_ids`), as its rooms move ([roommove.go](../internal/machine/roommove.go)).
+(`replaces_client_ids`), as its rooms move ([roommove.rs](../rust/crates/aide-machine/src/roommove.rs)).
 A receipt dropped as too old or among too many waiting is logged, audited
 and kept with the session as dropped, never silently. A receipt to the
 turn's asker, a personal agent, that it acknowledged as handled (`message
@@ -532,7 +532,7 @@ signs each message with the machine key, from `m_…/s_…`, and records a
   every command the coding agent runs has), started a turn Aide never
   asked for. Since 2026-10-26 aided starts Claude Code with
   `crossSessionInbound: refuse` in `--settings`, which outranks the user's
-  and the project's settings (`TestClaudeInboxShut`), so messages will be
+  and the project's settings (the `claude_inbox_shut` test), so messages will be
   the one way in.
 
 ### 7.6 The apps
@@ -600,7 +600,7 @@ End to end, with real binaries (`e2e/`):
   message to an idle conversation reaches it through its inbox and starts a
   turn. `TestRealSessionWrites`: Claude Code in a session writes to its
   creator with `message_send`.
-- **Claude Code's own door** (`TestClaudeInboxShut`, built): a message
+- **Claude Code's own door** (`claude_inbox_shut`, built): a message
   posted to an Aide session's Claude Code inbox with the session's token
   starts no turn.
 - **Malicious relay** (the A7 suite): a swapped inbox key, a forged card, a
@@ -875,7 +875,7 @@ end.
   chain one hop more; anything else starts a chain at hop 1. A recipient
   (aided for its sessions, the CLI for its agent) holds for the owner a
   message beyond hop 4, or one whose chain reaches the same endpoint a
-  fourth time within an hour (`internal/msgchain`), and tells the sender
+  fourth time within an hour (`rust/crates/aide-cli/src/msgchain.rs`), and tells the sender
   it is held. The CLI keeps its book (`chains.json`) in the agent's home; an
   agent with no home of its own (the MCP gateway's) keeps it for one
   command only. The hop is the sender's say: it binds the owner's own

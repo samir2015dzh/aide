@@ -1,4 +1,4 @@
-//! sqlitedb_test.go, case for case.
+//! Opening, migrating and checkpointing databases.
 
 use std::path::PathBuf;
 use std::sync::mpsc;

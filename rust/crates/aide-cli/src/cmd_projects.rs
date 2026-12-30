@@ -1,4 +1,4 @@
-//! project list and agent list (projects.go, agent.go).
+//! project list and agent list.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};

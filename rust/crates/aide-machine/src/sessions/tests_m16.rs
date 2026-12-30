@@ -1,5 +1,5 @@
 //! M1.6's tests: turns that run, with aide-provider's fake agent
-//! (sessions_test.go's resume, crash, stall, liveness, refused resume,
+//! (resume, crash, stall, liveness, refused resume,
 //! start failures, overflow, idle processes and follow-ups; retry_test,
 //! retrystop_test, preparestop_test, draft_test, drafts_test, shown_test,
 //! batch273_test's expected outputs), and M3.4's that need git worktrees
@@ -246,6 +246,11 @@ pub(crate) async fn wait_for(what: &str, mut ok: impl FnMut() -> bool) {
 }
 
 impl Harness {
+    /// agent's row, as the owner sees it now.
+    pub(super) fn agent_row(&self, agent: &str) -> aide_proto::aide::machine::v1::AgentStatus {
+        self.n.status().agents.into_iter().find(|a| a.name == agent).unwrap_or_default()
+    }
+
     /// `agentRunning`: the session's agent process is still kept.
     fn agent_running(&self, id: &str) -> bool {
         self.s().live(id).unwrap().mu.lock().unwrap().sess.is_some()
@@ -1632,8 +1637,6 @@ async fn diff_from_an_offset() {
     assert_eq!(rest.diff, whole.diff[10..], "from offset 10");
 }
 
-// handoff_test.go (M3.4).
-
 fn handoff_harness() -> Harness {
     harness_with(
         Limits::default_limits(),
@@ -1863,7 +1866,7 @@ async fn handoff_waits_for_the_turn() {
     l.mu.lock().unwrap().warming = false;
 }
 
-// restart_and_rooms_test.go's restart (M3.4).
+// Restarting.
 
 /// `noRestartProvider`: the fake agent saying it can neither restart nor
 /// resume.
@@ -1960,8 +1963,6 @@ done
         "{e:?}"
     );
 }
-
-// archivesync_test.go (M3.4).
 
 /// `archivingApp`: the fake agent with an app of its own that keeps
 /// whether each conversation is archived.
@@ -2206,7 +2207,6 @@ mod quota_tests;
 mod settings_tests;
 
 // Coding agents' accounts and their plan usage.
-#[cfg(unix)]
 #[path = "accounts_tests.rs"]
 mod accounts_tests;
 

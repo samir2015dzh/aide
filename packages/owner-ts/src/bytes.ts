@@ -343,7 +343,7 @@ export function copy(b: Uint8Array): Uint8Array {
   return new Uint8Array(b);
 }
 
-/** A map's keys in order (encoding is deterministic, as Go's with Deterministic set). */
+/** A map's keys in order (encoding is deterministic). */
 export function sortedKeys<V>(m: Map<string, V>): string[] {
   const out: string[] = [];
   m.forEach((v: V, k: string) => {

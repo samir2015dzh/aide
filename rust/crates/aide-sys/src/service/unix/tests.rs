@@ -1,5 +1,3 @@
-//! service_unix_test.go's cases.
-
 use std::fs;
 use std::time::Instant;
 

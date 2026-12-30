@@ -1,4 +1,4 @@
-//! The relay's connections (`pkg/relay/server.go`): admission, keepalive,
+//! The relay's connections: admission, keepalive,
 //! the peers of each owner, and the streams they open: control calls to the
 //! relay and tunnels to machines.
 
@@ -168,14 +168,14 @@ pub struct Server {
     serving: TaskTracker,
     refusals: RateLimiter,
     next_peer: AtomicU64,
-    /// Bounds the notices each machine sends (push.go).
+    /// Bounds the notices each machine sends.
     pub(crate) notice_limit: RateLimiter,
     /// At most this many notices being sent at a time.
     pub(crate) push_sem: Arc<tokio::sync::Semaphore>,
-    /// The post office's limits (messages.go).
+    /// The post office's limits.
     pub(crate) message_limit: RateLimiter,
     pub(crate) pair_limit: RateLimiter,
-    /// Logging in (account.go): attempts per address, and the account's run
+    /// Logging in: attempts per address, and the account's run
     /// of wrong passwords.
     pub(crate) login_limit: RateLimiter,
     pub(crate) logins: Mutex<crate::account::LoginGuard>,
@@ -190,7 +190,7 @@ pub struct Server {
     pub(crate) boundary_mu: Mutex<()>,
     /// One message taken into an inbox at a time, against its quota.
     pub(crate) inbox_mu: Mutex<()>,
-    /// When messages were last expired (messages.go maybeExpire).
+    /// When messages were last expired (`maybe_expire`).
     pub(crate) expired_at: Mutex<Option<std::time::Instant>>,
     /// Ids for watchers' entries.
     pub(crate) next_watch: AtomicU64,

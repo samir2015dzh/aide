@@ -1,4 +1,4 @@
-//! `setup.go`: what a machine offers the owner's devices while they set it
+//! What a machine offers the owner's devices while they set it
 //! up from afar (docs/onboarding.md §5.5): the repositories to make
 //! projects of, the folders to browse for one, and a test of each coding
 //! agent.
@@ -395,7 +395,8 @@ mod tests {
     #[test]
     fn home_paths() {
         assert_eq!(home_path("/h", "/h"), "~");
-        assert_eq!(home_path("/h", "/h/app/x"), "~/app/x");
+        let native = |p: &str| p.replace('/', std::path::MAIN_SEPARATOR_STR);
+        assert_eq!(home_path(&native("/h"), &native("/h/app/x")), "~/app/x");
         assert_eq!(home_path("/h", "/hx/app"), "/hx/app");
     }
 
@@ -418,7 +419,7 @@ mod tests {
         std::fs::write(git.join("HEAD"), "ref: refs/heads/dev\n").unwrap();
         let home = d.path().to_string_lossy();
         let r = repo_at(&home, &d.path().join("r")).unwrap();
-        assert_eq!((r.path.as_str(), r.branch.as_str()), ("~/r", "dev"));
+        assert_eq!((r.path, r.branch.as_str()), (format!("~{}r", std::path::MAIN_SEPARATOR), "dev"));
         assert!(r.last_commit.is_set());
         std::fs::write(git.join("HEAD"), "0123456789012345678901234567890123456789").unwrap();
         assert_eq!(repo_at(&home, &d.path().join("r")).unwrap().branch, "0123456");

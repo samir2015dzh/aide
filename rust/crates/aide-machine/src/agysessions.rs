@@ -1,4 +1,4 @@
-//! `agysessions.go`: the conversations the Antigravity app keeps here
+//! The conversations the Antigravity app keeps here
 //! (工单 #184, #207, #208; docs/antigravity-sessions.md), beside the
 //! sessions Aide started with Antigravity, which are the ACP server's and
 //! kept apart; owner only, read only. And an Aide session's detailed
@@ -76,7 +76,7 @@ pub(crate) fn shell_environ(_data_dir: &str) -> Vec<String> {
     aide_proc::shellenv::environ()
 }
 
-/// `eventPage` (dshsessions.go): up to limit of evs (in seq order), those
+/// `eventPage`: up to limit of evs (in seq order), those
 /// right after after when it is set, else those right before before (0:
 /// the latest); and whether there are more before and after them.
 pub(crate) fn event_page(

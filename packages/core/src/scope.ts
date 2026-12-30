@@ -26,7 +26,7 @@ export interface ScopeChoice {
 /** The lifetimes the owner picks from, in days; 0 is long-lived, until revoked. */
 export const ttlChoices = [0, 7, 30, 90] as const;
 
-/** The expires_at of a grant that doesn't expire (Go's identity.NoExpiry, 9999-12-31 23:59:59 UTC). */
+/** The expires_at of a grant that doesn't expire (NO_EXPIRY_UNIX in rust/crates/aide-identity, 9999-12-31 23:59:59 UTC). */
 const noExpirySeconds = 253_402_300_799n;
 
 /** Whether a grant lasts until it is revoked: Her's, and the owner's agents approved without a lifetime. */

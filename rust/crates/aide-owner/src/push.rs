@@ -1,4 +1,4 @@
-//! `push.go`: this device's push registration.
+//! This device's push registration.
 
 use std::sync::Arc;
 

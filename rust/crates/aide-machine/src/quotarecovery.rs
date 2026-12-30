@@ -1,5 +1,4 @@
-//! What the machine does when an agent's quota runs out (quotarecovery.go,
-//! 工单 #265, #293, #297): each usage window's burn rate and forecast, the
+//! What the machine does when an agent's quota runs out (工单 #265, #293, #297): each usage window's burn rate and forecast, the
 //! owner's recovery policy per agent, a session's resume once the quota
 //! resets (kept across a restart), a hand-off to another agent, a switch
 //! to another account, and the log of those switches.

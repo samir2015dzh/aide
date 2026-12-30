@@ -1,6 +1,6 @@
 //! The account over the wire: setting the server up with its code, logging
 //! in as the owner's devices, machines and agents do, signing, signing out,
-//! and every refusal word for word (Go's `relay/account_test.go`); and the
+//! and every refusal word for word; and the
 //! databases Go's relay left (golden/*.db.gz), which this one goes on with.
 
 mod common;

@@ -1,6 +1,6 @@
-//! `resolve_other.go`: reading a link while resolving a path (presets'
+//! Reading a link while resolving a path (presets'
 //! resolve_path). Windows' reparse points and canonical drive paths
-//! (resolve_windows.go) are in resolve_windows.rs.
+//! are in resolve_windows.rs.
 
 #[cfg(not(windows))]
 use std::fs::Metadata;

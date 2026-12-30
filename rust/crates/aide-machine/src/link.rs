@@ -1,4 +1,4 @@
-//! `link.go` and machine.go's `Run`: the relay connection (as
+//! `Machine::run`: the relay connection (as
 //! ROLE_MACHINE), kept up with jittered backoff; what the relay sends the
 //! machine (root chain, revocations, its cert, push targets, grants); and
 //! the tunnels of agents and owner devices, each an end-to-end handshake
@@ -90,13 +90,13 @@ impl Machine {
         tokio::spawn(self.clone().archive_watch(run.clone()));
         // M5.3: the Aide plugin in DSH Desktop followed (dshmail.rs).
         tokio::spawn(self.clone().serve_dsh(run.clone()));
-        // M3.6: the work counted each quarter hour (work.go).
+        // M3.6: the work counted each quarter hour.
         tokio::spawn(self.sessions.clone().count_work(run.clone()));
         tokio::spawn(self.clone().serve_session_tools(run.clone()));
         tokio::spawn(self.clone().serve_held(run.clone()));
-        // M3.2: the rooms' look (roomwatch.go).
+        // M3.2: the rooms' look.
         tokio::spawn(self.clone().room_watch(run.clone()));
-        // M3.5: the automations' scheduler (machine.go).
+        // M3.5: the automations' scheduler.
         tokio::spawn(self.clone().automation_loop(run.clone()));
         // M4.1: the quota warm-up's scheduler (quotawarm.rs).
         tokio::spawn(self.clone().quota_warm_loop(run.clone()));
@@ -195,9 +195,9 @@ impl Machine {
         tokio::spawn(self.clone().watch_updates(lctx.clone(), conn.clone()));
         tokio::spawn(self.clone().report_status(lctx.clone(), conn.clone()));
         // M3.6: the connection is the machine's while it lasts; the news
-        // that waited goes, and the inbox is registered and followed (link.go).
+        // that waited goes, and the inbox is registered and followed.
         let news = self.news_connected(&conn, &lctx);
-        // M3.5: the notices that waited for a connection (link.go).
+        // M3.5: the notices that waited for a connection.
         tokio::spawn(self.clone().send_waiting_notices(conn.clone()));
         loop {
             let r = tokio::select! {

@@ -1,4 +1,4 @@
-//! `titles.go`: Claude Code names its conversation itself, and Aide
+//! Claude Code names its conversation itself, and Aide
 //! follows it (所有者 2026-12-18 裁定，工单 #292 跟进):
 //!
 //! - a rename (/rename, or rename_session) comes as a system line

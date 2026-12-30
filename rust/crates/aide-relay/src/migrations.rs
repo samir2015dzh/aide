@@ -1,4 +1,4 @@
-//! The relay store's migrations, as `pkg/relay/store.go` has them: the same
+//! The relay store's migrations: the same
 //! database file is opened by either relay, which runs those it lacks.
 //! A test checks them against the Go source.
 

@@ -1,4 +1,4 @@
-//! `automations.go` (工单 #189; docs/automations.md): a prompt the machine
+//! A prompt the machine
 //! starts as a new session of the owner's on a schedule — every hour,
 //! every day, every weekday or once a week, at a time of the machine's own
 //! local time zone. They are the owner's alone: made, changed and run

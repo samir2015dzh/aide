@@ -15,7 +15,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 工单 #156 / #158: the pictures a reply shows, as the desktop's (session/pictures.ts) and the machine's (shown.go). */
+/** 工单 #156 / #158: the pictures a reply shows, as the desktop's (session/pictures.ts) and the machine's (shown.rs). */
 class PicturesTest {
     @Test fun aReplysPicturesAreFilesOnTheMachineNeverTheWeb() {
         for (src in listOf("/tmp/a.png", "shots/b.png", "file:///tmp/e.png", "C:\\shots\\w.png")) assertTrue(src, isLocalPicture(src))

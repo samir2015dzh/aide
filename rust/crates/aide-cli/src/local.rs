@@ -2,7 +2,7 @@
 //! endpoint for this user's agents (paths::local), not through the relay:
 //! the shortest way, and one that works while the relay cannot be reached.
 //! The machine serves it as it serves a tunnel: the same handshake and the
-//! same grant, as the machine knows it (Go's local.go).
+//! same grant, as the machine knows it.
 
 use std::io;
 use std::time::Duration;

@@ -1,4 +1,4 @@
-//! `owner.go`'s projects (2585–2816): adding one, or the agents to the
+//! The owner's projects: adding one, or the agents to the
 //! project its folder is already (工单 #297), merging projects that are one
 //! folder, their names, permissions, auto-allow and .antigravityignore,
 //! removing one, and listing them over every machine that answers.

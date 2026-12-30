@@ -1,4 +1,4 @@
-//! `internal/memguard`: each coding agent aided starts, with every program
+//! Each coding agent aided starts, with every program
 //! it runs, inside a memory limit of its own on Linux (工单 #249): one
 //! agent that runs away is stopped alone, and the machine, aided and the
 //! other sessions keep running. Each agent gets a cgroup v2 group under

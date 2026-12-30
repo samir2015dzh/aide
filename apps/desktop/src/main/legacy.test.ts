@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { dataDirName, dataDirTitle, kept } from "./legacy.ts";
 
 // The data directory an installation from before the rename made, as the app decides it
-// (internal/paths TestKept covers the daemon's side, which decides the same).
+// (kept_as_go in rust/crates/aide-base/src/paths.rs covers the daemon's side, which decides the same).
 
 function root(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), "kept-"));

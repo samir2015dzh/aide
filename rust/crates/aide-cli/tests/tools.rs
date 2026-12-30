@@ -32,4 +32,43 @@ fn args() {
         t("message_ack").args(&v(r#"{"message_id":[]}"#)).unwrap_err(),
         "message_id is required: a list of strings"
     );
+    assert_eq!(
+        t("message_ack").args(&v(r#"{"message_id":["a"],"held":true}"#)).unwrap(),
+        ["message", "ack", "--held=true", "--", "a"]
+    );
+    // What starts with a dash is a value all the same.
+    let answer = t("session_answer");
+    assert_eq!(
+        answer.args(&v(r#"{"session_id":"-s_x","choose":["Yes","2"],"wait":true,"text":"--danger"}"#)).unwrap(),
+        ["session", "answer", "--choose=Yes", "--choose=2", "--text=--danger", "--wait=true", "--", "-s_x"]
+    );
+    assert!(answer.args(&v("{}")).is_err(), "the session id is required");
+    assert!(answer.args(&v(r#"{"session_id":"s","wait":"yes"}"#)).is_err(), "wait is a boolean");
+}
+
+/// Embedded, an agent the owner did not approve yet is told so without the
+/// relay being asked, and a usage error is a document too.
+#[tokio::test]
+async fn exec_without_a_grant() {
+    let ask = async |relay_url: &str, args: &[&str]| {
+        let identity = aide_cli::Identity {
+            relay_url: relay_url.into(),
+            owner_id: "o_x".into(),
+            key: aide_identity::SoftwareKey::generate(),
+            root_chain: Default::default(),
+            grant: None,
+            inbox_key: vec![],
+            takes_messages: String::new(),
+            inbox_registered: String::new(),
+        };
+        let connector = aide_peer::Connector::Network;
+        let opts = aide_cli::ExecOptions { identity, connector, peer: None, adopted: None, inbox_registered: None };
+        let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+        let (doc, code) = aide_cli::exec(opts, &args).await;
+        (serde_json::from_str::<serde_json::Value>(&doc).unwrap(), code)
+    };
+    let (d, code) = ask("http://relay.invalid", &["project", "list"]).await;
+    assert_eq!((&d["ok"], &d["error"]["kind"], code), (&false.into(), &"not_paired".into(), 3), "{d}");
+    let (d, code) = ask("", &["session", "get"]).await;
+    assert_eq!((&d["ok"], code), (&false.into(), 2), "{d}");
 }

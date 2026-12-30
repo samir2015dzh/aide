@@ -1,9 +1,9 @@
-//! `workspace.go` (M3.4): a session's git worktree, made from its
+//! A session's git worktree, made from its
 //! project's repository on a branch of its own (aide/<session>), committed
 //! at each turn's end (a snapshot), and removed, restored, reset and read
 //! as archive, unarchive, rollback and the diff need; and the git helper
 //! every git command of the machine goes through: Go's options, its
-//! environment, its semaphore and its timeouts. Also `repo.go`'s git work
+//! environment, its semaphore and its timeouts. Also a session's git work
 //! (remoteBranch, syncClone, fetchRepo), whose remote commands run in the
 //! login shell's environment.
 
@@ -1549,7 +1549,7 @@ impl Drop for TempDir {
     }
 }
 
-/// `remoteBranch` (repo.go): the branch of GitHub repository r a session
+/// `remoteBranch`: the branch of GitHub repository r a session
 /// starts from: branch, which r must have, or r's default one.
 pub(crate) async fn remote_branch(r: &crate::repo::GithubRepo, branch: &str) -> Result<String> {
     let ctx = Ctx::none();
@@ -1644,7 +1644,7 @@ impl Sessions {
         Ok(())
     }
 
-    /// prepare's worktree (sessions.go): the session's branch checked out
+    /// prepare's worktree: the session's branch checked out
     /// again when it has one (its directory went), else the repository
     /// fetched, what an interrupted start left removed, and a worktree made
     /// at base_ref, which is fetched by itself when it is not here yet;

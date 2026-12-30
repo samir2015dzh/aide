@@ -1,9 +1,6 @@
 //! DSH's own sessions, taken over and written to through the Aide plugin
 //! in DSH Desktop (a stand-in here), the plugin's install and its going,
-//! and Aide's sessions in DSH Desktop's sidebar: dshtakeover_test.go,
-//! dshsessions_test.go, dshmail_test.go, dshnative_test.go,
-//! dshoffline_test.go, dshoutdated_test.go, dshinstall_test.go,
-//! dshattach_test.go and dsharchive_test.go.
+//! and Aide's sessions in DSH Desktop's sidebar.
 
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
@@ -694,10 +691,10 @@ async fn takeover_attachments() {
     );
 
     // Kept while DSH has the session; gone a while after it has it no more.
-    let old = std::fs::FileTimes::new().set_modified(SystemTime::now() - DSH_FILES_KEPT - HOUR);
+    let old = SystemTime::now() - DSH_FILES_KEPT - HOUR;
     for id in ["owners", "gone"] {
         std::fs::create_dir_all(root.join(id)).unwrap();
-        std::fs::File::open(root.join(id)).unwrap().set_times(old).unwrap();
+        folder_changed(&root.join(id), old);
     }
     prune_dsh_files(&root, &home.to_string_lossy());
     assert!(!root.join("gone").exists() && saved() == 4, "after pruning: {} files", saved());
@@ -979,6 +976,20 @@ async fn dsh_native() {
     assert!(native.native(&once).await.unwrap().is_none(), "a one-off turn");
 }
 
+/// Says the folder at p was last changed at at.
+fn folder_changed(p: &Path, at: SystemTime) {
+    let mut o = std::fs::File::options();
+    #[cfg(unix)]
+    o.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        use windows_sys::Win32::Storage::FileSystem::{FILE_FLAG_BACKUP_SEMANTICS, FILE_WRITE_ATTRIBUTES};
+        o.access_mode(FILE_WRITE_ATTRIBUTES).custom_flags(FILE_FLAG_BACKUP_SEMANTICS);
+    }
+    o.open(p).unwrap().set_modified(at).unwrap();
+}
+
 /// `putDSHPlugin`: the plugin at version in DSH Desktop's profile, as its
 /// package manager puts it there, at at.
 fn put_dsh_plugin(home: &Path, version: &str, at: SystemTime) {
@@ -989,7 +1000,7 @@ fn put_dsh_plugin(home: &Path, version: &str, at: SystemTime) {
     std::fs::write(dir.join("package.json"), format!(r#"{{"name":"@aide/dsh-bridge","version":"{version}"}}"#))
         .unwrap();
     for d in [&dir, &scope] {
-        std::fs::File::open(d).unwrap().set_times(std::fs::FileTimes::new().set_modified(at)).unwrap();
+        folder_changed(d, at);
     }
 }
 

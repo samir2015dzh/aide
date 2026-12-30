@@ -15,12 +15,12 @@ gone is never shown as running: it reads **lost · last known running · 7 min
 ago**, and the CLI says the same in fields a program reads (§6).
 
 One table works both out, in three languages checked against the same cases:
-[internal/sessionstate](../internal/sessionstate/sessionstate.go) (the CLI,
+[sessionstate.rs](../rust/crates/aide-cli/src/sessionstate.rs) (the CLI,
 and the core), [packages/core states.ts](../packages/core/src/states.ts) (the
 desktop app), and the Android app's
 [States.kt](../apps/android/app/src/main/java/io/aide/android/model/States.kt);
-the cases are
-[internal/sessionstate/testdata/cases.json](../internal/sessionstate/testdata/cases.json).
+the cases are the `cases.json` that
+[states.test.ts](../packages/core/src/states.test.ts) reads.
 The enums are `SessionState` and `SessionLink` in
 [session.proto](../proto/aide/session/v1/session.proto). Machines never send
 them: whoever shows a session works them out, because the link depends on
@@ -83,7 +83,7 @@ offline.
 | lost | 30 s | `AIDE_LOST_AFTER` | the relay's 20 s plus a reconnect's few: a blip never reads lost |
 | stall | 5 min | `AIDE_STALL_AFTER` | past a model's longest usual think; the machine's own watchdog stops a quiet turn at 15 min |
 
-A value is a Go duration (`90s`, `10m`) or seconds (`90`). The core sends its
+A value is a duration (`90s`, `10m`) or seconds (`90`). The core sends its
 limits to its screens (`GetStatusResponse.state_limits`).
 
 **Recovery.** Once the machine answers again its sessions are read again
@@ -210,7 +210,7 @@ every session whose last turn broke off, in one list, the newest first, with
 why and 继续. It is no state of its own: `packages/core` works it out from
 what the machine says already (`interruptions.ts`; Android's twin
 `model/Interruptions.kt`; both checked against
-`internal/sessionstate/testdata/interruptions.json`):
+the same `interruptions.json`, and so is the machine's first page of a list):
 
 - listed: `failed` or `interrupted` (§2), why from `last_failure.kind`
   (stopped by hand, process exited, quota, network, failed; one an app does

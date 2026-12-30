@@ -1,5 +1,3 @@
-//! claudecontinue_test.go.
-
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::*;

@@ -204,7 +204,7 @@ as failed, saying to open it.
 configuration files (the DSH home's and each profile's `package.json`,
 `cordis.patch.yml` and the like; not sessions or packages) into
 `<DSH home>/aide-bridge/backups/<time>`, and writes the plugin's package
-there (aided carries it: `apps/dsh-bridge/embed.go`). The owner installs
+there (aided carries it: `rust/crates/aide-machine/src/dshbridgeinstall.rs`). The owner installs
 that file in DSH Desktop › Plugins and restarts DSH Desktop.
 `aided dsh-bridge status` says whether the plugin answers, and why not.
 

@@ -1,8 +1,5 @@
-//! M3.7's tests with M1.6's harness (a child of tests_m16, for it):
-//! sessionlist_test.go (TestListPages, TestWatchSessions), what M1.6 left
-//! to the session list (TestUpdatedAtTracksLiveSessions, pinned_test's
-//! first page, TestSessionDraft's watch).
-
+//! The session list with M1.6's harness (a child of tests_m16, for it):
+//! pages, watches, pinned sessions and drafts in it; and projects merged.
 use std::collections::HashSet;
 use std::time::SystemTime;
 
@@ -206,8 +203,6 @@ async fn draft_is_watched() {
         assert!(m.sessions.iter().all(|s| s.draft.is_unset()), "an agent watched the owner's draft: {m:?}");
     }
 }
-
-// ---- projectmerge_test.go, projectmerge298_test.go ----
 
 use aide_identity::pb::__buffa::oneof::admin_command::Command;
 use aide_identity::pb::{AddProject, AdminCommand, AgentDefaults, MergeProjects, Workspace};

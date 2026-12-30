@@ -1,4 +1,4 @@
-//! `internal/flock`: an exclusive, process-lifetime lock on a data
+//! An exclusive, process-lifetime lock on a data
 //! directory, so two daemons never share one; and a lock on a file that
 //! waits for its holder. flock(2) on Unix, LockFileEx on Windows, as Go's.
 

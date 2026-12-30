@@ -1,4 +1,4 @@
-//! The gateway (`gateway.go`): what it is configured with, what it asks of
+//! The gateway: what it is configured with, what it asks of
 //! its relay, its routes, locks and helpers.
 //!
 //! The Rust gateway is a self-hosted relay's: one owner, signed in as
@@ -27,7 +27,7 @@ use crate::store::Store;
 use crate::vault::Vault;
 use crate::web::{self, Req, Resp};
 
-/// Lifetimes and limits (`gateway.go`), in milliseconds where a time.
+/// Lifetimes and limits, in milliseconds where a time.
 pub(crate) const AUTHORIZATION_TTL: i64 = 30 * 60 * 1000;
 /// A code lives 10 minutes (工单 #96).
 pub(crate) const CODE_TTL: i64 = 10 * 60 * 1000;

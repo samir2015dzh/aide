@@ -45,26 +45,24 @@ apps/android/
 │   ├── update/    the app's updates: the release's signed feed, the APK, Android's installer (§6.2)
 │   └── ui/        Compose screens
 ├── app/src/test/  JVM unit tests
-├── scripts/build-core.sh   gomobile bind → build/core/aidecore.aar
+├── scripts/build-core.sh   the Rust core → build/core/aidecore.aar
 ├── scripts/build.sh        the core, the app and its tests → build/Aide-<version>.apk
 └── scripts/feed.mjs        the release's update feed beside the APK, signed (§6.2)
-cmd/aide-mobile/android/  the Go package bound for Android (package aidecore)
+rust/crates/aide-mobile/  the core as the phone apps bind it (libaidecore; android/java: its Java classes)
 ```
 
-- **The same core as the iPhone's.** `cmd/aide-mobile/android` wraps
-  `internal/mobile` (the owner role without a local machine) with
-  gomobile-friendly calls: `Start(dataDir)` (port and token), `Resume`,
-  `Pause`, `NetworkChanged`, `PathChanged`, as the iPhone's C library has
-  them. Nothing in it is Android's alone: the
-  iPhone app keeps building `cmd/aide-mobile` as before, and both share
-  `internal/mobile` (and its log, `mobile.Logger`). gomobile and gobind are
-  `go.mod` tools, so their version is the module's.
+- **The same core as the iPhone's.** `rust/crates/aide-mobile` wraps
+  `aide_owner::mobile` (the owner role without a local machine) in a few
+  calls: `start(dataDir)` (port and token), `resume`, `pause`,
+  `networkChanged`, `pathChanged`. Android reaches them through JNI
+  (`src/jvm.rs`, the class `io.aide.android.aidecore.Aidecore`), the iPhone
+  app through a C interface wrapped in Objective-C (`src/ffi.rs`, `ios/`).
 - **LocalService on loopback.** As on the iPhone: `127.0.0.1` at a random
   port, a bearer token made at each launch. The app speaks Connect with the
   JSON codec over OkHttp (`api/Connect.kt`: unary calls, server streams'
   envelopes); `network_security_config.xml` allows plain HTTP to
   `127.0.0.1` alone. The core's own connections (the relay, the machines)
-  are Go's.
+  are the core's own.
 - **In front and behind.** `ProcessLifecycleOwner`: in front the core runs
   (`Resume`) and the app follows the owner's world through one `Watch` and a
   session's events through `StreamSessionEvents` (follow, drafts); behind,
@@ -217,22 +215,21 @@ message, other assistants, secure cards, sub-agents' progress, settings
 
 ## 6. Building and installing
 
-Needs Go (the module's version), a JDK 17 or later, and the Android SDK with
-`platforms;android-36`, `build-tools;35.0.0` and an NDK:
+Needs Rust with the Android targets, a JDK 17 or later, and the Android SDK
+with `platforms;android-36`, `build-tools;35.0.0` and an NDK:
 
 ```
+rustup target add aarch64-linux-android x86_64-linux-android
 sdkmanager --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-36" "build-tools;35.0.0" "ndk;27.3.13750724"
 ANDROID_HOME=<sdk> apps/android/scripts/build.sh          # → apps/android/build/Aide-0.0.0-dev.apk
 adb install -r apps/android/build/Aide-0.0.0-dev.apk
 ```
 
 `build.sh` runs Gradle (`./gradlew`, its wrapper fetches Gradle 8.14.3),
-whose `preBuild` runs `build-core.sh` (gomobile bind for `android/arm64`
-and `android/amd64`, skipped when nothing in Go changed; `FORCE=1` builds
-again), then `assembleRelease` and the unit tests (`SKIP_TESTS=1` skips them).
-`AIDE_CORE=rust` builds the same `aidecore.aar` from the Rust core instead
-(`rust/crates/aide-mobile`, 工单 #320 O2: cargo with the NDK's clang, the
-same Java names, so the app is unchanged); Go's stays the default.
+whose `preBuild` runs `build-core.sh` (`rust/crates/aide-mobile`, built by
+cargo with the NDK's clang for `arm64-v8a` and `x86_64`, skipped when
+nothing under `rust/` changed; `FORCE=1` builds again), then
+`assembleRelease` and the unit tests (`SKIP_TESTS=1` skips them).
 `VERSION=0.1.2` stamps the version, and the `versionCode` Android compares
 before installing over the app: `major×1 000 000 + minor×1 000 + patch`
 (1 002 003 for 1.2.3; a pre-release such as `1.2.3-rc1` takes its base
@@ -351,7 +348,7 @@ offered.
 - `apps/android/scripts/build.sh` (or `./gradlew :app:testDebugUnitTest`):
   JVM unit tests of the Connect client against a server playing the core
   (unary, streams, errors, what requests carry), the protojson models (as
-  Go's protojson writes them), the world (resets, merges, buckets, who sent
+  the core writes them), the world (resets, merges, buckets, who sent
   a session), transcripts, answers, links, the account's checks (a new
   account and password, plain HTTP, what failures say) and its requests
   (`LogIn`, `Setup`, `GetLogin`, `SetLogin`, `ListDevices`, `RemoveDevice`),
@@ -375,7 +372,8 @@ offered.
   `versionCode` is `versionCodeOf`'s, its key is `release-pubkey.pem`'s, what
   Settings says in both languages). Android's installer itself is tried on a
   phone.
-- `go test ./cmd/aide-mobile/...`: the binding (start).
+- `cargo test -p aide-mobile` in `rust/`: the binding (start), and the Java
+  classes against it on this computer's JVM (skipped without a JDK).
 - `make e2e RUN=TestAndroidCore`: the bound core end to end, driven
   as the app drives it: logs in to the owner's server with the account and
   password (platform `android`) and is among the owner's devices at once;

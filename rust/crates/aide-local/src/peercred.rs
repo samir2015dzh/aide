@@ -1,4 +1,4 @@
-//! Who is at the other end of a Unix socket (Go: internal/peercred): its
+//! Who is at the other end of a Unix socket: its
 //! user, to take only this user's connections, and its process, as a hint
 //! for the person. Linux asks SO_PEERCRED; macOS LOCAL_PEERCRED and
 //! LOCAL_PEERPID. Elsewhere nobody is known, so no connection is taken

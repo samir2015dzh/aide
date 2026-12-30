@@ -6,12 +6,12 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
-// The shared Go core (cmd/aide-mobile/android), built by gomobile before
+// The shared core (rust/crates/aide-mobile), built with cargo before
 // each build as Xcode builds the iPhone's (scripts/build-core.sh skips when
 // nothing changed). -PskipCore builds with the library already there.
 val coreAar = rootProject.file("build/core/aidecore.aar")
 val buildCore by tasks.registering(Exec::class) {
-    description = "Builds the shared Go core with gomobile"
+    description = "Builds the shared core"
     val script = rootProject.file("scripts/build-core.sh").absolutePath
     if (System.getProperty("os.name").lowercase().contains("win")) {
         commandLine("bash", script)

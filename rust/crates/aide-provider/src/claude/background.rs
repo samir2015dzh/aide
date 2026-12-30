@@ -1,4 +1,4 @@
-//! `background.go`: work left running in the background (工单 #276).
+//! Work left running in the background (工单 #276).
 //!
 //! Claude Code runs a background command, a Monitor or a background
 //! subagent on after the turn that started it; when one ends it tells the

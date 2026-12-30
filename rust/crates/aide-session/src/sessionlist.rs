@@ -1,4 +1,4 @@
-//! What the owner needs of `internal/machine`'s `sessionlist.go`: session
+//! What the owner needs of the machine's sessions: session
 //! lists page newest first by (updated_at, session_id) and are kept current
 //! by watches (SessionService.ListSessions and WatchSessions). Pure
 //! helpers, here until the Rust machine (工单 #320 M) takes them.
@@ -105,9 +105,7 @@ mod tests {
     /// idle session they do not list is not there for it.
     #[test]
     fn interruptions_are_unsettled() {
-        let table: serde_json::Value =
-            serde_json::from_str(include_str!("../../../../internal/sessionstate/testdata/interruptions.json"))
-                .unwrap();
+        let table: serde_json::Value = serde_json::from_str(include_str!("../testdata/interruptions.json")).unwrap();
         let cases = table["cases"].as_array().unwrap();
         assert!(!cases.is_empty());
         for c in cases {

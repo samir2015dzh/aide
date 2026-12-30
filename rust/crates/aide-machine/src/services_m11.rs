@@ -1,11 +1,11 @@
 //! The admin commands M1.1's files answer, and what they share with the
-//! services (services.go: `applyAdmin`, `execAdmin`, `projectAgents`,
-//! `projectWorkspace`; control.go: `ApplyLocal`): adding and removing a
+//! services (`applyAdmin`, `execAdmin`, `projectAgents`,
+//! `projectWorkspace`; `ApplyLocal`): adding and removing a
 //! project, setting the workspace roots and an agent's defaults, which the
 //! configuration file and the defaults apply, and (M1.5) an agent's
 //! kickoff pack.
 //!
-//! M1.5 ports the other commands with the rest of services.go: it moves
+//! M1.5 ports the other commands with the other services: it moves
 //! these into its services file, `exec_admin`'s other arms included, and
 //! M1.3 the control socket's `ApplyLocal` caller.
 

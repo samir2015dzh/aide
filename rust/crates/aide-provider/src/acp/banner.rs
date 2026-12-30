@@ -1,4 +1,4 @@
-//! `banner.go`: streamed failure banners (工单 #182): some ACP agents
+//! Streamed failure banners (工单 #182): some ACP agents
 //! (Antigravity's server) say a failure as one ⚠ line of reply and then
 //! end the turn as if it went well. Such a line is held back while it
 //! streams and, if the turn ends on it, the turn fails with its kind

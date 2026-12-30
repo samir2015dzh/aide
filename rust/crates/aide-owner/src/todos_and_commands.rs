@@ -1,4 +1,4 @@
-//! `todos_and_commands.go`: the agents' follow-up todos across the
+//! The agents' follow-up todos across the
 //! machines, the mini assistant (Explain, Translate), and chat commands,
 //! the composer's named prompts, kept on this device (工单 #268).
 

@@ -1,4 +1,4 @@
-// Generated from pkg/mcpgw/descriptions.go: the MCP descriptions of the tools.
+// The MCP descriptions of the tools.
 
 pub(crate) const WAIT_DESCRIPTION: &str = "With wait=true, timeout limits the tool call, not the agent's execution. In MCP, an omitted timeout, \"0s\", or a value above 50s is capped at 50s; \"0s\" does not mean unlimited waiting. Hosted clients should prefer wait=false and poll session_get, or use timeout=\"30s\" (at most 50s). On error.kind=\"wait_timeout\", the turn continues: use session.session_id to poll session_get instead of repeating the action.";
 

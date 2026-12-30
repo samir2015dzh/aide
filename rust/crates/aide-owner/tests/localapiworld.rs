@@ -1,6 +1,6 @@
 //! LocalService over HTTP, as the phone app reaches it, in the phone core
 //! (aide-mobile-core): the token, the diagnostics and what the calls refuse,
-//! answered byte for byte as Go's core (internal/mobile) answered the same
+//! answered byte for byte as Go's core answered the same
 //! with a machine of the owner's (tests/golden/localapi.jsonl). A change made
 //! is seen there at once. What else the core does is TestMobileNetwork's and
 //! TestAndroidCore's (aide-e2e).

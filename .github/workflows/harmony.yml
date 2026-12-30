@@ -1,17 +1,17 @@
 name: harmony
 # The HarmonyOS app's side (工单 #232 P4, route R1: the owner role rewritten in ArkTS, packages/owner-ts): its tests
-# against the Go relay, machines and TLS peer this repository builds, the generated message classes kept current,
+# against the relay, machines and TLS peer this repository builds, the generated message classes kept current,
 # HarmonyOS's own ArkTS checker over it, and the app (apps/harmony) type-checked with the SDK's ArkUI declarations and
-# API kits (the public OpenHarmony SDK, no login: its ets part, cached). Runs when that code, the protos or the Go it
-# speaks with change; run it by hand for anything else.
+# API kits (the public OpenHarmony SDK, no login: its ets part, cached). Runs when that code, the protos or the
+# identity and tunnel code it speaks with change; run it by hand for anything else.
 on:
   pull_request:
     paths:
       - packages/owner-ts/**
       - apps/harmony/**
       - proto/**
-      - pkg/identity/**
-      - pkg/transport/**
+      - rust/crates/aide-identity/**
+      - rust/crates/aide-peer/**
       - .github/workflows/harmony.yml
   workflow_dispatch:
 concurrency:
@@ -25,17 +25,27 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/cache@v4
         with:
-          go-version-file: go.mod
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: rust-harmony-${{ runner.os }}-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: |
+            rust-harmony-${{ runner.os }}-
+            rust-debug-${{ runner.os }}-
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - run: pnpm install --frozen-lockfile --filter @aide/owner-ts
       - name: generated message classes are current
         run: |
-          go run ./packages/owner-ts/tools/protogen
+          npm run --prefix packages/owner-ts generate
           git diff --exit-code -- packages/owner-ts/src/gen packages/owner-ts/test/registry.ts
-      - name: tests (against the Go relay, machines and TLS peer)
+      - name: tests (against the relay, machines and TLS peer)
         working-directory: packages/owner-ts
         run: npm test
   arkts:

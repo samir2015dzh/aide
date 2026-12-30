@@ -1,6 +1,6 @@
 [package]
 name = "aide-update"
-description = "Aide updating itself in Rust (工单 #320 S1; internal/update): signed releases, installing them, going back from one that does not connect"
+description = "Aide updating itself in Rust (工单 #320 S1): signed releases, installing them, going back from one that does not connect"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true

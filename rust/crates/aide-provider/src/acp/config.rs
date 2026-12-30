@@ -1,7 +1,7 @@
 //! What an ACP session says of its configuration (`sessionConfig`): its
 //! config options (model, thought_level, mode) and, from agents that
 //! predate them, its modes and models; and how its models are listed
-//! (`samemodels.go`, with dshnative's `ModelNames`).
+//! (with dshnative's `ModelNames`).
 
 use std::collections::HashMap;
 

@@ -1,4 +1,4 @@
-//! `login.go`: an ACP agent's sign-in, by its own authentication
+//! An ACP agent's sign-in, by its own authentication
 //! handshake alone: no session is created and the model is never prompted.
 //! The server's login instructions go to the terminal; credentials stay
 //! with the agent. Normal sessions never start this flow.
@@ -103,6 +103,7 @@ impl Provider {
             )));
         }
         let mut all = self.probe_env();
+        all.extend(self.agent.env.iter().cloned()); // as its sessions have it
         all.extend(env);
         let proc = Proc::start(&bin, &self.args(&bin, &pre), "", Some(&all))?;
         // The session the models were read from, for its records to go.

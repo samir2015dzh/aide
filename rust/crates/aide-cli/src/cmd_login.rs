@@ -1,4 +1,4 @@
-//! auth login and logout (auth.go, login.go, applogin.go): with the owner's
+//! auth login and logout: with the owner's
 //! account and password, or through the Aide app logged in on this computer
 //! (work order #39, docs/accounts.md §3.1).
 

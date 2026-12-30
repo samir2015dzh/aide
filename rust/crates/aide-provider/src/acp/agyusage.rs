@@ -1,4 +1,4 @@
-//! `agyusage.go`: Antigravity's plan usage (工单 #185), asked of its ACP
+//! Antigravity's plan usage (工单 #185), asked of its ACP
 //! server's own /usage command, which the server answers itself — no model
 //! turn, nothing spent — from its sign-in's quota summary. Aide sends
 //! nothing to Google and reads none of its credentials. Asked when its

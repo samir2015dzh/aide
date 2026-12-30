@@ -442,10 +442,10 @@ message QueryWorkResponse {
 ```
 
 **How it is answered.** aided turns the range into bucket bounds in
-quarters (Go's time zone database, so DST days come out right), then runs
+quarters (the time zone database, so DST days come out right), then runs
 two aggregations in SQLite, each a nested range scan of a clustered key, on
 its copy of the other machines and, the same way, on its own machine's
-tables in process ([workstats](../internal/workstats/workstats.go)):
+tables in process ([workstats.rs](../rust/crates/aide-session/src/workstats.rs)):
 
 ```sql
 WITH b(i, q0, q1) AS (VALUES (0, ?, ?), (1, ?, ?), ...)
@@ -463,7 +463,7 @@ GROUP BY b.i, p.m, p.k;
 ```
 
 and the same with one bound for the range totals. Rows come back per
-(bucket, machine, key); Go maps keys to the asked dimensions through the
+(bucket, machine, key); aided maps keys to the asked dimensions through the
 dictionary and adds rows that fall into the same group (exact, §4).
 
 **Speed.** Thirty days of five busy machines are ~36,000 presence and
@@ -518,7 +518,7 @@ partition by those dimensions.
 | Replica freshness | a turn's end reaches the owner device's counts within 1 s plus one relay round trip | an owner test |
 | Catch-up after a day away | one `PullWork` per machine, ≤ 50 KB | an owner test counting calls and bytes |
 | Following | no pull for a machine that did nothing; ≤ 1 a minute per machine otherwise; none in the background | an owner test with a fake clock |
-| `QueryWork`, 30 days, 5 busy machines | ≤ 20 ms on iPhone (≤ 10 ms on a Mac) | a Go benchmark on a synthetic replica |
+| `QueryWork`, 30 days, 5 busy machines | ≤ 20 ms on iPhone (≤ 10 ms on a Mac) | a benchmark on a synthetic replica |
 | `QueryWork`, 53 weeks by day and agent | ≤ 100 ms on iPhone | the same benchmark |
 | Switching ranges | no network | an owner test: no relay calls |
 | Offline machine | counted up to its last sync, and said so | an owner test |

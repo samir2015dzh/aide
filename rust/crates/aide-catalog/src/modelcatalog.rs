@@ -1,7 +1,7 @@
 //! Open model metadata (context window, output limit, capability tags and
 //! reference USD prices per 1M tokens) from the MIT-licensed open catalogs
 //! models.dev and LiteLLM: loaded from a snapshot built in, a cache on disk,
-//! and synced in the background (Go's internal/modelcatalog). It only
+//! and synced in the background. It only
 //! enriches: local agent discovery decides which models exist, and unknown
 //! or custom models are never made up or fuzzy-matched.
 
@@ -44,8 +44,7 @@ const FETCH_TIMEOUT: Duration = Duration::from_secs(20);
 const MAX_BODY_BYTES: usize = 32 << 20;
 
 /// Generated from both upstream catalogs by [`build_snapshot`]
-/// (examples/model_catalog_gen.rs), never written by hand; a copy of Go's
-/// internal/modelcatalog/snapshot.json, which a test keeps the same.
+/// (examples/model_catalog_gen.rs), never written by hand.
 pub(crate) static EMBEDDED_SNAPSHOT: &[u8] = include_bytes!("../data/model-catalog.json");
 
 /// Normalized metadata for one model id.

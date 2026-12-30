@@ -1,4 +1,4 @@
-//! work_test.go: a machine's work counts, and what of them its owner's
+//! A machine's work counts, and what of them its owner's
 //! devices pull.
 
 use std::collections::BTreeMap;

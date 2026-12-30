@@ -1,4 +1,4 @@
-//! `probe.go`: checking an agent: running its CLI and telling why it
+//! Checking an agent: running its CLI and telling why it
 //! could not run.
 
 use std::sync::LazyLock;

@@ -1,4 +1,4 @@
-//! `projectmerge.go`: merging projects (工单 #297) leaves what the owner
+//! Merging projects (工单 #297) leaves what the owner
 //! signed or keeps on the relay naming the old ids: an agent's grant lists
 //! the project it may use, and a contact or Saved Agent says which project
 //! its sessions start in. The machine starts a session asked for in a
@@ -9,7 +9,7 @@
 //! contacts were not looked at yet (one made on another device, or one
 //! this device could not finish).
 //!
-//! With `FolderIsProject` (internal/machine/projectmerge.go), how the owner
+//! With `FolderIsProject`, how the owner
 //! reads the project a folder already was from what AddProject answered.
 
 use std::collections::{HashMap, HashSet};

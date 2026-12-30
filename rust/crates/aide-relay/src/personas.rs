@@ -1,4 +1,4 @@
-//! `personas.go`: the owner's contacts (docs/personas.md), kept for its
+//! The owner's contacts (docs/personas.md), kept for its
 //! trusted devices. The relay always has its SQLite store, so the calls
 //! never answer "this relay keeps no contacts".
 

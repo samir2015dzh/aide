@@ -1,4 +1,4 @@
-//! `newsoutbox.go`: the news outbox (工单 #273). A session's news is kept
+//! The news outbox (工单 #273). A session's news is kept
 //! in the machine's store from when it is written until the post office
 //! has it, so a receipt written while the machine is offline, or the post
 //! office can't be reached, goes out once it can, after a restart too. The

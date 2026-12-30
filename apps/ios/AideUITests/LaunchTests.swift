@@ -1,6 +1,6 @@
 import XCTest
 
-/// The app as people start it (工单 #232 P2, AGENTS.md: end to end): the Go core starts in the app's process on the
+/// The app as people start it (工单 #232 P2, AGENTS.md: end to end): the core starts in the app's process on the
 /// simulator, the page reaches it on 127.0.0.1 and follows Watch, and a phone that is not logged in shows the login
 /// page, whose button waits for the server, account and password.
 final class LaunchTests: XCTestCase {

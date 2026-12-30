@@ -1,4 +1,4 @@
-//! pkg/relay/activity_test.go. The MCP gateway's part is not here: this
+//! Activity. The MCP gateway's part is not here: this
 //! relay runs no gateway, so nothing calls `ClientActive` (an agent's call
 //! through it) or `IssueGrant`; an agent whose key a server holds is a grant
 //! with a custodian put in the store, and its calls are its last_seen set

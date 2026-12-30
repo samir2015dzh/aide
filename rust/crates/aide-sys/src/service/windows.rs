@@ -1,4 +1,4 @@
-//! `service_windows.go`: on Windows aided runs from a Task Scheduler task
+//! On Windows aided runs from a Task Scheduler task
 //! of this user's, at logon, so no administrator is needed (docs/windows.md
 //! §4.4). The task runs aidedw.exe, aided's windowless twin (a console
 //! program started at logon would open a console window), with

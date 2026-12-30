@@ -35,7 +35,7 @@ import java.time.Instant
 import java.time.ZoneOffset
 import java.util.Locale
 
-/** 「未完成」 (工单 #306): the cases packages/core (interruptions.test.ts) and the machine's first page (interruptions_test.go) are checked against too. */
+/** 「未完成」 (工单 #306): the cases packages/core (interruptions.test.ts) and the machine's first page (aide-session/src/sessionlist.rs) are checked against too. */
 class InterruptionsTest {
     private val now = Instant.parse("2026-11-19T12:00:00Z")
     private val keep = Locale.getDefault()
@@ -63,7 +63,7 @@ class InterruptionsTest {
     )
 
     @Test fun theSharedCases() {
-        val cases = Json.parseToJsonElement(File("../../../internal/sessionstate/testdata/interruptions.json").readText()).jsonObject["cases"]!!.jsonArray
+        val cases = Json.parseToJsonElement(File("../../../rust/crates/aide-session/testdata/interruptions.json").readText()).jsonObject["cases"]!!.jsonArray
         assertTrue(cases.isNotEmpty())
         for (c in cases.map { it.jsonObject }) {
             val name = c["name"]!!.jsonPrimitive.content

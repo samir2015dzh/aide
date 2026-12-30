@@ -1,7 +1,3 @@
-//! appname_darwin_test.go, run anywhere: the bundles are folders, and the
-//! process is stood in for by its executable's path (macOS's own
-//! kern.procargs2 is read only on a Mac).
-
 use super::*;
 
 fn utf16le(s: &str) -> Vec<u8> {

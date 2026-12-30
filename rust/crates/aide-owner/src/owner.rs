@@ -1,6 +1,6 @@
-//! `owner.go`, the `Owner` type and its data: its configuration, the state
+//! The `Owner` type and its data: its configuration, the state
 //! the other modules share, the keys it keeps in `owner.db`, and opening a
-//! profile (`openProfile`, `load`, `Initialized`). The rest of `owner.go`
+//! profile (`openProfile`, `load`, `Initialized`). The rest
 //! is in `relay`, `machines`, `features`, `projects`, `clients` and
 //! `sessions`.
 
@@ -100,7 +100,7 @@ pub struct Owner {
     /// lock holds the profile's directory for this process.
     pub(crate) lock: Mutex<Option<flock::Lock>>,
     /// rep is this device's copy of the owner's world, which the List
-    /// calls answer from (replica.go).
+    /// calls answer from.
     pub(crate) rep: crate::replica::Replica,
     /// limits: what sessions' states are worked out with
     /// (docs/session-states.md).
@@ -109,9 +109,9 @@ pub struct Owner {
     pub(crate) state: Mutex<State>,
     /// `pendingMu`: pending names (pendingNames).
     pub(crate) pending_mu: tokio::sync::Mutex<()>,
-    /// `cardsMu`: one card sync at a time (cards.go).
+    /// `cardsMu`: one card sync at a time.
     pub(crate) cards_mu: tokio::sync::Mutex<()>,
-    /// The information boundary (boundary.go): `boundaryMu`, one publish
+    /// The information boundary: `boundaryMu`, one publish
     /// at a time, and what it guards.
     pub(crate) boundary: tokio::sync::Mutex<crate::boundary::Boundary>,
     /// `dshMu` and what it guards: each machine's DSH sessions and Claude
@@ -120,7 +120,7 @@ pub struct Owner {
     /// Feature coordination locks (#257/#268).
     pub(crate) bot_dir_mu: tokio::sync::Mutex<()>,
     pub(crate) cmd_mu: tokio::sync::Mutex<()>,
-    /// onErase: set once by the device (profiles.go).
+    /// onErase: set once by the device.
     pub(crate) on_erase: OnceLock<OnErase>,
     /// signHook: set by tests only.
     pub(crate) sign_hook: Mutex<Option<SignHook>>,
@@ -130,8 +130,7 @@ pub struct Owner {
 #[derive(Default)]
 pub(crate) struct State {
     /// repointed: by merge (machine, kept project, merged ids), when its
-    /// grants and contacts may be looked at again (工单 #298,
-    /// projectmerge.go).
+    /// grants and contacts may be looked at again (工单 #298).
     pub repointed: HashMap<String, Instant>,
     pub owner_id: String,
     pub relay_url: String,
@@ -177,8 +176,7 @@ pub(crate) struct State {
     /// runs apart (Go compares the contexts).
     pub run: Option<CancellationToken>,
     pub run_id: u64,
-    /// erasing: the erase this device started, until FinishErase
-    /// (erase.go).
+    /// erasing: the erase this device started, until FinishErase.
     pub erasing: Option<crate::erase::EraseRun>,
     /// erased: what the erase that emptied this profile did, for its first
     /// run to say (kErased).
@@ -224,7 +222,7 @@ pub(crate) const K_SEEN_ONLINE: &str = "seen_online";
 pub(crate) const K_LAST_MACHINES: &str = "last_machines";
 pub(crate) const K_LAST_CLIENTS: &str = "last_clients";
 /// K_MACHINE_DIR: where this profile's machine is, when not in its own
-/// directory (a device's machine from before profiles, profiles.go).
+/// directory (a device's machine from before profiles).
 pub(crate) const K_MACHINE_DIR: &str = "machine_dir";
 /// K_DIRECT_ADDRS: the machines' LAN/IPv6 addresses versions before 工单
 /// #252 kept, to dial them besides the relay. Nothing dials them now; load
@@ -257,7 +255,7 @@ pub(crate) const RETIRED_KEYS: [&str; 6] = [
 const GO_NIL: &str = "<nil>";
 
 impl Owner {
-    /// `openProfile`: opens one profile (profiles.go): cfg.data_dir is its
+    /// `openProfile`: opens one profile: cfg.data_dir is its
     /// directory.
     pub(crate) fn open_profile(cfg: Config) -> Result<Arc<Owner>> {
         let lock = flock::acquire(&cfg.data_dir).map_err(plain)?;

@@ -1,4 +1,4 @@
-//! M4.2's part of the machine's status (machine.go's Status): each agent's
+//! M4.2's part of the machine's status: each agent's
 //! accounts, update check, plan usage and sign-in from Aide; the readings
 //! a status kicks off; what uses quota while nobody watches.
 

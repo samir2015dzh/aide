@@ -1,5 +1,3 @@
-//! roots_test.go.
-
 use std::path::Path;
 
 use aide_identity::pb::__buffa::oneof::admin_command::Command;

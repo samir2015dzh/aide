@@ -1,4 +1,4 @@
-//! agents_test.go: when the coding agents are checked, and what shows of
+//! When the coding agents are checked, and what shows of
 //! them meanwhile.
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};

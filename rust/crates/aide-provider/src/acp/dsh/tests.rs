@@ -1,7 +1,3 @@
-//! dshpresets_test.go, dshproviders_test.go and dshkeys_test.go, and the
-//! DSH sessions of acp_test.go: against Go's fakeacp, and (keys) this test
-//! binary started as DSH.
-
 use std::io::{BufRead, Write};
 
 use aide_proto::aide::session::v1::FailureKind;
@@ -568,8 +564,6 @@ fn dsh_home_from_env() {
     assert_eq!(dsh_home(&["DSH_HOME=/a".into(), "DSH_HOME=/b".into()]), "/b");
     assert_eq!(dsh_home(&["PATH=/bin".into()]), format!("{}/.dsh", crate::acp::home_dir()));
 }
-
-// ---- dshkeys_test.go ----
 
 /// `fakeDSH`: this binary, started as DSH, answers ACP as DSH does around
 /// its credentials store (工单 #172): its first turn fails for DeepSeek's

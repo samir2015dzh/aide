@@ -1,6 +1,6 @@
 //! A DSH session's own: its first turn sent again for a key DSH had not
-//! loaded yet (`dshkeys.go`), its compactions found in its log
-//! (`dshcompact.go`), and the turns DSH Desktop begins in a session it runs
+//! loaded yet, its compactions found in its log,
+//! and the turns DSH Desktop begins in a session it runs
 //! (`hostTurn`, `_aide/turn`).
 
 use std::sync::Arc;

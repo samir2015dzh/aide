@@ -1,4 +1,4 @@
-//! Starting a coding agent's process (Go's `internal/spawn`). On macOS
+//! Starting a coding agent's process. On macOS
 //! aided starts them with posix_spawn(2): a fork from a large daemon gets
 //! slower as the daemon grows, which caps how fast thousands of agents can
 //! be started; and, since the kernel copies the parent's whole descriptor

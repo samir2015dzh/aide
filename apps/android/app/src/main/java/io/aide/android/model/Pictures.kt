@@ -10,7 +10,7 @@ data class ReplyPicture(val alt: String, val path: String, val kept: AttachmentI
     val key: String get() = kept?.sha256?.ifEmpty { null } ?: path
 }
 
-// A Markdown image, ![alt](path "title"), the path maybe in <>: as the machine reads them (internal/machine/shown.go).
+// A Markdown image, ![alt](path "title"), the path maybe in <>: as the machine reads them (aide-machine/src/shown.rs).
 private val image = Regex("""!\[([^\]\n]*)]\(\s*(<[^>\n]+>|[^)\s]+)(?:\s+"[^"\n]*")?\s*\)""")
 
 /** A file on the machine (a path, a file: URL, a Windows drive path), not a web address or inline data. */

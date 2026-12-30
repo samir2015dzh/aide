@@ -1,4 +1,4 @@
-//! `models.go`: Claude Code's models on this machine (工单 #99): it takes
+//! Claude Code's models on this machine (工单 #99): it takes
 //! aliases ("opus", "sonnet", …) and resolves each to a specific model for
 //! the account it is signed in to. It says which, and which model it runs
 //! unless told, to the initialize control request its SDK sends
@@ -204,7 +204,7 @@ struct UsageBody {
 }
 
 /// `usageFrom`: get_usage's answer read (Claude Code 2.1.330,
-/// testdata/claude-2.1.330-get-usage.json). Its rate_limits are the usage
+/// testdata/claude/claude-2.1.330-get-usage.json). Its rate_limits are the usage
 /// endpoint's answer as it came (docs/claude-usage.md §3), with the plan's
 /// rows in limits as /usage's structured twin has them (cliusage.rs), so
 /// it reads into the same windows as the other sources of 工单 #86: the

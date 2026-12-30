@@ -1,4 +1,4 @@
-//! `projectname.go`: a project's default name (工单 #88): its folder's.
+//! A project's default name (工单 #88): its folder's.
 //! The owner's apps make a project's id of its folder's name in lowercase
 //! ASCII (signin.ts projectIdFromFolder), so a folder named in Chinese
 //! ("D:\报表") got a placeholder id, "project" or "project-2", which said
@@ -7,7 +7,7 @@
 //! one still under such a placeholder is named so as the machine opens its
 //! store.
 //!
-//! With the folder helpers of projectmerge.go that adding a project uses
+//! With the folder helpers that adding a project uses
 //! (工单 #297: one folder is one project).
 
 use std::collections::{HashMap, HashSet};
@@ -17,7 +17,7 @@ use crate::Result;
 use crate::services_m11::MAX_PROJECT_NAME;
 use crate::store::{Project, Store};
 
-/// `aideBridgeProject` (dshinstall.go): Aide's own DSH plugin project,
+/// `aideBridgeProject`: Aide's own DSH plugin project,
 /// which is no one's folder.
 pub(crate) const AIDE_BRIDGE_PROJECT: &str = "aide-dsh-bridge";
 
@@ -142,7 +142,7 @@ impl Store {
     }
 }
 
-/// `folderIsProject` (projectmerge.go): opens what adding a folder that is a
+/// `folderIsProject`: opens what adding a folder that is a
 /// project already says; the owner reads the project from it
 /// (FolderIsProject).
 pub(crate) const FOLDER_IS_PROJECT: &str = "the folder is project ";
@@ -155,7 +155,7 @@ pub fn folder_is_project(result: &str) -> Option<String> {
     (!id.is_empty()).then(|| id.to_string())
 }
 
-/// `folderKeeps` (projectmerge.go): each project that is a duplicate, to the
+/// `folderKeeps`: each project that is a duplicate, to the
 /// one kept of its folder: the oldest, by id when added together. Aide's own
 /// DSH plugin project is no one's.
 pub(crate) fn folder_keeps(projects: &[Project]) -> HashMap<String, String> {
@@ -177,7 +177,7 @@ pub(crate) fn folder_keeps(projects: &[Project]) -> HashMap<String, String> {
     out
 }
 
-/// `folderProject` (projectmerge.go): the project kept of path's folder, if
+/// `folderProject`: the project kept of path's folder, if
 /// there is one.
 pub(crate) fn folder_project(projects: &[Project], path: &str) -> Option<Project> {
     let keeps = folder_keeps(projects);
@@ -189,7 +189,7 @@ pub(crate) fn folder_project(projects: &[Project], path: &str) -> Option<Project
         .cloned()
 }
 
-/// `unionAgents` (projectmerge.go): the agents that may work in either of
+/// `unionAgents`: the agents that may work in either of
 /// two projects (none: all, in either).
 pub(crate) fn union_agents(a: &[String], b: &[String]) -> Vec<String> {
     if a.is_empty() || b.is_empty() {

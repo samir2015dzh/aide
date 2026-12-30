@@ -1,8 +1,8 @@
 # Aide for HarmonyOS NEXT
 
-The phone app for HarmonyOS NEXT (工单 #232 P4). Route R1 (裁定记录（六）): no Go core. The owner role is the
+The phone app for HarmonyOS NEXT (工单 #232 P4). Route R1 (裁定记录（六）): no shared core. The owner role is the
 TypeScript one in `packages/owner-ts`, in the ArkTS subset, and runs in the app's own process. The pages call it as the
-Android and iPhone apps call their Go core: the same fifteen LocalService methods, with the same messages.
+Android and iPhone apps call their core (`rust/crates/aide-mobile`): the same fifteen LocalService methods, with the same messages.
 
 ## Layout
 
@@ -34,7 +34,7 @@ page and platform file, and HarmonyOS's ArkTS checker checks them:
 ARKTS_SDK=<sdk>/ets node tools/check.cjs
 ```
 
-CI runs it (`.github/workflows/harmony.yml`), with `packages/owner-ts`'s tests against the Go relay and machines.
+CI runs it (`.github/workflows/harmony.yml`), with `packages/owner-ts`'s tests against the real relay and machines.
 
 ## No background notifications
 

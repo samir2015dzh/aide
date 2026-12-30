@@ -1,6 +1,5 @@
 /bin/
 /dist/
-*.test
 .DS_Store
 scripts/release-signing.key
 /bench-results/
@@ -14,14 +13,10 @@ xcuserdata/
 .env
 .claude/worktrees/
 
-# An agent's chain book (internal/cli/chains.go) belongs in its home, never here.
+# An agent's chain book (rust/crates/aide-cli) belongs in its home, never here.
 /chains.json
-# Programs built at the root by `go build ./cmd/...` (not to be committed).
-/aided
-/aide
-/aide-relay
-
 # The iPhone app: the core and the archive (scripts/build-core.sh, ios.yml), and the project xcodegen makes.
 apps/ios/build/
 apps/ios/Aide.xcodeproj/
 /rust/target/
+__pycache__/

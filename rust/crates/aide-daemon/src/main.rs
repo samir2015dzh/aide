@@ -1,4 +1,4 @@
-//! aided, the Aide daemon, in Rust (工单 #320 M1.7; cmd/aided): it runs an
+//! aided, the Aide daemon, in Rust (工单 #320 M1.7): it runs an
 //! execution machine (the machine role) and, behind the Aide app, the owner
 //! role, with the commands that set them up. The same flags, texts, exit
 //! codes and files as the Go aided.

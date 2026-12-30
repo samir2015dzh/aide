@@ -1,4 +1,4 @@
-//! The open-file limit, raised (Go's `pkg/rlimit`): launchd starts agents
+//! The open-file limit, raised: launchd starts agents
 //! with a soft limit of 256, and every coding-agent session needs several
 //! pipes.
 

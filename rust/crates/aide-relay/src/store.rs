@@ -1,4 +1,4 @@
-//! The relay's SQLite store (`pkg/relay/store.go`): one owner, the same
+//! The relay's SQLite store: one owner, the same
 //! tables, pragmas and migrations, so that either relay opens the other's
 //! data directory. Signed objects are kept as the bytes they came as.
 
@@ -66,7 +66,7 @@ pub struct Store {
 #[cfg(test)]
 pub(crate) type Mid = Box<dyn FnOnce() + Send>;
 
-/// What a test has a store call do (issue239_test.go's `midCall` and
+/// What a test has a store call do (`midCall` and
 /// `failingGrants`): the method is named as it is here ("grants",
 /// "put_grant", "set_root_chain", "push_targets", "persona", "boundary",
 /// "waiting_messages", "waiting_size").

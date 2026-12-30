@@ -1,10 +1,8 @@
-//! What Go keeps in `internal/service`, `internal/resident` and
-//! `internal/memguard`: aided as a per-user background service (a launchd
+//! aided as a per-user background service (a launchd
 //! LaunchAgent, a systemd user unit, a Task Scheduler logon task), what it
 //! costs the computer it stays on while it waits (memory pressure, Windows'
 //! power saving), and each agent's memory limit on Linux (a cgroup v2 group
-//! of its own). `tests/service_texts.rs` checks the service's texts against
-//! Go's.
+//! of its own). `tests/service_texts.rs` checks the service's texts.
 
 pub mod log;
 pub mod memguard;

@@ -1,6 +1,6 @@
 // This device's key (core/crypto.ts DeviceKey, owner.ts KeyStore), made and kept by HUKS, the system keystore:
 // ECDSA P-256 over SHA-256, never exported. Its public half is exported as SPKI DER; it signs in HUKS, with DER
-// signatures, as the Go side has them.
+// signatures, as the other devices have them.
 
 import { BusinessError } from '@kit.BasicServicesKit';
 import { huks } from '@kit.UniversalKeystoreKit';

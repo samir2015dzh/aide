@@ -1,4 +1,4 @@
-//! `sessionlist.go`: session lists page newest first by (updated_at,
+//! Session lists page newest first by (updated_at,
 //! session_id) and are kept current by watches (SessionService.ListSessions
 //! and WatchSessions). The pure helpers are aide-session's.
 
@@ -47,7 +47,7 @@ impl Sessions {
     /// `changed`: the watches are told that session id changed (after it
     /// was stored).
     pub(crate) fn changed(&self, id: &str) {
-        // `s.changes().session(id)`: the machine's change log (feed.go, M3.6).
+        // `s.changes().session(id)`: the machine's change log (M3.6).
         crate::feed::session_changed(self, id);
         let Some(n) = self.machine() else { return };
         let all = n.m3_7.watchers.all.lock().unwrap();

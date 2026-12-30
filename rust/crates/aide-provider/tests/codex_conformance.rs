@@ -1,11 +1,10 @@
-//! The conformance suite (Go's providertest) against the codex provider:
-//! with aide-fakes' scriptcodex, a stand-in Codex that runs the suite's
-//! scripts over the app-server protocol; and, with AIDE_REAL_CLI=1, against
-//! the Codex on PATH, with providertest's codexthreads_test.go. Then
-//! fakecodex, the stand-in the end-to-end tests run
-//! sessions with: its models and configuration, threads named, archived
-//! and resumed, a copy of a thread open elsewhere, the turns' usage, a
-//! failed turn, a compaction, and what a thread starts with.
+//! The conformance suite against the codex provider: with aide-fakes'
+//! scriptcodex, a stand-in Codex that runs the suite's scripts over the
+//! app-server protocol; and, with AIDE_REAL_CLI=1, against the Codex on
+//! PATH. Then fakecodex, the stand-in the end-to-end tests run sessions
+//! with: its models and configuration, threads named, archived and resumed,
+//! a copy of a thread open elsewhere, the turns' usage, a failed turn, a
+//! compaction, and what a thread starts with.
 #![cfg(all(unix, feature = "codex"))]
 
 use std::path::Path;
@@ -131,7 +130,7 @@ async fn start(p: &Provider, spec: StartSpec) -> Run {
     Run { session: st.session, events: st.events }
 }
 
-/// threadName (codexthreads_test.go): a thread's name, as Codex's own app
+/// threadName: a thread's name, as Codex's own app
 /// server tells it, as the Codex apps read it.
 async fn thread_name(bin: &str, r#ref: &str) -> String {
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt};

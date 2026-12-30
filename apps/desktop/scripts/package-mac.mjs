@@ -18,7 +18,7 @@
 // Settings › Privacy & Security) and Squirrel.Mac cannot update it (an update must carry the running app's Developer
 // ID). The owner has no Apple developer account yet (工单 #232 裁定记录（二）), so releases are ad hoc for now.
 //
-// Needs Go and Node, on any system; signing, the DMG and notarizing need macOS (codesign, hdiutil, xcrun), so
+// Needs Rust and Node, on any system; signing, the DMG and notarizing need macOS (codesign, hdiutil, xcrun), so
 // elsewhere only the app (unsigned) and its zip are made.
 //
 // Environment:

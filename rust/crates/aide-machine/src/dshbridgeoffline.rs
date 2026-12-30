@@ -1,4 +1,4 @@
-//! `bridge_offline.go` (Go's dshnative): why the plugin does not answer
+//! Why the plugin does not answer
 //! (工单 #307). Installed and silent is not one state: DSH Desktop may be
 //! closed, or run since before the plugin was put in, or run with a plugin
 //! that does not come up (one too old for that DSH). Restarting DSH Desktop

@@ -1,5 +1,4 @@
-//! acp's tests (Go's acp_test.go, handshake_test.go, autoallow_test.go,
-//! audit_regression_test.go and banner_test.go, for what M2.4 ports), the
+//! acp's tests (for what M2.4 ports), the
 //! sessions against Go's fakeacp, built once into a temporary folder.
 
 use std::path::Path;
@@ -50,6 +49,11 @@ pub(super) struct Recorder {
 }
 
 impl Recorder {
+    /// From now on, denies everything.
+    pub(super) fn deny(&self) {
+        self.deny.store(true, Ordering::SeqCst);
+    }
+
     pub fn gate(&self) -> Gate {
         let r = self.clone();
         Gate::new(move |a| {
@@ -855,7 +859,7 @@ async fn resume_modes() {
 #[tokio::test]
 async fn gate_denies() {
     let f = fixture(&[]);
-    f.rec.deny.store(true, Ordering::SeqCst);
+    f.rec.deny();
     let mut s = f.start("write a.txt nope\nsay after", "", "").await.unwrap();
     let (evs, done) = s.collect().await;
     let calls = of(&evs, EventKind::ToolCall);

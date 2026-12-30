@@ -1,4 +1,4 @@
-//! `restart_and_rooms.go`: restarting a session's engine (工单 #258), the
+//! Restarting a session's engine (工单 #258), the
 //! roundtable rooms' runs (工单 #256), and what CreateRoom makes of the
 //! members asked for: saved agents looked up, a topic's members taken from
 //! its room, and the charter this device signs (工单 #256/#267).

@@ -1,4 +1,4 @@
-//! `control.go`: the control socket, where `aided project …`, `aided roots
+//! The control socket, where `aided project …`, `aided roots
 //! …` and `aided config …` change a running machine's projects and
 //! workspace roots. Projects are the machine's own settings: whoever has a
 //! shell as this user can do as much already, so only this user may

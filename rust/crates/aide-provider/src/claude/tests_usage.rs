@@ -1,8 +1,5 @@
 //! claude's usage, token cache, OSCrypt, cache, /usage, get_usage and
-//! models tests (Go's usage_test.go, usage_detail_test.go,
-//! usage_lenient_test.go, audit_regression_test.go, cacheusage_test.go,
-//! cliusage_test.go, getusage_test.go, models_test.go and
-//! models_unix_test.go).
+//! models tests.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -23,7 +20,7 @@ use super::*;
 use crate::{Check, USAGE_FAILED, USAGE_NONE, UsageWindow};
 
 fn testdata(name: &str) -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../internal/provider/claude/testdata").join(name)
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/claude").join(name)
 }
 
 fn s(p: &Path) -> String {

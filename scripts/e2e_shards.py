@@ -10,11 +10,6 @@ every test the program lists ran exactly once, in the shard it was given to.
   e2e_shards.py plan --of 4 tests.txt                      # every shard, with times
   e2e_shards.py ledger --of 4 tests.txt shard1.log ...     # the check, and new times
 
---times names another file of times, for another package split the same way:
-the Windows job runs internal/machine in two halves with
-scripts/machine_windows_times.json (工单 #299), so that each half has its own
-go test timeout instead of the whole package racing one.
-
 Times come from scripts/e2e_shard_times.json: seconds per top-level test, as
 the shards' own logs reported them on the CI runner (Linux).
 The ledger prints a fresh copy of that file; refresh it when the shards drift
@@ -121,7 +116,6 @@ def main():
         p.add_argument("--exclude", action="append", default=[], help="top-level test name to omit from sharding (run by another job)")
         if name == "run-pattern":
             p.add_argument("--shard", type=int, required=True, help="1-based shard")
-        p.add_argument("--times", default=str(TIMES), help="seconds per test (default scripts/e2e_shard_times.json)")
         p.add_argument("tests", help="-list output")
         if name == "ledger":
             p.add_argument("logs", nargs="+", help="each shard's -v log, shard 1 first")
@@ -150,7 +144,7 @@ def main():
         if not tests:
             sys.exit(f"{a.tests}: no tests left after --exclude")
         serial_specs = ()
-        times_path = Path(a.times)
+        times_path = TIMES
         rx = RESULT
         prefix = ""
 

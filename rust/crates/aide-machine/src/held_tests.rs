@@ -1,6 +1,3 @@
-//! held_test.go's TestHeldMessages: why a message is held, the queue, its
-//! release (reaching the session), discard and expiry.
-
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
@@ -163,13 +160,13 @@ fn held_queue_is_gos_json() {
         name: "A&B".into(),
         reason: "new_agent".into(),
         detail: "d".into(),
-        held_at: GoTime(Some(SystemTime::UNIX_EPOCH + Duration::new(1_700_000_000, 5))),
+        held_at: GoTime(Some(SystemTime::UNIX_EPOCH + Duration::new(1_700_000_000, 500))),
         post_office: true,
     };
     let j = String::from_utf8(go_marshal(&vec![h.clone()])).unwrap();
     assert_eq!(
         j,
-        r#"[{"message":"CgF4","client_id":"c_a","name":"A\u0026B","reason":"new_agent","detail":"d","held_at":"2023-11-14T22:13:20.000000005Z","post_office":true}]"#
+        r#"[{"message":"CgF4","client_id":"c_a","name":"A\u0026B","reason":"new_agent","detail":"d","held_at":"2023-11-14T22:13:20.0000005Z","post_office":true}]"#
     );
     let back: Vec<HeldEntry> = serde_json::from_str(&j).unwrap();
     assert_eq!(back, vec![h]);

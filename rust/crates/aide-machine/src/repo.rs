@@ -1,4 +1,4 @@
-//! `repo.go`: a session can start in a GitHub repository instead of a
+//! A session can start in a GitHub repository instead of a
 //! project (StartSessionRequest.repo): the machine clones it into its data
 //! folder with its own git credentials (Aide keeps none), keeps the clone
 //! as a worktree project, and fetches it again for each session started

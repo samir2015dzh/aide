@@ -1,4 +1,4 @@
-//! message hook and message watch (hook.go, docs/agent-messages.md §6.2).
+//! message hook and message watch (docs/agent-messages.md §6.2).
 //! Claude Code and Codex run `aide message hook` as their hooks: each
 //! conversation gets the messages addressed to it, the replies and news of
 //! what it wrote or started, at the start of its turns and when a turn would

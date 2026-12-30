@@ -1,5 +1,4 @@
-//! Desktop apps' own copies of an agent's CLI (`command`, `appScript` in
-//! acp.go) and the version of the app a CLI runs from (`appversion.go`).
+//! Desktop apps' own copies of an agent's CLI, and the version of the app a CLI runs from.
 //!
 //! The version of the desktop app an agent's CLI runs from (工单 #225):
 //! DeepSeek Harness's ACP bridge names a fixed version in initialize's
@@ -205,8 +204,6 @@ fn script_there(script: &str) -> bool {
     }
     false
 }
-
-// ---- appversion.go ----
 
 /// `appVersion`: the version of the Electron app whose resources hold
 /// script: the version its own package.json names, unpacked (resources/app)

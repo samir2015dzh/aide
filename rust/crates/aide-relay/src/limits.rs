@@ -1,5 +1,4 @@
-//! What one connection may make the relay hold (`pkg/relay/limits.go`,
-//! `pkg/transport/limits.go`).
+//! What one connection may make the relay hold.
 
 use std::collections::HashMap;
 use std::sync::Mutex;

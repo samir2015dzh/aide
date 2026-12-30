@@ -1,6 +1,6 @@
-//! `machine.go`'s types: the [`Machine`], its [`Config`] and the state its
+//! The [`Machine`], its [`Config`] and the state its
 //! batches share. M1.1 has the fields its own files use and the slots of
-//! the batches after it; M1.3 the fields of machine.go's own (the key, the
+//! the batches after it; M1.3 the fields of the machine's own (the key, the
 //! data folder's lock, the agents' checks, health, tunnels), with `Open` in
 //! open.rs, `Run` and the link in link.rs.
 
@@ -64,7 +64,7 @@ pub struct Config {
     /// machine's own, in its data folder).
     pub model_catalog: Option<Arc<aide_catalog::modelcatalog::Catalog>>,
     /// `UpdateFailed`: the version this machine updated itself to and went
-    /// back from (internal/update, 工单 #162).
+    /// back from (工单 #162).
     pub update_failed: String,
     /// `Updater`: updates Aide here from the owner's devices
     /// (selfupdate.rs); None where nothing can (tests).
@@ -92,7 +92,7 @@ pub(crate) struct Core {
     pub(crate) machine_cert: Option<Signed>,
     pub(crate) machine_name: String,
     pub(crate) revocations: RevocationList,
-    /// The grants that cover this machine (grants.go).
+    /// The grants that cover this machine.
     pub(crate) grants: Vec<Grant>,
     pub(crate) paused: bool,
     /// What the last check of each coding agent found.
@@ -112,7 +112,7 @@ pub(crate) struct Core {
     /// The highest version of each grant recorded in the store, so only
     /// first sight and upgrades touch the database.
     pub(crate) grant_seen: HashMap<String, u64>,
-    /// What ACP agents' sessions offered (defaults.go), and when (None:
+    /// What ACP agents' sessions offered, and when (None:
     /// kept by an earlier Aide).
     pub(crate) offers: HashMap<String, Offers>,
     pub(crate) offers_at: HashMap<String, Option<SystemTime>>,
@@ -120,7 +120,7 @@ pub(crate) struct Core {
     pub(crate) probe_logged: HashMap<String, Option<SystemTime>>,
     pub(crate) probe_failed: HashMap<String, String>,
 
-    // M1.3 (machine.go, health.go, link.go).
+    // M1.3.
     /// `checking`: the check of the coding agents under way, done once it
     /// says true; `checkingOn`: it is on purpose.
     pub(crate) checking: Option<tokio::sync::watch::Receiver<bool>>,
@@ -176,7 +176,7 @@ pub struct Machine {
     /// M4.2 usage, accounts, logins, agent updates.
     pub(crate) m4_2: m4_2_state::State,
 
-    // M1.3: machine.go's own.
+    // The machine's own.
     /// `key`: the machine's key (keys/machine.key), whose fingerprint is
     /// its id.
     pub(crate) key: SoftwareKey,
@@ -187,14 +187,14 @@ pub struct Machine {
     /// The link's own: the status kick, the stop and the tunnel ids.
     pub(crate) link: crate::link::Link,
 
-    // M1.4: the sessions, and what machine.go keeps for them.
+    // M1.4: the sessions, and what the machine keeps for them.
     /// `sessions`: the session kernel.
     pub(crate) sessions: Arc<crate::sessions::Sessions>,
-    /// `chains`, `lastChain`, `handedTurns` (chains.go).
+    /// `chains`, `lastChain`, `handedTurns`.
     pub(crate) chains: crate::chains::Chains,
-    /// `acks`: the receipts asked after (receiptack.go).
+    /// `acks`: the receipts asked after.
     pub(crate) acks: crate::receiptack::ReceiptAcks,
-    /// `kickoffPacks` (kickoff.go).
+    /// `kickoffPacks`.
     pub(crate) kickoff_packs: crate::kickoff::KickoffPacks,
 
     // M2.6, the machine's side: what the owner says of each agent here

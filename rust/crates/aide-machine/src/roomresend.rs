@@ -1,4 +1,4 @@
-//! `roomresend.go`: the owner's message that did not reach someone (工单
+//! The owner's message that did not reach someone (工单
 //! #233): sent again in its place, to each member as it is now, or, when it
 //! reached nobody, taken back. Before, 重发 posted a copy at the end and
 //! left the failed one where it was, failed for good, with nothing more to
