@@ -142,16 +142,44 @@ fn lines(path: &Path) -> std::io::Result<Vec<Vec<u8>>> {
     Ok(out)
 }
 
+/// The last record of a log's file. What a stop cut short after the last
+/// line is made whole or dropped first: the next record would go on in it,
+/// and the log never verify again.
+fn last_record(path: &Path) -> std::io::Result<Option<AuditRecord>> {
+    let b = std::fs::read(path)?;
+    let end = b.iter().rposition(|c| *c == b'\n').map_or(0, |i| i + 1);
+    let cut_short = AuditRecord::parse(&b[end..]);
+    if end < b.len() {
+        let _ = match &cut_short {
+            Some(_) => std::fs::OpenOptions::new().append(true).open(path).and_then(|mut f| f.write_all(b"\n")),
+            None => cut(path, end as u64),
+        };
+    }
+    Ok(cut_short.or_else(|| b[..end].rsplit(|c| *c == b'\n').find_map(AuditRecord::parse)))
+}
+
+fn cut(path: &Path, len: u64) -> std::io::Result<()> {
+    std::fs::OpenOptions::new().write(true).open(path)?.set_len(len)
+}
+
+/// Adds line to path, open as f and len long: whole, or none of it.
+fn add_line(f: &mut impl Write, path: &Path, len: u64, line: &[u8]) -> std::io::Result<()> {
+    f.write_all(line).inspect_err(|_| {
+        let _ = cut(path, len);
+    })
+}
+
 impl Audit {
     /// `OpenAudit`: the log in dir, going on from its last record.
     pub(crate) fn open(&self, dir: &Path, signer: Option<SoftwareKey>) -> crate::Result<()> {
         aide_base::gofile::mkdir_all(dir, 0o700).map_err(|e| crate::plain(e.to_string()))?;
         let mut a = Inner { dir: Some(dir.to_path_buf()), signer, ..Default::default() };
-        if let Some(last) = files(dir).last() {
-            let ls = lines(last).map_err(|e| crate::plain(e.to_string()))?;
-            if let Some(r) = ls.iter().rev().find_map(|l| AuditRecord::parse(l)) {
+        // A file may hold no record: its first one was never written whole.
+        for path in files(dir).iter().rev() {
+            if let Some(r) = last_record(path).map_err(|e| crate::plain(e.to_string()))? {
                 a.seq = r.seq;
                 a.prev = r.hash;
+                break;
             }
         }
         *self.inner.lock().unwrap() = a;
@@ -188,25 +216,27 @@ impl Audit {
 /// `appendLocked`.
 fn append(a: &mut Inner, mut r: AuditRecord) -> std::io::Result<()> {
     let now = jiff::Timestamp::now();
-    a.seq += 1;
-    r.seq = a.seq;
+    r.seq = a.seq + 1;
     r.ts = now.to_string();
     r.prev = a.prev.clone();
     r.hash = record_hash(&r);
     let mut b = r.json().into_bytes();
     b.push(b'\n');
     let month = now.strftime("%Y-%m").to_string();
+    let path = a.dir.clone().unwrap_or_default().join(format!("{month}.jsonl"));
     if a.f.is_none() || month != a.month {
-        let dir = a.dir.clone().unwrap_or_default();
         let mut o = std::fs::OpenOptions::new();
         o.create(true).append(true);
         #[cfg(unix)]
         std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
-        let f = o.open(dir.join(format!("{month}.jsonl")))?;
+        let f = o.open(&path)?;
         a.f = Some(f);
         a.month = month;
     }
-    a.f.as_mut().expect("opened").write_all(&b)?;
+    let f = a.f.as_mut().expect("opened");
+    let len = f.metadata()?.len();
+    add_line(f, &path, len, &b)?;
+    a.seq = r.seq;
     a.prev = r.hash;
     Ok(())
 }
