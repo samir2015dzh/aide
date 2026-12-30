@@ -179,7 +179,8 @@ async fn a_late_failure_keeps_the_tunnel_that_replaced_its_own() {
     assert_eq!(dials.load(Ordering::SeqCst), 2);
 }
 
-/// Calls to one machine at once make one tunnel.
+/// Calls to one machine at once make one tunnel, each waiting for it no
+/// longer than it was told.
 #[tokio::test]
 async fn calls_at_once_make_one_tunnel() {
     let (c, dials, gate, _) = linked().await;
@@ -188,6 +189,9 @@ async fn calls_at_once_make_one_tunnel() {
     for call in &mut calls {
         assert!(futures_util::poll!(call).is_pending());
     }
+    let hasty = c.machine("m", Duration::from_millis(50));
+    let hasty = tokio::time::timeout(Duration::from_secs(2), hasty).await.expect("waits on");
+    assert!(matches!(hasty, Err(crate::Error::Timeout)));
     gate.send_replace(true);
     let got = futures_util::future::join_all(calls).await;
     assert_eq!(dials.load(Ordering::SeqCst), 1);

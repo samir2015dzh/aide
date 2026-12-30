@@ -476,6 +476,12 @@ mod tests {
         let mut good = sign(&g, &first).unwrap();
         t.verify_grant(&good, now).unwrap();
         assert!(t.verify_grant(&sign(&g, &SoftwareKey::generate()).unwrap(), now).is_err());
+        let hour_ago = nanos_of(now) / 1_000_000_000 - 3600;
+        let expired = MessageField::some(Timestamp { seconds: hour_ago as i64, ..Default::default() });
+        let expired = Grant { expires_at: expired, ..g.clone() };
+        assert!(t.verify_grant(&sign(&expired, &first).unwrap(), now).is_err());
+        let anothers = Grant { client_id: client_id(b"another key"), ..g.clone() };
+        assert!(t.verify_grant(&sign(&anothers, &first).unwrap(), now).is_err());
         *good.body.last_mut().unwrap() ^= 1;
         assert!(t.verify_grant(&good, now).is_err());
     }

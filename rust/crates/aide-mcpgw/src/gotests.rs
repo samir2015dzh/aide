@@ -1094,14 +1094,14 @@ async fn an_end_outlives_its_request() {
         ..Default::default()
     };
     f.g.db.put_doorbell(&d).unwrap();
-    let (release, held) = std::sync::mpsc::channel::<()>();
-    *f.relay.hold_revoke.lock().unwrap() = Some(held);
+    // It waits here, a call on the connection holding its lock.
+    let held = f.g.conn_lock(&conn.id).await;
     let (g, id) = (f.g.clone(), conn.id.clone());
     let asked = tokio::spawn(async move { g.end_connection(&id, STATE_REVOKED, "disconnected by the app").await });
-    eventually("the end to begin", || f.relay.revokes.load(Ordering::SeqCst) == 1).await;
+    eventually("the end to begin", || f.g.mu.lock().unwrap().conn_locks[&conn.id].1 == 2).await;
     asked.abort();
     assert!(asked.await.unwrap_err().is_cancelled());
-    drop(release);
+    drop(held);
     eventually("its inbox and doorbells to go", || {
         f.g.db.get_inbox(&conn.id).unwrap().is_none() && f.g.db.list_doorbells(OWNER, &inbox).unwrap().is_empty()
     })
