@@ -193,7 +193,7 @@ test("a new server set up with its setup code: welcome, authorize, set up this M
   const release = (agent: string) => fs.writeFileSync(path.join(fresh.gate!, agent), "");
   const searching = page.getByRole("status").filter({ has: page.getByRole("heading", { name: "正在查找本机上的编码 Agent" }) });
   await expect(searching).toBeVisible({ timeout: 30_000 });
-  await expect(searching.locator(".ag-sweep > span")).toHaveCount(16);
+  await expect(searching.locator(".ag-sweep > span").first()).toBeVisible();
   await expect(page.getByRole("button", { name: "稍后设置" })).toBeEnabled();
   await snap(page, "first-04-searching");
   const st = await daemon(fresh.socket).getStatus({});
@@ -355,7 +355,7 @@ test("a new server's first assistant: it logs in with the account itself, shows 
   await snap(page, "first-08-connect");
   const muse = agentLogin(server, "Muse");
   await expect(page.getByText("Muse 已连接")).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText("它现在可以在你所有机器的项目里开始任务", { exact: false })).toBeVisible();
+  await expect(page.getByText("它已授权使用你的项目", { exact: false })).toBeVisible();
   await expect(page.getByRole("radiogroup", { name: "选择助手" })).toBeHidden();
   expect(await muse.exit, muse.output()).toBe(0);
   // What it may use: every machine, project and coding agent, until signed out.

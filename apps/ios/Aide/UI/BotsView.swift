@@ -25,6 +25,7 @@ struct BotsView: View {
                     }
                 }
             }
+            .animation(Motion.spring, value: bots.map { "\($0.clientId ?? "") \($0.online ?? false)" })
             .navigationTitle(t("Bots", "Bot"))
             .navigationDestination(for: String.self) { id in
                 DirectChatView(clientId: id, name: bots.first { $0.clientId == id }?.name ?? id,
@@ -54,6 +55,7 @@ struct DirectChatView: View {
     let mailable: Bool
     @State private var room: Room?
     @State private var messages: [RoomMessage] = []
+    @State private var read = false
     @State private var end = FollowEnd()
     @State private var text = ""
     @State private var sendKey = SendKey()
@@ -67,10 +69,14 @@ struct DirectChatView: View {
     var body: some View {
         VStack(spacing: 0) {
             ConversationScroll(end: end, rows: messages) {
-                ForEach(messages) { m in bubble(m).id(m.messageId) }
+                ForEach(messages) { m in bubble(m).id(m.messageId).transition(.rise) }
             }
+            // One that comes in or goes moves; the conversation as it is first read is just there.
+            .animation(read ? Motion.spring : nil, value: messages.map(\.messageId))
+            .onChange(of: messages.isEmpty) { read = !$0 }
             if let failure {
                 Label(failure, systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(Fluent.danger).padding(.horizontal, 16).padding(.top, 6)
+                    .transition(.rise)
             }
             if !mailable {
                 Text(t("\(name) can't take messages yet (its inbox isn't set up).", "\(name) 还收不了消息（它的收件箱还没开通）。"))
@@ -91,8 +97,10 @@ struct DirectChatView: View {
                     .keyboardShortcut(.return, modifiers: .command)
                     .accessibilityLabel(t("Send", "发送"))
             }
+            .animation(Motion.quick, value: light)
             .padding(.horizontal, 12).padding(.vertical, 8).background(.bar)
         }
+        .animation(Motion.spring, value: failure)
         .navigationTitle(name)
         .navigationBarTitleDisplayMode(.inline)
         .task(id: "\(clientId):\(model.active)") {

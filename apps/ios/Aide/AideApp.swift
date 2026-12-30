@@ -13,6 +13,7 @@ struct AideApp: App {
             RootView()
                 .environmentObject(model)
                 .tint(Fluent.accent)
+                .modifier(FollowsMotion())
                 .onAppear { model.start() }
                 .onOpenURL { model.openURL($0) }
         }

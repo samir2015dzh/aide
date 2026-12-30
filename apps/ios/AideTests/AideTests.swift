@@ -325,3 +325,13 @@ final class PadTests: XCTestCase {
         XCTAssertEqual(PadRoot.Section.allCases.map { String($0.key.character) }, ["1", "2", "3", "4", "5"])
     }
 }
+
+/// The Motion switch: on for who never touched it, unless the phone asks for less; the owner's own choice rules.
+final class MotionTests: XCTestCase {
+    func testWhoRules() {
+        XCTAssertTrue(Motion.on(chosen: nil, reduced: false))
+        XCTAssertFalse(Motion.on(chosen: nil, reduced: true))
+        XCTAssertTrue(Motion.on(chosen: true, reduced: true))
+        XCTAssertFalse(Motion.on(chosen: false, reduced: false))
+    }
+}

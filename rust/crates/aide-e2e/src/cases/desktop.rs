@@ -130,8 +130,9 @@ fn world(t: &T, name: &str) -> World {
                 format!("AIDE_ACP_REGISTRY_URL={}", super::antigravityinstall::registry(t, false).0),
             ])
         }
-        // Claude Code listing its models with their efforts (工单 #180 C).
-        "batch180" => vec![models_claude(t)],
+        // Claude Code signed in, listing its models with their efforts (工单
+        // #180 C): one of the test's own, whatever this computer has.
+        "agentsettings" | "batch180" | "batchd" | "batchg" | "link" => vec![models_claude(t)],
         // DSH on this Mac: for its bot page and its settings page (工单 #97),
         // failing its turns (工单 #105), and saying how large its context is,
         // as it does of the owner's own model (工单 #287).

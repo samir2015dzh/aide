@@ -11,3 +11,6 @@ The owner's app for iPhone: SwiftUI, with the same core as the Android app (`rus
 The app is given as an IPA that people sign themselves with their own certificate (工单 #232 裁定记录（二）): no App
 Store, no TestFlight for now. One app for both: on an iPad at regular width it has its own columns (`UI/PadRoot.swift`,
 the handover's design/232-ipad); at compact width (an iPhone, or an iPad in ⅓ Split View or Slide Over) the tabs.
+
+What changes on a page moves there (`UI/Motion.swift`): a view asks for `Motion.spring`, and one switch in Settings,
+the phone's own Reduce Motion until it is touched, turns all of it off around the whole app.

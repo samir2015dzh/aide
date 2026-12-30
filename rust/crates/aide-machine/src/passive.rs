@@ -118,6 +118,18 @@ impl Machine {
         seen
     }
 
+    /// Forgets what a session showed of an agent's sign-in, where its own check now says otherwise.
+    fn outdated_sign_in(&self, key: &str, signed_in: bool) {
+        if self.sign_in_kept(key).is_some_and(|seen| seen.signed_in != signed_in)
+            && let Err(e) = self.st.delete(&format!("{K_AGENT_SIGN_IN}{key}"))
+        {
+            self.warn(
+                "forgetting what a session showed of an agent's sign-in",
+                &[("agent", key.into()), ("err", crate::go_text(&e))],
+            );
+        }
+    }
+
     /// `discover` checks the coding agent name: passively unless
     /// on_purpose, then with what was kept of its models; asking it (once)
     /// when nothing was kept for it, or for another version than it now is.
@@ -150,7 +162,7 @@ impl Machine {
         if info.available && info.models_skipped {
             let k = kept.unwrap_or_default();
             info.models = k.models;
-            (info.own.model, info.own.effort) = (k.own.model, k.own.effort);
+            info.own = k.own;
             info.all_models = k.all_models;
         } else if info.available {
             let k = KeptModels {
@@ -168,6 +180,11 @@ impl Machine {
             info.logged_in = seen.signed_in;
             info.login_unconfirmed = false;
             info.sign_in_seen = Some(seen);
+        }
+        // What the check itself told ends what an earlier session showed otherwise: a later check that cannot tell is
+        // not to bring that back.
+        if info.available && !info.login_unconfirmed && info.sign_in_seen.is_none() {
+            self.outdated_sign_in(&c.key, info.logged_in);
         }
         // One check alone does not decide what shows (工单 #201).
         (self.steadied(name, &c.key, info, on_purpose), c)

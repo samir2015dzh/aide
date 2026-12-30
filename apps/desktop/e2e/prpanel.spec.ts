@@ -113,7 +113,7 @@ test("「让 Agent 开 PR」: the message shown to edit first; sending pushes th
   await section.getByRole("button", { name: "让 Agent 开 PR" }).click();
   const sheet = page.getByRole("dialog", { name: "让 Agent 开拉取请求" });
   const text = sheet.getByRole("textbox", { name: "发给 Agent 的消息" });
-  await expect(text).toHaveValue(new RegExp(`gh pr create --draft --head ${branch} --base main`));
+  await expect(text).toHaveValue(new RegExp(`gh pr create --draft --head '${branch}' --base 'main'`));
   await text.press("Control+End");
   await text.pressSequentially("\n标题用中文。");
   await snap(page, "190-open-pr");

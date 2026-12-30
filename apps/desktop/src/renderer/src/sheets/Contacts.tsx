@@ -57,6 +57,10 @@ export function PersonaSheet({ draft }: { draft: PersonaDraft }) {
   return <ContactForm draft={draft} done={() => (st.set({ sheet: null }), window.dispatchEvent(new Event(personasChanged)))} />;
 }
 
+/** Whether anything the form edits is other in the one than in the other (a kept contact has more, its times among it). */
+const differs = (x: Draft, y: Draft) =>
+  (Object.keys(blankPersona) as (keyof Draft)[]).some((k) => (Array.isArray(x[k]) ? JSON.stringify(x[k]) !== JSON.stringify(y[k]) : x[k] !== y[k]));
+
 /** Adding or changing a contact / Saved Agent recipe. done gets the id saved, or undefined. */
 function ContactForm({ draft, done }: { draft: Draft; done: (saved?: string) => void }) {
   const { t } = useTranslation("sheets");
@@ -65,8 +69,8 @@ function ContactForm({ draft, done }: { draft: Draft; done: (saved?: string) => 
   const st = useStore();
   const [d, setD] = useState<Draft>({ ...blankPersona, ...draft });
   // Cancelled with something changed, it asks first (工单 #291 #3).
-  const [start] = useState(() => JSON.stringify(d));
-  useSheetDirty(JSON.stringify(d) !== start);
+  const [start] = useState(d);
+  useSheetDirty(differs(start, d));
   const close = useCloseSheet();
   const put = (patch: Partial<Draft>) => setD((x) => ({ ...x, ...patch }));
   const act = useAction();
@@ -103,9 +107,7 @@ function ContactForm({ draft, done }: { draft: Draft; done: (saved?: string) => 
   const efforts = a ? (a.models.find((x) => x.id === (d.model || a.defaults?.model || a.own?.model))?.efforts ?? [...new Set(a.models.flatMap((x) => x.efforts))]) : [];
   const next: Draft = { ...d, machineId: mid, agent, projectId: project };
   // Saving is for a change, any one (only its name too); a new contact is one.
-  const sameVal = (x: unknown, y: unknown) => (Array.isArray(x) && Array.isArray(y) ? JSON.stringify(x) === JSON.stringify(y) : x === y);
-  const baseDraft: Draft = { ...blankPersona, ...draft };
-  const changed = !editing || (Object.keys(blankPersona) as (keyof Draft)[]).some((k) => !sameVal(baseDraft[k], next[k]));
+  const changed = !editing || differs(start, next);
   const ready = changed && d.name.trim() !== "" && !!mid && agent !== "" && project !== "";
   // Its look (工单 #83): the seed is its bot's, the look kept is the one shown (the seed's until another is picked).
   const seed = `m:${mid}/${agent}`;

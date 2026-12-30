@@ -49,6 +49,7 @@ impl Provider for Lister {
             self.asked.fetch_add(1, Ordering::SeqCst);
             i.models = vec![Model { id: self.model.lock().unwrap().clone(), ..Default::default() }];
             i.all_models = true;
+            i.own.speed = aide_proto::aide::identity::v1::AgentSpeed::AGENT_SPEED_STANDARD.into();
         } else {
             i.models_skipped = true;
         }
@@ -76,7 +77,9 @@ async fn passive_checks() {
     });
     let dir = tempfile::tempdir().unwrap();
     let seen = |n: &Machine| {
-        let ms = found(n, "lister").models;
+        let Info { models: ms, own, .. } = found(n, "lister");
+        // Its own settings are told with its models, and stand as they do.
+        assert_eq!(own.speed.to_i32(), 1, "its own speed");
         (l.asked.load(Ordering::SeqCst), if ms.len() == 1 { ms[0].id.clone() } else { String::new() })
     };
     let n = open(dir.path(), "lister", l.clone());
@@ -194,6 +197,47 @@ async fn bare_sign_out_is_no_evidence() {
         n.close();
         assert_eq!((i.logged_in, i.login_unconfirmed), (logged_in, unconfirmed), "kept {kept:?}");
     }
+}
+
+/// An agent that says it is signed in, or nothing clear.
+struct Vague(AtomicBool);
+
+#[async_trait::async_trait]
+impl Provider for Vague {
+    fn name(&self) -> String {
+        "vague".into()
+    }
+    async fn discover(&self, _: Check) -> Info {
+        let told = self.0.load(Ordering::SeqCst);
+        Info { name: "vague".into(), available: true, logged_in: told, login_unconfirmed: !told, ..Default::default() }
+    }
+    async fn start(&self, _: aide_provider::StartSpec) -> StartResult {
+        panic!("not started in these tests")
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+/// A session failed as not signed in, then the agent itself said it was: the
+/// failure is over, and a later check that cannot tell does not bring it back.
+#[tokio::test]
+async fn signed_in_since_is_not_signed_out_by_an_unclear_check() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = Arc::new(Vague(AtomicBool::new(false)));
+    let n = open(dir.path(), "vague", p.clone());
+    n.session_signed_in("vague", "", false, "Not logged in · Please run /login");
+    check(&n).await;
+    let i = found(&n, "vague");
+    assert!(!i.logged_in && !i.login_unconfirmed, "a session's failure: {i:?}");
+    p.0.store(true, Ordering::SeqCst);
+    check(&n).await;
+    assert!(found(&n, "vague").logged_in);
+    p.0.store(false, Ordering::SeqCst);
+    check(&n).await;
+    let i = found(&n, "vague");
+    assert!(!i.logged_in && i.login_unconfirmed, "an unclear check: {i:?}");
+    n.close();
 }
 
 struct Toggle(AtomicBool);
