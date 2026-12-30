@@ -45,10 +45,10 @@ test("Claude Code: each model in the list is its specific one, the chosen one ru
   await box.fill("hello");
   await box.press("Enter");
   await expect(bot.locator(".composer-state")).toContainText("已开新对话", { timeout: 30_000 });
-  await expect(bot.locator(".conv-head-t")).toBeVisible();
+  await expect(bot.locator(".bot-stream .conv-row.cur:not(.conv-next)")).toBeVisible();
   await runs(bot, "Opus 5.5");
   await snap(page, "batchj-claude-ran");
-  await bot.locator(".conv-head-t").click();
+  await bot.locator(".bot-stream .conv-row.cur .conv-main").click();
   await expect(page.getByRole("log", { name: "对话" })).toContainText("running on claude-opus-5-5", { timeout: 30_000 });
   await page.getByRole("button", { name: "会话设置", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "会话设置" }).getByRole("complementary", { name: "上下文" })).toContainText("Opus 5.5 · claude-opus-5-5");
@@ -107,7 +107,7 @@ test("DSH: a model choice as Claude's, its models as DSH names them here, each o
   await expect(bot.locator(".composer-state")).toContainText("已开新对话：换了模型", { timeout: 30_000 });
   await runs(bot, "magpie · deepseek-v4.1");
   await snap(page, "batchj-dsh-ran");
-  await bot.locator(".conv-head-t").click();
+  await bot.locator(".bot-stream .conv-row.cur .conv-main").click();
   const log = page.getByRole("log", { name: "对话" });
   await expect(log).toContainText("config: magpie/group/deepseek-v4.1", { timeout: 30_000 });
 

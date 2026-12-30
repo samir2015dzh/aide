@@ -451,14 +451,16 @@ test("工单 #135: 状态口径统一（P03/P04/P08/P17/P25/P33）", async () =>
   // P03 + P04 + P33：打开 MacBook Pro 下的 Claude Code 主页
   const macGroup = sidebar.getByRole("group", { name: "MacBook Pro" });
   await macGroup.locator(".bot-row", { hasText: "Claude Code" }).click();
-  const convHead = page.locator(".conv-head");
-  // P03：已完成对话不报「正在聊：」，报「最近对话：」，且状态点为绿点 .sdot.d（非灰点 .sdot.i）
-  await expect(convHead).toContainText("最近对话：");
-  await expect(convHead).not.toContainText("正在聊：");
-  await expect(page.locator(".conv-current-card .sdot.d")).toHaveCount(1);
-  // P33：主页卡片下方写清总计数拆分（已归档另成一组、默认收起，与工单 #66/#67 规则 6 一致，计数说明讲清口径）
-  await expect(page.locator(".conv-count-hint")).toContainText("当前展示 1 条");
-  await expect(page.locator(".conv-count-hint")).toContainText("已归档");
+  const bot = page.locator(".bot-main");
+  const curRow = page.locator(".bot-stream .conv-row.cur");
+  // P03：已完成对话不报「正在聊：」，状态如实，且状态点为绿点 .sdot.d（非灰点 .sdot.i）；整页只有一处标题（2026-12-30 去杂乱）
+  await expect(curRow).toContainText("测试已完成对话");
+  await expect(curRow).not.toContainText("进行中");
+  await expect(bot).not.toContainText("正在聊：");
+  await expect(curRow.locator(".sdot.d")).toHaveCount(1);
+  await expect(bot.getByText("测试已完成对话", { exact: true })).toHaveCount(1);
+  // P33：列表只列没归档的一条；其余（已归档另成一组、默认收起，与工单 #66/#67 规则 6 一致）都在「全部对话」里
+  await expect(page.locator(".bot-stream .conv-row")).toHaveCount(1);
   await snap(page, "desktop-135-bot-completed");
 
   const allBtn = page.locator(".conv-all-btn");
@@ -469,11 +471,13 @@ test("工单 #135: 状态口径统一（P03/P04/P08/P17/P25/P33）", async () =>
   await flyout.getByRole("button", { name: /^已归档 · 1/ }).click();
   await expect(flyout.getByText("已归档历史对话")).toBeVisible();
 
-  // P04：切换到已归档对话，顶条须报「已归档对话：」而非「正在聊：」，且卡片不再挂「当前」徽标
+  // P04：切换到已归档对话，该行须报「已归档」而非「正在聊：」，且不挂「当前」徽标：下一条发到这里会取消归档，输入框上写明
   await flyout.locator(".conv-row", { hasText: "已归档历史对话" }).locator(".conv-main").click();
-  await expect(convHead).toContainText("已归档对话：");
-  await expect(convHead).not.toContainText("正在聊：");
-  await expect(page.locator(".conv-current-card .conv-badge")).toHaveCount(0);
+  await expect(curRow).toContainText("已归档历史对话");
+  await expect(curRow.locator(".conv-t > span").first()).toContainText("已归档");
+  await expect(bot).not.toContainText("正在聊：");
+  await expect(curRow.locator(".conv-badge")).toHaveText("下一条发到这里");
+  await expect(page.locator(".composer-why")).toContainText("取消归档");
   await snap(page, "desktop-135-bot-archived");
 
   // P08：账号与设备页中离线机器显示「工作机器 · 离线」，不再误报「也在执行任务」
@@ -654,19 +658,31 @@ test("UI Polish 批次（#1–#7）：高质感双色链路舞台与原版副官
   await expect(failRow.getByRole("button", { name: "归档" })).toBeVisible();
   await expect(failRow.getByRole("button", { name: "打开" })).toBeVisible();
 
-  // #1：Bot 主页当前对话卡片左对齐 + 3px 品牌竖条 + 末条摘要预览 + 近期对话快切 + 浮层键盘/外部点击关闭
+  // #1：Bot 主页对话列表：当前一条在首位、3px 品牌竖条、末条摘要预览 + 近期对话快切 + 浮层键盘/外部点击关闭
   const buildGroup = page.locator(".side-bots").getByRole("group", { name: "build-server" });
   await buildGroup.locator(".bot-row", { hasText: "Claude Code" }).click();
-  const curCard = page.locator(".conv-current-card");
+  const curCard = page.locator(".bot-stream .conv-row.cur");
   await expect(curCard).toContainText("构建流水线缓存优化");
-  await expect(curCard.locator(".conv-current-excerpt")).toContainText("冷启动缩短 42%");
+  await expect(curCard.locator(".conv-excerpt")).toContainText("冷启动缩短 42%");
   expect(await curCard.evaluate((el) => getComputedStyle(el, "::before").width)).toBe("3px");
-  await expect(page.locator(".conv-recent")).toContainText("排查镜像推送超时");
-  await expect(page.locator(".conv-count-hint")).toContainText("当前展示 3 条");
+  const rowsNow = page.locator(".bot-stream .conv-row");
+  await expect(rowsNow).toHaveCount(3);
+  await expect(rowsNow.nth(1).or(rowsNow.nth(2)).filter({ hasText: "排查镜像推送超时" })).toHaveCount(1);
   await snap(page, "ui-polish-1-bot-page");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await snap(page, "ui-polish-1-bot-page-dark");
+  await page.emulateMedia({ colorScheme: "light" });
 
-  await page.locator(".conv-recent .conv-row", { hasText: "排查镜像推送超时" }).locator(".conv-main").click();
+  const other = page.locator(".bot-stream .conv-row", { hasText: "排查镜像推送超时" });
+  await other.hover();
+  await other.getByRole("button", { name: "更多" }).click();
+  await page.getByRole("menu", { name: "更多" }).getByRole("menuitem", { name: "接着聊这条" }).click();
+  // 换到首位时各行滑到新位置，只动 transform，不重排
+  const moved = await page.locator(".conv-list").evaluate((el) => el.getAnimations({ subtree: true }).filter((a) => !(a instanceof CSSAnimation) && !(a instanceof CSSTransition)).map((a) => Object.keys((a.effect as KeyframeEffect).getKeyframes()[0]).includes("transform")));
+  expect(moved.length).toBeGreaterThan(1);
+  expect(moved.every(Boolean)).toBe(true);
   await expect(curCard).toContainText("排查镜像推送超时");
+  await expect(rowsNow.first()).toContainText("排查镜像推送超时");
 
   const allBtn = page.locator(".conv-all-btn");
   await allBtn.click();

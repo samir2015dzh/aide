@@ -397,7 +397,7 @@ button.shead-line:hover{color:var(--l1)}
 .ro-foot{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px 10px;width:100%;max-width:var(--conversation-width);min-height:44px;margin:8px auto 0;padding:8px 12px;box-sizing:border-box;border-radius:var(--radius-card);background:var(--fill);font-size:var(--text-caption);color:var(--l1);flex:none}
 .ro-foot>.ic{color:var(--l2)}
 html.blurred .ctitle h2,html.blurred .set-top h1,html.blurred .update-title{color:var(--l2)}
-html.blurred :is(.selbar,.conv-current-card::before){background:var(--color-border-strong)}
+html.blurred .selbar,html.blurred .conv-list .conv-row.cur::before{background:var(--color-border-strong)}
 html.blurred .nav-i.sel .ic{color:var(--l2)}
 .cscroll{flex:1;overflow-y:auto;min-height:0}
 /* overview */

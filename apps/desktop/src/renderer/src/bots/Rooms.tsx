@@ -1,17 +1,18 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { agoText, allBots, dateOf, displayTitle, listTime } from "@aide/core";
 import { RoomDeliveryState, RoomMode, RoomRun, type Room, type RoomDelivery, type RoomMessage } from "@aide/proto/machine";
 import { local } from "../api";
-import { PopMenu, StateText, type MenuEntry } from "../components";
-import { Thumb } from "../glide";
+import { PopMenu, StateText, useFocusTrap, useLeaving, type MenuEntry } from "../components";
+import { Thumb, useArrivals } from "../glide";
 import { Icon } from "../icons";
 import { TimeLine } from "../session/Chat";
 import { ToBottomStick, useFollowEnd } from "../session/FollowEnd";
 import type { FollowRow } from "../session/followEndLogic";
 import { Markdown } from "../session/Markdown";
-import { Picker, Segmented } from "../Picker";
+import { Picker } from "../Picker";
 import { newestRead } from "../reads";
 import { errorText, useNow, useStore, type Store } from "../store";
 import { useSendKey } from "../sendKey";
@@ -19,11 +20,12 @@ import { machineName } from "../names";
 import { deliveryWords } from "./Bots";
 import { BotFace } from "./BotFace";
 import { useRoster } from "./roster";
+import { atQuery, namedIn } from "./roomNames";
 import { Composer, useComposerDraft, type ComposerState } from "./Composer";
 
 // Rooms (ROOMS-DESIGN-2026-11-22, G2-b/c): the owner and several bots, kept on a machine of the owner's (the host).
 // In the roster beside the bots, each with its last line and what the owner has not read; a room's page has its
-// members, how it is run (manual: only those the owner names are woken; round table: bots hand on to each other by
+// members, how it is run, on one button with a panel of its ways (manual: only those the owner names are woken; round table: bots hand on to each other by
 // naming one, up to the round limit, and the owner can stop it), and one timeline: every message with who said it
 // and what became of it, a [FINAL] reply sealed as the room's result, to copy or export.
 
@@ -148,7 +150,7 @@ export function SidebarRooms() {
   const unread = rooms.reduce((n, r) => n + r.unread, 0);
   return (
     <div role="group" aria-label={t("rooms.title")}>
-      <div className="grp-h-row" data-glide={key}>
+      <div className="grp-h-row" data-glide="g:rooms">
         <button className={`grp-h ${open ? "" : "shut"}`} aria-expanded={open} onClick={() => st.set({ collapsed: open ? [...st.collapsed, key] : st.collapsed.filter((c) => c !== key) })}>
           {t("rooms.title")}
           <Icon name="caret" className="sm" />
@@ -160,7 +162,7 @@ export function SidebarRooms() {
       </div>
       {open && rooms.length === 0 && <div className="side-none" data-glide="rooms:none">{t("rooms.none")}</div>}
       {open && rooms.map((r) => (
-        <button key={r.roomId} data-glide={r.roomId} className={`bot-row ${sel === r.roomId ? "sel" : ""}`} aria-current={sel === r.roomId || undefined} onClick={() => st.set({ selection: { kind: "room", machineId: r.hostMachineId, roomId: r.roomId } })}>
+        <button key={r.roomId} data-glide={`room/${r.roomId}`} className={`bot-row ${sel === r.roomId ? "sel" : ""}`} aria-current={sel === r.roomId || undefined} onClick={() => st.set({ selection: { kind: "room", machineId: r.hostMachineId, roomId: r.roomId } })}>
           {sel === r.roomId && <Thumb group="side" className="selbar" />}
           <span className="room-faces" aria-hidden="true">
             {r.members.slice(0, 3).map((m) => {
@@ -245,6 +247,8 @@ export function RoomTimeline({ room, msgs, handOn, resend, remove }: { room: Roo
   const nameOf = (key: string) => room.members.find((x) => x.botKey === key)?.name ?? key;
   const byId = useMemo(() => new Map(msgs.map((x) => [x.messageId, x])), [msgs]);
   const end = useRef<HTMLDivElement>(null);
+  const col = useRef<HTMLDivElement>(null);
+  useArrivals(col, msgs.map((m) => m.messageId));
   // The room's own scroller (the timeline is laid in it): at the end it follows what comes in; read above, it stays,
   // and the way back counts the members' messages that came (工单 #241). One the owner sends goes back down with it.
   const scroller = useRef<HTMLElement | null>(null);
@@ -276,10 +280,10 @@ export function RoomTimeline({ room, msgs, handOn, resend, remove }: { room: Roo
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   let prevAt: Date | undefined;
   return (
-    <div className="chat-col">
+    <div className="chat-col" ref={col}>
       {msgs.map((m) => {
         const atDate = dateOf(m.at);
-        if (m.system) return <div key={m.messageId} className="room-sys" role="note">{m.text}</div>;
+        if (m.system) return <div key={m.messageId} data-msg={m.messageId} className="room-sys" role="note">{m.text}</div>;
         const previous = prevAt;
         if (atDate) prevAt = atDate;
         if (m.final) {
@@ -304,7 +308,7 @@ export function RoomTimeline({ room, msgs, handOn, resend, remove }: { room: Roo
         return (
           <Fragment key={m.messageId}>
             <TimeLine at={atDate} previous={previous} />
-            <div className={`chat-msg ${mine ? "mine" : ""} ${failed ? "failed" : ""} ${room.shadow ? "shadow" : ""} ${m.late ? "late" : ""}`}>
+            <div data-msg={m.messageId} className={`chat-msg ${mine ? "mine" : ""} ${failed ? "failed" : ""} ${room.shadow ? "shadow" : ""} ${m.late ? "late" : ""}`}>
               {!mine && (
                 <div className="chat-meta">
                   <span className="chat-who">
@@ -375,6 +379,166 @@ export function RoomTimeline({ room, msgs, handOn, resend, remove }: { room: Roo
   );
 }
 
+type PanelAt = { anchor: HTMLElement; right?: boolean };
+
+/**
+ * A panel under a button of the room's head: it grows out of the button, over the page. Esc, a press outside or the
+ * button again closes it, and the focus goes back to the button. A menu opened in it (a picker's) is part of it.
+ */
+function HeadPanel({ label, at, leaving, onClose, children }: { label: string; at: PanelAt; leaving: boolean; onClose: () => void; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState({ left: -9999, top: 0 });
+  useFocusTrap(box, !leaving);
+  useLayoutEffect(() => {
+    const r = at.anchor.getBoundingClientRect();
+    const w = box.current!.offsetWidth;
+    setPos({ left: Math.max(8, Math.min(at.right ? r.right - w : r.left, innerWidth - 8 - w)), top: r.bottom + 4 });
+  }, [at]);
+  useEffect(() => {
+    if (leaving) return;
+    const outside = (e: MouseEvent) => {
+      const el = e.target as Element;
+      if (!box.current?.contains(el) && !at.anchor.contains(el) && !el.closest("[role=menu]")) onClose();
+    };
+    document.addEventListener("mousedown", outside);
+    window.addEventListener("resize", onClose);
+    return () => {
+      document.removeEventListener("mousedown", outside);
+      window.removeEventListener("resize", onClose);
+    };
+  }, [at, leaving, onClose]);
+  return createPortal(
+    <div
+      ref={box}
+      className={`vmenu room-panel ${leaving ? "leaving" : ""}`}
+      style={{ ...pos, transformOrigin: at.right ? "top right" : "top left" }}
+      role="dialog"
+      aria-label={label}
+      tabIndex={-1}
+      inert={leaving}
+      onKeyDown={(e) => e.key === "Escape" && (e.preventDefault(), e.stopPropagation(), onClose())}
+    >
+      {children}
+    </div>,
+    document.body,
+  );
+}
+
+const WAYS = [
+  { mode: RoomMode.MANUAL, name: "rooms.manual", does: "rooms.does.manual", more: "rooms.manualNote" },
+  { mode: RoomMode.DESIGNATED, name: "rooms.designated", does: "rooms.does.designated", more: "rooms.designatedNote" },
+  { mode: RoomMode.PARALLEL, name: "rooms.parallel", does: "rooms.does.parallel", more: "rooms.parallelNote" },
+  { mode: RoomMode.ROUNDTABLE, name: "rooms.table", does: "rooms.does.table", more: "rooms.tableNote" },
+  { mode: RoomMode.INDEPENDENT, name: "rooms.independent", does: "rooms.does.independent", more: "rooms.independentNote" },
+  { mode: RoomMode.LIGHT, name: "rooms.light", does: "rooms.does.light", more: "rooms.lightHint" },
+] as const;
+
+/** The ways a room can run, each with what it does; ↑ ↓ move, Return or Space picks (each pick is saved to the room). */
+function RoomWays({ mode, pick }: { mode: RoomMode; pick: (m: RoomMode) => void }) {
+  const { t } = useTranslation("common");
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    const all = [...e.currentTarget.querySelectorAll<HTMLElement>("[role=radio]")];
+    const i = all.indexOf(document.activeElement as HTMLElement);
+    const go = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: all.length - 1 }[e.key];
+    if (go === undefined) return;
+    e.preventDefault();
+    all[(go + all.length) % all.length].focus();
+  };
+  return (
+    <div role="radiogroup" aria-label={t("rooms.mode")} onKeyDown={onKeyDown}>
+      {WAYS.map((w) => (
+        <button key={w.mode} type="button" className="room-way" role="radio" autoFocus={w.mode === mode} aria-checked={w.mode === mode} tabIndex={w.mode === mode ? 0 : -1} title={t(w.more)} onClick={() => pick(w.mode)}>
+          <span>
+            <b>{t(w.name)}</b>
+            <small>{t(w.does)}</small>
+          </span>
+          {w.mode === mode && <Icon name="check" className="sm" />}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * The room's box. Whom it names is asked for with "@", typed or pressed: the members not named yet in a list over the
+ * box, the keys staying in the words (↑ ↓ choose, Return takes, Esc shuts it). One taken is a chip, pressed to take it back.
+ */
+function RoomBox({ members, mentions, setMentions, value, onChange, ...box }: {
+  members: Room["members"];
+  mentions: string[];
+  setMentions: (keys: string[]) => void;
+} & Pick<Parameters<typeof Composer>[0], "value" | "onChange" | "onSend" | "placeholder" | "state" | "disabled" | "why">) {
+  const { t } = useTranslation("common");
+  const root = useRef<HTMLDivElement>(null);
+  const [asked, setAsked] = useState(false); // the @ button's: the list without an @ in the words
+  const [shut, setShut] = useState(""); // Esc: for the words as they stood
+  const [at, setAt] = useState(0);
+  const query = atQuery(value);
+  const typed = query !== undefined && shut !== value;
+  const inWords = mentions.length > 0 ? [] : namedIn(value, members);
+  const left = members.filter((m) => !mentions.includes(m.botKey) && !inWords.includes(m.botKey));
+  const list = asked ? left : typed ? left.filter((m) => m.name.toLowerCase().startsWith(query.toLowerCase())) : [];
+  const open = useLeaving(list.map((m) => m.botKey).join("\n") || null); // by its words: the same list is the same
+  const chosen = Math.min(at, list.length - 1);
+  useEffect(() => setAt(0), [query, asked]);
+  const words = () => root.current?.querySelector("textarea")?.focus();
+  const take = (key: string) => {
+    setMentions([...mentions, ...inWords, key]);
+    if (!asked && query !== undefined) onChange(value.slice(0, value.length - query.length - 1));
+    setAsked(false);
+    words();
+  };
+  const onKey = (e: ReactKeyboardEvent) => {
+    if (list.length === 0 || !(e.target instanceof HTMLTextAreaElement) || e.nativeEvent.isComposing) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") setAt((chosen + (e.key === "ArrowDown" ? 1 : list.length - 1)) % list.length);
+    else if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") take(list[chosen].botKey);
+    else if (e.key === "Escape") (setAsked(false), setShut(value));
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  return (
+    <div ref={root} className="room-compose" onKeyDownCapture={onKey} onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && (setAsked(false), typed && setShut(value))}>
+      {open.shown && (
+        <div className={`vmenu room-at ${open.leaving ? "leaving" : ""}`} role="listbox" aria-label={t("rooms.mention")} inert={open.leaving}>
+          {members.filter((m) => open.shown!.split("\n").includes(m.botKey)).map((m, i) => (
+            <button key={m.botKey} type="button" role="option" tabIndex={-1} aria-selected={i === chosen} className={`mi ${i === chosen ? "on" : ""}`} onMouseDown={(e) => e.preventDefault()} onClick={() => take(m.botKey)}>
+              @{m.name}
+            </button>
+          ))}
+        </div>
+      )}
+      <Composer
+        {...box}
+        value={value}
+        onChange={(v) => {
+          // A whole name written and a space after it is that one, taken.
+          if (typed && !asked && list.length === 1 && v === `${value} ` && list[0].name.toLowerCase() === query.toLowerCase()) return take(list[0].botKey);
+          setAsked(false);
+          onChange(v);
+        }}
+        ariaLabel={t("rooms.placeholder")}
+        chips={
+          <button type="button" className="composer-round room-at-btn" aria-label={t("rooms.mention")} title={t("rooms.mention")} aria-expanded={list.length > 0} disabled={box.disabled || left.length === 0}
+            onMouseDown={(e) => e.preventDefault()} onClick={() => (setAsked(list.length === 0), setShut(value), words())}>
+            @
+          </button>
+        }
+        mentions={mentions.length > 0 && (
+          <div className="room-mentions" role="group" aria-label={t("rooms.mention")}>
+            {members.filter((m) => mentions.includes(m.botKey)).map((m) => (
+              <button type="button" key={m.botKey} className="chip on" aria-pressed title={t("rooms.unmention", { name: m.name })} onClick={() => (setMentions(mentions.filter((k) => k !== m.botKey)), words())}>
+                @{m.name}
+                <Icon name="x" />
+              </button>
+            ))}
+          </div>
+        )}
+      />
+    </div>
+  );
+}
+
 /** A room's page (selection "room"). */
 export function RoomPage({ machineId, roomId }: { machineId: string; roomId: string }) {
   const st = useStore();
@@ -400,6 +564,13 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
   const [renaming, setRenaming] = useState<string | null>(null);
   // The room's 更多 menu (统一稿 A): renaming, stopping its round table, and deleting it, apart in red.
   const [more, setMore] = useState<{ anchor: HTMLElement; keyboard: boolean } | null>(null);
+  // The panels of the head: how the room runs, and who is in it.
+  const [ways, setWays] = useState<PanelAt | null>(null);
+  const waysAnim = useLeaving(ways);
+  const closeWays = useCallback(() => setWays(null), []);
+  const [who, setWho] = useState<PanelAt | null>(null);
+  const whoAnim = useLeaving(who);
+  const closeWho = useCallback(() => setWho(null), []);
   const ref = { machineId, roomId };
   // Reads overlapping on a slow link: the newest lands, an older one coming back later does not (工单 #297 #34).
   const [reads] = useState(newestRead);
@@ -514,17 +685,19 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
       setCreatingTopic(false);
     }
   };
+  const order = room.speakerOrder.length > 0 ? room.speakerOrder : room.members.map((m) => m.botKey);
   const rotateSpeakerOrder = () => {
-    const cur = room.speakerOrder.length > 0 ? room.speakerOrder : room.members.map((m) => m.botKey);
-    if (cur.length < 2) return;
-    const rotated = [...cur.slice(1), cur[0]];
+    if (order.length < 2) return;
+    const rotated = [...order.slice(1), order[0]];
     void update({ speakerOrder: rotated, setSpeakerOrder: true });
   };
+  // Whom it names: the chips, or while there is none, those its words name (the host reads only what is told it).
+  const called = mentions.length > 0 ? mentions : namedIn(text, room.members);
   const send = async (override?: { text: string; mentions: string[] }, overrideKey?: string) => {
     const body = override?.text ?? text;
     if (shadow || !body.trim() || state.kind === "sending") return;
     setState({ kind: "sending" });
-    const named = override?.mentions ?? mentions;
+    const named = override?.mentions ?? called;
     const idem = override ? (overrideKey ?? crypto.randomUUID()) : sendKey.of(body, named);
     mutVersion.current++;
     try {
@@ -579,9 +752,9 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
     });
   const firstSpeaker = room.speakerOrder[0] || room.members[0]?.botKey;
   const woken =
-    mentions.length > 0
-      ? mentions
-      : parallel || independent
+    called.length > 0
+      ? called
+      : parallel || independent || light
         ? room.members.map((m) => m.botKey)
         : designated && (room.defaultSpeaker || room.members[0]?.botKey)
           ? [room.defaultSpeaker || room.members[0].botKey]
@@ -612,7 +785,21 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
         run: () => local.stopRoom(ref).then((r) => (setRoom(r), read())),
       },
     });
+  const way = room.mode === RoomMode.UNSPECIFIED ? RoomMode.MANUAL : room.mode;
+  const speaker = room.defaultSpeaker || room.members[0]?.botKey || "";
+  const wayText = [t(WAYS.find((w) => w.mode === way)!.name), table ? t("rooms.roundsN", { count: room.maxRounds }) : designated && speaker ? names([speaker]) : ""].filter(Boolean).join(" · ");
+  const pickWay = (mode: RoomMode) => {
+    if (mode !== way) void update(mode === RoomMode.DESIGNATED ? { mode, defaultSpeaker: speaker } : { mode });
+    if (mode !== RoomMode.ROUNDTABLE && mode !== RoomMode.DESIGNATED) closeWays(); // these two have more to choose
+  };
+  const seats = room.members.map((m) => {
+    const b = bots.find((x) => x.key === m.botKey);
+    const mach = m.machineId ? st.machines.find((x) => x.machineId === m.machineId) : undefined;
+    return { m, b, offline: (mach && !mach.online && !mach.local) || (b ? b.state.usable === "no" : false) };
+  });
   const roomMenu: MenuEntry[] = [
+    { id: "newChat", label: t("rooms.newChat"), icon: "plus", run: () => st.set({ sheet: { kind: "newRoom" } }) },
+    { id: "newTopic", label: t("rooms.newTopic"), icon: "bubble", run: () => setAddingTopic(true) },
     { id: "rename", label: t("rooms.renameMenu"), icon: "edit", run: () => setRenaming(room.name) },
     ...(table && room.run === RoomRun.RUNNING ? [{ id: "stop", label: t("rooms.stopTable"), icon: "stop", run: () => void stopRoom() }] : []),
     { id: "hooks", label: t("rooms.hooks"), icon: "link", run: () => st.set({ sheet: { kind: "hooks", machineId, roomId, name: room.name } }) },
@@ -646,35 +833,89 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
                 <h1>{room.name}</h1>
               </>
             )}
-            <span className="bot-pill" data-usable={room.run === RoomRun.RUNNING ? "yes" : ""}>
-              {shadow ? t("rooms.shadowTitle") : roomLine(t, room)}
-            </span>
-          </div>
-          <div className="room-members" role="list" aria-label={t("rooms.members")}>
-            {room.members.map((m) => {
-              const b = bots.find((x) => x.key === m.botKey);
-              const mach = m.machineId ? st.machines.find((x) => x.machineId === m.machineId) : undefined;
-              const offline = (mach && !mach.online && !mach.local) || (b ? b.state.usable === "no" : false);
-              return (
-                <span key={m.botKey} className={`room-member ${offline ? "offline" : ""}`} role="listitem" title={b?.state.line}>
-                  {b ? <BotFace b={b} size={20} /> : <span className="bav" style={{ width: 20, height: 20 }}><span className="bav-in" style={{ background: "var(--color-presence-off)" }} /></span>}
+            {shadow ? <span className="bot-pill">{t("rooms.shadowTitle")}</span>
+              : room.run !== RoomRun.UNSPECIFIED && <span className="bot-pill room-run" role="status" data-usable={room.run === RoomRun.RUNNING ? "yes" : ""}>{roomLine(t, room)}</span>}
+            <button type="button" className={`room-members ${who ? "on" : ""}`} title={t("rooms.members")} aria-haspopup="dialog" aria-expanded={!!who} onClick={(e) => setWho(who ? null : { anchor: e.currentTarget })}>
+              {seats.map(({ m, offline }, i) => (
+                <span key={m.botKey} className="room-member">
+                  {i > 0 && <i aria-hidden="true">·</i>}
                   {m.name}
-                  {offline ? (
-                    <span className="room-ro-tag warn" data-testid="room-member-offline">{t("rooms.memberOffline")}</span>
-                  ) : (
-                    b && <em data-usable={b.state.usable}>{b.state.word}</em>
-                  )}
+                  {offline && <span className="room-ro-tag warn" data-testid="room-member-offline">{t("rooms.memberOffline")}</span>}
                 </span>
-              );
-            })}
+              ))}
+            </button>
+            {whoAnim.shown && (
+              <HeadPanel label={t("rooms.members")} at={whoAnim.shown} leaving={whoAnim.leaving} onClose={closeWho}>
+                <div role="list" aria-label={t("rooms.members")}>
+                  {seats.map(({ m, b, offline }) => {
+                    const words = (
+                      <>
+                        {b ? <BotFace b={b} size={24} /> : <span className="bav" style={{ width: 24, height: 24 }}><span className="bav-in" style={{ background: "var(--color-presence-off)" }} /></span>}
+                        <span>
+                          <b>{m.name}</b>
+                          <small data-usable={b && !offline ? b.state.usable : undefined}>{[offline ? t("rooms.memberOffline") : b?.state.line.includes(b.state.word) ? "" : b?.state.word, b?.state.line].filter(Boolean).join(" · ")}</small>
+                        </span>
+                      </>
+                    );
+                    return (
+                      <div key={m.botKey} role="listitem">
+                        {b ? <button type="button" className="room-seat" onClick={() => (closeWho(), st.set({ selection: { kind: "bot", key: b.key } }))}>{words}</button> : <div className="room-seat">{words}</div>}
+                      </div>
+                    );
+                  })}
+                </div>
+              </HeadPanel>
+            )}
           </div>
         </div>
         {!shadow && (
           <div className="room-acts">
-            <button className="btn sm" onClick={() => st.set({ sheet: { kind: "newRoom" } })}>
-              <Icon name="plus" className="sm" />
-              {t("rooms.newChat")}
+            {/* What can be done with a run stands here while there is one. */}
+            {room.run === RoomRun.RUNNING && (
+              <>
+                {table && (
+                  <button className="btn sm room-run" disabled={acting !== ""} aria-busy={acting === "pause"} onClick={() => act("pause", () => local.pauseRoom(ref))}>{t(acting === "pause" ? "rooms.pausing" : "rooms.pause")}</button>
+                )}
+                <button className="btn sm room-run" disabled={acting !== ""} onClick={() => void stopRoom()}>{t("rooms.stop")}</button>
+              </>
+            )}
+            {room.run === RoomRun.PAUSED && (
+              <button className="btn sm primary room-run" disabled={acting !== ""} aria-busy={acting === "resume"} onClick={() => act("resume", () => local.resumeRoom(ref))}>{t(acting === "resume" ? "rooms.resuming" : "rooms.resume")}</button>
+            )}
+            {independent && (
+              <button className="btn sm primary room-run" disabled={acting !== ""} aria-busy={acting === "reveal"} onClick={() => act("reveal", () => local.revealIndependentRound(ref))}>{t(acting === "reveal" ? "rooms.revealing" : "rooms.revealBlind")}</button>
+            )}
+            <button className="btn sm room-mode-btn" aria-label={t("rooms.modeIs", { mode: wayText })} title={t("rooms.modeIs", { mode: wayText })} aria-haspopup="dialog" aria-expanded={!!ways} onClick={(e) => setWays(ways ? null : { anchor: e.currentTarget, right: true })}>
+              <span key={wayText}>{wayText}</span>
+              <Icon name="chevD" className="sm" />
             </button>
+            {waysAnim.shown && (
+              <HeadPanel label={t("rooms.mode")} at={waysAnim.shown} leaving={waysAnim.leaving} onClose={closeWays}>
+                <RoomWays mode={way} pick={pickWay} />
+                {designated && room.members.length > 0 && (
+                  <div className="room-way-opts">
+                    <div className="room-way-opt">
+                      <span>{t("rooms.defaultSpeaker")}</span>
+                      <Picker size="sm" label={t("rooms.defaultSpeaker")} value={speaker} onChange={(v) => update({ defaultSpeaker: v })} options={room.members.map((m) => ({ value: m.botKey, label: m.name }))} />
+                    </div>
+                  </div>
+                )}
+                {table && (
+                  <div className="room-way-opts">
+                    <div className="room-way-opt">
+                      <span>{t("rooms.maxRounds")}</span>
+                      <Picker size="sm" label={t("rooms.maxRounds")} value={room.maxRounds} onChange={(v) => update({ maxRounds: v })} options={Array.from({ length: 20 }, (_, i) => ({ value: i + 1, label: t("rooms.roundsN", { count: i + 1 }) }))} />
+                    </div>
+                    {room.members.length > 1 && (
+                      <div className="room-way-opt">
+                        <span>{t("rooms.speakerOrder")}</span>
+                        <button className="btn sm room-order" aria-label={`${t("rooms.rotateOrder")}: ${names(order)}`} title={t("rooms.rotateOrder")} onClick={rotateSpeakerOrder}><span key={order.join()}>{names(order)}</span></button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </HeadPanel>
+            )}
             <button
               className={`tb ${more ? "on" : ""}`}
               title={t("rooms.more")}
@@ -688,94 +929,35 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
             {more && <PopMenu label={t("rooms.more")} items={roomMenu} anchor={more.anchor} keyboard={more.keyboard} align="right" onClose={() => setMore(null)} />}
           </div>
         )}
-        {/* Second row (工单 #270 §4): how the room runs, and that way's own options. */}
-        {!shadow && (
-          <div className="room-ctl">
-            <Segmented
-              label={t("rooms.mode")}
-              value={room.mode === RoomMode.UNSPECIFIED ? RoomMode.MANUAL : room.mode}
-              onChange={(mode) => update(mode === RoomMode.DESIGNATED ? { mode, defaultSpeaker: room.defaultSpeaker || room.members[0]?.botKey || "" } : { mode })}
-              options={[
-                { value: RoomMode.MANUAL, label: t("rooms.manual") },
-                { value: RoomMode.DESIGNATED, label: t("rooms.designated") },
-                { value: RoomMode.PARALLEL, label: t("rooms.parallel") },
-                { value: RoomMode.ROUNDTABLE, label: t("rooms.table") },
-                { value: RoomMode.INDEPENDENT, label: t("rooms.independent") },
-                { value: RoomMode.LIGHT, label: t("rooms.light") },
-              ]}
-            />
-            {designated && room.members.length > 0 && (
-              <Picker
-                size="sm"
-                label={t("rooms.defaultSpeaker")}
-                value={room.defaultSpeaker || room.members[0].botKey}
-                onChange={(v) => update({ defaultSpeaker: v })}
-                options={room.members.map((m) => ({ value: m.botKey, label: m.name }))}
-              />
-            )}
-            {table && (
-              <>
-                <Picker size="sm" label={t("rooms.maxRounds")} value={room.maxRounds} onChange={(v) => update({ maxRounds: v })}
-                  options={Array.from({ length: 20 }, (_, i) => ({ value: i + 1, label: t("rooms.roundsN", { count: i + 1 }) }))} />
-                {room.members.length > 1 && (
-                  <button className="btn sm room-order" title={t("rooms.rotateOrder")} onClick={rotateSpeakerOrder}>
-                    <b>{t("rooms.speakerOrder")}</b> {names(room.speakerOrder.length ? room.speakerOrder : room.members.map((m) => m.botKey))}
-                  </button>
-                )}
-              </>
-            )}
-            {room.run === RoomRun.RUNNING && (
-              <>
-                {table && (
-                  <button className="btn sm" disabled={acting !== ""} aria-busy={acting === "pause"} onClick={() => act("pause", () => local.pauseRoom(ref))}>{t(acting === "pause" ? "rooms.pausing" : "rooms.pause")}</button>
-                )}
-                <button className="btn sm" disabled={acting !== ""} onClick={() => void stopRoom()}>{t("rooms.stop")}</button>
-              </>
-            )}
-            {room.run === RoomRun.PAUSED && (
-              <button className="btn sm primary" disabled={acting !== ""} aria-busy={acting === "resume"} onClick={() => act("resume", () => local.resumeRoom(ref))}>{t(acting === "resume" ? "rooms.resuming" : "rooms.resume")}</button>
-            )}
-            {independent && (
-              <button className="btn sm primary" disabled={acting !== ""} aria-busy={acting === "reveal"} onClick={() => act("reveal", () => local.revealIndependentRound(ref))}>{t(acting === "reveal" ? "rooms.revealing" : "rooms.revealBlind")}</button>
-            )}
-          </div>
-        )}
       </header>
-      {!shadow && (
-        <div className="room-topics-bar" role="tablist" aria-label={t("rooms.topics")}>
-          {topics.map((tp) => {
-            const active = tp.roomId === room.roomId;
-            return (
-              <button
-                key={tp.roomId}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                className={`chip sm ${active ? "on" : ""}`}
-                onClick={() => st.set({ selection: { kind: "room", machineId: tp.hostMachineId, roomId: tp.roomId } })}
-              >
-                {tp.parentRoomId ? (tp.topicTitle || tp.name) : t("rooms.mainTopic")}
-              </button>
-            );
-          })}
-          {addingTopic ? (
-            <form onSubmit={createTopic} style={{ display: "inline-flex", gap: 4, alignItems: "center" }}>
-              <input
-                className="field"
-                style={{ height: 24, width: 150, fontSize: 12 }}
-                autoFocus
-                value={newTopic}
-                onChange={(e) => setNewTopic(e.target.value)}
-                placeholder={t("rooms.topicPlaceholder")}
-              />
+      {/* Its topics once there are two; a new one (更多) is named here. */}
+      {!shadow && (topics.length > 1 || addingTopic) && (
+        <div className="room-topics-bar">
+          {topics.length > 1 && (
+            <div className="room-topics" role="tablist" aria-label={t("rooms.topics")}>
+              {topics.map((tp) => {
+                const active = tp.roomId === room.roomId;
+                return (
+                  <button
+                    key={tp.roomId}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    className={`chip sm ${active ? "on" : ""}`}
+                    onClick={() => st.set({ selection: { kind: "room", machineId: tp.hostMachineId, roomId: tp.roomId } })}
+                  >
+                    {tp.parentRoomId ? (tp.topicTitle || tp.name) : t("rooms.mainTopic")}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {addingTopic && (
+            <form className="room-topic-new" onSubmit={createTopic} onKeyDown={(e) => e.key === "Escape" && (setAddingTopic(false), setNewTopic(""))}>
+              <input className="field" autoFocus value={newTopic} onChange={(e) => setNewTopic(e.target.value)} aria-label={t("rooms.newTopic")} placeholder={t("rooms.topicPlaceholder")} />
               <button type="submit" className="btn sm primary" disabled={!newTopic.trim() || creatingTopic}>{t("rooms.createTopic")}</button>
               <button type="button" className="btn sm" onClick={() => (setAddingTopic(false), setNewTopic(""))}>{t("rooms.cancel")}</button>
             </form>
-          ) : (
-            <button type="button" className="chip sm ghost" onClick={() => setAddingTopic(true)}>
-              <Icon name="plus" className="sm" />
-              {t("rooms.newTopic")}
-            </button>
           )}
         </div>
       )}
@@ -799,26 +981,17 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
             {t("rooms.shadowReadOnly")}
           </div>
         ) : (
-          <Composer
+          <RoomBox
+            members={room.members}
+            mentions={mentions}
+            setMentions={setMentions}
             value={text}
             onChange={(v) => (setText(v), state.kind === "error" && setState({ kind: "idle" }))}
             onSend={() => void send()}
-            placeholder={t("rooms.placeholder")}
+            placeholder={woken.length ? t("rooms.placeholderWakes", { names: names(woken) }) : t("rooms.placeholderAt")}
             state={state}
             disabled={away}
-            why={{ text: woken.length ? t("rooms.wakes", { names: names(woken) }) : t("rooms.wakesNone"), tone: "quiet" }}
-            mentions={
-              <div className="room-mentions" role="group" aria-label={t("rooms.mention")}>
-                {room.members.map((m) => {
-                  const on = mentions.includes(m.botKey);
-                  return (
-                    <button type="button" key={m.botKey} className={`chip ${on ? "on" : ""}`} aria-pressed={on} onClick={() => setMentions(on ? mentions.filter((k) => k !== m.botKey) : [...mentions, m.botKey])}>
-                      @{m.name}
-                    </button>
-                  );
-                })}
-              </div>
-            }
+            why={woken.length ? undefined : { text: t("rooms.wakesNone"), tone: "quiet" }}
           />
         )}
       </main>

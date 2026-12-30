@@ -19,7 +19,7 @@ async function geminiPage(page: Page) {
   return {
     bot,
     box: composer.getByRole("textbox", { name: "给 Gemini CLI 发消息" }),
-    current: bot.locator(".bot-stream .conv-current-card"),
+    current: bot.locator(".bot-stream .conv-row.cur:not(.conv-next)"),
     allBtn: bot.locator(".conv-all-btn"),
     flyout: bot.locator(".conv-flyout"),
   };
@@ -34,9 +34,10 @@ test("an archived conversation is deleted from the archived list, once confirmed
   await box.fill("say 要删的测试对话");
   await box.press("Enter");
   await expect(current).toHaveCount(1, { timeout: 30_000 });
-  await expect(current.locator(".conv-current-top .sdot.d")).toHaveCount(1, { timeout: 60_000 }); // idle: the turn done (queued or starting don't say 进行中 either)
-  const goneTitle = (await current.locator(".conv-current-top b").textContent())!;
-  await current.getByRole("button", { name: "归档" }).click();
+  await expect(current.locator(".sdot.d")).toHaveCount(1, { timeout: 60_000 }); // idle: the turn done (queued or starting don't say 进行中 either)
+  const goneTitle = (await current.locator(".conv-t b").textContent())!;
+  await current.getByRole("button", { name: "更多" }).click();
+  await page.getByRole("menu", { name: "更多" }).getByRole("menuitem", { name: "归档" }).click();
   await expect(bot.locator(".composer-state")).toContainText("已归档", { timeout: 30_000 });
   // Words written to it and never sent: kept on this computer as its draft (工单 #291 #7), until it is deleted.
   await box.fill("没发出去的半句话");
@@ -45,8 +46,8 @@ test("an archived conversation is deleted from the archived list, once confirmed
   await box.fill("say 留着的对话");
   await box.press("Enter");
   await expect(current).not.toContainText(goneTitle, { timeout: 30_000 });
-  await expect(current.locator(".conv-current-top .sdot.d")).toHaveCount(1, { timeout: 60_000 }); // idle: the turn done (queued or starting don't say 进行中 either)
-  const keptTitle = (await current.locator(".conv-current-top b").textContent())!;
+  await expect(current.locator(".sdot.d")).toHaveCount(1, { timeout: 60_000 }); // idle: the turn done (queued or starting don't say 进行中 either)
+  const keptTitle = (await current.locator(".conv-t b").textContent())!;
 
   await allBtn.click();
   await expect(flyout).toBeVisible();

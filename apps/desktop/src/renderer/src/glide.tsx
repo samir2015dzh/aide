@@ -62,7 +62,7 @@ export class Glide extends Component<{ of: RefObject<HTMLElement | null>; order:
     for (const { el, was, at } of now) {
       if (at.top > innerHeight || at.bottom < 0) continue;
       if (!was) {
-        el.animate({ opacity: [0, 1] }, springs());
+        el.animate({ opacity: [0, 1], transform: ["translateY(-4px)", "none"] }, springs());
         continue;
       }
       const [x, y] = [was.left - at.left, was.top - at.top];
@@ -73,6 +73,23 @@ export class Glide extends Component<{ of: RefObject<HTMLElement | null>; order:
   render() {
     return this.props.children;
   }
+}
+
+/**
+ * A conversation's messages: one that comes in rises into its place (each carries its id as data-msg); another
+ * conversation's fade in together, in the place of the ones before.
+ */
+export function useArrivals(box: RefObject<HTMLElement | null>, ids: readonly string[]) {
+  const known = useRef<ReadonlySet<string>>(new Set());
+  useLayoutEffect(() => {
+    const before = known.current;
+    known.current = new Set(ids);
+    const fresh = ids.filter((id) => !before.has(id));
+    if (fresh.length === 0 || !box.current || motionOff()) return;
+    const how = springs();
+    if (fresh.length === ids.length) return void box.current.animate([{ opacity: 0 }, { opacity: 1 }], how);
+    for (const id of fresh) box.current.querySelector(`[data-msg="${CSS.escape(id)}"]`)?.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], how);
+  }, [ids.join()]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /**
