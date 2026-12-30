@@ -279,6 +279,7 @@ mod tests {
     use aide_identity::pb::Grant;
 
     use super::*;
+    #[cfg(unix)]
     use crate::machine::test_machine;
 
     fn agent(exec: bool) -> Principal {

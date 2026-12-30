@@ -361,7 +361,8 @@ mod tests {
         assert_eq!(prepared_package(home), "");
         let p = prepare_bridge(home, SystemTime::now()).unwrap();
         assert!(p.desktop_profile);
-        assert_eq!(p.backed_up, ["config.json", "profiles/desktop/package.json"]);
+        let profile = Path::new("profiles").join("desktop").join("package.json");
+        assert_eq!(p.backed_up, ["config.json", profile.to_str().unwrap()]);
         assert_eq!(prepared_package(home), p.package);
         assert!(!bridge_installed(home), "named in no profile");
     }

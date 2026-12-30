@@ -570,5 +570,5 @@ pub(crate) mod plist {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests;

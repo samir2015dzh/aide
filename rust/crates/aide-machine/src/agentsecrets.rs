@@ -32,10 +32,10 @@ fn dpapi(b: &[u8], seal: bool) -> std::io::Result<Vec<u8>> {
     use windows_sys::Win32::Security::Cryptography::{
         CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData, CryptUnprotectData,
     };
-    let blob = |b: &mut Vec<u8>| CRYPT_INTEGER_BLOB {
-        cbData: b.len() as u32,
-        pbData: if b.is_empty() { std::ptr::null_mut() } else { b.as_mut_ptr() },
-    };
+    if b.is_empty() {
+        return Ok(Vec::new()); // nothing to seal; DPAPI may seal it and then not open it
+    }
+    let blob = |b: &mut Vec<u8>| CRYPT_INTEGER_BLOB { cbData: b.len() as u32, pbData: b.as_mut_ptr() };
     let (mut data, mut entropy) = (b.to_vec(), aide_base::legacy::AGENT_SECRET_ENTROPY.as_bytes().to_vec());
     let (input, ent) = (blob(&mut data), blob(&mut entropy));
     let mut out = CRYPT_INTEGER_BLOB { cbData: 0, pbData: std::ptr::null_mut() };

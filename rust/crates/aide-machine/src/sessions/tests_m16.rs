@@ -246,6 +246,11 @@ pub(crate) async fn wait_for(what: &str, mut ok: impl FnMut() -> bool) {
 }
 
 impl Harness {
+    /// agent's row, as the owner sees it now.
+    pub(super) fn agent_row(&self, agent: &str) -> aide_proto::aide::machine::v1::AgentStatus {
+        self.n.status().agents.into_iter().find(|a| a.name == agent).unwrap_or_default()
+    }
+
     /// `agentRunning`: the session's agent process is still kept.
     fn agent_running(&self, id: &str) -> bool {
         self.s().live(id).unwrap().mu.lock().unwrap().sess.is_some()
@@ -2202,7 +2207,6 @@ mod quota_tests;
 mod settings_tests;
 
 // Coding agents' accounts and their plan usage.
-#[cfg(unix)]
 #[path = "accounts_tests.rs"]
 mod accounts_tests;
 

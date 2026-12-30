@@ -83,6 +83,8 @@
 //!                                   settings.json, written by
 //!                                   `authenticate`, signed in at start
 //!                                   while it names a method
+//! FAKE_ACP_HOME=<folder>            GEMINI_HOME when that is not set, in
+//!                                   place of the user's own ~/.gemini
 //! FAKE_ACP_LOGOUT=1                 advertise ACP's logout (agentCapabilities.
 //!                                   auth.logout) and take it: signed out, and
 //!                                   with FAKE_ACP_AUTH_HOME its method
@@ -302,6 +304,10 @@ fn cold_start() {
 
 fn main() {
     aide_fakes::panics_end_it();
+    if env("GEMINI_HOME").is_empty() && !env("FAKE_ACP_HOME").is_empty() {
+        // SAFETY: no other thread runs yet.
+        unsafe { std::env::set_var("GEMINI_HOME", env("FAKE_ACP_HOME")) };
+    }
     let args: Vec<String> = std::env::args().collect();
     if args.get(1).is_some_and(|a| a == "--version") {
         if on("FAKE_ACP_NO_VERSION_FLAG") {

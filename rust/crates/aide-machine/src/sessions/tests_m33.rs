@@ -665,6 +665,20 @@ fn normalize_origin() {
     assert_eq!(crate::continues::normalize_origin(""), "");
 }
 
+/// Removes a loose object of a repository. Git leaves them read-only,
+/// which on Windows also keeps them from being removed.
+fn remove_object(objects: &Path, oid: &str) {
+    let p = objects.join(&oid[..2]).join(&oid[2..]);
+    #[cfg(windows)]
+    {
+        let mut m = std::fs::metadata(&p).unwrap().permissions();
+        #[allow(clippy::permissions_set_readonly_false)] // Windows' attribute
+        m.set_readonly(false);
+        std::fs::set_permissions(&p, m).unwrap();
+    }
+    std::fs::remove_file(p).unwrap();
+}
+
 /// TestRollbackSnapshotReadErrors (工单 #246): a rollback whose snapshot
 /// cannot be read says which of the things happened — the snapshot is not
 /// in the repository, or it is but its files cannot be read there — never
@@ -685,7 +699,7 @@ async fn rollback_snapshot_read_errors() {
         objects = Path::new(&wt).join(objects).to_string_lossy().into_owned();
     }
     let objects = Path::new(&objects).join("objects");
-    let drop_obj = |oid: &str| std::fs::remove_file(objects.join(&oid[..2]).join(&oid[2..])).unwrap();
+    let drop_obj = |oid: &str| remove_object(&objects, oid);
     let check = |name: &str, r: Result<()>, k: &str| {
         let e = r.expect_err(name);
         assert!(key(&e) == k && e.code == ErrorCode::FailedPrecondition, "{name}: {e:?}, want {k}");
@@ -1318,7 +1332,7 @@ async fn rollback_preview_refused() {
     assert_eq!(e.code, ErrorCode::InvalidArgument, "of the last turn: {e:?}");
     let blob = h.git(&["rev-parse", "HEAD~1:a.txt"]);
     let objects = h.git(&["rev-parse", "--path-format=absolute", "--git-path", "objects"]);
-    std::fs::remove_file(Path::new(&objects).join(&blob[..2]).join(&blob[2..])).unwrap();
+    remove_object(Path::new(&objects), &blob);
     let before = h.files();
     assert_eq!(key(&h.try_preview(1).await.unwrap_err()), "checkpoint_unavailable", "a snapshot that cannot be read");
     assert_eq!(key(&h.back(1, "", false).await.unwrap_err()), "checkpoint_unavailable", "to it");
