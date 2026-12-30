@@ -45,7 +45,7 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 
 struct Inner {
     pid: i32,
-    stdin: tokio::sync::Mutex<Option<Writer>>,
+    stdin: Arc<tokio::sync::Mutex<Option<Writer>>>,
     stdout: Mutex<Option<Reader>>,
     stderr: Arc<Ring>,
     done: DoneSignal,
@@ -176,7 +176,7 @@ impl Proc {
     fn new_inner(pid: i32, stdin: Writer, stdout: Reader, guard: Option<aide_sys::memguard::Group>) -> Arc<Inner> {
         Arc::new(Inner {
             pid,
-            stdin: tokio::sync::Mutex::new(Some(stdin)),
+            stdin: Arc::new(tokio::sync::Mutex::new(Some(stdin))),
             stdout: Mutex::new(Some(stdout)),
             stderr: Arc::new(Ring::new(64 << 10)),
             done: DoneSignal::new(),
@@ -399,15 +399,20 @@ impl Proc {
         self.0.pid
     }
 
-    /// `WriteLine`: writes one line to stdin.
+    /// `WriteLine`: writes one line to stdin. Once begun, a line is written
+    /// whole even if its caller stops waiting: half of one would spoil the
+    /// next, too.
     pub async fn write_line(&self, b: &[u8]) -> Result<(), Error> {
-        let mut g = self.0.stdin.lock().await;
-        let Some(w) = g.as_mut() else { return Err(Error::new("write |1: file already closed")) };
+        let mut g = self.0.stdin.clone().lock_owned().await;
         let mut line = Vec::with_capacity(b.len() + 1);
         line.extend_from_slice(b);
         line.push(b'\n');
-        w.write_all(&line).await.map_err(|e| write_error(&e))?;
-        w.flush().await.map_err(|e| write_error(&e))
+        let wrote = tokio::spawn(async move {
+            let Some(w) = g.as_mut() else { return Err(Error::new("write |1: file already closed")) };
+            w.write_all(&line).await.map_err(|e| write_error(&e))?;
+            w.flush().await.map_err(|e| write_error(&e))
+        });
+        wrote.await.unwrap_or_else(|e| Err(Error::new(e.to_string())))
     }
 
     /// `Lines`: calls f for every stdout line until the end. A line longer

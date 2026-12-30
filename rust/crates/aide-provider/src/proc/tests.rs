@@ -468,6 +468,31 @@ mod unix {
         }
     }
 
+    /// A line whose writer gave up waiting, the agent not reading, reaches
+    /// it whole, and the next one after it.
+    #[tokio::test]
+    async fn a_write_given_up_leaves_no_half_line() {
+        for (name, mode) in modes() {
+            let dir = tempfile::tempdir().unwrap();
+            let p = start_sh(dir.path(), "until [ -e go ]; do sleep 0.05; done; exec cat", mode);
+            let long = vec![b'a'; 1 << 20];
+            let gave_up = tokio::time::timeout(Duration::from_millis(300), p.write_line(&long)).await;
+            assert!(gave_up.is_err(), "{name}: the pipe took it all");
+            let q = p.clone();
+            let next = tokio::spawn(async move { q.write_line(b"next").await });
+            std::fs::write(dir.path().join("go"), "").unwrap();
+            let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+            let q = p.clone();
+            tokio::spawn(async move { q.lines(|l| _ = tx.send((l.len(), l[l.len() - 1]))).await });
+            for want in [(long.len(), b'a'), (4, b't')] {
+                let got = tokio::time::timeout(Duration::from_secs(10), rx.recv()).await;
+                assert_eq!(got, Ok(Some(want)), "{name}");
+            }
+            next.await.unwrap().unwrap();
+            p.stop(Duration::from_secs(5)).await;
+        }
+    }
+
     /// RunCommand through the spawn helpers ends at most the drain grace
     /// after the command exited, when something it started holds its
     /// output open (工单 #239 P-03).
