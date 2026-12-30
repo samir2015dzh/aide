@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
-import { fixture, launch, snap, pick } from "./app";
+import { fixture, launch, openParams, paramPill, snap, pick } from "./app";
 
 // DSH's own sessions, on DSH's bot page (工单 #76) › taking one over (docs/dsh-takeover.md): read only until the owner turns 接管 on
 // for it (asked first, with what it means); then a message goes to DSH through the Aide plugin
@@ -24,53 +24,48 @@ test("taking over a DSH session: off by default, asked, a message through the pl
   await expect(page.locator(".dsh-col .md code")).toHaveText("pnpm install");
   await expect(page.locator(".dsh-col .md strong")).toHaveText("无需额外配置");
   await expect(page.locator(".dsh-msg.user .um .bub").filter({ hasText: "看一下 README" })).toBeVisible();
-  await expect(page.locator(".dsh-dock .composer-box")).toBeVisible();
 
-  // Read only: the switch is off, in the message area, whose box is there but can't be written in
-  // (the owner's ruling, 2026-11-21: the area never disappears, the switch is beside sending).
-  const takeover = page.getByRole("switch", { name: "接管" });
-  await expect(takeover).toHaveAttribute("aria-checked", "false");
+  // Read only: the way to take it over stands in the message box's place (the owner's ruling, 2026-12-30), and beside
+  // the state under the title it says 只读.
+  const over = page.getByRole("button", { name: "接管这个会话" });
+  await expect(over).toBeVisible();
   const box = page.getByRole("textbox", { name: "给 DSH 的消息" });
-  await expect(box).toBeDisabled();
-  await expect(box).toHaveAttribute("placeholder", "开启接管后可向此会话发送消息");
-  await expect(page.locator(".dsh-head").getByRole("switch")).toHaveCount(0);
-  // The context strip under the header says it (统一稿 B): its folder, 只读 until taken over; not running, no run bar.
-  const strip = page.locator(".own-session .ctx-strip");
-  await expect(strip.locator(".ctx-tag")).toHaveText("只读");
-  await expect(page.locator(".own-session .runbar")).toHaveCount(0);
+  await expect(box).toHaveCount(0);
+  const tag = page.locator(".own-session .ctx-tag");
+  await expect(tag).toHaveText("只读");
+  await expect(page.getByRole("region", { name: "这一轮" })).toHaveCount(0);
 
   // Turning it on asks first; Cancel leaves it off.
-  await takeover.click();
+  await over.click();
   const ask = page.getByRole("dialog", { name: "开启接管？" });
   await expect(ask).toContainText("会话正在运行时，可以选插话（进当前这一轮）或排队（等这一轮跑完）");
   await ask.getByRole("button", { name: "取消" }).click();
-  await expect(takeover).toHaveAttribute("aria-checked", "false");
-  await takeover.click();
-  await expect(takeover).toHaveAttribute("aria-checked", "false"); // until confirmed
+  await expect(tag).toHaveText("只读");
+  await over.click();
+  await expect(tag).toHaveText("只读"); // until confirmed
   await snap(page, "dsh-takeover-ask");
   await ask.getByRole("button", { name: "开启接管" }).click();
-  await expect(takeover).toHaveAttribute("aria-checked", "true");
-  await expect(strip.locator(".ctx-tag")).toHaveText("接管中");
+  await expect(tag).toHaveText("接管中");
 
   // The plugin runs: a message goes, and comes back in the conversation marked as from Aide.
   await expect(box).toBeEnabled();
   await expect(page.getByText("DSH Desktop 里还没有 Aide 插件")).toHaveCount(0);
-  // What the session goes on with: DSH's models and permission presets, as the plugin lists them; a model's efforts in
-  // a control of their own (工单 #226), never a model row each.
-  const model = page.getByRole("button", { name: "模型", exact: true });
-  const perm = page.getByRole("button", { name: "权限", exact: true });
-  await expect(model).toBeVisible({ timeout: 30_000 });
-  await expect(model).toHaveClass(/\bchip\b/);
-  await expect(perm).toHaveClass(/\bchip\b/);
-  await model.click();
+  // What the session goes on with, in the box's one pill: DSH's models and permission presets, as the plugin lists
+  // them; a model's efforts in a choice of their own (工单 #226), never a model row each.
+  const dock = page.locator(".dsh-dock");
+  await expect(paramPill(dock)).toBeVisible({ timeout: 30_000 });
+  const panel = await openParams(dock);
   // One row a model (and 保持不变 where the session names none it runs).
-  await expect(page.getByRole("menuitemradio", { name: /^DeepSeek · / })).toHaveCount(2);
-  await expect(page.getByRole("menuitemradio", { name: /· (high|low|高|低)/ })).toHaveCount(0);
-  await page.getByRole("menuitemradio", { name: "DeepSeek · DeepSeek V4" }).click();
-  const effort = page.getByRole("button", { name: "推理强度", exact: true });
-  await expect(effort).toHaveClass(/\bchip\b/);
-  await pick(effort, "高");
-  await pick(perm, /^Auto review/);
+  const models = panel.getByRole("radiogroup", { name: "模型" });
+  await expect(models.getByRole("radio", { name: /^DeepSeek · / })).toHaveCount(2);
+  await expect(models.getByRole("radio", { name: /· (high|low|高|低)/ })).toHaveCount(0);
+  await models.getByRole("radio", { name: "DeepSeek · DeepSeek V4" }).click();
+  // The panel stays for the others.
+  await panel.getByRole("radiogroup", { name: "推理强度" }).getByRole("radio", { name: "高", exact: true }).click();
+  await panel.getByRole("radiogroup", { name: "权限" }).getByRole("radio", { name: /^Auto review/ }).click();
+  await snap(page, "dsh-takeover-panel");
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
   await snap(page, "dsh-takeover-picks");
   // Shift+Enter is a new line; Enter sends, as chat apps do.
   await box.fill("接着把测试");
@@ -126,15 +121,15 @@ test("taking over a DSH session: off by default, asked, a message through the pl
   // to change, send now or take back, and stays when the turn is stopped.
   const busy = fixture.dshLog! + ".busy";
   fs.writeFileSync(busy, "");
-  const runbar = page.locator(".own-session .runbar");
-  await expect(runbar).toHaveText(/^运行中(?!.*排在)/, { timeout: 40_000 });
-  const way = composer.getByRole("radiogroup", { name: "这条消息怎么送" });
-  await expect(way.getByRole("radio", { name: "插话" })).toHaveAttribute("aria-checked", "true");
+  const run = page.getByRole("region", { name: "这一轮" });
+  await expect(run).toBeVisible({ timeout: 40_000 });
+  const way = composer.getByRole("button", { name: "这条消息怎么送" });
+  await expect(way).toHaveText("插话");
   const waits = page.getByTestId("dsh-waiting").locator(".outbox-item");
   await box.fill("先别动数据库");
   await composer.getByRole("button", { name: "插话发送" }).click();
   await expect(waits.filter({ hasText: "先别动数据库" })).toContainText("已插话", { timeout: 30_000 });
-  await way.getByRole("radio", { name: "排队" }).click();
+  await pick(way, /^排队/);
   for (const words of ["跑完发个版", "再写更新说明", "顺手清理分支"]) {
     await box.fill(words);
     await composer.getByRole("button", { name: "排队发送" }).click();
@@ -151,10 +146,10 @@ test("taking over a DSH session: off by default, asked, a message through the pl
   await expect(page.getByText("再写更新说明")).toHaveCount(0);
   await waits.filter({ hasText: "顺手清理分支" }).getByRole("button", { name: "直接发送" }).click();
   await expect(waits.filter({ hasText: "顺手清理分支" })).toContainText("已插话");
-  await runbar.getByRole("button", { name: "打断" }).click();
+  await run.getByRole("button", { name: "打断" }).click();
   // No turn left to go into: those steered in wait too.
   for (const words of ["先别动数据库", "跑完先别发版"]) await expect(waits.filter({ hasText: words })).toContainText("等待中", { timeout: 30_000 });
-  await expect(runbar).toHaveCount(0);
+  await expect(run).toHaveCount(0);
   await snap(page, "dsh-takeover-queue-held");
   await waits.filter({ hasText: "跑完先别发版" }).getByRole("button", { name: "直接发送" }).click();
   for (const words of ["先别动数据库", "顺手清理分支", "跑完先别发版"]) await expect(page.locator(".dsh-msg.user").filter({ hasText: words })).toHaveCount(1, { timeout: 30_000 });
@@ -196,10 +191,12 @@ test("taking over a DSH session: off by default, asked, a message through the pl
   expect(pkg).toBe(record.package);
   await snap(page, "dsh-takeover-install");
 
-  // Off again: read only, the box still there.
-  await takeover.click();
-  await expect(takeover).toHaveAttribute("aria-checked", "false");
-  await expect(box).toBeDisabled();
+  // Off again, from the tag beside its state: read only, the way to take it over back in the box's place.
+  await tag.click();
+  await page.getByRole("menuitem", { name: "停止接管" }).click();
+  await expect(tag).toHaveText("只读");
+  await expect(over).toBeVisible();
+  await expect(box).toHaveCount(0);
 
   // Turns that did not end on their own (工单 #171), in DSH's words: one stopped, one cut short by DSH's process
   // exiting and carried on after it started again; neither is an internal error.

@@ -199,7 +199,7 @@ The renderer uses the generated Connect client (`@connectrpc/connect`), as the c
 
 - Hidden-inset title bar with positioned traffic lights; the sidebar is the design's own inset panel.
 - System font and 13 pt base size on macOS (Inter stays for the web). Default cursor on controls.
-- Native menus and context menus. `nativeTheme` for dark mode; reduced motion respected; window state restored.
+- Native menus and context menus. `nativeTheme` for dark mode; motion on or off by a switch in Settings (`motion.ts`: until it is used, the system's "reduce motion" decides); window state restored.
 - No Liquid Glass: solid surfaces, as in Codex and Claude (the owner's decision).
 - Platform differences live in tokens (`data-platform="mac|win|linux|web"`), not in separate components.
 
@@ -479,6 +479,24 @@ record has the assessment of each):
   escaped as Mermaid's `#lt;`/`#gt;` before it is drawn
   (`prepareDiagram`), in one linear pass; the source view and Copy keep
   the original. The rules against configuration, links and clicks stand.
+
+### 13.8 The message box and a session's page
+
+The owner's ruling (2026-12-30): fewer things at once, none taken away.
+
+- **One pill** (`bots/ParamPill.tsx`) for the model, the effort and the
+  permission or mode; its panel stays while several are changed.
+- **The turn that runs is in the box** (`RunNow`): a light along its edge,
+  the time, 打断; the way a message goes (插话 or 排队) is a word on the
+  send button. Without a message box, a bar of its own.
+- **The header** has the state and project under the title; a click on that
+  line copies the folder. The machine is named only when the session is on
+  another computer, there and in the task list.
+- **What is rarely used** is in ⋯ (在其他机器上继续) or the box's ＋ (chat
+  commands, voice once something is written).
+- **Motion** (`motion.ts`, `<html data-motion>`): one switch in Settings →
+  General. CSS that moves is written as usual, and what stops it stands
+  under `:root[data-motion=off]`; scripts ask `motionOff()`.
 
 ## Appendix: sources
 

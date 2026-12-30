@@ -2,13 +2,14 @@
 .composer{margin-top:10px;display:flex;flex-direction:column;gap:6px;flex:none}
 .composer-why{display:flex;align-items:center;gap:8px;padding:0 12px;font-size:12px;color:var(--orange-t)}
 .composer-why.quiet{color:var(--l2)}
-/* Which way the next message goes while a turn runs (session/SendWay.tsx, 工单 #302). */
-.sendway{display:flex;align-items:center;gap:10px;padding:0 6px}
-.sendway-hint{min-width:0;font-size:12px;color:var(--l2)}
 .composer-box{position:relative;display:flex;flex-direction:column;gap:4px;padding:10px 10px 8px;border-radius:18px;background:var(--surface-composer);-webkit-backdrop-filter:blur(var(--blur-acrylic));backdrop-filter:blur(var(--blur-acrylic));box-shadow:var(--shadow-composer);transition:box-shadow var(--duration-normal) var(--ease-fluent),background-color var(--duration-fast) var(--ease-fluent)}
 .composer-box:focus-within{background:var(--surface-solid-white);box-shadow:var(--shadow-composer-focus)}
 .composer-box.off{opacity:.6}
 .composer-box.over{box-shadow:0 0 0 2px var(--color-fluent-blue),0 0 0 5px var(--color-accent-tint),var(--shadow-card)}
+/* While a turn runs: a light goes along the box's top edge (the owner's ruling, 2026-12-30; it was a bar over the box). */
+.composer-edge{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none;opacity:0;transition:opacity var(--duration-slow) var(--ease-fluent)}
+.composer-edge.on{opacity:1}
+.composer-edge.on::before{content:"";position:absolute;left:0;top:0;width:50%;height:2px;background:linear-gradient(90deg,transparent,var(--color-fluent-blue),transparent);animation:wc-sweep 2.4s var(--ease-in-out) infinite}
 .composer-drop{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-radius:inherit;background:var(--surface-card);color:var(--l1);pointer-events:none}
 .composer-drop span{color:var(--l3);font-size:12px}
 .composer-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 4px 2px}
@@ -17,6 +18,23 @@
 .composer-bar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 4px;padding-top:2px}
 .composer-gap{flex:1 1 8px}
 .composer-acts{display:inline-flex;align-items:center;gap:4px;margin-left:auto;flex:none}
+.composer-run{display:inline-flex;align-items:center;gap:8px}
+.composer-run .el{font-size:12px;color:var(--l2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.composer-run .ctl-btn{height:30px}
+/* Something in a row that comes and goes (components.tsx Slot): its place opens and closes, so what is beside it glides. */
+.slot{display:inline-grid;grid-template-columns:1fr;transition:grid-template-columns var(--duration-normal) var(--ease-fluent),opacity var(--duration-fast) var(--ease-fluent)}
+.slot>span{min-width:0;display:inline-flex;overflow:clip;overflow-clip-margin:4px}
+.slot.gone{grid-template-columns:0fr;opacity:0;transition-duration:.14s}
+@starting-style{.slot{grid-template-columns:0fr;opacity:0}}
+/* The send button, and joined to it while a turn runs the way the message goes (session/SendWay.tsx, 工单 #302). */
+.composer-split{display:inline-flex}
+.composer-split .sendway{height:30px;padding:0 6px 0 11px;gap:3px;border:0;border-radius:var(--radius-control) 0 0 var(--radius-control);background:var(--color-fluent-blue);color:var(--color-on-accent);box-shadow:inset -1px 0 0 rgba(255,255,255,.3);font-size:var(--text-caption);font-weight:600}
+.composer-split .sendway:hover,.composer-split .sendway.on{background:var(--color-accent-hover)}
+.composer-split .sendway .ic{color:inherit;opacity:.85;transition:transform var(--duration-normal) var(--ease-fluent)}
+.composer-split .sendway.on .ic{transform:rotate(180deg)}
+.composer-split.ways .composer-send{border-radius:0 var(--radius-control) var(--radius-control) 0;box-shadow:none}
+.composer-split.ways .composer-send:hover:not(:disabled){transform:none}
+.composer-split.ways .composer-send:disabled{background:color-mix(in srgb,var(--color-fluent-blue) 55%,var(--surface-solid-white));color:color-mix(in srgb,var(--color-on-accent) 80%,transparent)}
 .composer-round{flex:none;width:30px;height:30px;border-radius:10px;border:0;display:inline-flex;align-items:center;justify-content:center;background:transparent;color:var(--l2);transition:background-color var(--duration-fast) var(--ease-fluent),color var(--duration-fast) var(--ease-fluent),transform var(--snappy-dur,var(--duration-fast)) var(--snappy,var(--ease-fluent)),box-shadow var(--duration-fast) var(--ease-fluent)}
 .composer-round:hover:not(:disabled){background:var(--surface-hover);color:var(--l1)}
 .composer-round:active:not(:disabled){transform:scale(.94)}
@@ -52,19 +70,35 @@
 .composer-bar .picker.chip.has-ic .picker-k::after{content:none}
 .composer-bar .picker.chip.is-tuned{background:var(--accent-bg);color:var(--accent-t);font-weight:600}
 .composer-bar .picker.chip.is-caution{background:var(--orange-bg);color:var(--orange-t)}
+/* What a message goes with, one pill (ParamPill.tsx): its panel opens over it, growing out of it. */
+.ppill{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:300px;height:28px;padding:0 9px;border:0;border-radius:var(--radius-control);background:var(--fill);font-size:12px;font-weight:500;color:var(--l1);transition:background-color var(--duration-fast) var(--ease-fluent),scale var(--snappy-dur) var(--snappy)}
+.ppill:hover:not(:disabled),.ppill.on{background:var(--surface-pressed)}
+.ppill:active:not(:disabled){scale:var(--press-scale)}
+.ppill-w{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ppill-w b{display:inline-block;font-weight:inherit;animation:fade var(--duration-normal) var(--ease-fluent)}
+.ppill-w i{font-style:normal;color:var(--l2)}
+.ppill-i{display:inline-flex;color:var(--l2);transition:color var(--duration-normal) var(--ease-fluent)}
+.ppill-i.is-caution{color:var(--orange-t)}
+.pparams{width:340px;max-width:calc(100vw - 16px);overflow-y:auto;overscroll-behavior:contain;transform-origin:32px 0;animation:pparams-in var(--snappy-dur) var(--snappy)}
+.pparams.up{transform-origin:32px 100%}
+@keyframes pparams-in{from{opacity:0;transform:scale(.94)}}
+.pparam{padding:4px 2px 6px;animation:fade var(--duration-normal) var(--ease-fluent)}
+.pparam+.pparam{border-top:1px solid var(--sep)}
+.pparam h4{margin:6px 8px 4px;font-size:11.5px;font-weight:600;color:var(--l2)}
+.pparam-list{max-height:216px;overflow:hidden auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+.pparams .pparam-list .mi{height:auto;min-height:32px;white-space:normal}
+.pparam-list .picker-l{display:flex;flex-direction:column;min-width:0;padding:6px 0}
+.pparam-list .picker-l small{font-size:12px;color:var(--l2)}
+.pparam-list .mi:disabled{min-height:0;font-size:12px;line-height:17px}
+.pparam-list .mi:disabled .picker-l{padding:2px 0 6px}
+.pparam-said{margin:0;padding:4px 10px;color:var(--l1)}
+.pparam>.seg{display:flex;flex-wrap:wrap;margin:0 6px 2px}
+.pparam>.seg button{flex:1 1 auto;justify-content:center;padding:0 8px}
 /* 图标式参数钮（同手机端，工单 #203 B）：只显图标与极短标记，完整选择在菜单与悬停提示里 */
 .composer-bar .picker.chip.compact{gap:4px;padding:0 6px}
 .composer-bar .picker.chip.compact .picker-v{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .composer-bar .picker.chip.compact .picker-m{white-space:nowrap;font-size:11.5px}
 .picker-ic{position:relative;display:inline-flex;flex:none}
-.picker-ic.dot::after{content:"";position:absolute;top:-1px;right:-2px;width:6px;height:6px;border-radius:50%;background:currentColor}
-.composer-param{font-size:12px;color:var(--l2);padding:2px 6px;white-space:nowrap}
-/* 模型浮层内嵌推理强度滑块条 */
-.picker-foot{padding:4px 6px 2px;display:flex;flex-direction:column;gap:5px}
-.picker-eff-h{display:flex;align-items:center;justify-content:space-between;font-size:11.5px;font-weight:600;color:var(--l2);padding:0 2px}
-/* The effort choice in the model menu: the one segmented control (.seg), only filling the menu's width. */
-.seg.picker-eff-seg{display:flex;flex-wrap:wrap;border-radius:15px}
-.seg.picker-eff-seg button{flex:1 1 auto;justify-content:center;min-width:38px;padding:0 8px}
 /* 底部状态与用量统计条（无中点分隔，等宽数字对齐） */
 .composer-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;min-height:20px;padding:0 6px}
 .composer-foot:not(:has(.ctel)):has(> .composer-state:empty){min-height:0}

@@ -443,10 +443,6 @@
   color: var(--l1);
 }
 
-.chat-cmds-bar .chip.ghost {
-  border-style: dashed;
-}
-
 .mbox-diff-notes {
   display: inline-flex;
   align-items: center;

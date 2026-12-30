@@ -28,6 +28,17 @@ export function useLeaving<T>(value: T | null | undefined): { shown: T | null; l
   return { shown: value ?? last, leaving };
 }
 
+/** Something in a row that comes and goes: it opens its place and fades in, and closes it again, so its neighbours glide instead of jumping. */
+export function Slot({ children }: { children: ReactNode }) {
+  const { shown, leaving } = useLeaving(children || null);
+  if (!shown) return null;
+  return (
+    <span className={`slot ${leaving ? "gone" : ""}`} inert={leaving}>
+      <span>{shown}</span>
+    </span>
+  );
+}
+
 /**
  * What a session is doing and how fresh that is (docs/session-states.md), from what is last known of it and its
  * machine, at a clock that ticks each second.

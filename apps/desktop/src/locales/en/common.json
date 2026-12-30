@@ -291,7 +291,9 @@
     "turnStopped": "This turn was interrupted.",
     "turnCut": "DSH's process exited before this turn ended, so the turn was cut short; tool calls it had not finished have unknown results.",
     "turnCutResumed": "DSH started again and carried on: the next turn is below.",
-    "takeover": "Take Over",
+    "takeoverThis": "Take Over This Session",
+    "takeoverWhy": "Then you can message it and stop it from here",
+    "takeoverEnd": "Stop Taking Over",
     "takeoverAsk": "Take over this session?",
     "takeoverNote1": "You can send this session messages and stop its turn from Aide. They go to DSH through the Aide plugin in DSH Desktop and show there too.",
     "takeoverNote2": "While a turn runs, a message goes into that turn or waits for the next one, as you choose; one that waits can be changed, sent now or deleted.",
@@ -374,12 +376,9 @@
       "copy_win": "Copy",
       "copied_win": "Copied"
     },
-    "takeoverToSend": "Turn on Take Over to send this session messages",
     "toolArgs": "Arguments",
     "toolResult": "Result",
-    "toolFailed": "failed",
-    "runBar": "Running",
-    "runBarQueued": "Running · new messages wait for this turn"
+    "toolFailed": "failed"
   },
   "machineTag": {
     "here": "{{name}} (this computer)",
@@ -844,6 +843,9 @@
       "effort": "effort",
       "mode": "mode"
     },
+    "params": "Model and permission",
+    "paramIs": "{{what}}: {{value}}",
+    "goesTo": "To {{name}} · {{what}}",
     "slashPlaceholder": "Type / for commands",
     "commands": "Commands",
     "attached": "Attached",
@@ -1187,7 +1189,7 @@
     "readDone_other": "Marked {{count}} finished sessions read",
     "readSome_one": "Marked {{count}} read; {{failed}} didn't go ({{which}}): {{why}}",
     "readSome_other": "Marked {{count}} read; {{failed}} didn't go ({{which}}): {{why}}",
-    "archive": "Archive All Finished",
+    "archive": "Archive Finished",
     "archiveDone_one": "Archived {{count}} finished session; Show Archived at the end of All Tasks brings it back",
     "archiveDone_other": "Archived {{count}} finished sessions; Show Archived at the end of All Tasks brings them back",
     "archiveSome_one": "Archived {{count}}; {{failed}} didn't go ({{which}}): {{why}}",
@@ -1237,6 +1239,8 @@
     "allowAllAsk_one": "This turns {{count}} closed direction on this machine back on. Go ahead?",
     "allowAllAsk_other": "This turns {{count}} closed directions on this machine back on. Go ahead?"
   },
+  "pathCopy": "Click to copy the path",
+  "pathCopy_win": "Click to copy the path",
   "readOnly": {
     "tag": "Read only",
     "takenOver": "Taken over",

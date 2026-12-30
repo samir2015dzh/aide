@@ -11,7 +11,7 @@ import { Icon } from "./icons";
 export type PickerOption<T extends string | number> = { value: T; label: string; sub?: string; icon?: ReactNode; disabled?: boolean } | null;
 
 export function Picker<T extends string | number>({
-  value, options, onChange, label, disabled = false, size = "", className = "", chip = false, placeholder = "", showLabel = false, onOpen, leadIcon, footer, mark, dot = false, id,
+  value, options, onChange, label, disabled = false, size = "", className = "", chip = false, placeholder = "", showLabel = false, onOpen, leadIcon, mark, id,
 }: {
   /** The button's id, for a <label htmlFor> beside it (工单 #291 #51). */
   id?: string;
@@ -33,15 +33,11 @@ export function Picker<T extends string | number>({
   onOpen?: () => void;
   /** Quiet leading glyph when the chosen option carries no icon of its own. */
   leadIcon?: ReactNode;
-  /** Optional inline footer control group rendered below the menu options (e.g. reasoning effort slider inside Model menu). */
-  footer?: ReactNode;
   /**
    * Given, the chip shows its icon and this short mark only ("" none), as the phone's composer does (工单 #203 B): the
    * choice in full stays in its menu, its tooltip, and (hidden) in the button, so a long model name never wraps the row.
    */
   mark?: ReactNode;
-  /** With mark: a dot on the icon, as the phone's shield once another than the default is chosen. */
-  dot?: boolean;
 }) {
   const [open, setOpen] = useState<false | "mouse" | "key">(false);
   const menuAnim = useLeaving(open ? open : null);
@@ -100,7 +96,7 @@ export function Picker<T extends string | number>({
       >
         {mark !== undefined ? (
           <>
-            <span className={`picker-ic ${dot ? "dot" : ""}`}>{chosen?.icon ?? leadIcon}</span>
+            <span className="picker-ic">{chosen?.icon ?? leadIcon}</span>
             {mark !== "" && <span className="picker-m" aria-hidden="true">{mark}</span>}
             <span className="picker-v" id={valueId}>{chosen?.label ?? placeholder}</span>
           </>
@@ -140,12 +136,6 @@ export function Picker<T extends string | number>({
               ) : (
                 <div key={`sep${i}`} className="msep" role="separator" />
               ),
-            )}
-            {footer && (
-              <>
-                <div className="msep" role="separator" />
-                <div className="picker-foot">{footer}</div>
-              </>
             )}
           </div>,
           document.body,

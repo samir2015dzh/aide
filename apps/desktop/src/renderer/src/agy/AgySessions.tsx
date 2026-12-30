@@ -18,7 +18,7 @@ import { local } from "../api";
 import { formatCompactTokens, formatTokPerSec } from "../composerTelemetry";
 import { ToolRow } from "../dsh/ToolRow";
 import { Icon } from "../icons";
-import { ContextStrip, ReadOnlyFoot, SessionHead } from "../SessionHead";
+import { ReadOnlyFoot, ReadOnlyTag, SessionHead } from "../SessionHead";
 import { Segmented } from "../Picker";
 import { AgentText, FailLine, TimeLine, UserBubble } from "../session/Chat";
 import { ToBottomStick, useFollowEnd } from "../session/FollowEnd";
@@ -242,10 +242,11 @@ export function AgyTranscript({ entry, line, onBack }: { entry: AntigravitySessi
         title={s.title || s.sessionId}
         line={headLine}
         lineTitle={fullMeta}
+        path={s.cwd}
+        tag={<ReadOnlyTag />}
         machineId={entry.machineId}
         back={onBack && { to: t("own.back"), onClick: onBack }}
       />
-      <ContextStrip path={s.cwd} tag={t("readOnly.tag")} />
       <div className="dsh-scroll" ref={scrollTo}>
         <div className="dsh-col" role="log" aria-label={s.title || s.sessionId}>
           <RemoteControl entry={entry} />

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { launch, pick, sessionList, snap } from "./app";
+import { launch, paramPill, pickParam, sessionList, snap } from "./app";
 
 // 工单 #296: an ACP agent's session changes its model and reasoning effort in place from its composer. Its Qwen here
 // switches models within a session and offers "alpha" and "beta", "beta" with the efforts low and high (FAKE_ACP_CONFIG,
@@ -25,13 +25,12 @@ test("an ACP session's model and effort change in place, the next turn in the sa
     await expect(log).toContainText("config: alpha", { timeout: 30_000 });
     const dock = page.locator(".mbox");
 
-    await pick(dock.getByRole("button", { name: "模型", exact: true }), /beta/);
+    await pickParam(dock, ["模型", /beta/]);
     await expect(page.getByRole("status")).toContainText("模型已改为「beta」：下一轮起按它跑，仍在本会话");
     await expect(dock).not.toContainText("下一条会开新对话");
-    const effort = dock.getByRole("button", { name: "推理强度", exact: true });
-    await pick(effort, "高");
+    await pickParam(dock, ["推理强度", "高"]);
     await expect(page.getByRole("status")).toContainText("推理强度已改为「高」：下一轮起按它跑，仍在本会话");
-    await expect(effort).toHaveAttribute("title", "推理强度 · 高");
+    await expect(paramPill(dock)).toHaveAttribute("title", /^推理强度：高$/m);
     await expect(dock).not.toContainText("下一条会开新对话");
     await snap(page, "296-switched");
 

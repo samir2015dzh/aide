@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { launch, pick, snap } from "./app";
+import { launch, paramPill, pick, pickParam, snap } from "./app";
 
 // 批 I, as the owner meets it. The roster (工单 #75): personal agents under 「个人 agent」, the coding agents under their
 // machine's name, rows naming the agent alone. A project's ⋯ menu (工单 #77 追加二) in words someone who never used git
@@ -50,9 +50,7 @@ test("the roster by machine; a project's menu in plain words; DSH's permission s
   await page.getByRole("button", { name: "返回 DSH" }).click();
 
   // The box: DSH's permission chip has the project's as its default, and the task runs with it.
-  const chip = bot.getByRole("button", { name: "权限", exact: true });
-  await expect(chip.locator(".picker-v")).toHaveText("项目默认：仅可查看");
-  await expect(chip).toHaveAttribute("title", "权限 · 项目默认：仅可查看"); // 工单 #140 P11; a shield, as on the phone (#203 B)
+  await expect(paramPill(bot)).toHaveAttribute("title", /^权限：项目默认：仅可查看$/m); // 工单 #140 P11; a shield, as on the phone (#203 B)
   await snap(page, "batchi-permission");
   const box = bot.getByRole("textbox", { name: /^给 DSH/ });
   await box.fill("config");
@@ -63,7 +61,7 @@ test("the roster by machine; a project's menu in plain words; DSH's permission s
 
   // Back on its page, chosen above the project's: it is said over the box before anything is sent.
   await roster.getByRole("group", { name: "owner-mac", exact: true }).getByRole("button", { name: /^DSH/ }).click();
-  await pick(bot.getByRole("button", { name: "权限", exact: true }), "完全权限");
+  await pickParam(bot, ["权限", "完全权限"]);
   await expect(bot.getByRole("note")).toContainText("比项目「demo」定的 DSH 权限「仅可查看」高：这次会按你选的「完全权限」来");
   await snap(page, "batchi-above");
   await app.close();

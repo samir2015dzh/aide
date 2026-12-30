@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { launch, snap } from "./app";
+import { launch, openParams, snap } from "./app";
 
 // The Antigravity app's own conversations (工单 #184, docs/antigravity-sessions.md), on Antigravity's bot page: read
 // from the app's own files on the machine, listed by their title in the app, opened read only there. One only in the
@@ -30,8 +30,8 @@ test("the Antigravity app's conversations: listed by title, opened read only, th
   const opened = page.locator(".own-session");
   await expect(opened.locator(".dsh-msg.user").filter({ hasText: "登录按钮太小了" })).toBeVisible();
   await expect(opened.getByText("已经放大到 44px。")).toBeVisible();
-  // Read only, as every read-only page says it (统一稿 B): 只读 in the context strip and the line at its foot, why on hover.
-  await expect(opened.locator(".ctx-strip")).toContainText("只读");
+  // Read only, as every read-only page says it (统一稿 B): 只读 beside its state and the line at its foot, why on hover.
+  await expect(opened.locator(".ctx-tag")).toContainText("只读");
   const foot = opened.getByRole("note").filter({ hasText: "只读：在电脑上的 Antigravity 里继续" });
   await expect(foot).toHaveAttribute("title", /没法在 Aide 里直接接着聊/);
   await expect(opened.locator(".shead-line")).toHaveText(/^已结束 · .*2 条消息 · site$/);
@@ -128,8 +128,7 @@ test("Antigravity as T3 Code: off by default, turned on and off from its setting
   const bot = page.getByRole("region", { name: /^Antigravity/ });
   const models = async () => {
     await page.getByRole("region", { name: "Bot" }).getByRole("button", { name: /^Antigravity/ }).first().click();
-    await bot.getByRole("button", { name: "模型", exact: true }).click();
-    const items = await page.getByRole("menu", { name: "模型" }).getByRole("menuitemradio").allTextContents();
+    const items = await (await openParams(bot)).getByRole("radiogroup", { name: "模型" }).getByRole("radio").allTextContents();
     await page.keyboard.press("Escape");
     await bot.getByRole("button", { name: "设置" }).click();
     return items.join(" | ");
@@ -145,7 +144,7 @@ test("Antigravity as T3 Code: off by default, turned on and off from its setting
   // As T3 Code, Claude's too.
   await expect.poll(models, { timeout: 30_000 }).toContain("claude-opus-5-5");
   await page.getByRole("region", { name: "Bot" }).getByRole("button", { name: /^Antigravity/ }).first().click();
-  await bot.getByRole("button", { name: "模型", exact: true }).click();
+  await openParams(bot);
   await snap(page, "187-models");
   await page.keyboard.press("Escape");
   await bot.getByRole("button", { name: "设置" }).click();

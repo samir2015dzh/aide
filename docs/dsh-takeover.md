@@ -281,11 +281,13 @@ silent plugin is a failed install there, which offers it again.
 
 ## 5. Apps
 
-On a DSH session's page (desktop and Android): a 接管 switch, which asks
-first what it means; taken over, a box to write in, Send, and Stop while a
-turn runs. On the desktop, above the box, the model (with its effort) and
-the permission preset the session goes on with, from the plugin's
-options (left as they are unless changed); Android sends without them. While
+On a DSH session's page: on the desktop 接管这个会话 in the message box's
+place, on Android a 接管 switch; either asks first what it means. Taken
+over, a box to write in, Send, and Stop while a turn runs; on the desktop
+the tag 接管中 beside the state ends it. In the desktop's box, one button for
+the model, its effort and the permission preset the session goes on with,
+from the plugin's options (left as they are unless changed); Android sends
+without them. While
 a turn runs, the owner chooses whether a message goes into it or waits, as in
 an Aide session. What DSH has not taken yet stands below the conversation, each
 message with what it waits for, and can be edited, sent now or deleted; one

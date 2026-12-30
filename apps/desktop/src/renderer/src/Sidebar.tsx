@@ -138,14 +138,12 @@ export function TaskColumn() {
     <aside className="side tasks-col" aria-label={t("sidebar.sessions")}>
       <div className="side-h drag">
         <span>{t("sidebar.sessions")}</span>
+        {/* 工单 #242: what finished, of every session listed (archived ones are not). */}
+        <BulkActions sessions={st.sessions} />
         <button className="tb side-new" title={`${t("sidebar.newSession")} ${keys("CmdOrCtrl+N")}`} aria-label={t("sidebar.newSession")} onClick={() => st.set({ sheet: { kind: "newSession" } })}>
           <Icon name="plus" />
         </button>
         <ListViewMenu />
-      </div>
-      {/* 工单 #242: what finished, of every session listed (archived ones are not). */}
-      <div className="side-bulk">
-        <BulkActions sessions={st.sessions} />
       </div>
       <Sessions now={now} />
     </aside>
@@ -185,11 +183,11 @@ export function Sessions({ now }: { now: Date }) {
     return () => io.disconnect();
   }, [moreSessions, loadOlderSessions, sessions]);
   const sel = st.selection;
-  // Several machines: each row says its own, inline (工单 #292 条目 2); with one, nothing (there is nothing to tell apart).
+  // A row on another machine says which, inline (工单 #292 条目 2; the owner, 2026-12-30: this one's own go without).
   const machineOf = (id: string) => {
     if (!manyMachines(machines)) return "";
     const m = machineTag(machines, id);
-    return m.local ? t("machineTag.here", { name: m.name }) : m.name;
+    return m.local ? "" : m.name;
   };
   return (
     <div className="side-list" ref={list}>
@@ -422,7 +420,7 @@ export const SessionRow = memo(function SessionRow({ s, sel, sender, machine = "
       <div className="smain">
         <div className="sl1">
           {renaming ? <RenameField s={s} store={store} /> : <span className="stitle" title={displayTitle(s)}>{displayTitle(s)}</span>}
-          {/* Its machine, with several (工单 #292 条目 2): in the row, whatever the view shows of it. */}
+          {/* Its machine, when another one (工单 #292 条目 2): in the row, whatever the view shows of it. */}
           {machine && <span className="smach" title={i18n.t("common:machineTag.on", { name: machine })}>{machine}</span>}
           <span className="smeta"><RowMark s={s} /><BackgroundChip s={s} /><UnfinishedChip s={s} /></span>
           <button

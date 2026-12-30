@@ -161,17 +161,17 @@ test("the agent's todos take the right column, docking it when hidden; closed, t
   }
 });
 
-test("the + 指令 chip sits on the composer's left edge and opens the chat commands as a sheet", async () => {
+test("the box's + opens the chat commands as a sheet; a pinned one is a chip over the box", async () => {
   const { app, page } = await launch();
   try {
     await startOwn(page, "聊天指令");
     const mbox = page.locator(".mbox");
-    const chip = mbox.getByRole("button", { name: "指令", exact: true });
-    const chipBox = (await chip.boundingBox())!;
-    const composerBox = (await mbox.locator(".composer").boundingBox())!;
-    expect(Math.abs(chipBox.x - composerBox.x)).toBeLessThanOrEqual(1);
-
-    await chip.click();
+    const commands = async () => {
+      await mbox.getByRole("button", { name: "更多", exact: true }).click();
+      await page.getByRole("menuitem", { name: "自定义聊天指令" }).click();
+    };
+    await expect(mbox.locator(".chat-cmds-bar")).toHaveCount(0); // none pinned: no row of its own
+    await commands();
     const sheet = page.getByRole("dialog", { name: "自定义聊天指令" });
     await expect(sheet).toContainText("暂无自定义聊天指令。");
     await expect(sheet.getByRole("switch", { name: "点击直接发送" })).toHaveAttribute("aria-checked", "false");
@@ -185,12 +185,15 @@ test("the + 指令 chip sits on the composer's left edge and opens the chat comm
     await page.keyboard.press("Escape");
     await expect(sheet).toBeHidden();
 
-    // Pinned, its chip is above the composer; a click puts its prompt in the box.
+    // Pinned, its chip is above the composer, on its left edge; a click puts its prompt in the box.
+    const chipBox = (await mbox.getByRole("button", { name: "/e2e汇总" }).boundingBox())!;
+    const composerBox = (await mbox.locator(".composer").boundingBox())!;
+    expect(Math.abs(chipBox.x - composerBox.x)).toBeLessThanOrEqual(1);
     await mbox.getByRole("button", { name: "/e2e汇总" }).click();
     await expect(mbox.getByRole("textbox", { name: "发给 Gemini CLI 的消息" })).toHaveValue("把今天的改动汇总一下");
 
     // Deleted again, so no other spec meets it.
-    await chip.click();
+    await commands();
     await sheet.getByRole("listitem", { name: "/e2e汇总" }).getByRole("button", { name: "删除" }).click();
     await expect(sheet).toContainText("暂无自定义聊天指令。");
     await sheet.getByRole("button", { name: "完成" }).click();

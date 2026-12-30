@@ -17,14 +17,14 @@ async function menuItems(app: ElectronApplication): Promise<{ id?: string; label
   return app.evaluate(() => (globalThis as unknown as { shownMenu: [] }).shownMenu);
 }
 
-test("each row says its machine inline, nothing else of it changed (工单 #292 条目 2)", async () => {
+test("a row on another machine says which inline, nothing else of it changed (工单 #292 条目 2)", async () => {
   const { app, page } = await launch();
   const list = await sessionList(page);
   const row = (title: string) => list.getByRole("listitem").filter({ hasText: new RegExp(`^${title}`) });
   await expect(row("在另一台 Mac 上").locator(".smach")).toHaveText("work-mac");
-  await expect(row("写 hello").locator(".smach")).toHaveText(/（本机）$/);
+  await expect(row("写 hello").locator(".smach")).toHaveCount(0); // this computer's go without (所有者 2026-12-30)
   // In the title's line, after the title: the rest of the row as it was (its marks, its ⋯), the groups too (by state).
-  await expect(row("选颜色").locator(".sl1 > *")).toHaveClass([/stitle/, /smach/, /smeta/, /rowact/]);
+  await expect(row("在另一台 Mac 上").locator(".sl1 > *")).toHaveClass([/stitle/, /smach/, /smeta/, /rowact/]);
   await expect(list.getByRole("group", { name: "已结束" })).toContainText("在另一台 Mac 上");
   // With the metadata line shown, it is as it was: who sent it, to which agent, the project, the time.
   await page.getByRole("button", { name: "视图选项" }).click();

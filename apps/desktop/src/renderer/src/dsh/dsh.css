@@ -42,7 +42,6 @@
 
 /* Pinned header bar, scrollable Markdown conversation column, and docked Composer for DSH sessions. */
 .conv-head.dsh-head{flex:none;flex-wrap:nowrap;gap:10px;margin-bottom:0}
-.conv-head.dsh-head+.ctx-strip{margin-top:8px}
 
 .dsh-scroll{flex:1;min-height:0;overflow-y:auto;margin:0 -24px;padding:0 24px}
 .dsh-col{width:100%;max-width:var(--conversation-width);margin:0 auto;padding:18px 0 24px;display:flex;flex-direction:column;gap:var(--sp-2)}
@@ -57,26 +56,17 @@
 
 .dsh-dock{flex:none;width:100%;max-width:var(--conversation-width);margin:0 auto;display:flex;flex-direction:column;gap:8px;padding-top:8px}
 .dsh-dock>.composer{margin-top:0}
-.dsh-dock.off .composer-box.off{opacity:1}
-.dsh-dock.off .composer-in:disabled{opacity:.65;cursor:not-allowed}
-.dsh-dock .composer-foot .mto{margin:0 0 0 auto;font-size:11.5px;color:var(--l2);white-space:nowrap}
 
 .own-meta-note{display:flex;align-items:flex-start;gap:7px;padding:8px 12px;border-radius:var(--radius-control);background:var(--surface-hover);color:var(--l2);font-size:12px;line-height:1.45}
 .own-meta-note .ic{flex:none;margin-top:2px;opacity:.78}
 
-.dsh-takeover-chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 9px 0 7px;border-radius:8px;font-size:12px;font-weight:500;color:var(--l2);flex:none;user-select:none;cursor:pointer;transition:background-color var(--duration-fast) var(--ease-fluent),color var(--duration-fast) var(--ease-fluent)}
-.dsh-takeover-chip:hover{background:var(--surface-hover);color:var(--l1)}
-.dsh-takeover-chip.on{background:var(--accent-bg);color:var(--accent-t);font-weight:600}
-.dsh-takeover-chip.on:hover{background:color-mix(in srgb,var(--accent-bg) 82%,var(--color-fluent-blue))}
-.dsh-takeover-chip .sw{width:28px;height:16px}
-.dsh-takeover-chip .sw::after{width:10px;height:10px;top:2px;left:2px}
-.dsh-takeover-chip .sw:hover:not(:disabled)::after{width:11px;height:11px;top:1.5px;left:1.5px}
-.dsh-takeover-chip .sw.on::after,.dsh-takeover-chip .sw.on:hover:not(:disabled)::after{transform:translateX(12px)}
-.dsh-takeover-chip .sw:active:not(:disabled)::after{width:13px}
-.dsh-takeover-chip .sw.on:active:not(:disabled)::after{transform:translateX(9px)}
 
 
 .dsh-confirm{border-radius:var(--radius-card);padding:14px 16px;background:var(--surface-card);box-shadow:var(--rim-top),inset 0 0 0 1px var(--sep),var(--shadow-card);font-size:13px}
+/* Read only: the way to take the session over, in the message box's place. */
+.dsh-over{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 0 4px;font-size:12px;color:var(--l2);text-align:center;animation:fade var(--duration-normal) var(--ease-fluent)}
+.dsh-over .err{color:var(--red-t)}
+.dsh-dock>.composer{animation:page-in var(--spring-dur) var(--spring)}
 .dsh-confirm-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .dsh-confirm-head .mto{margin:0}
 .dsh-confirm ul{margin:8px 0 12px;padding-left:18px;color:var(--l2);line-height:1.55}

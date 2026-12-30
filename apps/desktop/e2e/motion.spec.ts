@@ -206,6 +206,7 @@ test("动态效果 is one switch: on by default, off stops everything at once in
   // Nothing chosen: the system's own setting rules.
   await page.evaluate(() => localStorage.removeItem("aide-motion"));
   await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))); // the page has heard of it
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(root).toHaveAttribute("data-motion", "off");
   await app.close();

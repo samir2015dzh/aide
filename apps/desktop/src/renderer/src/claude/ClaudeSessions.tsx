@@ -3,7 +3,7 @@ import { ConnectError } from "@connectrpc/connect";
 import { ErrorReasonSchema } from "@aide/proto/local";
 import { ToolRow } from "../dsh/ToolRow";
 import { Icon } from "../icons";
-import { ContextStrip, ReadOnlyFoot, SessionHead } from "../SessionHead";
+import { ReadOnlyFoot, ReadOnlyTag, SessionHead } from "../SessionHead";
 import { Composer as ChatComposer, type ComposerState } from "../bots/Composer";
 import { AgentText, TimeLine, UserBubble } from "../session/Chat";
 import { ToBottomStick, useFollowEnd } from "../session/FollowEnd";
@@ -172,10 +172,11 @@ export function ClaudeTranscript({ entry, line, onBack }: { entry: ClaudeSession
         title={s.title || s.sessionId}
         line={headLine}
         lineTitle={fullMeta}
+        path={s.cwd}
+        tag={<ReadOnlyTag />}
         machineId={entry.machineId}
         back={onBack && { to: t("own.back"), onClick: onBack }}
       />
-      <ContextStrip path={s.cwd} tag={t("readOnly.tag")} />
       <div className="dsh-scroll" ref={scrollTo}>
         <div className="dsh-col" role="log" aria-label={s.title || s.sessionId}>
           {/* Where an agent's message to it goes, once this machine's aide hooks reported it (docs/agent-messages.md §15.4). */}

@@ -730,22 +730,16 @@ export function useChatCommands(projectId: string): { commands: ChatCommand[]; r
 
 /** Up to 3 pinned chat command chips above the composer, and the way to the commands' sheet (#268c, #270). */
 export function ChatCommandsBar({
-  projectId,
   commands,
-  reload,
   onFill,
   onSendDirect,
 }: {
-  projectId: string;
   commands: ChatCommand[];
-  reload: () => void;
   onFill: (prompt: string) => void;
   onSendDirect: (prompt: string) => void;
 }) {
-  const { t } = useTranslation("session");
-  const st = useStore();
   const pinnedList = useMemo(() => pinnedCommands(commands), [commands]);
-
+  if (pinnedList.length === 0) return null;
   return (
     <div className="chat-cmds-bar">
       {pinnedList.map((cmd) => (
@@ -760,10 +754,6 @@ export function ChatCommandsBar({
           /{cmd.name}
         </button>
       ))}
-      <button type="button" className="chip ghost" onClick={() => st.set({ sheet: { kind: "chatCommands", projectId, reload } })} title={t("extras.commandsManage")}>
-        <Icon name="plus" className="sm" />
-        {t("extras.commandsBtn")}
-      </button>
     </div>
   );
 }

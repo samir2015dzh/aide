@@ -441,9 +441,8 @@ test("a running session shows what it does, and 打断 stops the turn", async ()
   await expect(card).not.toContainText("运行中");
   // Neither its model nor its effort known (the agent tells neither): no context card.
   await expect(page.getByRole("complementary", { name: "上下文" })).toHaveCount(0);
-  // The agent that works is shown by its own logo, not the Aide mark.
-  await expect(ctl.locator(".live-logo img")).toBeVisible();
-  await expect(ctl.locator(".hm-mark")).toHaveCount(0);
+  // It is in the message box itself where there is one (所有者 2026-12-30): a light along its edge, the time, 打断.
+  await expect(page.locator(".mbox .composer-edge.on")).toHaveCount(await page.locator(".mbox").count());
   // What it is doing is the running tool call in the conversation, not repeated in the bar.
   await expect(ctl).not.toContainText("sleep 1800");
   await expect(ctl).toContainText(/\d+:\d\d/);

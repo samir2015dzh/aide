@@ -97,7 +97,7 @@ test("DSH's plugin out of date: 插件过旧 on its bot, one reminder, the insta
   // the way to the new one above the box, and none is taken, so none is lost without a word. Words still go.
   await bot.getByRole("button", { name: /全部对话/ }).click();
   await bot.getByRole("region", { name: "它自己的会话" }).getByRole("button", { name: /看一下 README/ }).click({ timeout: 30_000 });
-  await page.getByRole("switch", { name: "接管" }).click();
+  await page.getByRole("button", { name: "接管这个会话" }).click();
   await page.getByRole("dialog", { name: "开启接管？" }).getByRole("button", { name: "开启接管" }).click();
   const dock = page.locator(".dsh-dock");
   await expect(dock.getByRole("region", { name: "安装 Aide 插件" })).toBeVisible({ timeout: 30_000 });

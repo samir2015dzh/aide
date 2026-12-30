@@ -181,6 +181,25 @@ export async function clickToClose(button: Locator): Promise<void> {
   ]);
 }
 
+/** The one pill in a message box for the model, effort and permission (ParamPill.tsx); its tooltip says each in full. */
+export const paramPill = (box: Locator | Page) => box.getByRole("button", { name: "模型与权限", exact: true });
+
+/** Opens the pill's panel: each thing to choose is a radio group by its name. */
+export async function openParams(box: Locator): Promise<Locator> {
+  await paramPill(box).click();
+  const panel = box.page().getByRole("dialog", { name: "模型与权限" });
+  await panel.waitFor();
+  return panel;
+}
+
+/** Chooses in the pill's panel, by the name of the thing and of the choice, and puts it away. */
+export async function pickParam(box: Locator, ...choices: [what: string, option: string | RegExp][]): Promise<void> {
+  const panel = await openParams(box);
+  for (const [what, option] of choices) await panel.getByRole("radiogroup", { name: what }).getByRole("radio", { name: option }).first().click();
+  await box.page().keyboard.press("Escape");
+  await panel.waitFor({ state: "detached" });
+}
+
 /**
  * Chooses in one of the app's own pop-up buttons (Picker.tsx, 工单 #68: no browser <select>): its button opens a menu,
  * the option is a menu item by its name. The menu is drawn on the page the button is on.
