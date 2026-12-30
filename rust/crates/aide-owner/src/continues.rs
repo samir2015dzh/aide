@@ -18,6 +18,8 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
+use aide_session::call::while_called;
+
 use crate::localmachine::LocalMachine;
 use crate::owner::{K_PENDING_CONTINUES, Owner};
 use crate::{Error, Result, go_text};
@@ -280,7 +282,8 @@ impl Owner {
     /// snapshots its worktree; the snapshot and its events go to the other
     /// machine, which makes a session of its own of them; the first is then
     /// archived, pointing to it. Cut short before the other machine made
-    /// it, both undo what they began and the session goes on where it was.
+    /// it (the caller gone among it: the owner called it off), both undo
+    /// what they began and the session goes on where it was.
     /// progress hears how it goes.
     pub async fn continue_session_on(
         self: &Arc<Self>,
@@ -317,14 +320,20 @@ impl Owner {
         let cid = format!("c_{}", crate::ulid::make().to_lowercase());
         let stage = if check.busy && !interrupt { "waiting" } else { "preparing" };
         progress(lv1::ContinueSessionOnProgress { stage: stage.into(), ..Default::default() });
-        // On an error it undid its own.
-        src.prepare(mv1::PrepareContinueRequest {
+        let prepared = while_called(src.prepare(mv1::PrepareContinueRequest {
             session_id: id.to_string(),
             continue_id: cid.clone(),
             interrupt,
             ..Default::default()
-        })
-        .await?;
+        }))
+        .await;
+        if let Err(e) = prepared {
+            // On an error it undid its own; called off, it is told to.
+            if e.code == ErrorCode::Canceled {
+                let _ = src.abort(mv1::AbortContinueRequest { continue_id: cid, ..Default::default() }).await;
+            }
+            return Err(e);
+        }
         self.info(
             "moving a session",
             &[
@@ -336,7 +345,7 @@ impl Owner {
         );
         let req =
             mv1::ReadContinueBundleRequest { continue_id: cid.clone(), have: there.have.clone(), ..Default::default() };
-        let carried = carry_continue(
+        let carried = while_called(carry_continue(
             &src,
             &dst,
             req,
@@ -345,7 +354,7 @@ impl Owner {
             &target.machine_name,
             None,
             progress,
-        )
+        ))
         .await;
         let made = match carried {
             Ok(made) => {

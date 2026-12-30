@@ -6,6 +6,7 @@
 //! session lists). The owner depends on it, and so
 //! does the machine, so neither depends on the other.
 
+pub mod call;
 pub mod machineviews;
 pub mod seam;
 pub mod sessionlist;

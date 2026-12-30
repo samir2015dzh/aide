@@ -34,6 +34,8 @@ use http_body::{Body, Frame, SizeHint};
 use tokio_util::sync::CancellationToken;
 use tower_service::Service as _;
 
+use aide_session::call::{outlives, while_called};
+
 use crate::localmachine::{BoxFuture, LocalMachine};
 use crate::machineonly::{
     only_machine_clients, only_machine_projects, only_machine_settings, only_machine_watch, only_this_machine,
@@ -54,13 +56,6 @@ pub const VIEWER_HEADER: &str = "Aide-Viewer";
 /// when power saving starts, the app's processes give back their idle
 /// memory with the device's (resident).
 pub const APP_HEADER: &str = "Aide-App-Pid";
-
-/// The path every LocalService call is under.
-const SERVICE_PATH: &str = "/aide.local.v1.LocalService/";
-
-/// The calls that stream their answer: the writes interceptor, unary only
-/// in Go, passes them by.
-const STREAMS: [&str; 5] = ["Watch", "WatchSessions", "StreamSessionEvents", "ReadToolOutput", "ContinueSessionOn"];
 
 // ---------------------------------------------------------------------
 // The windows looking.
@@ -132,11 +127,10 @@ impl Drop for Resident {
     }
 }
 
-/// `writes` says whether a call may change what the screens show: any but
-/// a read.
-fn writes(procedure: &str) -> bool {
-    let name = procedure.rsplit('/').next().unwrap_or(procedure);
-    !name.starts_with("Get") && !name.starts_with("List")
+/// `writes` says whether a call (its method's name) may change something:
+/// any but a read.
+fn writes(method: &str) -> bool {
+    !method.starts_with("get_") && !method.starts_with("list_")
 }
 
 // ---------------------------------------------------------------------
@@ -196,7 +190,6 @@ impl Body for LocalBody {
 /// own listener and access control (the phone's core's loopback server).
 #[derive(Clone)]
 pub struct LocalHandler {
-    d: Arc<Device>,
     svc: ConnectRpcService<Router>,
     check: Option<Check>,
 }
@@ -210,7 +203,7 @@ impl Device {
         let router = LocalServiceExt::register(Arc::new(LocalSvc { d: self.clone() }), Router::new());
         // A local endpoint, as Go's: no limit on what a call sends.
         let svc = ConnectRpcService::new(router).with_limits(connectrpc::Limits::unlimited());
-        LocalHandler { d: self.clone(), svc, check: None }
+        LocalHandler { svc, check: None }
     }
 
     /// `ServeLocal` serves LocalService on a local endpoint that only the
@@ -268,8 +261,7 @@ impl LocalHandler {
         self
     }
 
-    /// Serves one call (`viewers`, then the service with
-    /// `kickAfterWrites`).
+    /// Serves one call (`viewers`, then the service).
     pub async fn call<B>(&self, mut req: Request<B>) -> HttpResponse<LocalBody>
     where
         B: Body<Data = Bytes> + Send + 'static,
@@ -292,22 +284,10 @@ impl LocalHandler {
             held.push(Box::new(window_viewing()));
             req.extensions_mut().insert(Viewer);
         }
-        let path = req.uri().path().to_string();
-        let mut svc = self.svc.clone();
-        let res = match svc.call(req).await {
+        let res = match self.svc.clone().call(req).await {
             Ok(r) => r,
             Err(e) => match e {},
         };
-        if let Some(name) = path.strip_prefix(SERVICE_PATH)
-            && !STREAMS.contains(&name)
-            && writes(name)
-        {
-            // kickAfterWrites: the screens look again.
-            let profiles: Vec<Arc<Owner>> = self.d.inner.lock().unwrap().profiles.values().cloned().collect();
-            for o in profiles {
-                o.rep.kick();
-            }
-        }
         res.map(|b| LocalBody { inner: Inner::Rpc(Box::pin(b)), _held: held })
     }
 }
@@ -324,6 +304,14 @@ pub(crate) struct LocalSvc {
 impl LocalSvc {
     fn o(&self) -> Arc<Owner> {
         self.d.owner()
+    }
+
+    /// Every profile's screens look again.
+    fn kick(&self) {
+        let profiles: Vec<Arc<Owner>> = self.d.inner.lock().unwrap().profiles.values().cloned().collect();
+        for o in profiles {
+            o.rep.kick();
+        }
     }
 
     /// `onlyMachine`: this machine in process when the device is only a
@@ -400,17 +388,30 @@ where
 }
 
 /// The unary calls: `name(Request) -> Response |svc, req| body`, the body
-/// a `Result` of the response.
+/// a `Result` of the response. A call that may change something goes on to
+/// its end though the app goes away (its window closed, the phone
+/// suspended), so nothing is left half done; then the screens look again
+/// (`kickAfterWrites`). A read ends with its caller.
 macro_rules! unary {
     ($($name:ident($req:ty) -> $resp:ty |$s:ident, $r:ident| $body:expr;)*) => {
         $(
             async fn $name(&self, _ctx: RequestContext, req: ServiceRequest<'_, $req>) -> ServiceResult<$resp> {
                 #[allow(unused_variables)]
-                let $r = req.to_owned_message();
-                #[allow(unused_variables)]
-                let $s = self;
-                let out: Result<$resp> = $body;
-                Response::ok(out?)
+                let ($s, $r) = (self.clone(), req.to_owned_message());
+                let run = async move {
+                    let out: Result<$resp> = $body;
+                    Response::ok(out?)
+                };
+                if !writes(stringify!($name)) {
+                    return run.await;
+                }
+                let me = self.clone();
+                outlives(async move {
+                    let res = run.await;
+                    me.kick();
+                    res
+                })
+                .await
             }
         )*
     };
@@ -735,7 +736,7 @@ impl LocalService for LocalSvc {
                 |o| o.change_machine_agent_account(&r.machine_id, change).await)
         };
         test_machine_agent(lv1::TestMachineAgentRequest) -> mv1::TestAgentResponse |s, r| {
-            s.o().test_machine_agent(&r.machine_id, &r.agent).await
+            while_called(s.o().test_machine_agent(&r.machine_id, &r.agent)).await
         };
         list_machine_custom_agents(lv1::ListMachineCustomAgentsRequest) -> mv1::ListCustomAgentsResponse |s, r| {
             s.o().machine_custom_agents(&r.machine_id).await
@@ -749,7 +750,7 @@ impl LocalService for LocalSvc {
         };
         test_machine_custom_agent(lv1::TestMachineCustomAgentRequest) -> mv1::TestCustomAgentResponse |s, r| {
             let a = r.agent.as_option().cloned().unwrap_or_default();
-            s.o().test_machine_custom_agent(&r.machine_id, a).await
+            while_called(s.o().test_machine_custom_agent(&r.machine_id, a)).await
         };
         list_machine_acp_registry(lv1::ListMachineACPRegistryRequest) -> mv1::ListACPRegistryResponse |s, r| {
             s.o().machine_acp_registry(&r.machine_id, r.refresh).await
@@ -1450,7 +1451,7 @@ impl LocalService for LocalSvc {
             s.o().delete_agent_todo(&r).await
         };
         run_mini_assistant(lv1::RunMiniAssistantRequest) -> mv1::RunMiniAssistantResponse |s, r| {
-            s.o().run_mini_assistant(&r).await
+            while_called(s.o().run_mini_assistant(&r)).await
         };
         list_chat_commands(lv1::ListChatCommandsRequest) -> lv1::ListChatCommandsResponse |s, r| {
             s.o().list_chat_commands(&r).await
@@ -1577,18 +1578,22 @@ impl LocalService for LocalSvc {
     ) -> ServiceResult<ServiceStream<lv1::ContinueSessionOnProgress>> {
         let r = req.to_owned_message();
         let o = self.o();
-        Response::ok(spawn_stream(move |tx| async move {
-            let progress = {
-                let tx = tx.clone();
-                move |p: lv1::ContinueSessionOnProgress| {
-                    let _ = tx.send(p);
-                }
-            };
-            let s = o.continue_session_on(&r.session_id, &r.machine_id, r.interrupt, &progress).await?;
-            tx.send(lv1::ContinueSessionOnProgress {
-                stage: "done".into(),
-                session: MessageField::some(s),
-                ..Default::default()
+        // The app going away calls the move off: what it began is undone, or
+        // (the other machine has the session) finished, all the same.
+        Response::ok(spawn_stream(move |tx| {
+            outlives(async move {
+                let progress = {
+                    let tx = tx.clone();
+                    move |p: lv1::ContinueSessionOnProgress| {
+                        let _ = tx.send(p);
+                    }
+                };
+                let s = o.continue_session_on(&r.session_id, &r.machine_id, r.interrupt, &progress).await?;
+                tx.send(lv1::ContinueSessionOnProgress {
+                    stage: "done".into(),
+                    session: MessageField::some(s),
+                    ..Default::default()
+                })
             })
         }))
     }
@@ -1600,6 +1605,9 @@ mod tests {
     use crate::owner::{Config, K_MACHINE_ONLY};
     use buffa::Message;
     use http_body_util::{BodyExt, Full};
+
+    /// The path every LocalService call is under.
+    const SERVICE_PATH: &str = "/aide.local.v1.LocalService/";
 
     /// What the fake machine was asked, in order.
     type Asked = Arc<Mutex<Vec<String>>>;
@@ -1980,6 +1988,60 @@ mod tests {
         d.close();
     }
 
+    /// A machine in process whose DeleteSession waits until told to go on.
+    #[derive(Default)]
+    struct Slow {
+        asked: tokio::sync::Notify,
+        go: tokio::sync::Notify,
+        deleted: tokio::sync::Notify,
+    }
+
+    impl LocalMachine for Slow {
+        fn machine_id(&self) -> String {
+            MACHINE.into()
+        }
+        fn name(&self) -> String {
+            "lab-pc".into()
+        }
+        fn delete_session(&self, _: sv1::DeleteSessionRequest) -> BoxFuture<'_, Result<sv1::DeleteSessionResponse>> {
+            Box::pin(async {
+                self.asked.notify_one();
+                self.go.notified().await;
+                self.deleted.notify_one();
+                Ok(Default::default())
+            })
+        }
+    }
+
+    /// The app goes away in the middle of a change (its window closed, the
+    /// phone suspended), or gives up on it (its time limit): the change is
+    /// made all the same, and the screens look again.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_change_outlives_the_app() {
+        let (_dir, d, _fake, h) = machine_only();
+        let slow = Arc::new(Slow::default());
+        let o = d.owner();
+        o.state.lock().unwrap().local_machine = Some(slow.clone());
+        let (mut kick, _screen) = o.rep.screen();
+        let made = async |kick: &mut tokio::sync::mpsc::Receiver<()>| {
+            slow.go.notify_one();
+            let wait = std::time::Duration::from_secs(10);
+            tokio::time::timeout(wait, slow.deleted.notified()).await.expect("the change was cut off");
+            tokio::time::timeout(wait, kick.recv()).await.expect("the screens did not look again");
+        };
+        let req = lv1::DeleteSessionRequest { session_id: "s1".into(), ..Default::default() };
+        tokio::select! {
+            r = call::<_, lv1::DeleteSessionResponse>(&h, "DeleteSession", &req, &[]) => panic!("it did not wait: {r:?}"),
+            _ = slow.asked.notified() => {} // the app goes
+        }
+        made(&mut kick).await;
+        let limit = [("connect-timeout-ms", "50")];
+        let r = call::<_, lv1::DeleteSessionResponse>(&h, "DeleteSession", &req, &limit).await;
+        assert_eq!(r.map(|_| ()), refused("deadline_exceeded", "request timeout"));
+        made(&mut kick).await;
+        d.close();
+    }
+
     /// What the calls refuse before they reach the owner, and the retired
     /// and removed ones.
     #[tokio::test(flavor = "multi_thread")]
@@ -2092,11 +2154,11 @@ mod tests {
     #[test]
     fn writes_are_all_but_reads() {
         for (p, w) in [
-            ("/aide.local.v1.LocalService/GetStatus", false),
-            ("/aide.local.v1.LocalService/ListMachines", false),
-            ("RenameMachine", true),
-            ("/aide.local.v1.LocalService/SetLogin", true),
-            ("/aide.local.v1.LocalService/MarkSessionSeen", true),
+            ("get_status", false),
+            ("list_machines", false),
+            ("rename_machine", true),
+            ("set_login", true),
+            ("mark_session_seen", true),
         ] {
             assert_eq!(writes(p), w, "{p}");
         }
