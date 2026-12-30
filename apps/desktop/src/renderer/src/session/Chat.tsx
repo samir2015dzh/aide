@@ -623,13 +623,16 @@ type Unreadable = { kind: "notConnected" } | { kind: "offline"; machine: Machine
  */
 function useUnreadable(s: Session, behind: boolean): Unreadable | undefined {
   const st = useStore();
-  const now = useNow(1000);
-  const [since] = useState(() => Date.now());
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => setLate(true), unreadWait);
+    return () => clearTimeout(id);
+  }, []);
   const m = st.machines.find((x) => x.machineId === s.machineId);
   if (m?.local) return undefined;
   if (st.status?.relayConnected === false) return { kind: "notConnected" };
   if (m && !m.online) return { kind: "offline", machine: m };
-  return behind && now.getTime() - since >= unreadWait ? { kind: "noAnswer" } : undefined;
+  return behind && late ? { kind: "noAnswer" } : undefined;
 }
 
 /** Why a conversation's events could not be read, and a way to try again now (工单 #291 #21). */
