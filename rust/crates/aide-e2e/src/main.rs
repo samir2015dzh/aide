@@ -13,6 +13,9 @@ use aide_e2e::testing::{self, Test};
 include!(concat!(env!("OUT_DIR"), "/tests.rs"));
 
 fn main() {
+    // What a test leaves running on Windows must not hold the pipe a CI step
+    // reads to its end.
+    aide_base::stdio::own();
     std::env::set_current_dir(aide_e2e::program::repo_root()).expect("the repository's folder");
     let args: Vec<String> = std::env::args().skip(1).collect();
     if let [what, dir] = args.as_slice()
