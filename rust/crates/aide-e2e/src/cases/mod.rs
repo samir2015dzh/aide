@@ -11,17 +11,24 @@ pub mod android_effort;
 pub mod android_receipts277;
 pub mod android_rollback310;
 pub mod applogin;
+#[cfg(unix)]
+pub mod attention;
 pub mod auth;
 pub mod batche;
 #[cfg(unix)]
 pub mod batchj_login;
+pub mod botdirections_297;
 pub mod chains;
 pub mod chaos;
 #[cfg(unix)]
 pub mod deadlink;
+pub mod direct_202;
 pub mod dsh_mesh;
 pub mod erase;
 pub mod evilrelay;
+#[cfg(unix)]
+pub mod health;
+pub mod held;
 pub mod hooks_281;
 pub mod hooks_297;
 pub mod latency;
@@ -35,6 +42,7 @@ pub mod longsession308;
 pub mod machine_exec;
 pub mod machinenames;
 pub mod machineonly;
+pub mod mailable;
 pub mod mcp;
 pub mod mcp_attach;
 pub mod mcp_descriptions;
@@ -57,6 +65,7 @@ pub mod projectmerge298;
 pub mod projectname;
 pub mod push;
 pub mod push_281;
+pub mod quota293;
 pub mod receipts277;
 pub mod relay239;
 #[cfg(unix)]
@@ -73,8 +82,12 @@ pub mod revoke;
 pub mod rollback;
 pub mod rooms_159;
 pub mod rooms_239;
+pub mod roster;
 pub mod scenario;
 pub mod sessionlist;
+pub mod sessionrefs;
+pub mod shadow_and_chat;
+pub mod share295_296;
 pub mod slowstart;
 pub mod stall;
 pub mod steer302;
@@ -82,6 +95,7 @@ pub mod steererror;
 #[cfg(unix)]
 pub mod stuckwrite;
 pub mod survey;
+pub mod unfinished_306;
 pub mod upgrade;
 pub mod weaknet;
 #[cfg(unix)]
