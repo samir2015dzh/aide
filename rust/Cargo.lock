@@ -272,10 +272,7 @@ name = "aide-local"
 version = "0.0.0"
 dependencies = [
  "aide-base",
- "bytes",
- "http-body-util",
- "hyper",
- "hyper-util",
+ "aide-fakes",
  "libc",
  "serde_json",
  "tokio",
@@ -627,8 +624,9 @@ dependencies = [
 name = "aide-yamux"
 version = "0.1.0"
 dependencies = [
+ "aide-fakes",
  "bytes",
- "sha2 0.10.9",
+ "serde_json",
  "tokio",
  "tokio-util",
 ]

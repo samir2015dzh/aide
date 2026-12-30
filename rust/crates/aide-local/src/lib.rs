@@ -3,8 +3,8 @@
 //! (Unix sockets; on Windows, named pipes: docs/windows.md §4.2), and which
 //! process is at the other end. The machine's control socket and its
 //! endpoint for this user's agents, the owner app's local API and the CLI's
-//! link are such endpoints; `tests/golocal.rs` serves and dials them against
-//! Go's.
+//! link are such endpoints; `tests/endpoints.rs` checks they fail in Go's
+//! words.
 
 #[cfg(unix)]
 pub mod peercred;
