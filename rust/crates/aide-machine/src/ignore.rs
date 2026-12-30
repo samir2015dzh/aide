@@ -156,19 +156,13 @@ impl Workspace {
             let full = if p.is_absolute() { p.to_path_buf() } else { Path::new(wt).join(p) };
             aide_base::paths::clean(&full.to_string_lossy())
         };
-        if let Ok(gp) = git(ctx, wt, &["rev-parse", "--git-path", "info/exclude"]).await {
-            let p = gp.trim();
-            if !p.is_empty() {
-                excludes.push(abs(p));
-            }
-        }
-        if let Ok(gd) = git(ctx, wt, &["rev-parse", "--git-dir"]).await {
-            let d = gd.trim();
-            if !d.is_empty() {
-                let p = aide_base::paths::clean(&Path::new(&abs(d)).join("info").join("exclude").to_string_lossy());
-                if !excludes.contains(&p) {
-                    excludes.push(p);
-                }
+        if let Ok(out) = git(ctx, wt, &["rev-parse", "--git-path", "info/exclude", "--git-dir"]).await
+            && let Some((common, dir)) = out.trim_end().split_once('\n')
+        {
+            excludes.push(abs(common.trim()));
+            let p = abs(&format!("{}/info/exclude", dir.trim()));
+            if !excludes.contains(&p) {
+                excludes.push(p);
             }
         }
         {

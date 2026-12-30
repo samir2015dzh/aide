@@ -382,27 +382,21 @@ impl Sessions {
         let wt = self.ws_path(&r.id);
         let exists = self.ws_exists(&r.id);
         if exists {
+            let mut args = vec!["rev-parse"];
             for f in ["MERGE_HEAD", "rebase-merge", "rebase-apply", "CHERRY_PICK_HEAD", "REVERT_HEAD"] {
-                if let Ok(p) = git(ctx, &wt, &["rev-parse", "--git-path", f]).await {
-                    let mut p = p.trim().to_string();
-                    if p.is_empty() {
-                        continue;
-                    }
-                    if !std::path::Path::new(&p).is_absolute() {
-                        p = aide_base::paths::join(&[&wt, &p]);
-                    }
-                    if std::fs::metadata(&p).is_ok() {
-                        return Err(session_reason(
-                            ErrorCode::FailedPrecondition,
-                            "continue_conflict",
-                            format!(
-                                "session {}'s worktree is in the middle of a git merge, rebase or cherry-pick: finish or abort it first",
-                                r.id
-                            ),
-                            &r.id,
-                        ));
-                    }
-                }
+                args.extend(["--git-path", f]);
+            }
+            let places = git(ctx, &wt, &args).await.unwrap_or_default();
+            if places.lines().any(|p| std::path::Path::new(&wt).join(p).exists()) {
+                return Err(session_reason(
+                    ErrorCode::FailedPrecondition,
+                    "continue_conflict",
+                    format!(
+                        "session {}'s worktree is in the middle of a git merge, rebase or cherry-pick: finish or abort it first",
+                        r.id
+                    ),
+                    &r.id,
+                ));
             }
             if let Ok(out) = git(ctx, &wt, &["ls-files", "-u"]).await
                 && !out.trim().is_empty()
