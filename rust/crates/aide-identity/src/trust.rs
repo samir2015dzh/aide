@@ -403,3 +403,137 @@ pub fn verify_erase_ack(s: &Signed, trust: Option<&Trust>) -> Result<EraseAck, E
 pub fn allows(scope: &[String], v: &str) -> bool {
     scope.iter().any(|s| s == "*" || s == v)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::keys::SoftwareKey;
+    use crate::pb::RootKey;
+    use buffa::MessageField;
+
+    /// An owner's chain at v1: the one root key.
+    fn owner() -> (SoftwareKey, String, RootChain) {
+        let k = SoftwareKey::generate();
+        let id = owner_id(&marshal_public_key(&k.public()));
+        let v1 = root_cert(&id, 1, &[&k], &k);
+        (k, id, RootChain { certs: vec![v1], ..Default::default() })
+    }
+
+    fn root_cert(owner: &str, version: u64, keys: &[&SoftwareKey], by: &SoftwareKey) -> Signed {
+        let root_keys = keys
+            .iter()
+            .map(|k| RootKey { public_key: marshal_public_key(&k.public()), ..Default::default() })
+            .collect();
+        sign(&RootCert { owner_id: owner.into(), version, root_keys, ..Default::default() }, by).unwrap()
+    }
+
+    fn trust(id: &str, c: &RootChain) -> Trust {
+        let t = Trust::new(id);
+        assert!(t.accept_root_chain(c).unwrap());
+        t
+    }
+
+    #[test]
+    fn a_tampered_prefix_is_refused_and_the_same_chain_taken_at_once() {
+        let (first, id, v1) = owner();
+        let t = trust(&id, &v1);
+        let second = SoftwareKey::generate();
+        let mut v2 = v1.clone();
+        v2.certs.push(root_cert(&id, 2, &[&first, &second], &first));
+
+        // The held cert's body with another signature.
+        let mut poisoned = v2.clone();
+        poisoned.certs[0].signature[0] ^= 0xff;
+        assert_eq!(t.accept_root_chain(&poisoned).unwrap_err().to_string(), "tampered root cert v1");
+        assert_eq!(t.root_version(), 1);
+        verify_root_chain(&t.root_chain().unwrap(), &id).unwrap();
+
+        // A clone adopts v2 without the original.
+        assert!(t.clone().accept_root_chain(&v2).unwrap());
+        assert_eq!(t.root_version(), 1);
+
+        let changed: usize = std::thread::scope(|s| {
+            let all: Vec<_> = (0..8).map(|_| s.spawn(|| t.accept_root_chain(&v2).unwrap())).collect();
+            all.into_iter().map(|h| h.join().unwrap() as usize).sum()
+        });
+        assert_eq!((changed, t.root_version()), (1, 2));
+        verify_root_chain(&t.root_chain().unwrap(), &id).unwrap();
+    }
+
+    #[test]
+    fn a_grant_an_attacker_signed_or_changed_is_refused() {
+        let (first, id, v1) = owner();
+        let t = trust(&id, &v1);
+        let client = marshal_public_key(&SoftwareKey::generate().public());
+        let g = Grant {
+            owner_id: id.clone(),
+            client_id: client_id(&client),
+            client_public_key: client,
+            expires_at: MessageField::some(Timestamp { seconds: NO_EXPIRY_UNIX, ..Default::default() }),
+            ..Default::default()
+        };
+        let now = SystemTime::now();
+        let mut good = sign(&g, &first).unwrap();
+        t.verify_grant(&good, now).unwrap();
+        assert!(t.verify_grant(&sign(&g, &SoftwareKey::generate()).unwrap(), now).is_err());
+        *good.body.last_mut().unwrap() ^= 1;
+        assert!(t.verify_grant(&good, now).is_err());
+    }
+
+    #[test]
+    fn an_erase_order_and_its_acks_count_only_from_whom_they_name() {
+        let (first, id, mut chain) = owner();
+        let (second, stranger) = (SoftwareKey::generate(), SoftwareKey::generate());
+        chain.certs.push(root_cert(&id, 2, &[&first, &second], &first));
+        let t = trust(&id, &chain);
+        let order = |owner: &str, erase: &str, by: &SoftwareKey| {
+            sign(&EraseOrder { owner_id: owner.into(), erase_id: erase.into(), ..Default::default() }, by).unwrap()
+        };
+        assert_eq!(t.verify_erase_order(&order(&id, "e1", &second)).unwrap().erase_id, "e1");
+        let (other, other_id, _) = owner();
+        for (why, s) in [
+            ("signed by a stranger", order(&id, "e1", &stranger)),
+            ("for another owner", order(&other_id, "e1", &first)),
+            ("without an erase id", order(&id, "", &first)),
+            ("of another owner's key", order(&id, "e1", &other)),
+        ] {
+            assert!(t.verify_erase_order(&s).is_err(), "an order {why} verified");
+        }
+
+        // A machine or an agent acks with its own key.
+        let spki = marshal_public_key(&stranger.public());
+        for subject in [machine_id(&spki), client_id(&spki)] {
+            let a = verify_erase_ack(&sign_erase_ack("e1", &subject, None, &stranger).unwrap(), None).unwrap();
+            assert_eq!((a.erase_id, a.subject), ("e1".into(), subject));
+        }
+        for subject in [machine_id(&marshal_public_key(&second.public())), key_id(&stranger.public())] {
+            let ack = sign_erase_ack("e1", &subject, None, &stranger).unwrap();
+            assert!(verify_erase_ack(&ack, Some(&t)).is_err(), "an ack for {subject} verified");
+        }
+
+        // A trusted device acks with its device key, which its device cert,
+        // signed by its root key, names.
+        let device = SoftwareKey::generate();
+        let cert = |by: &SoftwareKey| {
+            let d = OwnerDeviceCert {
+                owner_id: id.clone(),
+                device_public_key: marshal_public_key(&device.public()),
+                ..Default::default()
+            };
+            sign(&d, by).unwrap()
+        };
+        let ack = |root: &SoftwareKey, cert: Signed, by: &SoftwareKey| {
+            sign_erase_ack("e1", &key_id(&root.public()), Some(cert), by).unwrap()
+        };
+        let good = ack(&second, cert(&second), &device);
+        assert_eq!(verify_erase_ack(&good, Some(&t)).unwrap().subject, key_id(&second.public()));
+        for (why, a) in [
+            ("for another root key", ack(&first, cert(&second), &device)),
+            ("by another key", ack(&second, cert(&second), &stranger)),
+            ("with a stranger's cert", ack(&stranger, cert(&stranger), &device)),
+        ] {
+            assert!(verify_erase_ack(&a, Some(&t)).is_err(), "a device's ack {why} verified");
+        }
+        assert!(verify_erase_ack(&good, None).is_err(), "a device's ack verified without its owner");
+    }
+}

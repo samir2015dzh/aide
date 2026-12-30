@@ -82,3 +82,22 @@ pub fn seal_notice(notice_key: &[u8], n: &impl Message) -> Result<Vec<u8>, Error
 pub fn open_notice<M: Message>(private: &[u8], sealed: &[u8]) -> Result<M, Error> {
     Ok(M::decode_from_slice(&open(private, legacy::NOTICE.as_bytes(), sealed)?)?)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pb::ContactCard;
+
+    #[test]
+    fn a_message_opens_only_for_its_inbox_id_and_key() {
+        let ((key, public), (other, _)) = (new_inbox_key(), new_inbox_key());
+        assert_eq!(inbox_public_key(&key).unwrap(), public);
+        let m = ContactCard { name: "hello".into(), ..Default::default() };
+        let sealed = seal_message(&public, "c_a", "msg_1", &m).unwrap();
+        let open = |key: &[u8], inbox, id| open_message::<ContactCard>(key, inbox, id, &sealed);
+        assert_eq!(open(&key, "c_a", "msg_1").unwrap(), m);
+        for (key, inbox, id) in [(&key, "c_b", "msg_1"), (&key, "c_a", "msg_2"), (&other, "c_a", "msg_1")] {
+            assert!(open(key, inbox, id).is_err(), "{inbox} {id}");
+        }
+    }
+}
