@@ -1,11 +1,10 @@
 # Aide for iPhone and iPad (工单 #232 P2, P3)
 
-The owner's app for iPhone: SwiftUI, with the same Go core as the Android app (`cmd/aide-mobile/android`, bound with
-gomobile as `Aidecore.xcframework`) running in the app's process and serving LocalService on 127.0.0.1.
+The owner's app for iPhone: SwiftUI, with the same core as the Android app (`rust/crates/aide-mobile`, here
+`Aidecore.xcframework`) running in the app's process and serving LocalService on 127.0.0.1.
 
-- `scripts/build-core.sh` builds `build/Aidecore.xcframework` (macOS with Xcode); with `AIDE_CORE=rust`, from the Rust
-  core (`rust/crates/aide-mobile`, 工单 #320 O2) under the same Objective-C names, so the app is unchanged. Go's stays
-  the default.
+- `scripts/build-core.sh` builds `build/Aidecore.xcframework` (macOS with Xcode, and Rust with the
+  targets `aarch64-apple-ios`, `aarch64-apple-ios-sim` and `x86_64-apple-ios`).
 - `project.yml` is the Xcode project's spec: `xcodegen generate` makes `Aide.xcodeproj` (not kept here).
 - `.github/workflows/ios.yml` builds the core, runs the unit tests on a simulator and makes an unsigned IPA.
 

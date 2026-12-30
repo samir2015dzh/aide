@@ -195,7 +195,7 @@ function dshAgents(machines: readonly Machine[]): { machine: Machine; dsh: Agent
   });
 }
 
-/** a is a later version than b ("0.3.0" > "0.2.9"); internal/machine newerVersion compares the same way. */
+/** a is a later version than b ("0.3.0" > "0.2.9"); newer_version in aide-machine/src/dshoutdated.rs compares the same way. */
 function newer(a: string, b: string): boolean {
   const pa = a.split(".").map((x) => parseInt(x, 10) || 0);
   const pb = b.split(".").map((x) => parseInt(x, 10) || 0);
@@ -517,9 +517,9 @@ export function clientCategory(c: Pick<Client, "label" | "category" | "categoryM
 }
 
 /**
- * Aide's own client logged in on a machine under the name it makes up ("client@<machine>", internal/cli applogin.go
- * and login.go): a connection of the account, not an agent (工单 #64), whatever kind it was filed as. The CLI's roster
- * (`aide roster`, and the MCP gateway's) admits by the same rule (Go identity.IsAideClient, internal/cli onRoster; 工单 #79).
+ * Aide's own client logged in on a machine under the name it makes up ("client@<machine>",
+ * aide-cli/src/cmd_login.rs): a connection of the account, not an agent (工单 #64), whatever kind it was filed as. The CLI's roster
+ * (`aide roster`, and the MCP gateway's) admits by the same rule (is_aide_client in aide-identity, on_roster in aide-cli; 工单 #79).
  */
 export function isAideClient(c: Pick<Client, "label">): boolean {
   return /^client@/i.test(c.label.trim());

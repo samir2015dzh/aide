@@ -2,7 +2,7 @@ import { t } from "./i18n";
 
 // What goes with a message (工单 #91): images, audio and any other file. The machine takes at most 20 files and 32 MiB
 // per message, saves each beside the session and lists its path in the message; PNG, JPEG, GIF and WebP images up to
-// 3.5 MiB are also shown to the agent as images (internal/machine/attach.go). What does not fit is said, by kind and
+// 3.5 MiB are also shown to the agent as images (aide-machine/src/message.rs). What does not fit is said, by kind and
 // name, before anything is sent: never dropped unsaid.
 
 export const maxAttachments = 20;

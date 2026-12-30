@@ -70,7 +70,7 @@ import java.util.concurrent.TimeUnit
  * 工单 #292 条目 2、5 and #295 条目 1、3 on Android, through the app's own pages against a local core that keeps what it
  * is told: a row says its machine (already so with several machines, before this batch); the long press pins and
  * unpins beside archiving, pinned ones in a section above the others (the phone's own read of a pinned session,
- * recorded by the Go e2e TestPinnedSession295, drawn the same); a project's sheet archives that project's finished
+ * recorded by the e2e TestPinnedSession295, drawn the same); a project's sheet archives that project's finished
  * sessions and nothing else; a session page's 下一个待处理 goes through what asks, then what failed, never a result not
  * opened, in the page's place.
  */

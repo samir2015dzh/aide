@@ -20,7 +20,7 @@ import { answerMenu, fixture, gitRepo, launch, pickAnswers, snap, sessionList, n
 
 test.describe.configure({ timeout: 180_000 });
 
-// The account every test sets up or logs in with (as the Go harness's).
+// The account every test sets up or logs in with (as rust/crates/aide-e2e's).
 const account = "owner";
 const password = "correct horse battery";
 

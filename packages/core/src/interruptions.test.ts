@@ -9,7 +9,7 @@ import { needsAttention } from "./sessions";
 import { pendingQueue, teamState } from "./team";
 import { at, now, progressOf, session } from "./testing";
 
-// The cases the Android app (InterruptionsTest.kt) and the machine's first page (interruptions_test.go) are checked against too.
+// The cases the Android app (InterruptionsTest.kt) and the machine's first page (aide-session/src/sessionlist.rs) are checked against too.
 type Case = {
   name: string;
   session: {

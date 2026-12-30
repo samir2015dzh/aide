@@ -10,7 +10,7 @@ import { fixture, launch, snap, sessionList, sys } from "./app";
 // and adding a machine, which shows there once it logged in; then what an
 // agent may use, changed from settings (docs/accounts.md).
 
-/** The account and password the fixture's owner was set up with (the Go harness's test account). */
+/** The account and password the fixture's owner was set up with (rust/crates/aide-e2e's test account). */
 const password = "correct horse battery";
 
 /** What the app menu, the menu bar and notifications send the page (e.g. 文件 › 连接助手…). */

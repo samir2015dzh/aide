@@ -3,7 +3,7 @@ import Foundation
 import Network
 import SwiftUI
 
-/// The app's state and the core's API (the Android app's AppModel): starts the Go core in this process, follows the
+/// The app's state and the core's API (the Android app's AppModel): starts the core in this process, follows the
 /// owner's world while the app is in front, and logs in.
 @MainActor
 final class AppModel: ObservableObject {
@@ -232,7 +232,7 @@ final class AppModel: ObservableObject {
     }
 }
 
-/// Maps all Go ErrorReason keys to localized user-facing text.
+/// Maps all ErrorReason keys to localized user-facing text.
 private func reasonWords(_ e: ApiError) -> String? {
     let agent = e.args["agent"].map(agentTitle) ?? ""
     let project = e.args["project"] ?? ""

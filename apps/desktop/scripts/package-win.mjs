@@ -14,7 +14,7 @@
 //   bin\aide.exe                    the agents' CLI
 // The app copies bin's three where they stay across updates, on PATH (main/platform/win.ts).
 //
-// Needs Go and Node, on any system; the installer needs Windows, so elsewhere only the app's files are made.
+// Needs Rust and Node, on any system; the installer needs Windows, so elsewhere only the app's files are made.
 //
 // Environment:
 //   VERSION                     version (default: package.json's); above 0.0.0, as 0.0.1-local for one's own build (windows-version.mjs)

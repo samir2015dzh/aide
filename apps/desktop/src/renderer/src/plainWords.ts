@@ -1,12 +1,12 @@
 // What the machine says in its own codes, said to people (工单 #291 #65): each known code is a key of
 // words in the locales; one this app doesn't know is the generic "other", never the code itself.
 
-/** Why a session's prompt cache went cold (cachewarm.go): composer.telemetry.dropCause.<this>. */
+/** Why a session's prompt cache went cold (cachewarm.rs): composer.telemetry.dropCause.<this>. */
 export function dropCause(cause: string): "model_switch" | "compaction_or_truncation" | "ttl_idle_expiry" | "prefix_drift" | "other" {
   return cause === "model_switch" || cause === "compaction_or_truncation" || cause === "ttl_idle_expiry" || cause === "prefix_drift" ? cause : "other";
 }
 
-/** Why a session's cache can't be read (cachewarm.go, agyapp/stats.go): composer.telemetry.cacheWhy.<this>. */
+/** Why a session's cache can't be read (cachewarm.rs, agyapp/stats.rs): composer.telemetry.cacheWhy.<this>. */
 export function cacheUnavailable(reason: string): "notYet" | "noTime" | "other" {
   if (reason === "no token usage or request timestamp recorded yet") return "notYet";
   if (reason === "last request timestamp unavailable" || reason === "request timestamp unavailable in archive") return "noTime";
@@ -28,20 +28,20 @@ export function usageWindow(key: string): { key: "fiveHour" | "week" | "day" | "
   return { key: "other" };
 }
 
-/** A warm-up record's window ("Gemini Models · seven_day", or the key alone; quotawarm.go windowID): its group and key. */
+/** A warm-up record's window ("Gemini Models · seven_day", or the key alone; quotawarm.rs window_id): its group and key. */
 export function warmupWindow(id: string): { group: string; key: string } {
   const at = id.lastIndexOf(" · ");
   return at < 0 ? { group: "", key: id } : { group: id.slice(0, at), key: id.slice(at + 3) };
 }
 
-/** Where a model list came from (acp/models.go): firstrun:prepare.catalogFrom.<this>. */
+/** Where a model list came from (acp/models.rs): firstrun:prepare.catalogFrom.<this>. */
 export function catalogSource(source: string): "acp_initialize" | "acp_options" | "acp_session" | "acp_update" | "none" | "other" {
   if (source === "") return "none";
   return source === "acp_initialize" || source === "acp_options" || source === "acp_session" || source === "acp_update" ? source : "other";
 }
 
 /**
- * Whose a model list is (acp.go ModelScope): a probe with no project, a folder, or one task ("project/session").
+ * Whose a model list is (acp/session.rs model_scope): a probe with no project, a folder, or one task ("project/session").
  */
 export function catalogScope(scope: string): { kind: "isolated" } | { kind: "workspace" } | { kind: "session"; projectId: string; sessionId: string } | { kind: "other" } {
   if (scope === "isolated") return { kind: "isolated" };

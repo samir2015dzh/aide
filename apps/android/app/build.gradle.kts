@@ -6,7 +6,7 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
-// The shared core (rust/crates/aide-mobile), built before
+// The shared core (rust/crates/aide-mobile), built with cargo before
 // each build as Xcode builds the iPhone's (scripts/build-core.sh skips when
 // nothing changed). -PskipCore builds with the library already there.
 val coreAar = rootProject.file("build/core/aidecore.aar")

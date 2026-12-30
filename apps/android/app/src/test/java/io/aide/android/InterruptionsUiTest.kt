@@ -59,7 +59,7 @@ import java.util.Locale
 
 /**
  * 「未完成」 on Home (工单 #306), through the app's own page against a local core: the three interruptions the phone read
- * of real sessions (recorded by the Go e2e TestUnfinishedSessions306) with their true reasons; 继续 sends the message in
+ * of real sessions (recorded by the e2e TestUnfinishedSessions306) with their true reasons; 继续 sends the message in
  * the same session once and the row leaves; one whose machine is offline says so in its row and stays; one the machine
  * resumes by itself says when, with no 继续; 忽略 is kept by the machine, with an undo.
  */

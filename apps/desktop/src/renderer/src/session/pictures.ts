@@ -22,7 +22,7 @@ export function shownPictures(events: SessionEvent[]): ShownPictures {
   return out;
 }
 
-// A Markdown image, ![alt](path "title"), the path maybe in <>: as the machine reads them (internal/machine/shown.go).
+// A Markdown image, ![alt](path "title"), the path maybe in <>: as the machine reads them (aide-machine/src/shown.rs).
 const image = /!\[[^\]\n]*\]\(\s*(<[^>\n]+>|[^)\s]+)(?:\s+"[^"\n]*")?\s*\)/g;
 
 /** A file on the machine (a path, a file: URL, a Windows drive path), not a web address or inline data. */

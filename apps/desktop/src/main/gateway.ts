@@ -27,7 +27,7 @@ export async function forward(req: Request, apiPath: string, socket: string, cor
   calls.set(method, (calls.get(method) ?? 0) + 1);
   const body = Buffer.from(await req.arrayBuffer());
   if (req.signal?.aborted) return new Response("aborted", { status: 499, headers: cors });
-  // A window's call: while one holds a stream open, aided does not save power (internal/owner ViewerHeader).
+  // A window's call: while one holds a stream open, aided does not save power (aide-owner/src/localapi.rs VIEWER_HEADER).
   const headers: Record<string, string> = { "content-length": String(body.length), "aide-viewer": "window" };
   for (const h of forwardedHeaders) {
     const v = req.headers.get(h);

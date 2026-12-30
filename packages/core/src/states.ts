@@ -5,9 +5,9 @@ import { t } from "./i18n";
 
 // What every screen says of a session (docs/session-states.md): what it is
 // doing (SessionState) and how fresh that is (SessionLink), never folded
-// into one. The same table as internal/sessionstate (Go) and the Android
+// into one. The same table as rust/crates/aide-cli/src/sessionstate.rs and the Android
 // app's States.kt; states.test.ts checks it against the cases they share
-// (internal/sessionstate/testdata/cases.json).
+// (cases.json).
 
 /** The limits states are worked out with (GetStatusResponse.state_limits). */
 export type StateLimits = { lostAfterMs: number; stallAfterMs: number };
@@ -87,7 +87,7 @@ export function lastEventAt(s: Session): Date | undefined {
   return dateOrUndefined(s.progress?.lastEventAt) ?? dateOrUndefined(s.updatedAt);
 }
 
-/** What is shown of a session at now (internal/sessionstate Of). */
+/** What is shown of a session at now (aide-cli/src/sessionstate.rs of). */
 export function sessionStateOf(s: Session, m: MachineLiveness, limits: StateLimits, now: Date): StateView {
   const v: StateView = { state: stateOf(s), link: SessionLink.LIVE, lastEventAt: lastEventAt(s), quietMs: 0, silentMs: 0 };
   if (!m.local) v.heardAt = m.heardAt;
@@ -158,7 +158,7 @@ export function durationText(ms: number): string {
 
 /**
  * The one line every screen shows: "Running", "Running · quiet 12 min",
- * "Lost · last known Running · 7 min ago" (internal/sessionstate Text).
+ * "Lost · last known Running · 7 min ago" (aide-cli/src/sessionstate.rs text).
  */
 export function stateLine(v: StateView): string {
   const st = stateTitle(v.state);

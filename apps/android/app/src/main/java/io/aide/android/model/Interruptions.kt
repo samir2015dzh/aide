@@ -6,7 +6,7 @@ import java.time.Instant
 import java.time.ZoneId
 
 // 「未完成」 (工单 #306), as packages/core interruptions.ts, checked against the same cases
-// (internal/sessionstate/testdata/interruptions.json): the sessions whose last turn broke off, in one list, whatever
+// (interruptions.json, as InterruptionsTest): the sessions whose last turn broke off, in one list, whatever
 // broke it. No new state: its last turn failed or was stopped (stateOf), or ended with its work not done
 // (unfinishedShown, 工单 #277). The machine keeps only that the owner put one away (Session.interruptionDismissed, over
 // with its next turn). Worked out from the sessions as last known, so one whose machine went offline stays listed.

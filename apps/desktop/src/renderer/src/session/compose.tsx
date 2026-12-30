@@ -12,7 +12,7 @@ import { restartSessionEngine } from "./SessionExtras";
 
 /**
  * The commands typed after / in a session's composer: the work-order macros the machine expands (!plan, !implement:
- * internal/machine/expand.go), and the app's own session commands, as its menus run them (commands.ts), while they apply.
+ * rust/crates/aide-machine/src/expand.rs), and the app's own session commands, as its menus run them (commands.ts), while they apply.
  */
 export function sessionCommands(
   st: Store,

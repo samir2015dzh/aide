@@ -67,7 +67,7 @@ import java.io.File
 
 /**
  * The state the screens read, and every action: the owner role in this
- * process (the shared Go core), followed through one Watch while the app
+ * process (the shared core), followed through one Watch while the app
  * is in front, or while the connection service keeps it in the background
  * (connection/ConnectionService.kt, on unless the person turned it off).
  * Otherwise in the background the core pauses (no relay), as on the
@@ -1608,7 +1608,7 @@ private val systemRE = Regex("""(?i)dial tcp|i/o timeout|\bEOF\b|context deadlin
 
 /**
  * The core's own words that are not for people (工单 #235), as the desktop's looksInternal: an internal id (a client's,
- * machine's, grant's, session's), a transport's or the system's error, a chain of wrapped Go errors.
+ * machine's, grant's, session's), a transport's or the system's error, a chain of wrapped errors.
  */
 fun looksInternal(text: String): Boolean = internalIdRE.containsMatchIn(text) || systemRE.containsMatchIn(text) || text.split(": ").size > 3
 
@@ -1643,7 +1643,7 @@ fun loginError(e: ApiError): String = when (e.code) {
 }
 
 /**
- * An error's reason key (工单 #60, internal/reason: localv1.ErrorReason on the error) in the person's language, as the
+ * An error's reason key (工单 #60, rust/crates/aide-peer/src/reason.rs: ErrorReason on the error) in the person's language, as the
  * desktop's common:errors; null for one with no key, or a key this app has no words for (said as the core worded it).
  */
 fun reasonText(reason: String, args: Map<String, String>, raw: String): String? {

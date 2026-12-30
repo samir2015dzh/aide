@@ -11,7 +11,7 @@ import { unfinishedLine, unfinishedShown } from "./unfinished";
 // what the session already says, its last turn failed or was stopped (stateOf), or ended with its work not done
 // (unfinishedShown, 工单 #277). The machine keeps only that the owner put one away (Session.interruption_dismissed,
 // over with its next turn). Worked out from the sessions as last known, so one whose machine went offline stays listed.
-// The Android app's Interruptions.kt is its twin; both are checked against internal/sessionstate/testdata/interruptions.json.
+// The Android app's Interruptions.kt is its twin; both are checked against the same interruptions.json.
 
 /** What broke it off, as the owner reads it; "unknown" when nothing says (never guessed). */
 export type InterruptionWhy = "stopped" | "exited" | "quota" | "network" | "unfinished" | "failed" | "unknown";

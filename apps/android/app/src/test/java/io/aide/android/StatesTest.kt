@@ -30,7 +30,7 @@ import java.time.Instant
 import java.time.ZoneOffset
 import java.util.Locale
 
-/** The cases internal/sessionstate (Go) and packages/core (states.ts) are checked against too. */
+/** The cases packages/core (states.ts) is checked against too. */
 class StatesTest {
     private val now = Instant.parse("2026-11-19T12:00:00Z")
     private fun ago(o: JsonObject, k: String): Instant? = o[k]?.jsonPrimitive?.intOrNull?.let { now.minusSeconds(it.toLong()) }
