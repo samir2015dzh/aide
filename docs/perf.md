@@ -40,6 +40,8 @@ Test machine: Apple Silicon, 12 cores, 64 GB memory, macOS 27, Go 1.27. The find
 
 CPU and memory come from `/proc`; on macOS from `ps`, which knows no PSS and no threads. Linux counts a process's CPU in steps of 10 ms, so an agent process that did little counts as none; the row "ended processes of aided" has what git and the archived agents took, to the full (Linux only: on macOS the spawn helpers start them). The programs serve `/metrics` but no pprof, so the Go tool's `-profile` and `-trace` are gone, and with them its goroutine counts and heap profiles.
 
+A static Linux aided (musl, built with zig) never gets smaller: zig's malloc gives no memory back to the system, so its RSS after a load is the most it held at once, not a leak. glibc's `malloc_trim` took a glibc build from 310 to 94 MiB after 500 streaming sessions. mimalloc in its place held less after streaming, but some 28 MiB more when idle and 85 more after 1000 short sessions, so it was left out.
+
 ### Common scenarios
 
 In `rust/`:
