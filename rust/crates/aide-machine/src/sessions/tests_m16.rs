@@ -745,6 +745,21 @@ async fn rate_limit_retries_in_the_same_turn() {
     }
 }
 
+/// However short the wait, a retry starts after the error it is for is
+/// recorded: told after the turn, the error would read as another failure.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_retry_starts_after_its_error() {
+    let h = harness(retry_limits(Duration::from_nanos(1)));
+    for _ in 0..15 {
+        let id = h.start(&format!("say working\nfail-times 1 {CAPACITY}\nsay done")).await;
+        h.wait(&id, IDLE).await;
+        let events = h.events(&id);
+        let error = events.iter().position(|e| matches!(e.kind, Some(Kind::Error(_))));
+        let retry = events.iter().rposition(|e| status_of(e).is_some_and(|s| s == QUEUED));
+        assert!(error.is_some() && error < retry, "a retry before its error:\n{}", h.dump(&id));
+    }
+}
+
 /// TestRateLimitRetriesRunOut: when the retries run out, the turn fails as
 /// a rate limit; without a retry delay it fails at once.
 #[tokio::test]

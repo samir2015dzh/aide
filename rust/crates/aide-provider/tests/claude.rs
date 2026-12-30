@@ -22,10 +22,8 @@ fn s(p: &Path) -> String {
 
 /// Writes the fake CLI at dir/claude: a shell script.
 fn fake(dir: &Path, script: &str) -> String {
-    use std::os::unix::fs::PermissionsExt;
     let bin = dir.join("claude");
-    std::fs::write(&bin, script).unwrap();
-    std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+    aide_provider::conformance::write_program(&bin, script);
     s(&bin)
 }
 

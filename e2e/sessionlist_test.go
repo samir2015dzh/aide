@@ -51,7 +51,7 @@ func TestSessionList(t *testing.T) {
 				vpsID = m.MachineId
 			}
 		}
-		return err == nil && on == 2
+		return err == nil && on == 2 && vpsID != "" // listed by its id until it has told the relay its name
 	})
 	if _, err := w.app.client.AddProject(ctx, &localv1.AddProjectRequest{MachineId: vpsID, ProjectId: "demo", Path: gitRepo(t, map[string]string{"README.md": "# vps\n"})}); err != nil {
 		t.Fatal(err)

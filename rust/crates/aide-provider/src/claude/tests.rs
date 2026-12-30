@@ -322,10 +322,8 @@ fn stdin_closed() {
 
 #[cfg(unix)]
 fn write_exe(p: &Path, body: &str) {
-    use std::os::unix::fs::PermissionsExt;
     std::fs::create_dir_all(p.parent().unwrap()).unwrap();
-    std::fs::write(p, body).unwrap();
-    std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755)).unwrap();
+    crate::conformance::write_program(p, body);
 }
 
 /// `TestDesktopCLI`: without a CLI install, the newest Claude Code the

@@ -284,11 +284,7 @@ async fn worktree_pins_base_commit() {
         let script = format!(
             "#!/bin/sh\n'{real}' \"$@\"\nresult=$?\nfor arg in \"$@\"; do\n  if [ \"$arg\" = 'moving^{{commit}}' ] && [ \"$result\" = 0 ] && [ \"$PWD\" = '{repo}' ]; then\n    '{real}' update-ref refs/heads/moving '{next}' || exit 1\n  fi\ndone\nexit \"$result\"\n"
         );
-        std::fs::write(&wrapper, script).unwrap();
-        {
-            use std::os::unix::fs::PermissionsExt as _;
-            std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
+        aide_provider::conformance::write_program(&wrapper, &script);
         *GIT_BIN_FOR_TEST.lock().unwrap() = Some(wrapper.to_string_lossy().into_owned());
         let (_tw, w) = new_ws();
         let made = w.create(&ctx(), &repo, "moving", "s_pinned").await;

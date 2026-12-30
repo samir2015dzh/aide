@@ -1,6 +1,6 @@
 # rust/
 
-Aide's components in Rust (工单 #320). They speak the same protocol as the Go code. Releases carry what is built here: `aide-relay` ([docs/rust-relay.md](../docs/rust-relay.md)), `aided`, `aide` and the phone apps' core. Go's end-to-end suite is what each one must pass.
+Aide's components in Rust (工单 #320). They speak the same protocol as the Go code. Releases carry what is built here: `aide-relay` ([docs/rust-relay.md](../docs/rust-relay.md)), `aided`, `aide` and the phone apps' core. The end-to-end suite is what each one must pass.
 
 | Crate | What it is |
 |---|---|
@@ -26,6 +26,8 @@ Aide's components in Rust (工单 #320). They speak the same protocol as the Go 
 | `crates/aide-update` | Aide updating itself (`internal/update`), for `aided update`, `aide update`, the owner's devices and aided's background updater: the release's signed checksum list and version, its programs downloaded and tried, replaced together or not at all, each old one kept beside the new; a new version that does not connect in time undone; `update/update.json` as Go keeps it, so a machine goes from Go's programs to these and back. Test builds name other releases and another key as they are compiled (`AIDE_UPDATE_RELEASES`, `AIDE_UPDATE_PUBLIC_KEY`, `AIDE_UPDATE_TEST_INTERVAL`, `AIDE_UPDATE_VERIFY_WITHIN`, and `AIDE_VERSION`); `AIDE_E2E_RUST_UPDATE=1 go test ./e2e -run TestMachineUpdateToRust` takes a machine from Go's release to Rust ones and back |
 | `crates/aide-daemon` | `aided` (`cmd/aided`), the machine program: `aided run` as a machine, as the owner role behind the app (`--owner`) or both, with every coding agent of `aide-provider` (`AIDE_FAKE_PROVIDERS=1`: a scripted fake, for tests); login, doctor, status, service, project, roots, config, erase, uninstall, audit-verify and update's `auto`, with Go's flags, texts, exit codes and files; its log file rotated at 20 MiB. CI's end-to-end suite runs it; run by hand, the suite builds Go's unless `AIDE_E2E_AIDED` names this one; it serves no `/metrics` or `/debug/pprof` (`--debug-addr`) |
 | `crates/aide-relay` | the relay, with the Go relay's protocol, store and command line |
+| `crates/aide-e2e` | the end-to-end tests: real programs, scripted agents. `cargo run -p aide-e2e -- -run '^TestSessionList$' -v` builds the programs and runs one; `AIDE_E2E_BIN_DIR` names a folder of programs to test instead, another release's say. The flags and the output are `go test`'s. Being rewritten from `e2e/` (S4): `scripts/run-e2e.sh` runs each test once, from here or from there |
+| `crates/aide-fakes` | the scripted agents those tests run: `fakeacp`, `fakeclaude`, `fakecodex` |
 
 - `VERSION=v0.2.42 scripts/build-programs.sh linux amd64 dist/programs` builds the programs as a release would have them (cargo profile `programs`); `scripts/release.sh` and the desktop packagers take them from the folder `AIDE_PREBUILT` names. The `rust-programs` workflow, run by hand, builds them for every system, with the Windows and Mac apps carrying them, to try before releases do; `android` and `ios`, run by hand with core `rust`, build the phone apps on the Rust core.
 - `make generate` rebuilds `crates/aide-proto/aide.binpb` from `proto/` (CI checks it is current); building needs neither buf nor protoc.

@@ -443,11 +443,9 @@ esac
 
     impl FakeGh {
         pub(crate) fn new() -> FakeGh {
-            use std::os::unix::fs::PermissionsExt as _;
             let dir = tempfile::tempdir().unwrap();
             let p = dir.path().join("gh");
-            std::fs::write(&p, SCRIPT).unwrap();
-            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+            aide_provider::conformance::write_program(&p, SCRIPT);
             FakeGh { dir }
         }
 
