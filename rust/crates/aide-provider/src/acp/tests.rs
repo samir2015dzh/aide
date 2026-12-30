@@ -1879,3 +1879,9 @@ async fn p01_start_ends_while_write_stuck() {
     assert!(r.is_err(), "Start succeeded with its deadline passed");
     assert!(started.elapsed() < Duration::from_secs(15), "Start did not end with its deadline");
 }
+
+#[test]
+fn a_time_with_an_odd_offset() {
+    assert!(parse_rfc3339("2026-01-01T08:00:00+08:00").is_some());
+    assert_eq!(parse_rfc3339("2026-01-01T08:00:00+0é:0"), None);
+}

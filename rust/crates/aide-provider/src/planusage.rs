@@ -135,7 +135,7 @@ mod go_time {
         }
         let off = match rest {
             "Z" | "z" => 0,
-            o if o.len() == 6 && (o.starts_with('+') || o.starts_with('-')) && &o[3..4] == ":" => {
+            o if o.len() == 6 && (o.starts_with('+') || o.starts_with('-')) && o.as_bytes()[3] == b':' => {
                 let v = o[1..3].parse::<i64>().ok()? * 3600 + o[4..6].parse::<i64>().ok()? * 60;
                 if o.starts_with('-') { -v } else { v }
             }
@@ -170,5 +170,6 @@ mod tests {
         assert_eq!(serde_json::from_str::<UsageWindow>(&j).unwrap(), z);
         let t = parse_rfc3339("2026-01-01T08:00:00+08:00").unwrap();
         assert_eq!(t, UNIX_EPOCH + Duration::from_secs(1_767_225_600));
+        assert_eq!(parse_rfc3339("2026-01-01T08:00:00+0é:0"), None);
     }
 }

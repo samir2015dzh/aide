@@ -332,6 +332,19 @@ async fn usage_reader_renew_writes_back_desktop() {
     assert_eq!(cache_entries(&l).len(), 2, "the other (profile) entry survived");
 }
 
+/// A renewed token said to live longer than a time can hold is used.
+#[tokio::test]
+async fn usage_reader_renew_absurd_expiry() {
+    let new_access = "sk-ant-oat-NEW-dddddddddddddddd";
+    let l = desktop_layout("sk-ant-oat-OLD-dddddddddddddddd", "refresh-1", now_plus(-60));
+    let answer = json!({"access_token": new_access, "expires_in": i64::MAX});
+    let (token_url, _) = token_server(move |_, _| (200, answer.clone())).await;
+    let mut r = l.reader();
+    (r.auto_renew, r.token_url) = (true, token_url);
+    r.usage_url = usage_server(new_access, USAGE_BODY).await;
+    assert_eq!(r.read().await.renew, "renewed");
+}
+
 /// `TestUsageReader_RenewFailRestoresCache`.
 #[tokio::test]
 async fn usage_reader_renew_fail_restores_cache() {
