@@ -132,6 +132,14 @@ class WorldTest {
         assertEquals("her", w.senderName(asking.copy(createdBy = "c_her")))
         assertEquals("You", w.senderName(asking.copy(createdBy = "owner")))
         assertEquals("Disconnected agent", w.senderName(asking.copy(createdBy = "c_gone")))
+        val was = Locale.getDefault()
+        Locale.setDefault(Locale.CHINA)
+        try {
+            assertEquals("你", w.senderName(asking.copy(createdBy = "owner")))
+            assertEquals("已断开的 Agent", w.senderName(asking.copy(createdBy = "c_gone")))
+        } finally {
+            Locale.setDefault(was)
+        }
     }
 
     // Needs you (a question, a failure), new results not opened yet, at work, the rest; an unopened result stays
