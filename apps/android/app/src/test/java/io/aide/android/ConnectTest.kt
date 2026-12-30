@@ -2,6 +2,7 @@ package io.aide.android
 
 import io.aide.android.api.ApiError
 import io.aide.android.api.ConnectClient
+import io.aide.android.api.Empty
 import io.aide.android.api.LocalApi
 import io.aide.android.api.SessionEvent
 import io.aide.android.api.SetLoginRequest
@@ -9,6 +10,7 @@ import io.aide.android.api.WatchResponse
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -17,6 +19,7 @@ import okhttp3.mockwebserver.MockWebServer
 import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -97,6 +100,24 @@ class ConnectTest {
         val (flags, payload) = ConnectClient.readEnvelope(sent)!!
         assertEquals(0, flags)
         assertEquals("{}", payload.decodeToString())
+    }
+
+    @Serializable private data class Decoded(val seq: String = "") {
+        init { on += Thread.currentThread().name }
+        companion object { val on: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf()) }
+    }
+
+    @Test fun streamMessagesAreDecodedOffTheCollectorsThread() = runBlocking {
+        val body = Buffer()
+            .write(ConnectClient.envelope(0, """{"seq":"1"}""".encodeToByteArray()))
+            .write(ConnectClient.envelope(ConnectClient.END_STREAM, "{}".encodeToByteArray()))
+        server.enqueue(MockResponse().setBody(body))
+        Decoded.on.clear()
+        val got = api().stream<Empty, Decoded>("Watch", Empty()).toList()
+        val decodedOn = Decoded.on.toList()
+        assertEquals("1", got.single().seq)
+        assertEquals(1, decodedOn.size)
+        assertFalse(decodedOn.single(), decodedOn.single() == Thread.currentThread().name)
     }
 
     @Test fun streamEndsWithTheCoresError() = runBlocking {

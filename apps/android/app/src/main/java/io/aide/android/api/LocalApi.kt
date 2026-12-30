@@ -2,7 +2,6 @@ package io.aide.android.api
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonArray
@@ -27,7 +26,7 @@ class LocalApi(port: Long, token: String) {
     }
 
     inline fun <reified Req, reified Res> stream(method: String, req: Req): Flow<Res> =
-        client.stream(method, ConnectClient.json.encodeToJsonElement(req)).map { decode<Res>(method, it) }
+        client.stream(method, ConnectClient.json.encodeToJsonElement(req)) { decode<Res>(method, it) }
 
     inline fun <reified Res> decode(method: String, e: JsonElement): Res = try {
         ConnectClient.json.decodeFromJsonElement(e)
