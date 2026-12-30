@@ -42,6 +42,32 @@ final class WorldTests: XCTestCase {
         XCTAssertEqual(w.status.version, "0.2.25") // kept when a message has none
     }
 
+    /// Older sessions come a page at a time, and a whole world said again keeps them (its first page has only the newest).
+    func testOlderSessions() throws {
+        func session(_ id: String, _ hour: String, _ machine: String = "m1") -> Session {
+            Session(sessionId: id, machineId: machine, status: SessionStatus.idle, updatedAt: "2026-12-01T\(hour):00:00Z")
+        }
+        func whole(_ owner: String, _ machines: [String], _ sessions: [Session], _ next: SessionCursor?) -> WatchResponse {
+            WatchResponse(reset: true, status: GetStatusResponse(ownerId: owner), machines: machines.map { Machine(machineId: $0) }, sessions: sessions, next: next)
+        }
+        let next = SessionCursor(updatedAt: "2026-12-01T10:00:00Z", sessionId: "s2")
+        var w = World().apply(whole("o1", ["m1", "m2"], [session("s3", "11"), session("s2", "10")], next))
+        XCTAssertEqual(w.next, next)
+        w = w.apply(WatchResponse(sessions: [session("s1", "12")])) // changed while the page was on its way
+        let page = ListSessionsResponse(sessions: [session("s1", "09"), session("s0", "08"), session("t0", "07", "m2")], next: nil)
+        w = w.with(page)
+        XCTAssertNil(w.next)
+        XCTAssertEqual(w.groups.recent.map(\.sessionId), ["s1", "s3", "s2", "s0", "t0"])
+
+        // Said again: s3 is gone, m2 was removed, and the older page is there still.
+        let again = w.apply(whole("o1", ["m1"], [session("s1", "12"), session("s2", "10")], next))
+        XCTAssertEqual(again.groups.recent.map(\.sessionId), ["s1", "s2", "s0"])
+        XCTAssertEqual(again.next, next)
+        // Everything there is, or another owner's: nothing is kept.
+        XCTAssertEqual(w.apply(whole("o1", ["m1"], [session("s1", "12")], nil)).sessions.count, 1)
+        XCTAssertEqual(w.apply(whole("o2", ["m1"], [session("s1", "12")], next)).sessions.count, 1)
+    }
+
     func testGroupsFollowASessionPutIn() {
         var w = World()
         XCTAssertTrue(w.groups.working.isEmpty)

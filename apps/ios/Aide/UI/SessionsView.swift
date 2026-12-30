@@ -6,6 +6,8 @@ struct SessionsView: View {
     @EnvironmentObject var model: AppModel
     @Binding var selectedSession: String?
     @State private var path: [String] = []
+    @State private var loadingOlder = false
+    @State private var olderFailure: String?
 
     var body: some View {
         let g = model.world.groups
@@ -17,7 +19,7 @@ struct SessionsView: View {
                             .foregroundStyle(Fluent.warning)
                     }
                 }
-                if g.needsYou.isEmpty && g.working.isEmpty && g.recent.isEmpty {
+                if g.needsYou.isEmpty && g.working.isEmpty && g.recent.isEmpty && model.world.next == nil {
                     Section {
                         Text(t("No sessions yet. Work you send to your machines shows up here.", "还没有会话。派给机器的活会出现在这里。"))
                             .foregroundStyle(.secondary)
@@ -26,6 +28,14 @@ struct SessionsView: View {
                 group(t("Needs you", "需要你"), g.needsYou)
                 group(t("Working", "进行中"), g.working)
                 group(t("Recent", "最近"), g.recent)
+                if model.world.next != nil {
+                    Section {
+                        Button(loadingOlder ? t("Loading…", "加载中…") : t("Load older sessions", "加载更早的会话"), action: loadOlder)
+                            .disabled(loadingOlder)
+                    } footer: {
+                        if let olderFailure { Text(olderFailure).foregroundStyle(Fluent.danger) }
+                    }
+                }
             }
             .listStyle(.insetGrouped)
             .navigationTitle(t("Sessions", "会话"))
@@ -40,6 +50,14 @@ struct SessionsView: View {
             .onChange(of: path) { p in
                 if selectedSession != p.last { selectedSession = p.last }
             }
+        }
+    }
+
+    private func loadOlder() {
+        loadingOlder = true
+        Task {
+            olderFailure = await model.loadOlder()
+            loadingOlder = false
         }
     }
 

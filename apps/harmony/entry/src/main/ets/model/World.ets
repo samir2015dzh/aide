@@ -2,7 +2,8 @@
 
 import { Client, GetStatusResponse, Machine, Project, WatchResponse } from '../core/gen/local';
 import { RoomDelivery, RoomDeliveryState, RoomMessage } from '../core/gen/machine';
-import { Session, SessionStatus } from '../core/gen/session';
+import { ListSessionsResponse, Session, SessionCursor, SessionStatus } from '../core/gen/session';
+import { newestFirst, past } from '../core/replica';
 import { t, turnFailed } from './Words';
 
 function stamp(s: Session): number {
@@ -23,14 +24,17 @@ export class World {
   sessions: Map<string, Session> = new Map<string, Session>();
   /** The first message came. */
   watched: boolean = false;
+  /** Where the sessions older than those held start; null when all are. */
+  next: SessionCursor | null = null;
 
   /** Keeps one message: everything when it resets, else what it changed. */
   apply(r: WatchResponse): void {
     if (r.reset) {
+      this.sessions = this.older(r);
+      this.next = r.next;
       this.machines = [];
       this.clients = [];
       this.projects = [];
-      this.sessions = new Map<string, Session>();
     }
     this.watched = true;
     if (r.status !== null) this.status = r.status;
@@ -54,6 +58,29 @@ export class World {
       });
       for (const sid of drop) this.sessions.delete(sid);
     }
+  }
+
+  /**
+   * The older sessions the owner had loaded, which a whole world's first page says nothing of: kept while its next page
+   * would bring them (the Android app's keepOnReset), for the same owner and the machines there still are.
+   */
+  private older(r: WatchResponse): Map<string, Session> {
+    const out = new Map<string, Session>();
+    if (r.next === null || r.status === null || r.status.ownerId !== this.status.ownerId) return out;
+    const machines = new Set<string>(r.machines.map((m: Machine) => m.machineId));
+    this.sessions.forEach((s: Session, id: string) => {
+      if (past(s, r.next) && machines.has(s.machineId)) out.set(id, s);
+    });
+    return out;
+  }
+
+  /** An older page of sessions; one that changed since it was asked for stays as it is now. */
+  add(page: ListSessionsResponse): void {
+    for (const s of page.sessions) {
+      const held = this.sessions.get(s.sessionId);
+      if (held === undefined || newestFirst(s, held) <= 0) this.sessions.set(s.sessionId, s);
+    }
+    this.next = page.next;
   }
 
   machineName(id: string): string {

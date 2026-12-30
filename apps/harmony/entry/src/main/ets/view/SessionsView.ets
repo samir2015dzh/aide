@@ -1,7 +1,7 @@
 // The sessions (design 02-sessions): waiting on the owner, at work, the rest; each opens its page.
 
 import { Session, SessionStatus } from '../core/gen/session';
-import { model, WORLD_KEY } from '../model/AppModel';
+import { model, Outcome, WORLD_KEY } from '../model/AppModel';
 import { World } from '../model/World';
 import { agentTitle, agoText, failureWords, stateWord, t, turnFailed } from '../model/Words';
 import { BODY, openDetail, PAD, PageTitle, SectionHeader, SMALL, TINY } from './Style';
@@ -50,6 +50,8 @@ export struct SessionsView {
   @StorageProp(WORLD_KEY) tick: number = 0;
   @Consume('stack') stack: NavPathStack;
   @Consume('selected') selected: string;
+  @State loadingOlder: boolean = false;
+  @State olderFailure: string = '';
 
   @Builder
   row(s: Session) {
@@ -79,6 +81,14 @@ export struct SessionsView {
     SectionHeader({ text: text })
   }
 
+  private loadOlder(): void {
+    this.loadingOlder = true;
+    void model.loadOlder().then((r: Outcome) => {
+      this.olderFailure = r.error;
+      this.loadingOlder = false;
+    });
+  }
+
   private visibleCount(): number {
     const g = world(this.tick).groups();
     return g.needsYou.length + g.working.length + g.recent.length;
@@ -87,7 +97,7 @@ export struct SessionsView {
   build() {
     Column() {
       PageTitle({ text: t('Sessions', '会话') })
-      if (this.visibleCount() === 0) {
+      if (this.visibleCount() === 0 && world(this.tick).next === null) {
         Text(world(this.tick).watched ? t('No sessions yet. Start one from New.', '还没有会话。可以在「派活」里开一个。')
           : t('Loading…', '加载中…'))
           .fontSize(BODY).fontColor($r('app.color.text_2')).padding(PAD).width('100%')
@@ -122,6 +132,19 @@ export struct SessionsView {
               }, (s: Session) => rowKey(s, this.selected))
             }
             .divider({ strokeWidth: 1, color: $r('app.color.divider') })
+          }
+          if (world(this.tick).next !== null) {
+            ListItem() {
+              Column({ space: 4 }) {
+                Button(this.loadingOlder ? t('Loading…', '加载中…') : t('Load older sessions', '加载更早的会话'), { type: ButtonType.Normal })
+                  .fontSize(SMALL).fontColor($r('app.color.accent_text')).backgroundColor(Color.Transparent)
+                  .enabled(!this.loadingOlder)
+                  .onClick(() => this.loadOlder())
+                if (this.olderFailure !== '') {
+                  Text(this.olderFailure).fontSize(SMALL).fontColor($r('app.color.error_text'))
+                }
+              }.width('100%').padding({ top: 4, bottom: 12 })
+            }
           }
         }
         .layoutWeight(1)

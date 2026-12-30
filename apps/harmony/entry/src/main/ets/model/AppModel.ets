@@ -309,6 +309,18 @@ export class AppModel {
     }
   }
 
+  /** The next older page of sessions. */
+  loadOlder(): Promise<Outcome> {
+    return this.act(async (o: Owner) => {
+      const before = this.world.next;
+      if (before !== null) {
+        this.world.add(await o.listOlderSessions(before));
+        this.bump();
+      }
+      return new Outcome();
+    });
+  }
+
   /** The owner's next message, by its id (SendKey). */
   send(sessionId: string, text: string, id: string): Promise<Outcome> {
     return this.act(async (o: Owner) => {

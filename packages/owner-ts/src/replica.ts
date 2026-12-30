@@ -10,7 +10,7 @@ import { Project, WatchRequest, WatchResponse as MachineWatch, MachineStatus } f
 import { ClientEntry, DeviceEntry, ListClientsRequest, ListClientsResponse, ListDevicesRequest, ListDevicesResponse,
   ListMachinesRequest, ListMachinesResponse, OwnerUpdate, WatchOwnerRequest } from "./gen/relay";
 import { Grant } from "./gen/identity";
-import { FailureKind, Session, SessionCursor, SessionStatus, SessionView } from "./gen/session";
+import { FailureKind, ListSessionsResponse, Session, SessionCursor, SessionStatus, SessionView } from "./gen/session";
 import { Timestamp } from "./gen/wkt";
 import { H2Client } from "./h2";
 import { clientIdOf, fingerprint, RootChain, Signed, signedType, Trust } from "./identity";
@@ -598,7 +598,7 @@ export class Replica {
   }
 
   /** The first page across the machines followed (onePage of their pages), and the sessions of those not followed now. */
-  firstPage(): FirstPage {
+  firstPage(): ListSessionsResponse {
     const all: Session[] = [];
     const held: Session[] = [];
     let more = false;
@@ -608,26 +608,28 @@ export class Replica {
         more = more || f.more;
       } else f.sessions.forEach((s: Session) => { held.push(s); });
     });
-    all.sort(newestFirst);
-    const out = new FirstPage();
-    const unsettledRest: Session[] = [];
-    for (const s of all) {
-      if (out.sessions.length < KEEP_SESSIONS) out.sessions.push(s);
-      else {
-        more = true;
-        if (unsettled(s)) unsettledRest.push(s);
-      }
-    }
-    if (more && out.sessions.length > 0) out.next = cursorAt(out.sessions[out.sessions.length - 1]);
-    for (const s of unsettledRest) out.sessions.push(s);
+    const out = onePage(all, null, more);
     for (const s of held) out.sessions.push(s);
     return out;
   }
 }
 
-export class FirstPage {
-  sessions: Session[] = [];
-  next: SessionCursor | null = null;
+/** One page of the machines' pages, the newest KEEP_SESSIONS of them (onePage): the first also has the unsettled ones past it. */
+export function onePage(all: Session[], before: SessionCursor | null, more: boolean): ListSessionsResponse {
+  all.sort(newestFirst);
+  const out = new ListSessionsResponse();
+  const rest: Session[] = [];
+  for (const s of all) {
+    if (!past(s, before)) continue;
+    if (out.sessions.length < KEEP_SESSIONS) out.sessions.push(s);
+    else {
+      more = true;
+      if (before === null && unsettled(s)) rest.push(s);
+    }
+  }
+  if (more && out.sessions.length > 0) out.next = cursorAt(out.sessions[out.sessions.length - 1]);
+  for (const s of rest) out.sessions.push(s);
+  return out;
 }
 
 /** The grant's terms as the screens show them (specFromGrant): its days to live rounded, 0 for none. */

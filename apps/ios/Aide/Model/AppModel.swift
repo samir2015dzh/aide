@@ -354,6 +354,15 @@ extension AppModel {
         await act { let _: SessionResponse = try await $0.unary("AnswerQuestion", AnswerQuestionRequest(sessionId: sessionId, questionId: questionId, answers: answers, decline: decline)) }
     }
 
+    /// The next older page of sessions; why not, in words.
+    func loadOlder() async -> String? {
+        guard let before = world.next else { return nil }
+        return await act {
+            let page: ListSessionsResponse = try await $0.unary("ListSessions", ListSessionsRequest(before: before))
+            self.world = self.world.with(page)
+        }
+    }
+
     private func act(_ f: (ConnectClient) async throws -> Void) async -> String? {
         guard let api else { return startFailure }
         do {

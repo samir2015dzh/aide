@@ -14,6 +14,7 @@ import { MarkSessionSeenRequest, Session, SessionEvent, StartSessionRequest as S
 import { Owner } from "../src/owner";
 import type { KeyStore, Platform, Store } from "../src/owner";
 import type { Http, WsDialer } from "../src/relay";
+import { cursorAt } from "../src/replica";
 import { nodeCrypto, nodeKey } from "./nodecrypto";
 import { nodeHttp, nodeWs } from "./nodeplatform";
 import { program } from "./programs";
@@ -213,6 +214,14 @@ test("the owner role against a real relay and machines", { timeout: 180000 }, as
     await o.interruptSession(stop);
     stream.cancel();
     await stream.done;
+
+    // The sessions before a later one: this one, and nothing after it.
+    start.session.prompt = "say something later";
+    const later = (await o.startSession(start)).session!;
+    const older = await o.listOlderSessions(cursorAt(later));
+    assert.deepEqual(older.sessions.map((s) => s.sessionId), [sid]);
+    assert.equal(older.next, null);
+    assert.equal((await o.listOlderSessions(cursorAt(older.sessions[0]))).sessions.length, 0);
 
     // A bad session id, and one no machine owns.
     await assert.rejects(o.sendMessage(Object.assign(new SendMessageRequest(), { sessionId: "nope" })), (e: any) => e.reason === "bad_session_id");
