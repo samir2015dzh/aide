@@ -197,7 +197,9 @@ impl LocalMachine for Local {
     fn list_projects(
         &self,
     ) -> BoxFuture<'_, aide_session::Result<aide_proto::aide::machine::v1::ListProjectsResponse>> {
-        Box::pin(self.n.rpc_list_projects(Principal::owner(), Default::default()))
+        // Without each one's base branch, a git call per project: no app of
+        // the owner's is told it, and an open window lists them every second.
+        Box::pin(async { self.n.projects(&Principal::owner(), false).await })
     }
 
     // ---- M1.4–M1.6 / O1.4: replica, sessions, work ----
