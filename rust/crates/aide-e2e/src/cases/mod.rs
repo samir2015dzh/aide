@@ -1,7 +1,19 @@
 //! The tests, a file for each subject. build.rs makes the table of them.
 
+pub mod accountusage;
+pub mod acp;
+pub mod acpoptions;
+pub mod acpquota;
+pub mod acpsetmode;
+pub mod acpsetmodel;
+pub mod agentchecks;
 pub mod agentcli;
 pub mod agentcontrol_284;
+pub mod agentdefaults;
+pub mod agentpause;
+pub mod agentupdate;
+pub mod agentupdatecaller;
+pub mod agysessions;
 pub mod aidedstatus;
 #[cfg(unix)]
 pub mod android;
@@ -10,6 +22,9 @@ pub mod android_background276;
 pub mod android_effort;
 pub mod android_receipts277;
 pub mod android_rollback310;
+pub mod antigravity_models;
+pub mod antigravitycheck;
+pub mod antigravityinstall;
 pub mod applogin;
 #[cfg(unix)]
 pub mod attention;
@@ -20,6 +35,10 @@ pub mod batchj_login;
 pub mod botdirections_297;
 pub mod chains;
 pub mod chaos;
+pub mod claudedesktop;
+pub mod claudemodes;
+pub mod claudenative;
+pub mod claudeusage;
 #[cfg(unix)]
 pub mod deadlink;
 pub mod direct_202;
