@@ -240,7 +240,7 @@ impl Proc {
         let copied = DoneSignal::new();
         let copied_done = copied.done();
         tokio::spawn(async move {
-            let mut buf = vec![0u8; 32 << 10];
+            let mut buf = vec![0u8; 4 << 10];
             loop {
                 match stderr.read(&mut buf).await {
                     Ok(0) | Err(_) => break,
@@ -318,7 +318,7 @@ impl Proc {
         let stop_copy = DoneSignal::new();
         let stop_copy_done = stop_copy.done();
         tokio::spawn(async move {
-            let mut buf = vec![0u8; 32 << 10];
+            let mut buf = vec![0u8; 4 << 10];
             loop {
                 tokio::select! {
                     r = stderr.read(&mut buf) => match r {
@@ -802,12 +802,14 @@ pub(crate) fn file_exists(p: &str) -> bool {
 /// posix_spawn passes env as it is, and a child takes the first entry of a
 /// key, so the override would be lost (macOS).
 pub fn dedup_env(env: &[String]) -> Vec<String> {
-    let key = |kv: &str| kv.split_once('=').map_or(kv, |(k, _)| k).to_string();
+    fn key(kv: &str) -> &str {
+        kv.split_once('=').map_or(kv, |(k, _)| k)
+    }
     let mut last = std::collections::HashMap::new();
     for (i, kv) in env.iter().enumerate() {
         last.insert(key(kv), i);
     }
-    env.iter().enumerate().filter(|(i, kv)| last[&key(kv)] == *i).map(|(_, kv)| kv.clone()).collect()
+    env.iter().enumerate().filter(|(i, kv)| last[key(kv)] == *i).map(|(_, kv)| kv.clone()).collect()
 }
 
 #[cfg(unix)]
