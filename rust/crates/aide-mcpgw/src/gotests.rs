@@ -5,19 +5,24 @@
 //! requests go straight to `Gateway::serve`.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicI64, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use aide_identity::pb::{Grant, RootChain, Signed};
 use aide_identity::{SoftwareKey, client_id, sign};
+use aide_proto::aide::relay::v1 as pb;
 use base64::Engine;
+use buffa::Message;
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full};
 use sha2::{Digest, Sha256};
 
+use crate::doorbells::CallCode;
 use crate::gateway::{BoxFuture, Config, ErrorCode, Gateway, Relay, RelayError};
-use crate::store::{Connection, ConnectionFilter, Doorbell, Inbox, STATE_ACTIVE, STATE_REVOKED, Store};
+use crate::store::{
+    Client, Connection, ConnectionFilter, Doorbell, Inbox, STATE_ACTIVE, STATE_EXPIRED, STATE_REVOKED, Store,
+};
 use crate::vault::Vault;
 
 const OWNER: &str = "o_testtesttesttesttesttest";
@@ -42,6 +47,8 @@ struct Fake {
     waiting: Mutex<HashMap<String, HashMap<String, usize>>>,
     /// The agents told active, and when.
     active: Mutex<Vec<(String, SystemTime)>>,
+    /// The machines have no inbox yet: no hook event reaches them.
+    no_inbox: AtomicBool,
 }
 
 impl Fake {
@@ -120,6 +127,9 @@ impl Relay for Fake {
         _: &str,
         _: aide_proto::aide::inbox::v1::HookEvent,
     ) -> Result<(), RelayError> {
+        if self.no_inbox.load(Ordering::SeqCst) {
+            return Err(RelayError { code: ErrorCode::FailedPrecondition, message: "no inbox".into() });
+        }
         Ok(())
     }
     fn connector(&self) -> aide_peer::relayconn::Connector {
@@ -139,6 +149,11 @@ struct Answer {
 impl Answer {
     fn header(&self, name: &str) -> &str {
         self.headers.get(name).and_then(|v| v.to_str().ok()).unwrap_or("")
+    }
+
+    fn access_token(&self) -> String {
+        let v: serde_json::Value = serde_json::from_str(&self.body).unwrap_or_default();
+        v["access_token"].as_str().unwrap_or("").into()
     }
 
     /// The document a tool answered, from its SSE event.
@@ -166,16 +181,21 @@ struct Fx {
 }
 
 fn fixture(trace: &[&str]) -> Fx {
-    fixture_in(tempfile::tempdir().unwrap(), Arc::new(Fake::default()), trace)
+    fixture_with(|c| c.trace = trace.iter().map(|s| s.to_string()).collect())
+}
+
+/// A gateway whose configuration tweak changes.
+fn fixture_with(tweak: impl FnOnce(&mut Config)) -> Fx {
+    fixture_in(tempfile::tempdir().unwrap(), Arc::new(Fake::default()), tweak)
 }
 
 /// A gateway on the stores in dir (a relay restarted: the same ones).
-fn fixture_in(dir: tempfile::TempDir, relay: Arc<Fake>, trace: &[&str]) -> Fx {
+fn fixture_in(dir: tempfile::TempDir, relay: Arc<Fake>, tweak: impl FnOnce(&mut Config)) -> Fx {
     let skew = Arc::new(AtomicI64::new(0));
     let clock = skew.clone();
     let logs = Arc::new(Mutex::new(Vec::new()));
     let log = logs.clone();
-    let g = Gateway::new(Config {
+    let mut cfg = Config {
         issuer: BASE.into(),
         resource_url: format!("{BASE}{MCP}"),
         relay: relay.clone(),
@@ -194,9 +214,10 @@ fn fixture_in(dir: tempfile::TempDir, relay: Arc<Fake>, trace: &[&str]) -> Fx {
         now: Some(Arc::new(move || crate::gateway::wall_ms() + clock.load(Ordering::SeqCst))),
         webhooks: crate::fetch::Allowed::Any,
         wake_page: String::new(),
-        trace: trace.iter().map(|s| s.to_string()).collect(),
-    })
-    .unwrap();
+        trace: vec![],
+    };
+    tweak(&mut cfg);
+    let g = Gateway::new(cfg).unwrap();
     Fx { g, relay, skew, logs, _dir: dir }
 }
 
@@ -217,6 +238,7 @@ fn query_of<'a>(url: &'a str, key: &str) -> &'a str {
     q.split('&').find_map(|kv| kv.strip_prefix(&format!("{key}="))).unwrap_or("")
 }
 
+const FORM: (&str, &str) = ("content-type", "application/x-www-form-urlencoded");
 const VERIFIER: &str = "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv";
 
 /// A held answer: its body, read as it comes.
@@ -260,27 +282,50 @@ impl Fx {
         v["client_id"].as_str().unwrap().into()
     }
 
+    /// What a client asks to be connected with, returning to redirect.
+    fn authorize_path(client: &str, redirect: &str) -> String {
+        let ch = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(Sha256::digest(VERIFIER.as_bytes()));
+        format!(
+            "/oauth/authorize?response_type=code&client_id={}&redirect_uri={}&code_challenge={ch}&code_challenge_method=S256&state=st&resource={}",
+            enc(client),
+            enc(redirect),
+            enc(&format!("{BASE}{MCP}"))
+        )
+    }
+
     /// The owner connects client on the consent page: the code it gets.
     async fn consent_code(&self, client: &str) -> String {
-        let ch = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(Sha256::digest(VERIFIER.as_bytes()));
-        let path = format!(
-            "/oauth/authorize?response_type=code&client_id={client}&redirect_uri={}&code_challenge={ch}&code_challenge_method=S256&state=st&resource={}",
-            enc(REDIRECT),
-            enc(&format!("{BASE}{MCP}"))
-        );
-        let a = self.ask("GET", &path, &[], "").await;
+        let to = self.consent(client, REDIRECT, &[]).await;
+        let code = query_of(&to, "code").to_string();
+        assert!(!code.is_empty(), "continue: {to:?}");
+        code
+    }
+
+    /// The owner connects client on the consent page, with more headers on
+    /// each request: where the browser goes in the end.
+    async fn consent(&self, client: &str, redirect: &str, more: &[(&str, &str)]) -> String {
+        let a = self.ask("GET", &Self::authorize_path(client, redirect), more, "").await;
         let id = query_of(a.header("location"), "id").to_string();
         assert!(!id.is_empty(), "authorize: {} {}", a.status, a.body);
         let cookie = format!("aide_mcp_authz={id}");
-        let page = self.ask("GET", &format!("/oauth/consent?id={id}"), &[("cookie", &cookie)], "").await;
+        let mut h = vec![("cookie", cookie.as_str())];
+        h.extend_from_slice(more);
+        let page = self.ask("GET", &format!("/oauth/consent?id={id}"), &h, "").await;
         let csrf = page.body.split("name=\"csrf\" value=\"").nth(1).and_then(|r| r.split('"').next()).unwrap();
         let form = format!("id={id}&csrf={csrf}&action=connect&account={}&password={}", enc(ACCOUNT), enc(PASSWORD));
-        let ct = ("content-type", "application/x-www-form-urlencoded");
-        self.ask("POST", "/oauth/consent", &[("cookie", &cookie), ct], &form).await;
-        let a = self.ask("GET", &format!("/oauth/consent/continue?id={id}"), &[("cookie", &cookie)], "").await;
-        let code = query_of(a.header("location"), "code").to_string();
-        assert!(!code.is_empty(), "continue: {} {:?}", a.status, a.headers);
-        code
+        self.ask("POST", "/oauth/consent", &[&h[..], &[FORM]].concat(), &form).await;
+        let a = self.ask("GET", &format!("/oauth/consent/continue?id={id}"), &h, "").await;
+        a.header("location").into()
+    }
+
+    /// The app exchanges its code.
+    async fn exchange(&self, client: &str, code: &str) -> Answer {
+        let form = format!(
+            "grant_type=authorization_code&code={code}&redirect_uri={}&client_id={client}&code_verifier={VERIFIER}&resource={}",
+            enc(REDIRECT),
+            enc(&format!("{BASE}{MCP}"))
+        );
+        self.ask("POST", "/oauth/token", &[FORM], &form).await
     }
 
     /// `connectApp`: an app registered and connected, its access token,
@@ -288,21 +333,29 @@ impl Fx {
     async fn connect(&self) -> (String, Connection) {
         let client = self.register().await;
         let code = self.consent_code(&client).await;
-        let form = format!(
-            "grant_type=authorization_code&code={code}&redirect_uri={}&client_id={client}&code_verifier={VERIFIER}&resource={}",
-            enc(REDIRECT),
-            enc(&format!("{BASE}{MCP}"))
-        );
-        let a = self.ask("POST", "/oauth/token", &[("content-type", "application/x-www-form-urlencoded")], &form).await;
+        let a = self.exchange(&client, &code).await;
         assert_eq!(a.status, 200, "{}", a.body);
-        let v: serde_json::Value = serde_json::from_str(&a.body).unwrap();
         let conns = self
             .g
             .db
             .list_connections(&ConnectionFilter { states: vec![STATE_ACTIVE.into()], ..Default::default() })
             .unwrap();
         let c = conns.into_iter().filter(|c| c.client_id == client).max_by_key(|c| c.created_at).unwrap();
-        (v["access_token"].as_str().unwrap().into(), c)
+        (a.access_token(), c)
+    }
+
+    fn live(&self, id: &str) -> bool {
+        self.g.db.get_connection(id).unwrap().unwrap().live()
+    }
+
+    /// What the MCP endpoint answers a ping with token.
+    async fn ping(&self, token: &str) -> u16 {
+        self.rpc(token, "", &[], r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#).await.status
+    }
+
+    /// The gateway's database, to make its store fail.
+    fn sql(&self) -> rusqlite::Connection {
+        rusqlite::Connection::open(self._dir.path().join("mcp.db")).unwrap()
     }
 
     fn mcp_headers<'a>(auth: &'a str, version: &'a str) -> Vec<(&'a str, &'a str)> {
@@ -396,7 +449,7 @@ impl Listening {
 }
 
 async fn eventually(what: &str, mut cond: impl FnMut() -> bool) {
-    for _ in 0..500 {
+    for _ in 0..1000 {
         if cond() {
             return;
         }
@@ -701,24 +754,39 @@ async fn an_older_client_is_told_what_works() {
 /// What a webhook runs as it answers.
 type During = Arc<Mutex<Option<Box<dyn FnMut() + Send>>>>;
 
-/// A webhook on this computer, counting its rings.
-async fn webhook() -> (String, Arc<AtomicUsize>) {
-    let (url, rings, _) = webhook_during().await;
-    (url, rings)
+/// A webhook on this computer.
+#[derive(Clone)]
+struct Hook {
+    url: String,
+    rings: Arc<AtomicUsize>,
+    during: During,
+    /// What it answers.
+    status: Arc<AtomicUsize>,
+    /// The Authorization of each ring, "" for none.
+    auth: Arc<Mutex<Vec<String>>>,
 }
 
-/// A webhook on this computer, counting its rings, that runs what During
-/// holds as it answers.
-async fn webhook_during() -> (String, Arc<AtomicUsize>, During) {
+/// A webhook on this computer, counting its rings.
+async fn webhook() -> (String, Arc<AtomicUsize>) {
+    let h = hook().await;
+    (h.url, h.rings)
+}
+
+/// A webhook on this computer that runs what `during` holds as it answers.
+async fn hook() -> Hook {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let ln = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}/hook", ln.local_addr().unwrap());
-    let rings = Arc::new(AtomicUsize::new(0));
-    let during: During = Arc::new(Mutex::new(None));
-    let (n, run) = (rings.clone(), during.clone());
+    let hook = Hook {
+        url: format!("http://{}/hook", ln.local_addr().unwrap()),
+        rings: Arc::default(),
+        during: Arc::default(),
+        status: Arc::new(AtomicUsize::new(200)),
+        auth: Arc::default(),
+    };
+    let of = hook.clone();
     tokio::spawn(async move {
         while let Ok((mut s, _)) = ln.accept().await {
-            let (n, run) = (n.clone(), run.clone());
+            let of = of.clone();
             tokio::spawn(async move {
                 let mut buf = Vec::new();
                 let mut b = [0u8; 4096];
@@ -737,18 +805,22 @@ async fn webhook_during() -> (String, Arc<AtomicUsize>, During) {
                         .and_then(|v| v.trim().parse::<usize>().ok())
                         .unwrap_or(0);
                     if buf.len() >= i + 4 + len {
+                        let auth = head.lines().find_map(|l| l.strip_prefix("authorization:")).unwrap_or("");
+                        of.auth.lock().unwrap().push(auth.trim().into());
                         break;
                     }
                 }
-                n.fetch_add(1, Ordering::SeqCst);
-                if let Some(f) = run.lock().unwrap().as_mut() {
+                of.rings.fetch_add(1, Ordering::SeqCst);
+                if let Some(f) = of.during.lock().unwrap().as_mut() {
                     f();
                 }
-                let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await;
+                let status = of.status.load(Ordering::SeqCst);
+                let answer = format!("HTTP/1.1 {status} x\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                let _ = s.write_all(answer.as_bytes()).await;
             });
         }
     });
-    (url, rings, during)
+    hook
 }
 
 /// `ringFixture`: a doorbell for the agent c_bot at a webhook here, and a
@@ -797,7 +869,7 @@ async fn owed_rings_survive_a_restart() {
     let Fx { g, relay, skew, _dir: dir, .. } = f;
     g.close().await;
     drop(g);
-    let f2 = fixture_in(dir, relay, &[]);
+    let f2 = fixture_in(dir, relay, |_| ());
     f2.skew.store(skew.load(Ordering::SeqCst), Ordering::SeqCst);
     assert!(!f2.g.ringing(OWNER, "c_bot", ""));
     f2.g.recall_rings();
@@ -854,7 +926,7 @@ async fn a_late_answer_of_a_replaced_doorbell() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_check_of_a_changed_doorbell_leaves_no_ring() {
     let f = Arc::new(fixture(&[]));
-    let (url, rang, during) = webhook_during().await;
+    let Hook { url, rings: rang, during, .. } = hook().await;
     let put = |f: &Fx, url: &str| {
         let mut d = Doorbell {
             owner_id: OWNER.into(),
@@ -891,4 +963,610 @@ async fn a_check_of_a_changed_doorbell_leaves_no_ring() {
     *during.lock().unwrap() = None;
     assert_eq!(rang.load(Ordering::SeqCst), 2, "the check reached the webhook");
     no_ring(&f, "set again");
+}
+
+/// Two consents of one app at once, both stored before either ends the
+/// earlier ones: one connection stays, the newer.
+#[tokio::test(flavor = "multi_thread")]
+async fn two_consents_at_once_leave_one() {
+    let f = fixture(&[]);
+    let now = f.g.now();
+    let made = ["mc_a", "mc_b"].map(|id| Connection {
+        id: id.into(),
+        account_id: "owner".into(),
+        client_id: "app".into(),
+        state: STATE_ACTIVE.into(),
+        created_at: now,
+        ..Default::default()
+    });
+    for c in &made {
+        f.g.db.put_connection(c).unwrap();
+    }
+    tokio::join!(f.g.replace_older(&made[0]), f.g.replace_older(&made[1]));
+    assert_eq!((f.live("mc_a"), f.live("mc_b")), (false, true));
+}
+
+/// A grant signed for a connection that could not be stored is revoked.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_grant_without_its_connection_is_revoked() {
+    let f = fixture(&[]);
+    let sql = "CREATE TRIGGER full BEFORE INSERT ON mcp_connections BEGIN SELECT RAISE(ABORT, 'disk full'); END";
+    f.sql().execute_batch(sql).unwrap();
+    let c = Client { id: "app".into(), name: "App".into(), redirect_uris: vec![REDIRECT.into()], ..Default::default() };
+    assert!(f.g.create_connection(&c, "ua", ACCOUNT, PASSWORD).await.is_err(), "stored nothing, and succeeded");
+    assert_eq!(*f.relay.revoked.lock().unwrap(), ["g_0000"]);
+}
+
+/// A message whose doorbell could not be looked up still rings.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_lookup_still_rings() {
+    let (f, d, rings) = ring_fixture().await;
+    let sql = f.sql();
+    sql.execute_batch("ALTER TABLE mcp_doorbells RENAME TO away").unwrap();
+    f.g.on_message(&d.owner_id, &d.inbox, None);
+    eventually("the lookup to fail", || f.logs.lock().unwrap().iter().any(|l| l.contains("looking up a doorbell")))
+        .await;
+    sql.execute_batch("ALTER TABLE away RENAME TO mcp_doorbells").unwrap();
+    eventually("the ring", || rings.load(Ordering::SeqCst) == 1).await;
+}
+
+/// Behind a trusted proxy, the limits count the caller its last
+/// X-Forwarded-For entry names, not what the caller wrote before it.
+/// (Untrusted, the header counts for nothing: e2e TestMCPTrustedProxy.)
+#[tokio::test(flavor = "multi_thread")]
+async fn a_trusted_proxy_names_the_caller() {
+    let f = fixture_with(|c| c.trusted_proxies = vec![([127, 0, 0, 0].into(), 8)]);
+    let register = async |from: String| {
+        let h = [("content-type", "application/json"), ("x-forwarded-for", from.as_str())];
+        f.ask("POST", "/oauth/register", &h, r#"{"client_name":"T","redirect_uris":["http://127.0.0.1/cb"]}"#)
+            .await
+            .status
+    };
+    for i in 0..12 {
+        assert_eq!(register(format!("203.0.113.{i}")).await, 201, "caller {i} behind the proxy");
+    }
+    for i in 0..10 {
+        assert_eq!(register(format!("198.51.100.{i}, 192.0.2.1")).await, 201, "registration {i} of one caller");
+    }
+    assert_eq!(register("198.51.100.99, 192.0.2.1".into()).await, 429, "under names it made up");
+}
+
+/// The sweep ends the connections no app can use any more: no refresh token
+/// that works, or a grant that expired. One whose code may still be
+/// exchanged is left alone.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_sweep_ends_lapsed_connections() {
+    let f = fixture(&[]);
+    let minute = 60_000;
+    // Its tokens revoked by the app.
+    let (access, revoked) = f.connect().await;
+    let form = format!("token={access}&client_id={}", revoked.client_id);
+    assert_eq!(f.ask("POST", "/oauth/revoke", &[FORM], &form).await.status, 200);
+    // Just made, its code not exchanged yet.
+    let waiting = Connection { id: "mc_waiting".into(), client_id: "other".into(), ..revoked.clone() };
+    f.g.db.put_connection(&waiting).unwrap();
+    f.g.sweep().await;
+    assert!(f.live(&revoked.id) && f.live(&waiting.id), "a connection made within a code's life is ended");
+    f.later(crate::gateway::CODE_TTL + minute);
+    f.g.sweep().await;
+    assert!(!f.live(&revoked.id) && !f.live(&waiting.id), "connections without a working refresh token are kept");
+
+    // Unused for as long as a refresh token lasts.
+    let (_, idle) = f.connect().await;
+    f.later(60 * minute);
+    f.g.sweep().await;
+    assert!(f.live(&idle.id), "a connection in use is ended");
+    f.later(crate::gateway::REFRESH_IDLE);
+    f.g.sweep().await;
+    assert!(!f.live(&idle.id), "an unused connection is kept");
+
+    // Its grant expired, though its refresh token works.
+    let (_, mut expiring) = f.connect().await;
+    let g = Grant {
+        grant_id: "g_expiring".into(),
+        client_id: "c_expiring".into(),
+        expires_at: buffa::MessageField::some(crate::doorbells::stamp(f.g.now() + 60 * minute)),
+        ..Default::default()
+    };
+    expiring.grant = Some(sign(&g, &SoftwareKey::generate()).unwrap().encode_to_vec());
+    f.g.db.put_connection(&expiring).unwrap();
+    f.g.sweep().await;
+    assert!(f.live(&expiring.id), "a connection with a live grant is ended");
+    f.later(120 * minute);
+    f.g.sweep().await;
+    assert_eq!(f.g.db.get_connection(&expiring.id).unwrap().unwrap().state, STATE_EXPIRED);
+}
+
+/// A connection's end runs to its end though the request that ended it goes
+/// away midway.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_end_outlives_its_request() {
+    let f = fixture(&[]);
+    let (token, conn) = f.connect().await;
+    f.g.inbox(&conn).await.unwrap();
+    let inbox = crate::connections::agent_id(&conn);
+    let d = Doorbell {
+        owner_id: OWNER.into(),
+        inbox: inbox.clone(),
+        url: "https://bot.example/hook".into(),
+        sealed_secret: b"s".to_vec(),
+        updated_at: f.g.now(),
+        ..Default::default()
+    };
+    f.g.db.put_doorbell(&d).unwrap();
+    let (release, held) = std::sync::mpsc::channel::<()>();
+    *f.relay.hold_revoke.lock().unwrap() = Some(held);
+    let (g, id) = (f.g.clone(), conn.id.clone());
+    let asked = tokio::spawn(async move { g.end_connection(&id, STATE_REVOKED, "disconnected by the app").await });
+    eventually("the end to begin", || f.relay.revokes.load(Ordering::SeqCst) == 1).await;
+    asked.abort();
+    assert!(asked.await.unwrap_err().is_cancelled());
+    drop(release);
+    eventually("its inbox and doorbells to go", || {
+        f.g.db.get_inbox(&conn.id).unwrap().is_none() && f.g.db.list_doorbells(OWNER, &inbox).unwrap().is_empty()
+    })
+    .await;
+    let c = f.g.db.get_connection(&conn.id).unwrap().unwrap();
+    assert!(!c.live() && c.sealed_key.is_none());
+    assert_eq!(*f.relay.revoked.lock().unwrap(), [conn.grant_id]);
+    assert_eq!(f.ping(&token).await, 401);
+}
+
+/// A code replayed while its first exchange has yet to store the tokens it
+/// gives still revokes them.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_replay_during_the_exchange_revokes() {
+    let f = Arc::new(fixture(&[]));
+    let client = f.register().await;
+    let code = f.consent_code(&client).await;
+    let conn = f.g.db.list_connections(&ConnectionFilter::default()).unwrap().remove(0);
+    // The first exchange stops here, the code used and no token stored.
+    let held = f.g.conn_lock(&format!("oauth:{}", conn.id)).await;
+    let exchange = || {
+        let (f, client, code) = (f.clone(), client.clone(), code.clone());
+        tokio::spawn(async move { f.exchange(&client, &code).await })
+    };
+    let waiting =
+        |what: &str| f.g.mu.lock().unwrap().conn_locks.iter().find(|(k, _)| k.starts_with(what)).map(|e| e.1.1);
+    let first = exchange();
+    eventually("the first exchange", || waiting("oauth:") == Some(2)).await;
+    let replay = exchange();
+    eventually("the replay", || waiting("code:") == Some(2) || replay.is_finished()).await;
+    drop(held);
+    let (first, replay) = (first.await.unwrap(), replay.await.unwrap());
+    assert_eq!((first.status, replay.status), (200, 400), "{} {}", first.body, replay.body);
+    assert_eq!(f.ping(&first.access_token()).await, 401, "the tokens of a replayed code still work");
+}
+
+/// The sweep never lets go of a connection's lock that is held, and one
+/// nobody holds is not kept.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_sweep_keeps_a_held_lock() {
+    let f = fixture(&[]);
+    let held = f.g.conn_lock("mc_x").await;
+    f.g.sweep_limits();
+    let g = f.g.clone();
+    let mut second = tokio::spawn(async move { drop(g.conn_lock("mc_x").await) });
+    let both = tokio::time::timeout(Duration::from_millis(200), &mut second).await;
+    assert!(both.is_err(), "two callers hold one connection's lock");
+    drop(held);
+    second.await.unwrap();
+    assert!(f.g.mu.lock().unwrap().conn_locks.is_empty(), "locks nobody holds are kept");
+}
+
+/// Metadata documents not seen before are fetched at most as often as
+/// clients register, and never for a stranger without the address's key;
+/// those never used for a connection are swept.
+#[tokio::test(flavor = "multi_thread")]
+async fn unknown_client_documents_are_limited() {
+    let f = fixture(&[]);
+    // Refused by its address once it is tried.
+    let id = |i: usize| format!("https://127.0.0.1/c/{i}.json");
+    let authorize = async |i: usize| f.ask("GET", &Fx::authorize_path(&id(i), REDIRECT), &[], "").await.status;
+    let stranger = Fx::authorize_path(&id(0), REDIRECT).split("&resource=").next().unwrap().to_string();
+    for _ in 0..12 {
+        let a = f.ask("GET", &stranger, &[], "").await;
+        assert!(a.status == 400 && a.body.contains("resource must be"), "{} {}", a.status, a.body);
+    }
+    for i in 0..10 {
+        assert_eq!(authorize(i).await, 400, "document {i}");
+    }
+    assert_eq!(authorize(10).await, 429, "past the limit");
+    let known = Client {
+        id: id(11),
+        source: "cimd".into(),
+        name: "Any".into(),
+        redirect_uris: vec![REDIRECT.into()],
+        created_at: f.g.now(),
+        cache_until: f.g.now() + 60_000,
+        ..Default::default()
+    };
+    f.g.db.put_client(&known).unwrap();
+    assert_eq!(authorize(11).await, 302, "a known client is refused");
+    f.g.db.sweep(f.g.now() + 8 * 24 * 3_600_000).unwrap();
+    assert!(f.g.db.get_client(&known.id).unwrap().is_none(), "a document never used is kept");
+}
+
+/// Her's own document is known without fetching it: she signs in from any
+/// loopback port, as a verified app. Another host's app is said to be
+/// unverified.
+#[tokio::test(flavor = "multi_thread")]
+async fn her_is_a_verified_app() {
+    let f = fixture_with(|c| c.issuer = "https://aide.test".into());
+    let page = async |client: &str, redirect: &str| {
+        let a = f.ask("GET", &Fx::authorize_path(client, redirect), &[], "").await;
+        assert_eq!(a.status, 302, "{}", a.body);
+        let cookie = a.header("set-cookie").split(';').next().unwrap().to_string();
+        f.ask("GET", a.header("location"), &[("cookie", &cookie)], "").await.body
+    };
+    let her = page("https://aide.test/oauth/client.json", "http://127.0.0.1:63251/callback").await;
+    assert!(her.contains("Connect Her to Aide") && her.contains("Verified app"), "{her}");
+    let other = Client {
+        id: "https://app.example/c.json".into(),
+        source: "cimd".into(),
+        name: "Any".into(),
+        redirect_uris: vec!["https://app.example/cb".into()],
+        cache_until: f.g.now() + 60_000,
+        ..Default::default()
+    };
+    f.g.db.put_client(&other).unwrap();
+    let other = page(&other.id, "https://app.example/cb").await;
+    assert!(other.contains("could not verify this app") && !other.contains("Verified app"), "{other}");
+}
+
+/// A code lasts 10 minutes, once: a second use is refused and revokes the
+/// tokens it gave.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_code_lasts_ten_minutes() {
+    let f = fixture(&[]);
+    let client = f.register().await;
+    let code = f.consent_code(&client).await;
+    f.later(10 * 60_000 - 1000);
+    let a = f.exchange(&client, &code).await;
+    assert_eq!((a.status, f.ping(&a.access_token()).await), (200, 200), "{}", a.body);
+    let again = f.exchange(&client, &code).await;
+    assert!(again.status == 400 && again.body.contains("invalid_grant"), "{}", again.body);
+    assert_eq!(f.ping(&a.access_token()).await, 401, "the token of a code used twice still works");
+    let code = f.consent_code(&client).await;
+    f.later(10 * 60_000 + 1000);
+    let late = f.exchange(&client, &code).await;
+    assert!(late.status == 400 && late.body.contains("invalid_grant"), "{}", late.body);
+}
+
+/// The browser goes back to the app at exactly the redirect URI it asked
+/// for, whatever a proxy in front says of itself.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_callback_is_the_registered_redirect() {
+    let f = fixture(&[]);
+    let client = f.register().await;
+    let redirect = "http://127.0.0.1:8799/callback";
+    let proxied = [
+        ("x-forwarded-host", "relay.example"),
+        ("x-forwarded-proto", "https"),
+        ("x-forwarded-prefix", "/proxy_path"),
+        ("x-forwarded-for", "203.0.113.9"),
+        ("forwarded", "host=relay.example;proto=https"),
+    ];
+    let to = f.consent(&client, redirect, &proxied).await;
+    let code = query_of(&to, "code");
+    assert!(!code.is_empty());
+    assert_eq!(to, format!("{redirect}?code={code}&iss={}&state=st", enc(BASE)));
+}
+
+/// A connection's peer is kept while it is used, and goes when unused or
+/// when the connection ends. (One relay connection for every call, and a
+/// grant signed again meanwhile: e2e TestMCPRoundTrips.)
+#[tokio::test(flavor = "multi_thread")]
+async fn connections_keep_their_peers() {
+    let f = fixture(&[]);
+    let (_, conn) = f.connect().await;
+    let kept = || f.g.mu.lock().unwrap().peers.contains_key(&conn.id);
+    let first = f.g.peer(&conn.id);
+    f.later(crate::gateway::KEY_CACHE_TTL - 1000);
+    f.g.close_idle_peers(false);
+    assert!(Arc::ptr_eq(&first, &f.g.peer(&conn.id)), "closed before it was idle long enough");
+    f.later(crate::gateway::KEY_CACHE_TTL);
+    f.g.close_idle_peers(false);
+    assert!(!kept(), "an idle peer is kept");
+    f.g.peer(&conn.id);
+    f.g.end_connection(&conn.id, STATE_REVOKED, "test").await.unwrap();
+    assert!(!kept(), "an ended connection keeps its peer");
+}
+
+/// What a wake link carries, and a doorbell's states: the problems with
+/// what the agent gave are kept; the agent's key goes nowhere but to the
+/// URL it gave; a name is read in any case; failing, broken and failing
+/// again; expired links are swept, and an owner gone takes the others.
+#[tokio::test(flavor = "multi_thread")]
+async fn doorbells_and_their_links() {
+    let f = fixture(&[]);
+    let (_, conn) = f.connect().await;
+    let inbox = crate::connections::agent_id(&conn);
+    let h = hook().await;
+
+    let l = f.g.wake_link(OWNER, &inbox, "", &h.url, "Bearer a\nb", "not-valid-base64!").unwrap();
+    assert!(l.problems.len() >= 2, "{:?}", l.problems);
+    let asked = f.g.list_wake_requests(OWNER).unwrap();
+    assert_eq!(asked.len(), 1);
+    for field in ["authorization", "signing_secret"] {
+        assert!(asked[0].problems.iter().any(|p| p.field == field), "{field}: {:?}", asked[0].problems);
+    }
+
+    let secret = "whsec_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+    let link = |url: &str| {
+        let l = f.g.wake_link(OWNER, &inbox, "My Bot", url, "Bearer agent-secret-token", secret).unwrap();
+        l.link.strip_prefix("aide://wake?code=").unwrap().to_string()
+    };
+    // The URL the agent gave gets its key, and its secret signs.
+    let set = f.g.set_wake(OWNER, &pb::SetWakeRequest { code: link(&h.url), ..Default::default() }).await.unwrap();
+    assert_eq!(set.signing_secret, "");
+    // The owner's own URL gets neither.
+    let req =
+        pb::SetWakeRequest { code: link("http://127.0.0.1:1/agent-hook"), url: h.url.clone(), ..Default::default() };
+    let set = f.g.set_wake(OWNER, &req).await.unwrap();
+    assert_eq!(*h.auth.lock().unwrap(), ["bearer agent-secret-token", ""]);
+    assert!(set.signing_secret.starts_with("whsec_") && set.signing_secret != secret, "{}", set.signing_secret);
+
+    let states = async |status: usize| {
+        h.status.store(status, Ordering::SeqCst);
+        let w = f.g.check_wake(OWNER, &inbox, "My Bot").await.unwrap().wake.as_option().unwrap().clone();
+        let step = f.g.db.get_doorbell(OWNER, &inbox, "my-bot").unwrap().unwrap().fail_step;
+        assert_eq!(step, w.step);
+        (w.state, w.failures, w.step)
+    };
+    assert_eq!(states(503).await, ("failing".into(), 1, "http".into()));
+    let st = f.g.doorbell_status(&conn, "my-bot");
+    assert_eq!(st.get("doorbell").unwrap().str(), "failing");
+    assert_eq!(states(401).await, ("broken".into(), 0, "http".into()));
+    assert_eq!(states(503).await, ("failing".into(), 1, "http".into()));
+
+    // Kept though its check failed.
+    f.g.clear_wake(OWNER, &inbox, "My Bot").unwrap();
+    let mut req = pb::SetWakeRequest {
+        client_id: inbox.clone(),
+        name: "My Bot".into(),
+        url: h.url.clone(),
+        ..Default::default()
+    };
+    assert!(f.g.set_wake(OWNER, &req).await.unwrap().wake.as_option().is_none());
+    req.keep = true;
+    let kept = f.g.set_wake(OWNER, &req).await.unwrap().wake.as_option().unwrap().clone();
+    assert_eq!((kept.state.as_str(), kept.step.as_str()), ("failing", "http"));
+
+    let links = || f.g.db.list_wake_links(OWNER, 0).unwrap().len();
+    assert_eq!(links(), 1);
+    f.later(crate::store::WAKE_LINK_TTL_MS + 60_000);
+    f.g.db.sweep(f.g.now()).unwrap();
+    assert_eq!(links(), 0, "an expired link is kept");
+    f.g.wake_link(OWNER, &inbox, "", &h.url, "", "").unwrap();
+    f.g.owner_gone(OWNER).await;
+    assert_eq!(links(), 0, "an owner gone leaves links behind");
+}
+
+/// Setting a doorbell without its link ends the link too; and what an
+/// earlier webhook answered neither changes the doorbell set since nor
+/// brings back one that was cleared.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_doorbell_set_again_forgets_the_earlier() {
+    let f = fixture(&[]);
+    let (_, conn) = f.connect().await;
+    let inbox = crate::connections::agent_id(&conn);
+    let h = hook().await;
+    let set = async |url: String| {
+        let req = pb::SetWakeRequest { client_id: inbox.clone(), name: "bot1".into(), url, ..Default::default() };
+        f.g.set_wake(OWNER, &req).await.unwrap();
+        f.g.db.get_doorbell(OWNER, &inbox, "bot1").unwrap().unwrap()
+    };
+    f.g.wake_link(OWNER, &inbox, "bot1", "http://127.0.0.1:1/old", "", "").unwrap();
+    let mut stale = set(h.url.clone()).await;
+    assert!(f.g.db.list_wake_links(OWNER, 0).unwrap().is_empty(), "its link is kept");
+    let before = stale.updated_at;
+    f.later(1000);
+    let rotated = set(format!("{}/rotated", h.url)).await;
+    stale.failures = 5;
+    stale.updated_at = f.g.now();
+    f.g.db.update_doorbell_health(&stale, before).unwrap();
+    let cur = f.g.db.get_doorbell(OWNER, &inbox, "bot1").unwrap().unwrap();
+    assert_eq!((cur.url, cur.failures), (rotated.url, 0));
+    f.g.clear_wake(OWNER, &inbox, "bot1").unwrap();
+    f.g.db.update_doorbell_health(&stale, cur.updated_at).unwrap();
+    assert!(f.g.db.get_doorbell(OWNER, &inbox, "bot1").unwrap().is_none(), "a cleared doorbell is back");
+}
+
+/// What registering a hook refuses, and that it is its machine's alone; and
+/// neither its token nor its secret is ever logged. (What its endpoint
+/// answers: aide-relay/tests/mcpgw.rs.)
+#[tokio::test(flavor = "multi_thread")]
+async fn a_hook_is_its_machines() {
+    let f = fixture(&[]);
+    let (token, secret) = (format!("aidehk_{}", "t".repeat(43)), "s".repeat(40));
+    let sum = Sha256::digest(token.as_bytes()).to_vec();
+    let (id, gh, new) =
+        ("hk_01jf0000000000000000000000", "hk_01jf0000000000000000000001", "hk_01jf0000000000000000000002");
+    let req = |id: &str, kind: &str, token_sha256: &[u8], secret: &str| pb::RegisterHookRequest {
+        hook_id: id.into(),
+        kind: kind.into(),
+        token_sha256: token_sha256.to_vec(),
+        secret: secret.into(),
+        ..Default::default()
+    };
+    let register = |machine: &str, r: pb::RegisterHookRequest| f.g.register_hook(OWNER, machine, &r);
+    assert_eq!(register("m_one", req(id, "generic", &sum, "")).unwrap().url, format!("{BASE}/hooks/{id}"));
+    register("m_one", req(gh, "github", b"", &secret)).unwrap();
+    for bad in [
+        req("hk_short", "generic", &sum, ""),
+        req(new, "generic", &sum, &token),
+        req(new, "github", b"", "short"),
+        req(new, "slack", b"", &secret),
+    ] {
+        let kind = format!("{} {}", bad.hook_id, bad.kind);
+        assert_eq!(register("m_one", bad).unwrap_err().code, CallCode::InvalidArgument, "{kind}");
+    }
+    assert_eq!(register("m_two", req(id, "generic", &[0; 32], "")).unwrap_err().code, CallCode::AlreadyExists);
+    f.g.remove_hook(OWNER, "m_two", id).unwrap();
+    assert!(f.g.db.get_hook(id).unwrap().is_some(), "another machine removed the hook");
+    assert_eq!(f.g.test_hook(OWNER, "m_two", id).unwrap_err().code, CallCode::NotFound);
+
+    let path = format!("/hooks/{id}");
+    let auth = format!("Bearer {token}");
+    let post = async |auth: &str| {
+        f.ask("POST", &path, &[("authorization", auth), ("content-type", "application/json")], r#"{"message":"x"}"#)
+            .await
+            .status
+    };
+    assert_eq!(post("Bearer aidehk_wrong").await, 401);
+    assert_eq!(f.ask("POST", &format!("{path}?token={token}"), &[], r#"{"message":"x"}"#).await.status, 401);
+    // The machine never connected: no inbox to seal to.
+    f.relay.no_inbox.store(true, Ordering::SeqCst);
+    assert_eq!(post(&auth).await, 503);
+    f.relay.no_inbox.store(false, Ordering::SeqCst);
+    assert_eq!(post(&auth).await, 202);
+    let signed = [("x-github-event", "ping"), ("x-hub-signature-256", "sha256=00")];
+    assert_eq!(f.ask("POST", &format!("/hooks/{gh}"), &signed, "{}").await.status, 401);
+    let logs = f.logs.lock().unwrap().join("\n");
+    assert!(logs.contains("hook registered") && !logs.contains(&token) && !logs.contains(&secret), "{logs}");
+    f.g.remove_hook(OWNER, "m_one", id).unwrap();
+    assert_eq!(post(&auth).await, 404);
+}
+
+/// An upload is its connection's alone, waits until a message carried it or
+/// it expired, and what a connection has waiting stays within the limits.
+#[tokio::test(flavor = "multi_thread")]
+async fn uploads_attach_files() {
+    use crate::uploads::{MAX_UPLOAD_BYTES, MAX_UPLOADS, UPLOAD_TTL};
+    let f = fixture(&[]);
+    let (token, conn) = f.connect().await;
+    let upload = async |name: &str| {
+        let d = f.call(&token, "file_upload", &serde_json::json!({ "name": name }).to_string()).await;
+        let s = |k: &str| d["upload"][k].as_str().unwrap_or("").to_string();
+        (s("file"), s("url").replace(BASE, ""), d["error"]["message"].as_str().unwrap_or("").to_string())
+    };
+    let put = async |path: &str, body: &str| {
+        let a = f.ask("PUT", path, &[], body).await;
+        (a.status, a.body)
+    };
+    let start = aide_cli::tools().into_iter().find(|t| t.name == "session_start").unwrap();
+    let attach = |conn: &str, ids: &[&str]| {
+        let mut values = serde_json::Map::new();
+        values.insert("attach".into(), ids.into());
+        let r = f.g.attach_args(conn, &start, &mut values);
+        assert!(values.is_empty(), "attach stays among the CLI's values");
+        r
+    };
+
+    let (id, url, _) = upload(r"C:\shots\screen shot.png").await;
+    assert!(attach(&conn.id, &[&id]).unwrap_err().contains("has not been uploaded"));
+    assert_eq!(put(&url, "fake").await.0, 200);
+    assert_eq!(put(&url, "fake").await.0, 409);
+    assert!(attach("mc_another", &[&id]).is_err(), "another connection attached the file");
+    let (ids, args) = attach(&conn.id, &[&id, &id]).unwrap();
+    assert_eq!((&ids[..], args.len()), (&[id.clone()][..], 1));
+    let file = std::path::PathBuf::from(args[0].strip_prefix("--file=").unwrap());
+    assert_eq!(file.file_name().unwrap(), "screen shot.png");
+    assert_eq!(std::fs::read(&file).unwrap(), b"fake");
+    // A call that did not reach the session keeps it; one that did forgets it.
+    f.g.sent(&ids, 2);
+    attach(&conn.id, &[&id]).unwrap();
+    f.g.sent(&ids, 0);
+    assert!(attach(&conn.id, &[&id]).is_err() && !file.exists(), "the file stayed after the message carried it");
+
+    // Too large: refused at once, and the address can be used again.
+    let full = "x".repeat(MAX_UPLOAD_BYTES as usize);
+    let (_, big, _) = upload("big.zip").await;
+    let (status, body) = put(&big, &format!("{full}x")).await;
+    assert!(status == 413 && body.contains("32 MiB") && body.contains("20 files"), "{status} {body}");
+    assert_eq!(put(&big, "small").await.0, 200);
+    // What waits counts.
+    let (_, rest, _) = upload("rest.bin").await;
+    let (status, body) = put(&rest, &full).await;
+    assert!(status == 413 && body.contains("room for"), "{status} {body}");
+    for _ in 2..MAX_UPLOADS {
+        assert_eq!(upload("n.txt").await.2, "");
+    }
+    assert!(upload("one-too-many.txt").await.2.contains("20 files"));
+    f.later(UPLOAD_TTL + 60_000);
+    assert_eq!(put(&rest, "late").await.0, 404, "an expired address");
+    assert_eq!(upload("fresh.txt").await.2, "");
+}
+
+/// An upload's name is one file in a directory of its own, whatever it is:
+/// forgetting it never takes another's.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_uploads_name_stays_in_its_directory() {
+    let f = fixture(&[]);
+    let (token, _) = f.connect().await;
+    let upload = async |name: &str| {
+        let d = f.call(&token, "file_upload", &serde_json::json!({ "name": name }).to_string()).await;
+        let s = |k: &str| d["upload"][k].as_str().unwrap_or("").to_string();
+        let (id, url) = (s("file"), s("url").replace(BASE, ""));
+        let put = !id.is_empty() && f.ask("PUT", &url, &[], "x").await.status == 200;
+        (id, put)
+    };
+    let (keep, put) = upload("keep.txt").await;
+    assert!(put);
+    for name in ["", ".", "/", "..", "a/..", r"..\", "C:", r"C:\", "NUL"] {
+        let (id, put) = upload(name).await;
+        assert_eq!(put, !matches!(name, "" | "." | "/" | ".." | "a/.." | r"..\"), "{name}");
+        // As if a message had carried it.
+        f.g.sent(&[id], 0);
+    }
+    let start = aide_cli::tools().into_iter().find(|t| t.name == "session_start").unwrap();
+    let mut values = serde_json::Map::from_iter([("attach".to_string(), vec![keep].into())]);
+    let conn = f.g.db.list_connections(&ConnectionFilter::default()).unwrap().remove(0);
+    let (_, args) = f.g.attach_args(&conn.id, &start, &mut values).unwrap();
+    assert!(std::path::Path::new(args[0].strip_prefix("--file=").unwrap()).exists(), "another upload went with it");
+}
+
+/// Which metadata documents make a client: ones that name the address they
+/// came from, for a public client with a good redirect.
+#[tokio::test]
+async fn client_metadata_documents() {
+    let f = fixture_with(|c| c.verified_clients = Some(vec!["app.example".into()]));
+    let id = "https://app.example/client.json";
+    let read = |host: &str, content_type: &str, body: &str| {
+        let mut h = http::HeaderMap::new();
+        h.insert("content-type", content_type.parse().unwrap());
+        f.g.client_of(id, host, &h, body.replace("$ID", id).as_bytes())
+    };
+    let json = |body: &str| read("app.example", "application/json", body);
+    let cb = r#""redirect_uris":["https://app.example/callback"]"#;
+    let good = format!(r#"{{"client_id":"$ID","client_name":"Good App",{cb},"token_endpoint_auth_method":"none"}}"#);
+    let c = json(&good).unwrap();
+    assert_eq!(
+        (c.name.as_str(), c.verified, &c.redirect_uris[..]),
+        ("Good App", true, &["https://app.example/callback".to_string()][..])
+    );
+    assert!(read("sub.app.example", "application/cimd+json", &good).unwrap().verified);
+    assert!(!read("notapp.example", "application/json", &good).unwrap().verified);
+    assert!(read("app.example", "text/html", &good).is_err());
+    // ChatGPT's: private_key_jwt by default, none also supported.
+    json(&format!(
+        r#"{{"client_id":"$ID","client_name":"ChatGPT",{cb},"token_endpoint_auth_method":"private_key_jwt","token_endpoint_auth_methods_supported":["none","private_key_jwt"]}}"#
+    ))
+    .unwrap();
+    let long = "x".repeat(crate::clients::MAX_CIMD_BYTES);
+    for (what, body) in [
+        ("other client_id", format!(r#"{{"client_id":"https://elsewhere.example/c.json","client_name":"X",{cb}}}"#)),
+        (
+            "confidential",
+            format!(
+                r#"{{"client_id":"$ID","client_name":"X",{cb},"token_endpoint_auth_method":"client_secret_basic"}}"#
+            ),
+        ),
+        (
+            "confidential only",
+            format!(
+                r#"{{"client_id":"$ID","client_name":"X",{cb},"token_endpoint_auth_method":"private_key_jwt","token_endpoint_auth_methods_supported":["private_key_jwt"]}}"#
+            ),
+        ),
+        ("no redirect_uris", r#"{"client_id":"$ID","client_name":"X"}"#.into()),
+        (
+            "http redirect",
+            r#"{"client_id":"$ID","client_name":"X","redirect_uris":["http://app.example/callback"]}"#.into(),
+        ),
+        ("too large", format!(r#"{{"client_id":"$ID","client_name":"{long}",{cb}}}"#)),
+        ("not an object", "[]".into()),
+    ] {
+        assert!(json(&body).is_err(), "{what}");
+    }
 }

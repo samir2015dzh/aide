@@ -278,16 +278,28 @@ impl Gateway {
         if res.status != StatusCode::OK {
             return Err(format!("fetch the client's metadata document: HTTP {}", res.status.as_u16()));
         }
-        let ct = res.headers.get(http::header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("");
+        self.client_of(client_id, &u.hostname(), &res.headers, &res.body)
+    }
+
+    /// The client its metadata document, answered with headers by host,
+    /// describes.
+    pub(crate) fn client_of(
+        &self,
+        client_id: &str,
+        host: &str,
+        headers: &HeaderMap,
+        body: &[u8],
+    ) -> Result<Client, String> {
+        let ct = headers.get(http::header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("");
         let (mt, ok) = media_type(ct);
         let mt = if ok { mt } else { String::new() };
         if mt != "application/json" && !mt.ends_with("+json") {
             return Err(format!("the client's metadata document is {}, not JSON", go_quote(&mt)));
         }
-        if res.body.len() > MAX_CIMD_BYTES {
+        if body.len() > MAX_CIMD_BYTES {
             return Err("the client's metadata document is too large".into());
         }
-        let m = ClientMetadata::unmarshal(&res.body).map_err(|e| format!("the client's metadata document: {e}"))?;
+        let m = ClientMetadata::unmarshal(body).map_err(|e| format!("the client's metadata document: {e}"))?;
         if m.client_id != client_id {
             return Err("the client's metadata document names another client_id".into());
         }
@@ -313,8 +325,8 @@ impl Gateway {
             name: clip(&m.client_name, 80),
             uri: m.client_uri,
             redirect_uris: m.redirect_uris,
-            verified: self.verified_host(&u.hostname()),
-            cache_until: now + cache_for(&res.headers),
+            verified: self.verified_host(host),
+            cache_until: now + cache_for(headers),
             created_at: now,
             last_used: 0,
         })

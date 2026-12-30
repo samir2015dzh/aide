@@ -547,3 +547,26 @@ impl Gateway {
         CallResult::doc(Val::Obj(out).indented())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_waiting_call_stays_under_proxies_limits() {
+        for t in aide_cli::tools() {
+            assert!(TOOL_DESCRIPTIONS.iter().any(|(n, _)| *n == t.name), "{} has no description for MCP", t.name);
+            if !matches!(t.name.as_str(), "session_start" | "message_send" | "session_answer") {
+                continue;
+            }
+            for (given, want) in [("", "50s"), ("0s", "50s"), ("30s", "30s"), ("50s", "50s"), ("60s", "50s")] {
+                let mut v = serde_json::Map::from_iter([("wait".to_string(), true.into())]);
+                if !given.is_empty() {
+                    v.insert("timeout".into(), given.into());
+                }
+                cap_wait(&t, &mut v);
+                assert_eq!(v["timeout"], want, "{} {given:?}", t.name);
+            }
+        }
+    }
+}

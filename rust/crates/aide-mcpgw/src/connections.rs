@@ -179,7 +179,7 @@ impl Gateway {
     /// `replaceOlder`: the account's earlier connections of the same app
     /// end once a new one is made (those made before it, or at the same
     /// millisecond with a smaller id).
-    async fn replace_older(self: &Arc<Self>, c: &Connection) {
+    pub(crate) async fn replace_older(self: &Arc<Self>, c: &Connection) {
         let filter = ConnectionFilter {
             account_id: c.account_id.clone(),
             states: vec![STATE_ACTIVE.into()],
