@@ -10,11 +10,12 @@ use aide_proto::aide::relay::v1::*;
 use buffa::{Message, MessageField};
 use connectrpc::{ConnectError, ServiceStream};
 use tokio::sync::Notify;
+use tokio::time::Instant;
 
 use crate::rpc::{Call, unknown};
 use crate::server::{Server, Tenant};
 
-/// Spaces a watcher's messages.
+/// The least time from one look at a watcher's lists to the next.
 const OWNER_WATCH_EVERY: Duration = Duration::from_millis(200);
 /// A watcher also looks this often, for a change made where none is woken.
 const OWNER_WATCH_CHECK: Duration = Duration::from_secs(30);
@@ -95,22 +96,23 @@ pub(crate) async fn watch_owner(
         p: Arc<crate::server::Peer>,
         wake: Arc<Notify>,
         sent: Sent,
-        first: bool,
+        /// When its lists were last looked at.
+        last: Option<Instant>,
         _unwatch: Unwatch,
     }
-    let st = St { s: s.clone(), p, wake, sent: Sent::default(), first: true, _unwatch: unwatch };
+    let st = St { s: s.clone(), p, wake, sent: Sent::default(), last: None, _unwatch: unwatch };
     let stream = futures_util::stream::unfold(st, |mut st| async move {
         loop {
-            if !st.first {
+            if let Some(last) = st.last {
                 tokio::select! {
                     _ = st.p.sess.closed() => return None,
                     _ = st.wake.notified() => {}
                     _ = tokio::time::sleep(OWNER_WATCH_CHECK) => {}
                 }
                 // What changes meanwhile comes in the same message.
-                tokio::time::sleep(OWNER_WATCH_EVERY).await;
+                tokio::time::sleep_until(last + OWNER_WATCH_EVERY).await;
             }
-            st.first = false;
+            st.last = Some(Instant::now());
             match owner_update(&st.s, &st.p.t, &mut st.sent) {
                 Err(e) => return Some((Err(e), st)),
                 Ok(Some(u)) => return Some((Ok(u), st)),
