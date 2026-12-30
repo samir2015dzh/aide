@@ -1,4 +1,3 @@
-import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "electron-vite";
 import type { Plugin } from "vite";
@@ -33,7 +32,7 @@ export default defineConfig({
     build: { outDir: path.join(out, "preload"), rollupOptions: { output: { format: "cjs", entryFileNames: "[name].cjs" } } },
   },
   renderer: {
-    plugins: [react(), tailwindcss(), katexWoff2],
+    plugins: [react(), katexWoff2],
     // The code highlighter's worker loads each language when first shown: an ES module worker, which can split.
     worker: { format: "es" },
     // One React: @aide/ui's own node_modules may link another copy (the
