@@ -535,7 +535,8 @@ impl Store {
 
     /// `pruneWork`: forgets counts older than WORK_KEEP_DAYS before now
     /// (Unix seconds), and sessions with nothing left: not in progress, no
-    /// quarter of theirs kept.
+    /// quarter of theirs kept. The idempotency keys of a week ago go too:
+    /// `Store::idempotent` reads a day's.
     pub(crate) fn prune_work(&self, now: i64) -> Result<()> {
         // now.AddDate(0, 0, -workKeepDays): days of 24 hours in UTC; a
         // zone's DST shift moves it by an hour at most, a quarter or four.
@@ -548,6 +549,7 @@ impl Store {
             ] {
                 db.execute(stmt, [q])?;
             }
+            db.execute("DELETE FROM idempotency WHERE created_at < ?", [now - 7 * 24 * 3600])?;
             db.execute(
                 "DELETE FROM work_sessions WHERE turn_start = 0 AND NOT EXISTS (SELECT 1 FROM work_quarters p WHERE p.n = work_sessions.n)",
                 [],

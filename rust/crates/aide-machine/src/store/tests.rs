@@ -165,7 +165,11 @@ fn kv_and_projects() {
     assert_eq!(st.get("k").unwrap(), Some(vec![]), "an empty value is a value");
     st.set("p/1", b"one").unwrap();
     st.set("p/2", b"two").unwrap();
-    assert_eq!(st.with_prefix("p/").unwrap().len(), 2);
+    for beside in ["p", "p.", "p0", "P/3"] {
+        st.set(beside, b"another's").unwrap();
+    }
+    let p = |k: &str, v: &[u8]| (k.to_string(), v.to_vec());
+    assert_eq!(st.with_prefix("p/").unwrap(), [p("p/1", b"one"), p("p/2", b"two")].into());
     st.delete_if("p/1", b"other").unwrap();
     assert!(st.get("p/1").unwrap().is_some());
     st.delete_if("p/1", b"one").unwrap();
@@ -309,6 +313,28 @@ fn sessions_and_events() {
     let deleted = st.deleted_sessions().unwrap();
     assert_eq!((deleted.len(), deleted[0].created_by.as_str()), (1, "c_1"));
     assert_eq!(st.deleted_sessions_since(SystemTime::now() + Duration::from_secs(5)).unwrap().len(), 0);
+    assert_eq!(st.deleted_session("s_1").unwrap().unwrap().created_by, "c_1");
+    assert!(st.deleted_session("s_2").unwrap().is_none());
+}
+
+/// A client's key is kept for the day `idempotent` reads it, and longer;
+/// one of long ago is forgotten with the old work counts.
+#[test]
+fn old_idempotency_keys_are_forgotten() {
+    let dir = tempfile::tempdir().unwrap();
+    let st = open(&dir);
+    let now = now_unix();
+    for (key, hours) in [("new", 1), ("read no more", 25), ("old", 8 * 24)] {
+        st.with_db(|db| {
+            db.execute("INSERT INTO idempotency VALUES('c_1', ?, 's_1', ?)", params![key, now - hours * 3600])
+        })
+        .unwrap();
+    }
+    st.prune_work(now).unwrap();
+    assert_eq!(st.idempotent("c_1", "new").unwrap(), "s_1");
+    assert_eq!(st.idempotent("c_1", "read no more").unwrap(), "");
+    let kept = st.read(|db| db.query_row("SELECT count(*) FROM idempotency", [], |r| r.get::<_, i64>(0))).unwrap();
+    assert_eq!(kept, 2);
 }
 
 #[test]

@@ -131,11 +131,11 @@ impl Sessions {
     }
 
     /// `deletedFor`: whether id is a deleted session p could read.
-    fn deleted_for(&self, p: &Principal, id: &str) -> bool {
+    pub(crate) fn deleted_for(&self, p: &Principal, id: &str) -> bool {
         if !matches!(self.st.session(id), Ok(None)) {
             return false;
         }
-        self.st.deleted_sessions().is_ok_and(|d| d.iter().any(|r| r.id == id && self.can_read(p, r)))
+        matches!(self.st.deleted_session(id), Ok(Some(r)) if self.can_read(p, &r))
     }
 
     /// `Watch`: sends the sessions p can read as they change (see

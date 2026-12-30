@@ -428,8 +428,9 @@ impl Store {
     /// `WithPrefix`: every key that starts with prefix, and its value.
     pub fn with_prefix(&self, prefix: &str) -> Result<HashMap<String, Vec<u8>>> {
         self.read(|db| {
-            let mut q = db.prepare_cached("SELECT key, value FROM kv WHERE substr(key, 1, length(?)) = ?")?;
-            let rows = q.query_map([prefix, prefix], |r| Ok((r.get::<_, String>(0)?, bytes(r, 1)?)))?;
+            let mut q =
+                db.prepare_cached("SELECT key, value FROM kv WHERE key >= ?1 AND key < ?1 || char(0x10ffff)")?;
+            let rows = q.query_map([prefix], |r| Ok((r.get::<_, String>(0)?, bytes(r, 1)?)))?;
             rows.collect()
         })
     }
@@ -655,6 +656,11 @@ impl Store {
     /// `DeletedSessions`: what is kept of the deleted sessions.
     pub fn deleted_sessions(&self) -> Result<Vec<SessionRow>> {
         self.deleted("", &[])
+    }
+
+    /// What is kept of session id, deleted.
+    pub(crate) fn deleted_session(&self, id: &str) -> Result<Option<SessionRow>> {
+        self.deleted("WHERE session_id = ?", &[&id]).map(|mut v| v.pop())
     }
 
     fn deleted(&self, where_: &str, args: &[&dyn ToSql]) -> Result<Vec<SessionRow>> {
