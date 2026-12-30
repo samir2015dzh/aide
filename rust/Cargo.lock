@@ -216,8 +216,13 @@ dependencies = [
 name = "aide-fakes"
 version = "0.0.0"
 dependencies = [
- "serde",
+ "aide-base",
+ "base64 0.22.1",
+ "ruzstd",
  "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "yaml-rust2",
 ]
 
 [[package]]
