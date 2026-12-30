@@ -156,6 +156,7 @@ fun SettingsTab(model: AppModel) {
                     VersionRows(model.updates)
                     // How notifications arrive is the switch's own description (工单 #193): not a row of its own.
                     KeepaliveSettings(model)
+                    MotionRow()
                 }
             }
         }

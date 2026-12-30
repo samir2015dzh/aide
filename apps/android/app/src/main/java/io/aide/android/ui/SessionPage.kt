@@ -637,8 +637,8 @@ internal fun PageNotes(notes: List<PageNote>) {
     }
     androidx.compose.animation.AnimatedVisibility(
         open,
-        enter = androidx.compose.animation.expandVertically(tween(if (reducedMotion()) 0 else Motion.Medium)),
-        exit = androidx.compose.animation.shrinkVertically(tween(if (reducedMotion()) 0 else Motion.Short)),
+        enter = androidx.compose.animation.expandVertically(tween(Motion.Medium)),
+        exit = androidx.compose.animation.shrinkVertically(tween(Motion.Short)),
     ) { Column { notes.forEach { it.show() } } }
 }
 

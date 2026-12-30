@@ -1,6 +1,5 @@
 package io.aide.android.ui
 
-import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
@@ -55,7 +54,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -67,20 +65,13 @@ import androidx.compose.ui.unit.sp
 // The redesign's motion and its small pieces (安卓重新设计稿 v1, 所有者 2026-12-11 确认): the mica glow behind the tabs,
 // cards rising in once, a pulsing dot for what is running, a light band sweeping a running row, icon tiles, and a
 // state said as a dot and a word. Everything that moves by itself stops while a list scrolls (工单 #55) and is off
-// altogether when the system's "remove animations" is on.
+// altogether with the motion setting (MotionSetting.kt).
 
-/** Whether the system asks for no animation (Settings › Accessibility › Remove animations: animator scale 0). */
+/** Whether nothing is to move (MotionSetting): what loops asks it; what ends is timed by the setting's scale already. */
 @Composable
-fun reducedMotion(): Boolean {
-    val forced = LocalReducedMotion.current
-    if (forced != null) return forced
-    val context = LocalContext.current
-    return remember(context) {
-        runCatching { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false)
-    }
-}
+fun reducedMotion(): Boolean = LocalReducedMotion.current ?: !MotionSetting.on
 
-/** A test or preview may say whether motion is reduced; null reads the system's setting. */
+/** A test or preview may say whether motion is reduced; null follows the setting. */
 val LocalReducedMotion = compositionLocalOf<Boolean?> { null }
 
 /** A list's row: it fades in where it is new, out where it went, and slides to its new place; nothing moves by scrolling. */

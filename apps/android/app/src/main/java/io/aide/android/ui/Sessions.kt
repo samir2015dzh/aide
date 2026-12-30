@@ -486,9 +486,7 @@ fun StatusDot(s: Session) {
         sessionTone(s) == Tone.Good -> aide.green
         else -> aide.disabled
     }
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    // Read once, not on every composition (a call into the system's settings, 工单 #55).
-    val still = remember(ctx) { android.provider.Settings.Global.getFloat(ctx.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
+    val still = reducedMotion()
     // While the list scrolls, the ring stops: nothing moves by itself then (工单 #55 §4).
     val scrolling = LocalScrolling.current
     Box(Modifier.size(12.dp), contentAlignment = Alignment.Center) {
