@@ -17,6 +17,7 @@ use hyper::client::conn::http2::{Builder, SendRequest};
 use hyper::service::HttpService;
 use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
 use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::sync::watch;
 use tokio::task::AbortHandle;
 
 use crate::Error;
@@ -35,11 +36,39 @@ pub struct H2Client {
     conn: Arc<ConnTask>,
 }
 
-struct ConnTask(AbortHandle);
+struct ConnTask {
+    task: AbortHandle,
+    /// Told true to end all of the connection at once, the calls under way
+    /// included.
+    closed: watch::Sender<bool>,
+}
 
 impl Drop for ConnTask {
     fn drop(&mut self) {
-        self.0.abort();
+        self.task.abort();
+    }
+}
+
+/// Runs what hyper spawns for one connection (the connection itself, and
+/// the bodies its calls send) until it is closed. Without it a closed
+/// connection would go on until its last call ended, however long that is.
+#[derive(Clone)]
+struct UntilClosed(watch::Receiver<bool>);
+
+impl<F> hyper::rt::Executor<F> for UntilClosed
+where
+    F: Future + Send + 'static,
+    F::Output: Send + 'static,
+{
+    fn execute(&self, fut: F) {
+        let mut closed = self.0.clone();
+        tokio::spawn(async move {
+            tokio::select! {
+                // Err: every client of it was dropped; its calls end by themselves.
+                Ok(_) = closed.wait_for(|c| *c) => {}
+                _ = fut => {}
+            }
+        });
     }
 }
 
@@ -50,7 +79,7 @@ impl H2Client {
     where
         IO: AsyncRead + AsyncWrite + Unpin + Send + 'static,
     {
-        Self::start(io, Builder::new(TokioExecutor::new())).await
+        Self::start(io, |_| {}).await
     }
 
     /// `NewTunnelClient`: also notices a machine that stopped answering.
@@ -58,18 +87,26 @@ impl H2Client {
     where
         IO: AsyncRead + AsyncWrite + Unpin + Send + 'static,
     {
-        let mut b = Builder::new(TokioExecutor::new());
-        b.timer(TokioTimer::new())
-            .keep_alive_interval(TUNNEL_IDLE)
-            .keep_alive_timeout(TUNNEL_PING)
-            .keep_alive_while_idle(true);
-        Self::start(io, b).await
+        Self::tunnel_noticing(io, TUNNEL_IDLE, TUNNEL_PING).await
     }
 
-    async fn start<IO>(io: IO, mut b: Builder<TokioExecutor>) -> Result<H2Client, Error>
+    async fn tunnel_noticing<IO>(io: IO, idle: Duration, ping: Duration) -> Result<H2Client, Error>
     where
         IO: AsyncRead + AsyncWrite + Unpin + Send + 'static,
     {
+        let notices = |b: &mut Builder<UntilClosed>| {
+            b.timer(TokioTimer::new()).keep_alive_interval(idle).keep_alive_timeout(ping).keep_alive_while_idle(true);
+        };
+        Self::start(io, notices).await
+    }
+
+    async fn start<IO>(io: IO, set: impl FnOnce(&mut Builder<UntilClosed>)) -> Result<H2Client, Error>
+    where
+        IO: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    {
+        let closed = watch::Sender::new(false);
+        let mut b = Builder::new(UntilClosed(closed.subscribe()));
+        set(&mut b);
         // Go's x/net/http2 client windows: 4 MiB a stream, 1 GiB the
         // connection; event streams of a whole turn share one tunnel.
         b.initial_stream_window_size(4 << 20)
@@ -79,12 +116,12 @@ impl H2Client {
         let task = tokio::spawn(async move {
             let _ = conn.await;
         });
-        Ok(H2Client { tx, conn: Arc::new(ConnTask(task.abort_handle())) })
+        Ok(H2Client { tx, conn: Arc::new(ConnTask { task: task.abort_handle(), closed }) })
     }
 
     /// Whether the connection can take new requests.
     pub fn alive(&self) -> bool {
-        !self.tx.is_closed() && !self.conn.0.is_finished()
+        !self.tx.is_closed() && !self.conn.task.is_finished() && !*self.conn.closed.borrow()
     }
 
     /// Whether two clients are the same connection.
@@ -92,9 +129,10 @@ impl H2Client {
         Arc::ptr_eq(&self.conn, &o.conn)
     }
 
-    /// Closes the connection (every clone's).
+    /// Closes the connection (every clone's), its calls under way failing.
     pub fn close(&self) {
-        self.conn.0.abort();
+        self.conn.closed.send_replace(true);
+        self.conn.task.abort();
     }
 
     /// One request, for a machine's plain HTTP routes.
@@ -172,4 +210,58 @@ where
     B::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
 {
     let _ = server(crate::limits::MAX_CONTROL_CALLS).serve_connection(TokioIo::new(io), svc).await;
+}
+
+#[cfg(test)]
+mod tests {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
+    use super::*;
+
+    /// Carries a's bytes to b, and drops them once silent.
+    async fn pump(mut a: impl AsyncRead + Unpin, mut b: impl AsyncWrite + Unpin, silent: watch::Receiver<bool>) {
+        let mut buf = vec![0; 32 << 10];
+        while let Ok(n @ 1..) = a.read(&mut buf).await {
+            if !*silent.borrow() && b.write_all(&buf[..n]).await.is_err() {
+                return;
+            }
+        }
+    }
+
+    /// A tunnel's client notices a machine that stopped answering: the calls
+    /// on the tunnel end and it takes no new ones. While the machine
+    /// answers, an idle stream stays open. A plain client waits on.
+    #[tokio::test]
+    async fn a_tunnel_notices_a_silent_peer() {
+        const STEP: Duration = Duration::from_millis(100);
+        for tunnel in [true, false] {
+            let (near, link_a) = tokio::io::duplex(1 << 16);
+            let (link_b, far) = tokio::io::duplex(1 << 16);
+            let (go_silent, silent) = watch::channel(false);
+            let ((ar, aw), (br, bw)) = (tokio::io::split(link_a), tokio::io::split(link_b));
+            tokio::spawn(pump(ar, bw, silent.clone()));
+            tokio::spawn(pump(br, aw, silent));
+            // A stream with nothing to say, as a watch.
+            let answer = |_: Request<Incoming>| async {
+                type Frame = Result<http_body::Frame<Bytes>, std::convert::Infallible>;
+                let quiet = http_body_util::StreamBody::new(futures_util::stream::pending::<Frame>());
+                Ok::<_, std::convert::Infallible>(Response::new(quiet))
+            };
+            tokio::spawn(serve_h2(far, hyper::service::service_fn(answer)));
+            let c = match tunnel {
+                true => H2Client::tunnel_noticing(near, STEP, STEP).await.unwrap(),
+                false => H2Client::new(near).await.unwrap(),
+            };
+            let req = Request::get("http://peer/").body(connectrpc::client::full_body(Bytes::new())).unwrap();
+            let res = c.request(req).await.unwrap();
+            let mut ended = Box::pin(res.into_body().collect());
+
+            let wait = STEP * 10;
+            assert!(tokio::time::timeout(wait, &mut ended).await.is_err(), "ended while the peer answered");
+            assert!(c.alive(), "takes no new requests while the peer answers");
+            go_silent.send_replace(true);
+            let noticed = tokio::time::timeout(wait, &mut ended).await.is_ok();
+            assert_eq!((noticed, c.alive()), (tunnel, !tunnel));
+        }
+    }
 }

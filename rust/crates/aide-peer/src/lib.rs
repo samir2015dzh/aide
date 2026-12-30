@@ -20,6 +20,8 @@ pub mod limits;
 pub mod peer;
 pub mod reason;
 pub mod relayconn;
+#[cfg(test)]
+mod tests;
 pub mod tlscert;
 pub mod ws;
 
