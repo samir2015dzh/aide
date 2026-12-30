@@ -231,7 +231,7 @@ async fn run(
     // scripts wait for that line.
     if !domain.is_empty() {
         let tls = acme(domain, &data_dir.join("acme"))?;
-        tokio::spawn(serve_http01(domain.to_string()));
+        tokio::spawn(serve_http01(":80"));
         let ln = listen(":443").await?;
         log::info(
             "relay listening",
@@ -375,18 +375,17 @@ async fn handshake(
 
 /// :80 sends to https (as autocert's HTTPHandler(nil) does for what is not
 /// a challenge); what stops it is logged, as Go's serveHTTP01 does.
-async fn serve_http01(domain: String) {
-    let ln = match listen(":80").await {
+async fn serve_http01(addr: &'static str) {
+    let ln = match listen(addr).await {
         Ok(l) => l,
         Err(e) => {
             log::error(
                 "relay: not serving certificate checks: the certificate may not renew",
-                &[("addr", ":80".into()), ("err", e)],
+                &[("addr", addr.into()), ("err", e)],
             );
             return;
         }
     };
-    let _ = domain;
     loop {
         let Ok((tcp, _)) = ln.accept().await else { continue };
         tokio::spawn(async move {
@@ -597,6 +596,17 @@ fn setup_code_valid(until: Option<SystemTime>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The certificate checks' port taken: said, not passed over in silence.
+    #[tokio::test]
+    async fn a_taken_port_is_said() {
+        let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = taken.local_addr().unwrap().to_string().leak();
+        let logged = log::capture();
+        serve_http01(addr).await;
+        let logged = logged.lock().unwrap();
+        assert!(logged.contains("ERROR") && logged.contains(&*addr), "{logged}");
+    }
 
     /// What Go's parsePrefixes made of each (netip, probed).
     #[test]

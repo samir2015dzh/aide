@@ -103,3 +103,40 @@ fn truncate_utf8_preserves_valid_utf8() {
     let got = crate::account::truncate_utf8(&s, 64);
     assert_eq!(got.len(), 63, "truncate_utf8(90B Chinese, 64) = {got:?}");
 }
+
+/// An agent deleted from the list is revoked, and the relay forgets what it
+/// kept of it: its grant, its login, its card, its inbox and what waited
+/// there. Only the revocation stays, to refuse it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_revoked_agent_is_forgotten() {
+    let ts = TestServer::new().await;
+    let res = ts.log_in(joiner(JoinKind::JOIN_KIND_AGENT).1).await.unwrap();
+    let g: Grant = aide_identity::unverified(&credential(&res)).unwrap();
+    let says = |b: &str| Signed { body: b.into(), ..Default::default() };
+    let (st, id) = (&ts.s.store, &g.client_id);
+    st.put_card(id, &says("card"), &says("cert")).unwrap();
+    st.put_registration(id, &says("reg")).unwrap();
+    st.put_message(&crate::store_messages::Message {
+        id: "msg_a".into(),
+        inbox: id.clone(),
+        sealed: b"x".to_vec(),
+        received_at: 1,
+        expires_at: i64::MAX,
+        ..Default::default()
+    })
+    .unwrap();
+    let kept = || {
+        [
+            !ts.s.client_entries(&ts.t).unwrap().is_empty(),
+            st.logins().unwrap().iter().any(|l| l.key_id == g.grant_id),
+            st.cards().unwrap().contains_key(id),
+            st.registrations().unwrap().contains_key(id),
+            !st.waiting_messages(id).unwrap().is_empty(),
+        ]
+    };
+    assert_eq!(kept(), [true; 5]);
+    let r = RevocationList { revoked_grant_ids: vec![g.grant_id.clone()], ..Default::default() };
+    ts.s.apply_revocations(&ts.t, &r).unwrap();
+    assert_eq!(kept(), [false; 5]);
+    assert!(st.revocations().unwrap().revoked_grant_ids.contains(&g.grant_id));
+}
