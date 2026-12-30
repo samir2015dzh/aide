@@ -32,6 +32,8 @@ export type Fixture = {
   restartDir?: string;
   /** The rollback spec: the folder with each session's worktree, by its id. */
   worktrees?: string;
+  /** The machineupdate spec: the version vps-1 runs, and the one that is out. */
+  versions?: [string, string];
 };
 
 /** Loaded first in every launch: the app's windows open without taking focus. */

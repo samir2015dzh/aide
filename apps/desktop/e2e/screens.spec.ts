@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { fixture, launch, onWindows, snap } from "./app";
+import { fixture, launch, onWindows, openFromSearch, snap } from "./app";
 
 // The website's download page shows the app in a demo world (e2e
 // TestScreens, AIDE_SCREENS_DEMO=zh|en), on a Mac or a PC: the overview, a finished
@@ -19,9 +19,8 @@ test("the download page's screenshots", async () => {
   type Main = { aideTest: { mainWindow(): { webContents: { send(channel: string, ...args: unknown[]): void } } } };
   // As a window in front: the tests' windows never take focus (background.cjs).
   const front = () => app.evaluate(() => (globalThis as unknown as Main).aideTest.mainWindow().webContents.send("window-focus", true));
-  const sessions = page.getByRole("list", { name: t("任务", "Tasks") });
   const open = async (title: string) => {
-    await sessions.getByText(title, { exact: true }).click();
+    await openFromSearch(page, title);
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
   };
 
@@ -35,7 +34,7 @@ test("the download page's screenshots", async () => {
       '.side-foot .av::after{content:"A";color:var(--l2);position:absolute;inset:0;display:grid;place-items:center}',
     ].join("\n"),
   });
-  await expect(sessions.getByText(t("给设置页加深色模式", "Dark mode for Settings"), { exact: true })).toBeVisible();
+  await expect(page.getByText(t("给设置页加深色模式", "Dark mode for Settings"), { exact: true }).first()).toBeVisible();
   await front();
   await page.waitForTimeout(1500); // the overview's numbers and map settle
   await snap(page, `${system}-overview`);

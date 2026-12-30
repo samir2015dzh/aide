@@ -3,7 +3,7 @@ import { launch, pick, sessionList, snap } from "./app";
 
 // 工单 #296: an ACP agent's session changes its model and reasoning effort in place from its composer. Its Qwen here
 // switches models within a session and offers "alpha" and "beta", "beta" with the efforts low and high (FAKE_ACP_CONFIG,
-// FAKE_ACP_MODELS, FAKE_ACP_EFFORTS, desktop_test.go); its "config" prompt says what it runs with.
+// FAKE_ACP_MODELS, FAKE_ACP_EFFORTS, aide-e2e's desktop.rs); its "config" prompt says what it runs with.
 
 test("an ACP session's model and effort change in place, the next turn in the same session", async () => {
   const { app, page } = await launch();

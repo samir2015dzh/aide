@@ -157,7 +157,7 @@ test("the guide from the sidebar, and opened at a line: the assistants' shows on
 
 // 工单 #133: a computer with Antigravity's desktop app only has no ACP server for Aide. Its line says so as it is — not
 // "signed in" beside "not detected" — and installs the server itself, one button, from the ACP registry (here the
-// test's: e2e/desktop_test.go); then it is detected, and what is left is the sign-in, which only its owner can give.
+// test's: aide-e2e's desktop.rs); then it is detected, and what is left is the sign-in, which only its owner can give.
 test("Antigravity's line installs its ACP server with one button, and says what is left as it stands", async () => {
   const { app, page } = await launch();
   try {

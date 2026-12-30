@@ -1,7 +1,7 @@
 import { defineConfig } from "@playwright/test";
 import path from "node:path";
 
-// Run through `go test ./e2e -run TestDesktop`, which sets up the world and
+// Run through `make e2e RUN=TestDesktop` (rust/crates/aide-e2e), which sets up the world and
 // passes it in AIDE_E2E_FIXTURE.
 export default defineConfig({
   testDir: "e2e",

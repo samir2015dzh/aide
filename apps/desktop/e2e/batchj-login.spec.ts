@@ -8,7 +8,7 @@ import { fixture, launch, onWindows, snap } from "./app";
 // it in from Aide right there (its machine runs `claude auth login`; a browser would open on it); signed in, a task runs;
 // its sign-in gone, it says not signed in again. A command line that says it is signed in but whose session fails "Not
 // logged in" is signed out at once, and the failure's card points to the same entry. One that says nothing clear is
-// unconfirmed. The stand-in Claude Code (signInClaude, e2e/batchj_login_test.go) keeps its sign-in in fixture.claudeDir.
+// unconfirmed. The stand-in Claude Code (sign_in_claude in rust/crates/aide-e2e) keeps its sign-in in fixture.claudeDir.
 
 test.skip(onWindows, "its stand-in Claude Code is a shell script");
 // In order: each step is the owner's next one on the same Mac.

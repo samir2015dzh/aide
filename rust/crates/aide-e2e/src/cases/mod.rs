@@ -53,11 +53,13 @@ pub mod customagent;
 #[cfg(unix)]
 pub mod deadlink;
 pub mod deepseekparity;
+pub mod desktop;
 pub mod direct_202;
 pub mod dsh_bridge;
 pub mod dsh_bridge283;
 pub mod dsh_mesh;
 pub mod dsh_offline307;
+pub mod dsh_real;
 pub mod dsh_sessions;
 pub mod dsh_sidebar;
 pub mod dsh_tidy_317;
@@ -93,6 +95,7 @@ pub mod mcp_descriptions;
 #[cfg(target_os = "linux")]
 pub mod memguard_linux;
 pub mod messages;
+pub mod messages_real;
 #[cfg(unix)]
 pub mod mobile;
 pub mod nocap;
@@ -135,6 +138,7 @@ pub mod rooms_159;
 pub mod rooms_239;
 pub mod roster;
 pub mod scenario;
+pub mod screens;
 pub mod sessionlist;
 pub mod sessionrefs;
 pub mod shadow_and_chat;
