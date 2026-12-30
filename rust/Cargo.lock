@@ -588,6 +588,7 @@ dependencies = [
  "buffa",
  "buffa-types",
  "connectrpc",
+ "futures-util",
  "serde_json",
  "tempfile",
  "tokio",

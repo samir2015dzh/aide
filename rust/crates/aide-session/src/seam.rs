@@ -25,6 +25,8 @@ use aide_proto::aide::session::v1 as sess;
 use aide_proto::aide::{machine::v1 as machine, session::v1 as session};
 use tokio_util::sync::CancellationToken;
 
+use crate::Sender;
+
 /// A boxed future, for the trait's async methods (`crate::Result` in it).
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -190,31 +192,28 @@ pub trait LocalMachine: Send + Sync {
     // ---- O1.4: replica, sessions, work (methods go below this line) ----
 
     /// `WatchSessions`: hands on its session changes, from a first message
-    /// once the watch is in place, until send fails or the future goes.
-    fn watch_sessions<'a>(
-        &'a self,
-        send: crate::Send<'a, aide_proto::aide::session::v1::WatchSessionsResponse>,
-    ) -> BoxFuture<'a, crate::Result<()>> {
+    /// once the watch is in place, until the call goes away or the future does.
+    fn watch_sessions(&self, send: Sender<session::WatchSessionsResponse>) -> BoxFuture<'_, crate::Result<()>> {
         let _ = send;
         Box::pin(async { Err(not_local("WatchSessions")) })
     }
 
     /// `StreamEvents`.
-    fn stream_events<'a>(
-        &'a self,
-        req: aide_proto::aide::session::v1::StreamEventsRequest,
-        send: crate::Send<'a, aide_proto::aide::session::v1::SessionEvent>,
-    ) -> BoxFuture<'a, crate::Result<()>> {
+    fn stream_events(
+        &self,
+        req: session::StreamEventsRequest,
+        send: Sender<session::SessionEvent>,
+    ) -> BoxFuture<'_, crate::Result<()>> {
         let _ = (req, send);
         Box::pin(async { Err(not_local("StreamEvents")) })
     }
 
     /// `ReadToolOutput`.
-    fn read_tool_output<'a>(
-        &'a self,
-        req: aide_proto::aide::session::v1::ReadToolOutputRequest,
-        send: crate::Send<'a, aide_proto::aide::session::v1::ToolOutputChunk>,
-    ) -> BoxFuture<'a, crate::Result<()>> {
+    fn read_tool_output(
+        &self,
+        req: session::ReadToolOutputRequest,
+        send: Sender<session::ToolOutputChunk>,
+    ) -> BoxFuture<'_, crate::Result<()>> {
         let _ = (req, send);
         Box::pin(async { Err(not_local("ReadToolOutput")) })
     }
@@ -812,11 +811,11 @@ pub trait LocalMachine: Send + Sync {
     }
 
     /// `ReadContinue`: the snapshot and events of a move, each piece sent
-    /// on out as it is read (a closed out ends it).
+    /// on out as it is read (a call gone away ends it).
     fn read_continue_bundle(
         &self,
-        req: aide_proto::aide::machine::v1::ReadContinueBundleRequest,
-        out: tokio::sync::mpsc::Sender<aide_proto::aide::machine::v1::ContinueChunk>,
+        req: machine::ReadContinueBundleRequest,
+        out: Sender<machine::ContinueChunk>,
     ) -> BoxFuture<'_, crate::Result<()>> {
         let _ = (req, out);
         Box::pin(async { Err(not_local("ReadContinue")) })

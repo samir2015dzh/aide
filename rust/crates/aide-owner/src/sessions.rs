@@ -49,7 +49,7 @@ pub(crate) fn session_no_machine() -> Error {
     aide_peer::reason::new(ErrorCode::NotFound, "session_no_machine", "no machine owns this session", &[])
 }
 
-pub use aide_session::Send;
+pub use aide_session::Sender;
 
 /// `onePage` cuts the machines' pages (each machine's newest past before,
 /// a first page with its unsettled sessions too) to the newest limit
@@ -239,7 +239,7 @@ impl Owner {
     pub async fn stream_session_events(
         self: &Arc<Self>,
         req: StreamSessionEventsRequest,
-        mut send: Send<'_, SessionEvent>,
+        tx: Sender<SessionEvent>,
     ) -> Result<()> {
         let ask = StreamEventsRequest {
             session_id: req.session_id.clone(),
@@ -250,14 +250,14 @@ impl Owner {
             ..Default::default()
         };
         if let Some(l) = self.local_session(&req.session_id) {
-            return l.stream_events(ask, send).await;
+            return l.stream_events(ask, tx).await;
         }
         let n = self.session_machine(&req.session_id).await?;
         let basic = req.view.as_known() == Some(EventView::EVENT_VIEW_BASIC); // a machine from before views sends events whole
         let mut stream = n.session().stream_events(ask).await?;
         while let Some(m) = stream.message::<SessionEvent>().await? {
             let e = m.to_owned_message();
-            send(if basic { basic_event(e) } else { e })?;
+            tx.send(if basic { basic_event(e) } else { e }).await?;
         }
         Ok(())
     }
@@ -312,7 +312,7 @@ impl Owner {
     pub async fn read_tool_output(
         self: &Arc<Self>,
         req: LocalReadToolOutputRequest,
-        mut send: Send<'_, ToolOutputChunk>,
+        tx: Sender<ToolOutputChunk>,
     ) -> Result<()> {
         let ask = ReadToolOutputRequest {
             session_id: req.session_id.clone(),
@@ -320,13 +320,13 @@ impl Owner {
             ..Default::default()
         };
         if let Some(l) = self.local_session(&req.session_id) {
-            return l.read_tool_output(ask, send).await;
+            return l.read_tool_output(ask, tx).await;
         }
         let n = self.session_machine(&req.session_id).await?;
         let end = async {
             let mut stream = n.session().read_tool_output(ask).await?;
             while let Some(m) = stream.message::<ToolOutputChunk>().await? {
-                send(m.to_owned_message())?;
+                tx.send(m.to_owned_message()).await?;
             }
             Ok::<(), Error>(())
         }
@@ -350,7 +350,7 @@ impl Owner {
                 && r.call_id == req.call_id
             {
                 let size = r.summary.len() as u64;
-                return send(ToolOutputChunk { data: r.summary.into_bytes(), size, ..Default::default() });
+                return tx.send(ToolOutputChunk { data: r.summary.into_bytes(), size, ..Default::default() }).await;
             }
         }
         Err(Error::new(ErrorCode::NotFound, format!("no output of {} at {}", req.call_id, req.seq)))

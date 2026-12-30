@@ -31,36 +31,6 @@ macro_rules! owner_calls {
     };
 }
 
-/// A streaming call's handler run as the tunnel runs it, its messages
-/// handed to send until send fails or the handler ends.
-async fn forward<'a, T, F, Fut>(mut send: aide_session::Send<'a, T>, run: F) -> aide_session::Result<()>
-where
-    T: Send + 'static,
-    F: FnOnce(Sender<T>) -> Fut,
-    Fut: std::future::Future<Output = crate::Result<()>> + Send + 'static,
-{
-    let (tx, mut rx) = Sender::channel();
-    let task = tokio::spawn(run(tx));
-    let abort = task.abort_handle();
-    let r = loop {
-        match rx.recv().await {
-            Some(Ok(m)) => {
-                if let Err(e) = send(m) {
-                    break Err(e);
-                }
-            }
-            Some(Err(e)) => break Err(e),
-            None => break Ok(()),
-        }
-    };
-    abort.abort();
-    match (r, task.await) {
-        (Err(e), _) => Err(e),
-        (Ok(()), Ok(Err(e))) => Err(e),
-        _ => Ok(()),
-    }
-}
-
 /// `Local`: how the app on a Mac that is only a machine of its owner (not
 /// one of the owner's trusted devices) reaches this machine: in process,
 /// as the owner reaches it end to end, for its own projects and sessions.
@@ -204,30 +174,24 @@ impl LocalMachine for Local {
 
     // ---- M1.4–M1.6 / O1.4: replica, sessions, work ----
 
-    fn watch_sessions<'a>(
-        &'a self,
-        send: aide_session::Send<'a, aide_proto::aide::session::v1::WatchSessionsResponse>,
-    ) -> BoxFuture<'a, aide_session::Result<()>> {
-        let n = self.n.clone();
-        Box::pin(forward(send, move |tx| n.rpc_watch_sessions(Principal::owner(), Default::default(), tx)))
+    fn watch_sessions(&self, tx: Sender<sess::WatchSessionsResponse>) -> BoxFuture<'_, aide_session::Result<()>> {
+        Box::pin(self.n.clone().rpc_watch_sessions(Principal::owner(), Default::default(), tx))
     }
 
-    fn stream_events<'a>(
-        &'a self,
-        req: aide_proto::aide::session::v1::StreamEventsRequest,
-        send: aide_session::Send<'a, aide_proto::aide::session::v1::SessionEvent>,
-    ) -> BoxFuture<'a, aide_session::Result<()>> {
-        let n = self.n.clone();
-        Box::pin(forward(send, move |tx| n.rpc_stream_events(Principal::owner(), req, tx)))
+    fn stream_events(
+        &self,
+        req: sess::StreamEventsRequest,
+        tx: Sender<sess::SessionEvent>,
+    ) -> BoxFuture<'_, aide_session::Result<()>> {
+        Box::pin(self.n.clone().rpc_stream_events(Principal::owner(), req, tx))
     }
 
-    fn read_tool_output<'a>(
-        &'a self,
-        req: aide_proto::aide::session::v1::ReadToolOutputRequest,
-        send: aide_session::Send<'a, aide_proto::aide::session::v1::ToolOutputChunk>,
-    ) -> BoxFuture<'a, aide_session::Result<()>> {
-        let n = self.n.clone();
-        Box::pin(forward(send, move |tx| n.rpc_read_tool_output(Principal::owner(), req, tx)))
+    fn read_tool_output(
+        &self,
+        req: sess::ReadToolOutputRequest,
+        tx: Sender<sess::ToolOutputChunk>,
+    ) -> BoxFuture<'_, aide_session::Result<()>> {
+        Box::pin(self.n.clone().rpc_read_tool_output(Principal::owner(), req, tx))
     }
 
     owner_calls! {
@@ -486,31 +450,9 @@ impl LocalMachine for Local {
     fn read_continue_bundle(
         &self,
         req: mach::ReadContinueBundleRequest,
-        out: tokio::sync::mpsc::Sender<mach::ContinueChunk>,
+        out: Sender<mach::ContinueChunk>,
     ) -> BoxFuture<'_, aide_session::Result<()>> {
-        let n = self.n.clone();
-        Box::pin(async move {
-            let (tx, mut rx) = Sender::channel();
-            let task = tokio::spawn(async move { n.rpc_read_continue_bundle(Principal::owner(), req, tx).await });
-            let abort = task.abort_handle();
-            let r = loop {
-                match rx.recv().await {
-                    Some(Ok(m)) => {
-                        if out.send(m).await.is_err() {
-                            break Ok(());
-                        }
-                    }
-                    Some(Err(e)) => break Err(e),
-                    None => break Ok(()),
-                }
-            };
-            abort.abort();
-            match (r, task.await) {
-                (Err(e), _) => Err(e),
-                (Ok(()), Ok(Err(e))) => Err(e),
-                _ => Ok(()),
-            }
-        })
+        Box::pin(self.n.clone().rpc_read_continue_bundle(Principal::owner(), req, out))
     }
 
     // `ReceiveContinue`: a session made of the pieces as they come.

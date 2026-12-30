@@ -34,7 +34,7 @@ use http_body::{Body, Frame, SizeHint};
 use tokio_util::sync::CancellationToken;
 use tower_service::Service as _;
 
-use aide_session::call::{outlives, while_called};
+use aide_session::call::{outlives, spawn_stream, while_called};
 
 use crate::localmachine::{BoxFuture, LocalMachine};
 use crate::machineonly::{
@@ -339,52 +339,6 @@ fn err_remote_desktop() -> Error {
 /// `sessionResponse`.
 fn session_response(s: Result<sv1::Session>) -> Result<lv1::SessionResponse> {
     Ok(lv1::SessionResponse { session: MessageField::some(s?), ..Default::default() })
-}
-
-/// A streaming call's sender: what the handler sends goes to the answer,
-/// in order; once the caller has gone, sending fails, as Go's
-/// stream.Send does.
-struct Sender<T>(tokio::sync::mpsc::UnboundedSender<Result<T>>);
-
-impl<T> Clone for Sender<T> {
-    fn clone(&self) -> Self {
-        Sender(self.0.clone())
-    }
-}
-
-impl<T> Sender<T> {
-    fn send(&self, m: T) -> Result<()> {
-        self.0.send(Ok(m)).map_err(|_| Error::new(ErrorCode::Canceled, "the call went away"))
-    }
-}
-
-/// The task a streaming call runs in, ended when its answer goes.
-struct Abort(tokio::task::JoinHandle<()>);
-
-impl Drop for Abort {
-    fn drop(&mut self) {
-        self.0.abort();
-    }
-}
-
-/// Runs a streaming call's handler in a task of its own, its sends the
-/// answer's messages and its error, if any, the answer's end.
-fn spawn_stream<T, F, Fut>(f: F) -> ServiceStream<T>
-where
-    T: Send + 'static,
-    F: FnOnce(Sender<T>) -> Fut,
-    Fut: std::future::Future<Output = Result<()>> + Send + 'static,
-{
-    let (tx, rx) = tokio::sync::mpsc::unbounded_channel::<Result<T>>();
-    let run = f(Sender(tx.clone()));
-    let task = tokio::spawn(async move {
-        if let Err(e) = run.await {
-            let _ = tx.send(Err(e));
-        }
-    });
-    Box::pin(futures_util::stream::unfold((rx, Abort(task)), |(mut rx, a)| async move {
-        rx.recv().await.map(|m| (m, (rx, a)))
-    }))
 }
 
 /// The unary calls: `name(Request) -> Response |svc, req| body`, the body
@@ -1495,14 +1449,7 @@ impl LocalService for LocalSvc {
     ) -> ServiceResult<ServiceStream<lv1::WatchResponse>> {
         let viewer = ctx.extensions().get::<Viewer>().is_some();
         let me = self.clone();
-        Response::ok(spawn_stream(move |tx| async move {
-            VIEWER
-                .scope(viewer, async move {
-                    let mut send = move |m: lv1::WatchResponse| tx.send(m);
-                    crate::screens::watch(&me, &mut send).await
-                })
-                .await
-        }))
+        Response::ok(spawn_stream(move |tx| async move { VIEWER.scope(viewer, crate::screens::watch(&me, &tx)).await }))
     }
 
     async fn watch_sessions(
@@ -1514,8 +1461,8 @@ impl LocalService for LocalSvc {
         let o = self.o();
         Response::ok(spawn_stream(move |tx| async move {
             match only {
-                Some(m) => only_machine_watch(m.as_ref(), move |w| tx.send(w)).await,
-                None => o.watch_sessions(move |w| tx.send(w)).await,
+                Some(m) => only_machine_watch(m, tx).await,
+                None => o.watch_sessions(tx).await,
             }
         }))
     }
@@ -1529,7 +1476,6 @@ impl LocalService for LocalSvc {
         let only = self.only()?;
         let o = self.o();
         Response::ok(spawn_stream(move |tx| async move {
-            let send = Box::new(move |e| tx.send(e));
             match only {
                 Some(m) => {
                     let ask = sv1::StreamEventsRequest {
@@ -1540,9 +1486,9 @@ impl LocalService for LocalSvc {
                         view: r.view,
                         ..Default::default()
                     };
-                    m.stream_events(ask, send).await
+                    m.stream_events(ask, tx).await
                 }
-                None => o.stream_session_events(r, send).await,
+                None => o.stream_session_events(r, tx).await,
             }
         }))
     }
@@ -1556,7 +1502,6 @@ impl LocalService for LocalSvc {
         let only = self.only()?;
         let o = self.o();
         Response::ok(spawn_stream(move |tx| async move {
-            let send = Box::new(move |c| tx.send(c));
             match only {
                 Some(m) => {
                     let ask = sv1::ReadToolOutputRequest {
@@ -1564,9 +1509,9 @@ impl LocalService for LocalSvc {
                         call_id: r.call_id.clone(),
                         ..Default::default()
                     };
-                    m.read_tool_output(ask, send).await
+                    m.read_tool_output(ask, tx).await
                 }
-                None => o.read_tool_output(r, send).await,
+                None => o.read_tool_output(r, tx).await,
             }
         }))
     }
@@ -1582,18 +1527,14 @@ impl LocalService for LocalSvc {
         // (the other machine has the session) finished, all the same.
         Response::ok(spawn_stream(move |tx| {
             outlives(async move {
-                let progress = {
-                    let tx = tx.clone();
-                    move |p: lv1::ContinueSessionOnProgress| {
-                        let _ = tx.send(p);
-                    }
-                };
+                let progress = |p| tx.send_or_drop(p);
                 let s = o.continue_session_on(&r.session_id, &r.machine_id, r.interrupt, &progress).await?;
                 tx.send(lv1::ContinueSessionOnProgress {
                     stage: "done".into(),
                     session: MessageField::some(s),
                     ..Default::default()
                 })
+                .await
             })
         }))
     }
@@ -1605,6 +1546,9 @@ mod tests {
     use crate::owner::{Config, K_MACHINE_ONLY};
     use buffa::Message;
     use http_body_util::{BodyExt, Full};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use aide_session::Sender;
 
     /// The path every LocalService call is under.
     const SERVICE_PATH: &str = "/aide.local.v1.LocalService/";
@@ -1988,13 +1932,17 @@ mod tests {
         d.close();
     }
 
-    /// A machine in process whose DeleteSession waits until told to go on.
+    /// A machine in process whose DeleteSession waits until told to go on,
+    /// and whose streams have MANY messages, counted as they are taken.
     #[derive(Default)]
     struct Slow {
         asked: tokio::sync::Notify,
         go: tokio::sync::Notify,
         deleted: tokio::sync::Notify,
+        sent: AtomicUsize,
     }
+
+    const MANY: usize = 2000;
 
     impl LocalMachine for Slow {
         fn machine_id(&self) -> String {
@@ -2009,6 +1957,32 @@ mod tests {
                 self.go.notified().await;
                 self.deleted.notify_one();
                 Ok(Default::default())
+            })
+        }
+        fn list_sessions(&self, _: sv1::ListSessionsRequest) -> BoxFuture<'_, Result<sv1::ListSessionsResponse>> {
+            Box::pin(async { Ok(Default::default()) })
+        }
+        fn stream_events(
+            &self,
+            _: sv1::StreamEventsRequest,
+            tx: Sender<sv1::SessionEvent>,
+        ) -> BoxFuture<'_, Result<()>> {
+            Box::pin(async move {
+                for n in 1..=MANY {
+                    tx.send(sv1::SessionEvent { seq: n as u64, ..Default::default() }).await?;
+                    self.sent.store(n, Ordering::Relaxed);
+                }
+                Ok(())
+            })
+        }
+        fn watch_sessions(&self, tx: Sender<sv1::WatchSessionsResponse>) -> BoxFuture<'_, Result<()>> {
+            Box::pin(async move {
+                for n in 0..=MANY {
+                    let sessions = vec![sv1::Session { session_id: format!("s{n}"), ..Default::default() }];
+                    tx.send(sv1::WatchSessionsResponse { sessions, ..Default::default() }).await?;
+                    self.sent.store(n, Ordering::Relaxed);
+                }
+                std::future::pending().await
             })
         }
     }
@@ -2039,6 +2013,60 @@ mod tests {
         let r = call::<_, lv1::DeleteSessionResponse>(&h, "DeleteSession", &req, &limit).await;
         assert_eq!(r.map(|_| ()), refused("deadline_exceeded", "request timeout"));
         made(&mut kick).await;
+        d.close();
+    }
+
+    /// A window that does not read (hidden, hung) is waited for: what is
+    /// sent it is not piled up here, other calls are answered meanwhile,
+    /// and once it reads again it gets everything, in order.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_slow_window_is_waited_for() {
+        let (_dir, d, _fake, h) = machine_only();
+        let slow = Arc::new(Slow::default());
+        d.owner().state.lock().unwrap().local_machine = Some(slow.clone());
+        for method in ["StreamSessionEvents", "WatchSessions", "Watch"] {
+            slow.sent.store(0, Ordering::Relaxed);
+            let req = Request::post(format!("{SERVICE_PATH}{method}"))
+                .header("content-type", "application/connect+proto")
+                .body(Full::new(Bytes::from_static(&[0, 0, 0, 0, 0])))
+                .unwrap();
+            let mut body = h.call(req).await.into_body();
+            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+            let ms: lv1::ListMachinesResponse = ok(&h, "ListMachines", &lv1::ListMachinesRequest::default()).await;
+            assert_eq!(ms.machines.len(), 1);
+            let sent = slow.sent.load(Ordering::Relaxed);
+            assert!(sent < 100, "{method}: {sent} messages taken for a window that reads none");
+
+            let mut data = Vec::new();
+            let mut got = 0;
+            while got < MANY {
+                let wait = tokio::time::timeout(std::time::Duration::from_secs(10), body.frame());
+                data.extend(wait.await.expect(method).expect(method).unwrap().into_data().unwrap());
+                while data.len() >= 5 {
+                    let end = 5 + u32::from_be_bytes(data[1..5].try_into().unwrap()) as usize;
+                    if data.len() < end {
+                        break;
+                    }
+                    let m: Vec<u8> = data.drain(..end).collect();
+                    let (flags, m) = (m[0], &m[5..]);
+                    assert_eq!(flags, 0, "{method} ended: {}", String::from_utf8_lossy(m));
+                    let sessions = match method {
+                        "StreamSessionEvents" => {
+                            assert_eq!(sv1::SessionEvent::decode_from_slice(m).unwrap().seq, got as u64 + 1);
+                            got += 1;
+                            continue;
+                        }
+                        "Watch" => lv1::WatchResponse::decode_from_slice(m).unwrap().sessions,
+                        _ => lv1::WatchSessionsResponse::decode_from_slice(m).unwrap().sessions,
+                    };
+                    for s in sessions {
+                        // Watch takes the first message for its watch in place.
+                        got += usize::from(got > 0 || s.session_id != "s0");
+                        assert!(s.session_id == format!("s{got}"), "{method}: {} after {got}", s.session_id);
+                    }
+                }
+            }
+        }
         d.close();
     }
 

@@ -25,62 +25,7 @@ use connectrpc::{ErrorCode, RequestContext, Response, ServiceRequest, ServiceRes
 use crate::sessions::Principal;
 use crate::{Machine, Result, cerr};
 
-/// What a streaming call's handler sends its messages with: Go's
-/// `stream.Send`, which waits while the client is behind; an error once
-/// the call went away.
-pub(crate) struct Sender<T>(tokio::sync::mpsc::Sender<Result<T>>);
-
-impl<T> Sender<T> {
-    /// A sender, and what the call's answer reads.
-    pub(crate) fn channel() -> (Sender<T>, tokio::sync::mpsc::Receiver<Result<T>>) {
-        let (tx, rx) = tokio::sync::mpsc::channel(16);
-        (Sender(tx), rx)
-    }
-
-    pub(crate) async fn send(&self, m: T) -> Result<()> {
-        self.0.send(Ok(m)).await.map_err(|_| cerr(ErrorCode::Canceled, "the call went away"))
-    }
-
-    /// Resolves once the call went away.
-    pub(crate) async fn closed(&self) {
-        self.0.closed().await
-    }
-
-    /// send, from a blocking task.
-    pub(crate) fn blocking_send(&self, m: T) -> Result<()> {
-        self.0.blocking_send(Ok(m)).map_err(|_| cerr(ErrorCode::Canceled, "the call went away"))
-    }
-}
-
-/// The task a streaming call runs in, ended when its answer goes.
-struct Abort(tokio::task::JoinHandle<()>);
-
-impl Drop for Abort {
-    fn drop(&mut self) {
-        self.0.abort();
-    }
-}
-
-/// Runs a streaming call's handler in a task of its own: its messages are
-/// the answer's, its error, if any, the answer's end.
-fn spawn_stream<T, F, Fut>(f: F) -> ServiceStream<T>
-where
-    T: Send + 'static,
-    F: FnOnce(Sender<T>) -> Fut,
-    Fut: std::future::Future<Output = Result<()>> + Send + 'static,
-{
-    let (tx, rx) = Sender::channel();
-    let errs = tx.0.clone();
-    let run = f(tx);
-    let task = tokio::spawn(async move {
-        if let Err(e) = run.await {
-            let _ = errs.send(Err(e)).await;
-        }
-    });
-    Box::pin(futures_util::stream::unfold((rx, Abort(task)), |(mut rx, a)| async move {
-        rx.recv().await.map(|m| (m, (rx, a)))
-    }))
-}
+pub(crate) use aide_session::call::Sender;
 
 /// `principalFrom`: who called, as the tunnel's handshake and grant said
 /// (link.rs puts it on each request, and checks it).
@@ -113,7 +58,7 @@ macro_rules! dispatch {
         async fn $name(&self, ctx: RequestContext, req: ServiceRequest<'_, $req>) -> ServiceResult<ServiceStream<$resp>> {
             let p = principal(&ctx)?;
             let (n, req) = (self.0.clone(), req.to_owned_message());
-            Response::ok(spawn_stream(move |tx| n.$fn(p, req, tx)))
+            Response::ok(crate::call::spawn_stream(move |tx| n.$fn(p, req, tx)))
         }
     };
     (@one client $name:ident $fn:ident $req:ty, $resp:ty) => {

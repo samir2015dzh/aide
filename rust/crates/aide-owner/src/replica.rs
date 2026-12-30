@@ -29,13 +29,17 @@ use aide_proto::aide::session::v1::{
     ListSessionsRequest, Session, SessionCursor, SessionView, WatchSessionsRequest,
     WatchSessionsResponse as SessionWatch,
 };
+use aide_session::Sender;
+use aide_session::call::spawn_stream;
 use buffa::MessageField;
 use buffa_types::google::protobuf::Timestamp;
 use connectrpc::ErrorCode;
+use futures_util::StreamExt as _;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
 
 use crate::liveness::LostSpan;
+use crate::machineonly::local_watch;
 use crate::machineviews::{basic_session, basic_sessions};
 use crate::owner::{K_HELD_AT, Owner};
 use crate::relay::next_id;
@@ -1309,33 +1313,23 @@ impl Owner {
                 }
             });
         }
-        let (o, f2) = (self.clone(), fw.clone());
+        let mut changes = spawn_stream(move |tx| async move { n.watch_sessions(tx).await });
         let mut first = true;
-        let send = Box::new(move |m: SessionWatch| -> Result<()> {
-            if first {
-                // the watch is in place
-                first = false;
-                f2.ready();
-            } else {
-                let mut st = o.rep.mu.lock().unwrap();
-                broadcast_locked(
-                    &mut st,
-                    &f2.s,
-                    LocalWatch {
-                        sessions: basic_sessions(&m.sessions),
-                        deleted_session_ids: m.deleted_session_ids,
-                        ..Default::default()
-                    },
-                );
+        loop {
+            let mut m = tokio::select! {
+                m = changes.next() => match m {
+                    Some(Ok(m)) => m,
+                    Some(Err(e)) => return e.into(),
+                    None => return plain("stopped watching").into(),
+                },
+                _ = ctx.cancelled() => return canceled().into(),
+            };
+            if std::mem::take(&mut first) {
+                fw.ready(); // the watch is in place
+                continue;
             }
-            Ok(())
-        });
-        tokio::select! {
-            r = n.watch_sessions(send) => match r {
-                Err(e) => e.into(),
-                Ok(()) => plain("stopped watching").into(),
-            },
-            _ = ctx.cancelled() => canceled().into(),
+            m.sessions = basic_sessions(&m.sessions);
+            broadcast_locked(&mut self.rep.mu.lock().unwrap(), &fw.s, local_watch(m));
         }
     }
 
@@ -1675,9 +1669,8 @@ impl Owner {
     // LocalService.WatchSessions.
 
     /// `WatchSessions` sends session changes from all reachable machines
-    /// (see LocalService.WatchSessions) until the caller leaves (drops
-    /// it), or send fails.
-    pub async fn watch_sessions(self: &Arc<Self>, mut send: impl FnMut(LocalWatch) -> Result<()>) -> Result<()> {
+    /// (see LocalService.WatchSessions) until the caller leaves.
+    pub async fn watch_sessions(self: &Arc<Self>, tx: Sender<LocalWatch>) -> Result<()> {
         self.require_init()?;
         let (mut ch, _g) = self.rep_add();
         loop {
@@ -1688,7 +1681,7 @@ impl Owner {
                         "fell behind on session changes; watch again",
                     ));
                 }
-                Some(m) => send(m)?,
+                Some(m) => tx.send(m).await?,
             }
         }
     }

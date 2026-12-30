@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
+use aide_session::Sender;
 use aide_session::call::while_called;
 
 use crate::localmachine::LocalMachine;
@@ -65,16 +66,14 @@ impl End {
     }
 
     /// The snapshot and events, each piece sent on out as it comes (a
-    /// closed out ends it).
-    async fn read(&self, r: mv1::ReadContinueBundleRequest, out: mpsc::Sender<mv1::ContinueChunk>) -> Result<()> {
+    /// call gone away ends it).
+    async fn read(&self, r: mv1::ReadContinueBundleRequest, out: Sender<mv1::ContinueChunk>) -> Result<()> {
         match self {
             End::Local(l) => l.read_continue_bundle(r, out).await,
             End::Relay(n) => {
                 let mut stream = n.admin().read_continue_bundle(r).await?;
                 while let Some(m) = stream.message::<mv1::ContinueChunk>().await? {
-                    if out.send(m.to_owned_message()).await.is_err() {
-                        return Err(Error::new(ErrorCode::Canceled, "context canceled"));
-                    }
+                    out.send(m.to_owned_message()).await?;
                 }
                 Ok(())
             }
@@ -635,7 +634,7 @@ async fn carry_continue(
     handoff: Option<&Handoff>,
     progress: Progress<'_>,
 ) -> Result<Session> {
-    let (raw_tx, mut raw_rx) = mpsc::channel::<mv1::ContinueChunk>(1);
+    let (raw_tx, mut raw_rx) = Sender::channel();
     let (piece_tx, piece_rx) = mpsc::channel::<Result<mv1::ContinueChunk>>(1);
     let feed = async move {
         let read = src.read(req, raw_tx);
@@ -647,7 +646,7 @@ async fn carry_continue(
             tokio::select! {
                 r = &mut read, if read_end.is_none() => read_end = Some(r),
                 c = raw_rx.recv() => {
-                    let Some(mut c) = c else {
+                    let Some(Ok(mut c)) = c else {
                         let r = match read_end.take() {
                             Some(r) => r,
                             None => (&mut read).await,
