@@ -1025,6 +1025,25 @@ impl Write for Written<'_> {
 mod tests {
     use super::*;
 
+    /// Embedded, an agent has no files to forget: its caller keeps the
+    /// credentials, and the process's directory is not the agent's home.
+    #[test]
+    fn an_embedded_agent_forgets_no_files() {
+        let identity = Identity {
+            relay_url: String::new(),
+            owner_id: String::new(),
+            key: SoftwareKey::generate(),
+            root_chain: Default::default(),
+            grant: None,
+            inbox_key: vec![],
+            takes_messages: String::new(),
+            inbox_registered: String::new(),
+        };
+        let connector = Connector::Network;
+        let a = App::held(ExecOptions { identity, connector, peer: None, adopted: None, inbox_registered: None });
+        assert!(!a.forget().unwrap());
+    }
+
     fn machine(id: &str, name: &str) -> MachineRef {
         MachineRef { id: id.into(), name: name.into(), online: true, entry: None }
     }

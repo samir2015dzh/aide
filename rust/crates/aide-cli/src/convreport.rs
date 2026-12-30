@@ -121,12 +121,30 @@ fn write_synced(path: &Path, b: &[u8]) -> std::io::Result<()> {
     std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
     let mut f = o.open(path)?;
     f.write_all(b)?;
-    f.sync_all()
+    f.sync_all()?;
+    #[cfg(test)]
+    tests::SYNCED.lock().unwrap().push((path.into(), f.metadata()?.len()));
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The files synced, and with how many bytes.
+    pub(super) static SYNCED: std::sync::Mutex<Vec<(PathBuf, u64)>> = std::sync::Mutex::new(Vec::new());
+
+    /// The report is on disk, whole, before it is renamed into place: after
+    /// a power loss the rename may be there and the data not (工单 #239).
+    #[test]
+    fn synced_before_it_is_renamed() {
+        let home = tempfile::tempdir().unwrap();
+        record(home.path(), "c_desk", "conv-1", SystemTime::now()).unwrap();
+        let f = file(home.path());
+        let tmp = PathBuf::from(format!("{}.tmp", f.display()));
+        let whole = (tmp, std::fs::metadata(&f).unwrap().len());
+        assert!(SYNCED.lock().unwrap().contains(&whole), "{whole:?} not synced");
+    }
 
     fn at(s: &str) -> SystemTime {
         SystemTime::from(s.parse::<jiff::Timestamp>().unwrap())
