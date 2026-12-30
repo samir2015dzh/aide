@@ -1,12 +1,13 @@
-// The owner role end to end (M9–M13) against a real relay and real machines (testdata/world: the Go relay, and Go
-// machines with fake coding agents): set up, Watch (machines, their state and projects, sessions as they change),
+// The owner role end to end (M9–M13) against a real relay and real machines (aided with fake coding agents): set up, Watch (machines, their state and projects, sessions as they change),
 // a session started, its events streamed, a message sent, interrupted; GetLogin; a machine going offline; a restart
 // from what was kept; Pause and Resume.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { createInterface } from "node:readline";
-import { resolve } from "node:path";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { once } from "node:events";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { DeviceKey, TlsCrypto } from "../src/crypto";
 import { GetStatusRequest, InterruptSessionRequest, LogInRequest, SendMessageRequest, SetupRequest, StartSessionRequest, StreamSessionEventsRequest, WatchResponse } from "../src/gen/local";
 import { MarkSessionSeenRequest, Session, SessionEvent, StartSessionRequest as SessionStart } from "../src/gen/session";
@@ -15,40 +16,54 @@ import type { KeyStore, Platform, Store } from "../src/owner";
 import type { Http, WsDialer } from "../src/relay";
 import { nodeCrypto, nodeKey } from "./nodecrypto";
 import { nodeHttp, nodeWs } from "./nodeplatform";
+import { program } from "./programs";
+import { startRelay, type Relay } from "./relayfixture";
 
-const repo = resolve(import.meta.dirname, "../../..");
 const ACCOUNT = "owner";
 const PASSWORD = "correct horse battery";
 
+/** A relay, and machines that log in to it with the owner's account, each with a project "demo". */
 class World {
-  p: ChildProcessWithoutNullStreams;
-  lines: string[] = [];
-  waiters: ((l: string) => void)[] = [];
-  constructor() {
-    this.p = spawn("go", ["run", "./packages/owner-ts/testdata/world"], { cwd: repo });
-    this.p.stderr.on("data", (d) => process.stderr.write(d));
-    createInterface({ input: this.p.stdout }).on("line", (l) => {
-      const w = this.waiters.shift();
-      if (w) w(l);
-      else this.lines.push(l);
-    });
+  relay: Relay;
+  dir = mkdtempSync(join(tmpdir(), "owner-ts-world-"));
+  running = new Map<string, ChildProcess>();
+  constructor(relay: Relay) {
+    this.relay = relay;
   }
-  next(): Promise<any> {
-    const l = this.lines.shift();
-    if (l !== undefined) return Promise.resolve(JSON.parse(l));
-    return new Promise((done) => this.waiters.push((x) => done(JSON.parse(x))));
+  aided(name: string, ...args: string[]): string {
+    const env = { ...process.env, AIDE_FAKE_PROVIDERS: "1", AIDE_ACCOUNT: ACCOUNT, AIDE_PASSWORD: PASSWORD };
+    return execFileSync(program("aided"), [...args, "--data-dir", join(this.dir, name)], { encoding: "utf8", env });
   }
-  async machine(name: string): Promise<string> {
-    this.p.stdin.write(`machine ${name} ${ACCOUNT} ${PASSWORD.replace(/ /g, "_")}\n`);
-    return (await this.next()).machineId;
+  /** Starts a machine and gives its id. */
+  machine(name: string): string {
+    const repo = join(this.dir, name + "-repo");
+    mkdirSync(repo);
+    writeFileSync(join(repo, "README.md"), "x\n");
+    const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: repo });
+    git("init", "-q", "-b", "main");
+    git("add", "-A");
+    git("commit", "-q", "-m", "init");
+    const said = this.aided(name, "login", this.relay.url, "--name", name, "--no-service");
+    this.aided(name, "project", "add", repo, "--name", "demo", "--in-place");
+    const p = spawn(program("aided"), ["run", "--data-dir", join(this.dir, name)],
+      { stdio: "ignore", env: { ...process.env, AIDE_FAKE_PROVIDERS: "1" } });
+    this.running.set(name, p);
+    const id = said.match(/\bm_[a-z2-7]{24}\b/)?.[0];
+    assert.ok(id, "aided login said no machine id: " + said);
+    return id;
   }
   async stop(name: string): Promise<void> {
-    this.p.stdin.write(`stop ${name}\n`);
-    await this.next();
+    const p = this.running.get(name);
+    this.running.delete(name);
+    if (!p) return;
+    const ended = once(p, "exit");
+    p.kill();
+    await ended;
   }
-  close() {
-    this.p.stdin.end();
-    this.p.kill();
+  async close(): Promise<void> {
+    for (const name of [...this.running.keys()]) await this.stop(name);
+    this.relay.stop();
+    rmSync(this.dir, { recursive: true, force: true });
   }
 }
 
@@ -114,9 +129,9 @@ class Screen {
 
 test("the owner role against a real relay and machines", { timeout: 180000 }, async () => {
   const began = Date.now();
-  const world = new World();
+  const world = new World(await startRelay());
   try {
-    const { url, setupCode } = await world.next();
+    const { url, setupCode } = world.relay;
     const p = new NodePlatform();
     const o = new Owner(p);
     await o.start();
@@ -134,7 +149,7 @@ test("the owner role against a real relay and machines", { timeout: 180000 }, as
     setup.relayUrl = url.replace("http://", "");
     setup.setupCode = setupCode;
     setup.account = ACCOUNT;
-    setup.password = PASSWORD.replace(/ /g, "_");
+    setup.password = PASSWORD;
     const res = await o.setup(setup);
     assert.match(res.ownerId, /^o_/);
     await assert.rejects(o.setup(setup), (e: any) => e.code === "already_exists");
@@ -148,7 +163,7 @@ test("the owner role against a real relay and machines", { timeout: 180000 }, as
     assert.equal(login.account, ACCOUNT);
 
     // A machine logs in with the account: listed, followed (its state and project), online.
-    const alpha = await world.machine("alpha");
+    const alpha = world.machine("alpha");
     await screen.until("alpha online with its state and project", () => {
       const m = screen.machines.get(alpha);
       return m?.online && m?.status !== null && screen.projects.has(alpha + "/demo");
@@ -223,6 +238,6 @@ test("the owner role against a real relay and machines", { timeout: 180000 }, as
     o.close();
     console.log("owner flow took", Date.now() - began, "ms");
   } finally {
-    world.close();
+    await world.close();
   }
 });

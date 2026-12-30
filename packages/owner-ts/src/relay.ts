@@ -35,7 +35,7 @@ export interface WsDialer {
 /** A Connect error: its code ("permission_denied", "unavailable"…) and message, as the server put them. */
 export class ConnectError extends Error {
   code: string;
-  /** Why, as a key the screens map to their words (the Go side's reason detail: "not_set_up", "no_host_online"…). */
+  /** Why, as a key the screens map to their words (the reason detail: "not_set_up", "no_host_online"…). */
   reason: string;
   /** Arguments accompanying reason (ErrorReason.args). */
   args: Map<string, string>;
@@ -178,7 +178,7 @@ const CONNECT_TIMEOUT = 15000;
 
 /**
  * Logs this device in to the owner's server (LogIn), or sets a new one up with its setup code (SetUp): the server
- * signs the device's key at once. What comes back is checked as the Go side checks it (machine.CheckLogIn): the
+ * signs the device's key at once. What comes back is checked as aide-cli's public.rs checks it: the
  * chain is the owner's, the cert is signed by a current root key, and it is for this device's key.
  */
 export async function logIn(c: Crypto, http: Http, typedServer: string, key: DeviceKey, account: string, password: string,

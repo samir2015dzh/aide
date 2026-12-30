@@ -376,7 +376,7 @@ export class TlsConnection implements Source, Sink {
           this.incoming.end(new Error(r[1][1] === 0 ? "EOF" : "tls: alert " + r[1][1]));
           return;
         }
-        // HANDSHAKE after the handshake: NewSessionTicket (not used), KeyUpdate (not asked for by Go servers).
+        // HANDSHAKE after the handshake: NewSessionTicket (not used), KeyUpdate (the machines do not ask for it).
       }
     } catch (e) {
       this.incoming.end(e instanceof Error ? e : new Error("tls: connection broken"));

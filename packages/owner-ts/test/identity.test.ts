@@ -1,4 +1,4 @@
-// The identity layer against what Go makes (testdata/identity.json from testdata/gen, pkg/identity): ids, the
+// The identity layer against samples aide-identity checks too (testdata/identity.json): ids, the
 // Signed envelope and its signing input, the root chain (taken, extended, a fork refused), and the certificates
 // the chain's keys sign (a wrong signer or a machine id not its key's refused).
 import { test } from "node:test";
@@ -22,7 +22,7 @@ test("bytes: base32, UTF-8, protobuf varints", () => {
   assert.deepEqual(got, [300, 2 ** 40, -1]);
 });
 
-test("ids as Go makes them", async () => {
+test("ids as aide-identity makes them", async () => {
   for (const name of Object.keys(fx.keys)) {
     assert.equal(await fingerprint(nodeCrypto, b(fx.keys[name].spki)), fx.keys[name].keyId, name);
   }
@@ -35,7 +35,7 @@ test("Signed: round trip and signing input", () => {
   const s = Signed.decode(raw);
   assert.equal(s.type, "hermesh.identity.v1.OwnerDeviceCert");
   assert.equal(s.alg, 1);
-  assert.ok(equal(s.encode(), raw), "re-encoded as Go wrote it");
+  assert.ok(equal(s.encode(), raw), "re-encoded as it was written");
   assert.ok(equal(signingInput(s.type, s.body), b(fx.inputs.deviceCert)));
 });
 
@@ -55,7 +55,7 @@ test("root chain and certificates", async () => {
   assert.equal(m.machineId, fx.machineId);
   await assert.rejects(t.verifyMachineCert(Signed.decode(b(fx.badMachine))), /does not match key/);
   await assert.rejects(t.verifyDeviceCert(Signed.decode(b(fx.strangers))), /current owner root key/);
-  assert.ok(equal(t.rootChain().encode(), b(fx.chainV2)), "the chain held, as Go wrote it");
+  assert.ok(equal(t.rootChain().encode(), b(fx.chainV2)), "the chain held, as it was written");
 });
 
 test("a forked chain is refused, a wrong owner's chain too", async () => {
@@ -66,7 +66,7 @@ test("a forked chain is refused, a wrong owner's chain too", async () => {
   await assert.rejects(other.acceptRootChain(RootChain.decode(b(fx.chainV1))), /different owner/);
 });
 
-test("a device key signs as Go verifies (DER over SHA-256)", async () => {
+test("a device key signs as the relay and the machines verify (DER over SHA-256)", async () => {
   const k = nodeKey(b(fx.keys.device.pkcs8));
   assert.ok(equal(k.spki(), b(fx.keys.device.spki)));
   const msg = utf8("hermesh-admit-v1\u0000relay\u0000nonce\u0000owner");

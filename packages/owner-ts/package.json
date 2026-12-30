@@ -5,6 +5,10 @@
   "description": "The owner role in TypeScript (ArkTS subset) for the HarmonyOS app, 工单 #232 P4 R1: talks to the owner's relay and machines without the Go core.",
   "scripts": {
     "test": "node --import ./test/register.mjs --test test/*.test.ts",
+    "generate": "node tools/protogen.ts",
     "lint:arkts": "node tools/arkts-lint.cjs src"
+  },
+  "devDependencies": {
+    "@bufbuild/protobuf": "2.16.0"
   }
 }

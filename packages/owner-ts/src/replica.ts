@@ -1,4 +1,4 @@
-// What this device knows of the owner's world (PORT-SPEC §3.3, M12; Go: replica.go): from the relay, the machines,
+// What this device knows of the owner's world (PORT-SPEC §3.3, M12; aide-owner's replica): from the relay, the machines,
 // agents and devices (WatchOwner on the control service, polled where the relay has no WatchOwner); from each online
 // machine, through its tunnel, its sessions, projects and state (MachineService.Watch, resumed with its token). The
 // screens (Watch) are assembled from it, and session changes are passed on as they come.

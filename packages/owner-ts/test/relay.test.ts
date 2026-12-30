@@ -1,5 +1,5 @@
-// Against a real aide-relay (the Go server): a new server set up with its setup code and this device logged in to it
-// (the cert checked as the Go side checks it), a wrong password refused in its words, the device admitted on the
+// Against a real aide-relay: a new server set up with its setup code and this device logged in to it (the cert
+// checked), a wrong password refused in its words, the device admitted on the
 // WebSocket, yamux pings answered, and the control stream carrying the library's own HTTP/2 and Connect to the
 // owner's control service.
 import { test, after } from "node:test";

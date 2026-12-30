@@ -1,6 +1,6 @@
-// Who is who (PORT-SPEC §1, the Go pkg/identity): key ids and the ids they make, the Signed envelope, and the
-// owner's root chain with the certificates its keys sign. Interoperates with Go byte for byte; checked against what
-// Go makes (testdata/identity.json).
+// Who is who (PORT-SPEC §1, aide-identity): key ids and the ids they make, the Signed envelope, and the
+// owner's root chain with the certificates its keys sign. The same as aide-identity's byte for byte; checked against
+// samples both read (testdata/identity.json).
 
 import { base32, concat, equal, ProtoReader, ProtoWriter, utf8, WIRE_BYTES, WIRE_VARINT } from "./bytes";
 import type { Crypto, DeviceKey } from "./crypto";
@@ -28,7 +28,7 @@ const P256_SPKI_HEAD = new Uint8Array([
   0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00,
 ]);
 
-/** Throws unless spki is a P-256 public key as Go marshals it (MarshalPublicKey). */
+/** Throws unless spki is a P-256 public key as aide-identity marshals it. */
 export function checkP256(spki: Uint8Array): void {
   if (spki.length !== 91 || !equal(spki.subarray(0, 26), P256_SPKI_HEAD) || spki[26] !== 0x04) {
     throw new Error("not a P-256 public key");

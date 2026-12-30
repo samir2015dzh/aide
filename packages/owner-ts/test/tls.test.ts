@@ -1,14 +1,10 @@
-// The tunnel's TLS 1.3 against the machine's real end: a Go program (testdata/tlspeer) running pkg/transport's
-// ServerHandshake (Go's crypto/tls, the device's certificate checked by VerifyPeer), then HTTP/2. The device's
-// certificate is taken and its device cert read on the machine; the machine's is checked here; a machine id not
-// the one wanted, and a certificate whose key is not the device's, are refused.
+// The tunnel's TLS 1.3 against the machine's real end: aide-peer's tlspeer example, shaking hands as aided does,
+// then HTTP/2. The device's certificate is taken and its device cert read on the machine; the machine's is checked
+// here; a machine id not the one wanted, and a certificate whose key is not the device's, are refused.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { spawn } from "node:child_process";
 import { connect as tcp } from "node:net";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fromUtf8, utf8 } from "../src/bytes";
 import { readAll } from "../src/connect";
@@ -18,11 +14,9 @@ import { Identity } from "../src/relay";
 import { ByteQueue } from "../src/stream";
 import { openTunnelOver } from "../src/tunnel";
 import { nodeCrypto, nodeKey } from "./nodecrypto";
+import { program } from "./programs";
 
-const repo = resolve(import.meta.dirname, "../../..");
-const bin = join(mkdtempSync(join(tmpdir(), "tlspeer-")), "tlspeer");
-execFileSync("go", ["build", "-o", bin, "./packages/owner-ts/testdata/tlspeer"], { cwd: repo, stdio: "inherit" });
-const peer = spawn(bin, [], { stdio: ["ignore", "pipe", "inherit"] });
+const peer = spawn(program("tlspeer"), [], { stdio: ["ignore", "pipe", "inherit"] });
 after(() => peer.kill());
 const info = JSON.parse(await new Promise<string>((done) => createInterface({ input: peer.stdout! }).once("line", done)));
 const b = (s: string) => new Uint8Array(Buffer.from(s, "base64"));
@@ -72,7 +66,7 @@ test("another machine than the one wanted is refused", async () => {
 test("a certificate whose key is not the device's is refused by the machine", async () => {
   const trust = new Trust(nodeCrypto, info.ownerId);
   const c = dial();
-  // The device's credentials, another key: VerifyPeer on the machine refuses it.
+  // The device's credentials, another key: the machine refuses it.
   await assert.rejects(openTunnelOver(nodeCrypto, nodeKey(), identity(), trust, info.machineId, c.source, c.sink).then(async (h2) => {
     const r = await h2.request([new Header(":method", "POST"), new Header(":scheme", "https"), new Header(":authority", "m"), new Header(":path", "/x")], utf8("x"));
     await readAll(r.data);

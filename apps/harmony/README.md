@@ -34,7 +34,7 @@ page and platform file, and HarmonyOS's ArkTS checker checks them:
 ARKTS_SDK=<sdk>/ets node tools/check.cjs
 ```
 
-CI runs it (`.github/workflows/harmony.yml`), with `packages/owner-ts`'s tests against the Go relay and machines.
+CI runs it (`.github/workflows/harmony.yml`), with `packages/owner-ts`'s tests against the relay and machines.
 
 ## No background notifications
 

@@ -1,6 +1,6 @@
 // The tunnel's certificates (PORT-SPEC §2.4, pkg/identity tlscert.go): self-signed, the device's key, its
 // Credentials in a private extension. Built here in DER, and read back as far as the owner role needs (the key, the
-// extension), no more: like the Go side, nothing checks the issuer, dates or self-signature.
+// extension), no more: as in aide-peer, nothing checks the issuer, dates or self-signature.
 
 import { concat, equal } from "./bytes";
 import type { DeviceKey } from "./crypto";
