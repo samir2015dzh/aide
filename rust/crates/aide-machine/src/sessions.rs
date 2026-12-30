@@ -2034,10 +2034,9 @@ impl Sessions {
                     // The turn it was for is over.
                     *m = m.queued();
                 }
-                return match self.next_turn_locked(l, st, m.clone()) {
-                    Some(ps) => Step::Send(ps),
-                    None => Step::Done("turn"),
-                };
+                let Some((ps, taken)) = self.next_turn_locked(l, st, m.clone()) else { return Step::Done("turn") };
+                *m = taken;
+                return Step::Send(ps);
             } else if status == QUEUED {
                 // Not started: one prompt.
                 let restarting = st.restarting;
@@ -2221,10 +2220,8 @@ impl Sessions {
             }
             st.asked = keep;
             self.save_asked(&mut st, &l.id);
-            match self.next_turn_locked(l, st, m.clone()) {
-                Some(ps) => (ps, m),
-                None => return,
-            }
+            let Some(next) = self.next_turn_locked(l, st, m) else { return };
+            next
         };
         if let Err(e) = self.send_turn(l, ps.0, ps.1).await {
             self.warn("starting a waiting message's turn", &[("session", l.id.clone()), ("err", go_text(&e))]);
@@ -2339,17 +2336,16 @@ impl Sessions {
     // The next turn.
 
     /// `nextTurn`'s part under the lock: a turn with m, in the running agent
-    /// process (whose provider session it returns, to be given m) or a new
-    /// one (queued, None). It is called with mu held and lets it go.
+    /// process (whose provider session it returns, and what to give it: m
+    /// after the messages for information that waited) or a new one (queued,
+    /// None). It is called with mu held and lets it go.
     pub(crate) fn next_turn_locked(
         &self,
         l: &Arc<Live>,
         mut st: MutexGuard<'_, LiveState>,
         mut m: Message,
-    ) -> Option<Arc<dyn aide_provider::Session>> {
+    ) -> Option<(Arc<dyn aide_provider::Session>, Message)> {
         if !st.fyi.is_empty() {
-            // The messages for information that waited: this turn takes
-            // them.
             let f = st.fyi.iter().fold(Message::default(), |f, x| f.join(x));
             let mut j = f.join(&m);
             j.by = m.by.clone(); // m's turn
@@ -2420,7 +2416,7 @@ impl Sessions {
         let ts = TurnStarted { turn, asker: m.by.clone(), ..Default::default() };
         self.emit(l, event(Kind::TurnStarted(Box::new(ts))));
         self.emit_user(l, &m);
-        Some(ps)
+        Some((ps, m))
     }
 
     /// The rest of `nextTurn`: ps is given m. Not cut short with the

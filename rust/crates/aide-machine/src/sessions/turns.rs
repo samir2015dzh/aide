@@ -1506,8 +1506,8 @@ impl Sessions {
             }
             if !next.is_empty() {
                 let m = next[1..].iter().fold(next[0].clone(), |m, o| m.join(o));
-                match self.next_turn_locked(l, st, m.clone()) {
-                    Some(ps) => Next::Send(ps, Box::new(m)),
+                match self.next_turn_locked(l, st, m) {
+                    Some((ps, m)) => Next::Send(ps, Box::new(m)),
                     None => Next::Queued,
                 }
             } else {
