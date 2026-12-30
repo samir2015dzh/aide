@@ -87,13 +87,15 @@ fun DevicesTab(model: AppModel, openSettings: (String) -> Unit = {}, openSession
                 // What can be updated, above all (所有者 2026-12-16, 样式 A).
                 val ups = io.aide.android.model.pendingUpdates(world.machines)
                 if (ups.isNotEmpty()) item(key = "updates") { UpdatesBanner(model, ups) }
-                if (r.all.isNotEmpty()) item(key = "counts") {
-                    // The counts (工单 #56), of the same state as each bot: ready over all, the unknown apart.
+                // The counts (工单 #56), of the same state as each bot: ready over all, the unknown apart; a count of none
+                // is not said (所有者 2026-12-30).
+                val running = r.all.sumOf { it.running }
+                val tiles = listOf(counts.ready, counts.unknown, running).count { it > 0 }
+                if (tiles > 0) item(key = "counts") {
                     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val running = r.all.sumOf { it.running }
-                        StatTile(t("Ready", "可以用"), "${counts.ready}", Modifier.weight(1f).riseIn("tile-ready", 0), of = "${counts.total}", tone = if (counts.ready > 0) Tone.Good else Tone.Quiet, icon = AideIcons.CheckCircle)
-                        StatTile(t("Unknown", "未知"), "${counts.unknown}", Modifier.weight(1f).riseIn("tile-unknown", 1), icon = AideIcons.Question)
-                        StatTile(t("Running", "进行中"), "$running", Modifier.weight(1f).riseIn("tile-running", 2), tone = Tone.Live, icon = AideIcons.Bolt, live = running > 0)
+                        if (counts.ready > 0) StatTile(t("Ready", "可以用"), "${counts.ready}", Modifier.weight(1f).riseIn("tile-ready", 0), of = "${counts.total}", tone = Tone.Good, icon = AideIcons.CheckCircle, alone = tiles == 1)
+                        if (counts.unknown > 0) StatTile(t("Unknown", "未知"), "${counts.unknown}", Modifier.weight(1f).riseIn("tile-unknown", 1), icon = AideIcons.Question, alone = tiles == 1)
+                        if (running > 0) StatTile(t("Running", "进行中"), "$running", Modifier.weight(1f).riseIn("tile-running", 2), tone = Tone.Live, icon = AideIcons.Bolt, live = true, alone = tiles == 1)
                     }
                 }
                 if (world.machines.isEmpty() && world.watched) item(key = "none") {
