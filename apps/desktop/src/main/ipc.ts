@@ -1,15 +1,14 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, shell, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from "electron";
 import path from "node:path";
 import type { Command, MenuItem, MenuState, Preferences, TerminalCommand } from "../shared/bridge";
-import { i18n } from "../shared/i18n";
 import { openableOutside } from "../shared/claudeDesktop";
-import { preferences, setPreferences, setRoomOpen, setSessionOpen, world } from "./notify";
+import { preferences, setPreferences, setRoomOpen, setSessionOpen } from "./notify";
 import { openDaemonLogs, restartDaemonWithProbe } from "./daemonRestart";
 import { openableFolder } from "./folders";
 import { platform } from "./platform";
 import { errorMessage, takeLinks } from "./links";
 import { linkBack, linkDown, linkLog } from "./linklog";
-import { cancelDownload, catchUp, check, download, install, openUpdates, setAutoDownload, snooze, updateInfo } from "./updater";
+import { cancelDownload, catchUp, check, download, install, openUpdates, releaseNotes, setAutoDownload, snooze, updateInfo } from "./updater";
 import { mainWindow, ours, setMode, showMain, showSettings, showWhatsNew, sizeUpdates } from "./windows";
 
 // The page's requests to the main process (see shared/bridge.ts). Each
@@ -175,6 +174,7 @@ export function registerIPC() {
   ipcMain.handle("snooze-update", (e) => trusted(e) && snooze());
   ipcMain.on("updates-online", (e) => trusted(e) && catchUp());
   ipcMain.handle("update", (e) => (trusted(e) ? updateInfo() : null));
+  ipcMain.handle("release-notes", (e) => (trusted(e) ? releaseNotes() : []));
   ipcMain.on("check-for-updates", (e) => trusted(e) && check());
   ipcMain.on("download-update", (e) => trusted(e) && download());
   ipcMain.on("cancel-update-download", (e) => trusted(e) && cancelDownload()); // 工单 #291 #35

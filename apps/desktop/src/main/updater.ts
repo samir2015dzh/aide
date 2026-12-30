@@ -5,10 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import enNotes from "../locales/en/releases.json";
-import zhNotes from "../locales/zh-CN/releases.json";
 import { feedNotes, nextCheckDelay, nextUpdate, releaseCatalog, resumedFrom, squirrelFailure, awayBeforeUpdate, updateWhileAway, type ReleaseNote, type Update, type UpdateEvent, type UpdateInfo } from "../shared/update";
-import { command } from "./ipc";
 import { world, worldListeners } from "./notify";
 import { platform } from "./platform";
 import { mainWindow, showUpdates } from "./windows";
@@ -35,8 +32,8 @@ let windowsPackage: WindowsPackage | undefined;
 let macDiskImage: string | undefined;
 let update: Update = { state: supported ? "idle" : "unsupported" };
 export const updateListeners = new Set<() => void>();
-const bundled = releaseCatalog(enNotes, zhNotes, __AIDE_RELEASE_VERSION__);
-let notes: ReleaseNote[] = bundled;
+/** The feed's release notes, as last read. */
+let remoteNotes: ReleaseNote[] = [];
 
 type Settings = {
   autoDownload: boolean;
@@ -92,7 +89,13 @@ export function snooze() {
 export function updateInfo(): UpdateInfo {
   const p = prefs();
   return { version: app.getVersion(), autoDownload: p.autoDownload, checkedAt: p.checkedAt,
-    attemptedAt: p.attemptedAt, snoozedVersion: p.snoozedVersion, snoozedUntil: p.snoozedUntil, notes, update };
+    attemptedAt: p.attemptedAt, snoozedVersion: p.snoozedVersion, snoozedUntil: p.snoozedUntil, update };
+}
+/** The notes of the feed's releases and of this version's history, which is read when a window shows it. */
+export async function releaseNotes(): Promise<ReleaseNote[]> {
+  const [en, zh] = await Promise.all([import("../locales/en/releases.json"), import("../locales/zh-CN/releases.json")]);
+  const bundled = releaseCatalog(en.default, zh.default, __AIDE_RELEASE_VERSION__);
+  return [...remoteNotes, ...bundled.filter((n) => !remoteNotes.some((r) => r.version === n.version))];
 }
 function apply(e: UpdateEvent): Update {
   update = nextUpdate(update, e);
@@ -186,8 +189,7 @@ export async function check() {
     if (platform.token === "win") windowsPackage = feed.package;
     const zip: unknown = feed.releases?.[0]?.updateTo?.url;
     macDiskImage = platform.token === "mac" && feed.signed === false ? safeMacDiskImage(zip) : undefined;
-    const remoteNotes = feedNotes(feed.aideNotes);
-    notes = [...remoteNotes, ...bundled.filter((n) => !remoteNotes.some((r) => r.version === n.version))];
+    remoteNotes = feedNotes(feed.aideNotes);
     prefs().checkedAt = Date.now();
     const next = apply({ type: "feed", latest: feed.currentRelease, current: app.getVersion(), autoDownload: prefs().autoDownload && !macDiskImage });
     if (next.state !== "downloading") prefs().failures = 0;

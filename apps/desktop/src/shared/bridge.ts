@@ -1,5 +1,5 @@
 import type { Language, LanguageChoice } from "./i18n";
-import type { UpdateInfo } from "./update";
+import type { ReleaseNote, UpdateInfo } from "./update";
 import type { LinkDown, LinkEntry } from "./watchLink";
 
 // What the preload script gives the page (window.aide). Everything else
@@ -132,6 +132,8 @@ export type Bridge = {
   openWhatsNew(): void;
   snoozeUpdate(): Promise<void>;
   getUpdate(): Promise<UpdateInfo>;
+  /** What changed in each version, the newest first. */
+  releaseNotes(): Promise<ReleaseNote[]>;
   onUpdate(cb: (u: UpdateInfo) => void): () => void;
   checkForUpdates(): void;
   /** Downloads the available update (when automatic download is off). */
