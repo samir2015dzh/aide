@@ -112,7 +112,7 @@ fn say(text: &str) -> String {
 }
 
 fn testdata(name: &str) -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../internal/provider/claude/testdata").join(name)
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/claude").join(name)
 }
 
 /// `TestStartReportsResumeRejection`: a refused --resume starts the

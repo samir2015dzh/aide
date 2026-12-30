@@ -1,14 +1,12 @@
 //! Regenerates the model catalog's snapshot from the live models.dev and
-//! LiteLLM catalogs, with the parsing and merge background sync uses (Go's
-//! internal/modelcatalog/gen). From the crate's folder:
+//! LiteLLM catalogs, with the parsing and merge background sync uses. From the crate's folder:
 //!
 //! ```text
 //! cargo run --example model_catalog_gen -- [-o data/model-catalog.json]
 //!     [-models-dev-file FILE] [-litellm-file FILE]
 //! ```
 //!
-//! The -file flags read saved copies instead of fetching. Go's
-//! internal/modelcatalog/snapshot.json must then get the same bytes.
+//! The -file flags read saved copies instead of fetching.
 
 use std::process::exit;
 

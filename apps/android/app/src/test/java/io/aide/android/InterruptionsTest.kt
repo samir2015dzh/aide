@@ -63,7 +63,7 @@ class InterruptionsTest {
     )
 
     @Test fun theSharedCases() {
-        val cases = Json.parseToJsonElement(File("../../../internal/sessionstate/testdata/interruptions.json").readText()).jsonObject["cases"]!!.jsonArray
+        val cases = Json.parseToJsonElement(File("../../../rust/crates/aide-session/testdata/interruptions.json").readText()).jsonObject["cases"]!!.jsonArray
         assertTrue(cases.isNotEmpty())
         for (c in cases.map { it.jsonObject }) {
             val name = c["name"]!!.jsonPrimitive.content

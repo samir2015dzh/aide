@@ -1,5 +1,5 @@
 //! DSH Desktop with Aide's bridge plugin (apps/dsh-bridge) running for a DSH
-//! home, in the stand-in Host of e2e/testdata.
+//! home, in the stand-in Host of testdata.
 
 use std::time::{Duration, Instant, SystemTime};
 
@@ -52,7 +52,7 @@ impl DshHost {
     pub fn launch(t: &T, script: &str, home: &str, log: &str, plugin: &str) -> (DshHost, Value) {
         let Some(node) = look_path("node") else { t.skip("node not installed") };
         let _ = std::fs::remove_file(bridge_file(home)); // the last one's
-        let script = repo_file(&["e2e", "testdata", script]);
+        let script = repo_file(&["rust", "crates", "aide-e2e", "testdata", script]);
         let env = [format!("DSH_HOME={home}"), format!("FAKE_DSH_LOG={log}")];
         let h = DshHost { talk: talk(t, "DSH", &mut command(&env, &node, &[script.as_str(), plugin])) };
         // {"node": version}, which on a Windows runner that scans node.exe

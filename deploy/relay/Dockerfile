@@ -3,10 +3,9 @@
 #     -v aide-relay:/data -e AIDE_RELAY_DOMAIN=relay.example.com -e AIDE_RELAY_MCP=1 \
 #     ghcr.io/samir2015dzh/aide-relay
 # Without AIDE_RELAY_DOMAIN it serves plain HTTP on :8080, for a proxy
-# that serves HTTPS (then set AIDE_RELAY_PUBLIC_URL). In Rust (工单 #320,
-# rust/crates/aide-relay); Dockerfile.golang is the Go one it replaces.
-# The volume a Go relay kept opens as it is, and the Go image opens it again
-# after (no migration either way). Built on the build platform for each
+# that serves HTTPS (then set AIDE_RELAY_PUBLIC_URL). It is
+# rust/crates/aide-relay; a volume kept by a relay from before v0.2.42 (in
+# Go) opens as it is. Built on the build platform for each
 # target (linux/amd64, linux/arm64): static musl binaries, cross-compiled
 # with zig, no emulation.
 FROM --platform=$BUILDPLATFORM rust:1.97-bookworm AS build

@@ -211,6 +211,8 @@ pub(crate) fn ago(d: Duration) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use aide_proto::aide::session::v1::{Failure, SessionProgress, SessionSeen};
+    use buffa::Enumeration as _;
 
     #[test]
     fn from_env_takes_seconds_or_durations() {
@@ -224,5 +226,59 @@ mod tests {
             assert_eq!(env(bad, bad), Limits::default(), "{bad:?}");
         }
         assert_eq!(env("1500ms", "").lost_after, Duration::from_millis(1500));
+    }
+
+    /// The table every end is checked against (packages/core's
+    /// states.test.ts and the Android app's StatesTest read it too), less a
+    /// machine being read again: the CLI asks once, so has no such state.
+    #[test]
+    fn shared_cases() {
+        let table: serde_json::Value =
+            serde_json::from_str(include_str!("../../aide-session/testdata/cases.json")).unwrap();
+        let secs = |v: &serde_json::Value| v.as_u64().map(Duration::from_secs);
+        let limits = Limits {
+            lost_after: secs(&table["limits"]["lost_after_seconds"]).unwrap(),
+            stall_after: secs(&table["limits"]["stall_after_seconds"]).unwrap(),
+        };
+        let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+        let mut checked = 0;
+        for c in table["cases"].as_array().unwrap() {
+            let (name, s, m, want) = (&c["name"], &c["session"], &c["machine"], &c["want"]);
+            if m["syncing"] == true {
+                continue;
+            }
+            let word = |v: &serde_json::Value| v.as_str().unwrap_or_default().to_string();
+            let ago = |v: &serde_json::Value| secs(v).map(|d| now - d);
+            let ts = |v: &serde_json::Value| ago(v).map(Timestamp::from).into();
+            let count = |v: &serde_json::Value| v.as_u64().unwrap_or_default() as u32;
+            let status = SessionStatus::from_proto_name(&format!("SESSION_STATUS_{}", word(&s["status"])));
+            let kind = FailureKind::from_proto_name(&format!("FAILURE_KIND_{}", word(&s["failure"])));
+            let progress = SessionProgress {
+                last_event_at: ts(&s["last_event_ago"]),
+                turn_count: count(&s["turns"]),
+                last_failure: kind.map(|k| Failure { kind: k.into(), ..Default::default() }).into(),
+                ..Default::default()
+            };
+            let seen = s["seen_turns"].is_number();
+            let session = Session {
+                status: status.unwrap_or_default().into(),
+                updated_at: ts(&s["updated_ago"]),
+                progress: progress.into(),
+                seen: seen.then(|| SessionSeen { turns: count(&s["seen_turns"]), ..Default::default() }).into(),
+                ..Default::default()
+            };
+            let heard = ago(&m["heard_ago"]);
+            let live = m["known"] == true && word(&m["unreachable"]).is_empty() && heard.is_none();
+            let machine = match live {
+                true => Machine::Live,
+                false => Machine::Unreachable(heard.or(ago(&m["unreachable_since_ago"]))),
+            };
+            let v = of(&session, machine, &limits, now);
+            assert_eq!((v.state, v.link.name()), (&*word(&want["state"]), &*word(&want["link"])), "{name}");
+            assert_eq!(Some(v.quiet), secs(&want["quiet_seconds"]), "{name}: quiet");
+            assert_eq!(Some(v.silent), secs(&want["silent_seconds"]), "{name}: silent");
+            checked += 1;
+        }
+        assert!(checked > 30, "only {checked} cases");
     }
 }

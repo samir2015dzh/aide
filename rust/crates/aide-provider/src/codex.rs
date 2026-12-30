@@ -285,7 +285,7 @@ pub(crate) async fn catalog_from(c: &mut dyn Call) -> (Vec<Model>, Settings, Opt
 }
 
 /// `usageFrom`: account/rateLimits/read (工单 #143, after upstream
-/// 1c862bde; Codex 0.171, testdata/codex-0.171-rate-limits-read.json): the
+/// 1c862bde; Codex 0.171, testdata/codex/codex-0.171-rate-limits-read.json): the
 /// account's windows as account/rateLimits/updated tells them in a turn,
 /// primary and secondary, either null, each how much of it is used (a
 /// whole percent), how long it is and when it starts again (Unix seconds),

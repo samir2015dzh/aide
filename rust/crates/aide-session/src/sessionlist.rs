@@ -105,9 +105,7 @@ mod tests {
     /// idle session they do not list is not there for it.
     #[test]
     fn interruptions_are_unsettled() {
-        let table: serde_json::Value =
-            serde_json::from_str(include_str!("../../../../internal/sessionstate/testdata/interruptions.json"))
-                .unwrap();
+        let table: serde_json::Value = serde_json::from_str(include_str!("../testdata/interruptions.json")).unwrap();
         let cases = table["cases"].as_array().unwrap();
         assert!(!cases.is_empty());
         for c in cases {

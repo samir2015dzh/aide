@@ -1,36 +1,24 @@
 name: ios
-# The iPhone app (工单 #232 P2) on a Mac, when it or the core it binds changes: the Go core as an xcframework, the unit
+# The iPhone app (工单 #232 P2) on a Mac, when it or the core it binds changes: the core as an xcframework, the unit
 # tests on a simulator, and an unsigned IPA kept as an artifact (people sign it with their own certificate, 裁定记录（二）).
 # macOS runners stay out of every other change's CI (CI-TRIM.md); run it by hand for anything else.
 on:
   pull_request:
     paths:
       - apps/ios/**
-      - cmd/aide-mobile/**
-      - internal/mobile/**
+      - rust/crates/aide-mobile/**
+      - rust/crates/aide-owner/src/mobile**
       - .github/workflows/ios.yml
   workflow_dispatch:
-    inputs:
-      core:
-        description: which core the app carries, Go's or the Rust one (工单 #320)
-        type: choice
-        options: [go, rust]
-        default: rust
 concurrency:
   group: ios-${{ github.ref }}
   cancel-in-progress: true
-env:
-  AIDE_CORE: ${{ inputs.core || 'rust' }}
 jobs:
   app:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-      - if: env.AIDE_CORE == 'rust'
-        run: |
+      - run: |
           rustup toolchain install stable --profile minimal && rustup default stable
           rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
       - name: the core

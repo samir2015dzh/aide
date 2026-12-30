@@ -171,38 +171,3 @@ pub(crate) const ENSURED: &[&str] = &[
   PRIMARY KEY (hook_id, receipt_id)
 )"#,
 ];
-
-#[cfg(test)]
-mod tests {
-    fn go(file: &str) -> String {
-        let path = format!("{}/../../../pkg/mcpgw/{file}", env!("CARGO_MANIFEST_DIR"));
-        std::fs::read_to_string(path).unwrap()
-    }
-
-    fn quoted<'a>(src: &'a str, start: &str) -> &'a str {
-        let i = src.find(start).unwrap_or_else(|| panic!("{start} is gone")) + start.len();
-        &src[i..i + src[i..].find('`').unwrap()]
-    }
-
-    /// The Go tables, word for word: a table or a migration Go adds must be
-    /// added to both.
-    #[test]
-    fn same_as_go() {
-        let store = go("store.go");
-        assert_eq!(super::MIGRATIONS, [quoted(&store, "s := `").replace(" BYTES", " BLOB")]);
-        // The relay opens mcp.db with that one migration.
-        assert!(go("../../cmd/aide-relay/main.go").contains("[]string{mcpgw.Schema(false)}"));
-        let inbox = go("inbox.go");
-        let head = "for _, schema := range []string{";
-        let names = inbox[inbox.find(head).unwrap() + head.len()..].split('}').next().unwrap().to_string();
-        let names: Vec<&str> = names.split(',').map(str::trim).collect();
-        let files = [go("doorbells.go"), go("hooks.go"), inbox.clone()];
-        let mut want = Vec::new();
-        for n in names {
-            let start = format!("const {n} = `");
-            let src = files.iter().find(|f| f.contains(&start)).unwrap_or_else(|| panic!("{n} is gone"));
-            want.push(quoted(src, &start).replace(" BYTES", " BLOB"));
-        }
-        assert_eq!(super::ENSURED, want);
-    }
-}

@@ -23,7 +23,7 @@ use super::*;
 use crate::{Check, USAGE_FAILED, USAGE_NONE, UsageWindow};
 
 fn testdata(name: &str) -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../internal/provider/claude/testdata").join(name)
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/claude").join(name)
 }
 
 fn s(p: &Path) -> String {

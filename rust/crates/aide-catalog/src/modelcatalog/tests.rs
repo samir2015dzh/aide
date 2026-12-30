@@ -397,14 +397,10 @@ fn embedded_snapshot_is_generated() {
     }
 }
 
-/// The snapshot is Go's, byte for byte, and what build_snapshot writes is
-/// what Go's BuildSnapshot wrote: each line read and written again matches.
+/// The snapshot is as build_snapshot writes it: each line read and written
+/// again matches.
 #[test]
-fn embedded_snapshot_is_gos() {
-    let go = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../internal/modelcatalog/snapshot.json");
-    if let Ok(b) = std::fs::read(&go) {
-        assert!(b == EMBEDDED_SNAPSHOT, "data/model-catalog.json differs from {}", go.display());
-    }
+fn embedded_snapshot_reads_and_writes_the_same() {
     let snap = Persisted::decode(EMBEDDED_SNAPSHOT).unwrap();
     let text = String::from_utf8_lossy(EMBEDDED_SNAPSHOT);
     for line in text.lines().filter(|l| l.starts_with("    \"")) {

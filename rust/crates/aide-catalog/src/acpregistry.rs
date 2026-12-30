@@ -54,8 +54,7 @@ const INDEX_TIMEOUT: Duration = Duration::from_secs(20);
 const USER_AGENT: &str = "aide-acp-registry/1.0";
 
 /// The official Registry index, verbatim (indented), as of when it was last
-/// regenerated: a copy of Go's internal/acpregistry/snapshot.json, which a
-/// test keeps the same.
+/// regenerated.
 static EMBEDDED_SNAPSHOT: &[u8] = include_bytes!("../data/acp-registry.json");
 
 fn is_empty_str(s: &str) -> bool {

@@ -260,7 +260,7 @@ impl Call for Answer {
 /// reading.
 #[tokio::test]
 async fn rate_limits_read() {
-    let b = include_str!("../../../../../internal/provider/codex/testdata/codex-0.171-rate-limits-read.json");
+    let b = include_str!("../../testdata/codex/codex-0.171-rate-limits-read.json");
     let m: Value = serde_json::from_str(b).unwrap();
     let got = usage_from(&mut Answer(m.get("result").cloned(), None)).await;
     let want = vec![UsageWindow {

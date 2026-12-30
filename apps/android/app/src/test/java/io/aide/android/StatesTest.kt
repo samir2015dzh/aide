@@ -37,7 +37,7 @@ class StatesTest {
     private fun ts(o: JsonObject, k: String): String = ago(o, k)?.toString().orEmpty()
 
     @Test fun theSharedCases() {
-        val table = Json.parseToJsonElement(File("../../../internal/sessionstate/testdata/cases.json").readText()).jsonObject
+        val table = Json.parseToJsonElement(File("../../../rust/crates/aide-session/testdata/cases.json").readText()).jsonObject
         val l = table["limits"]!!.jsonObject
         val limits = StateLimits(Duration.ofSeconds(l["lost_after_seconds"]!!.jsonPrimitive.int.toLong()), Duration.ofSeconds(l["stall_after_seconds"]!!.jsonPrimitive.int.toLong()))
         for (c in table["cases"]!!.jsonArray.map { it.jsonObject }) {

@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { FailureKind, FailureSchema, ResetSource, SessionStatus, TurnUnfinishedSchema, UnfinishedReason_Kind, type Session } from "@aide/proto/session";
-import table from "../../../internal/sessionstate/testdata/interruptions.json" with { type: "json" };
+import table from "../../../rust/crates/aide-session/testdata/interruptions.json" with { type: "json" };
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { i18n } from "./i18n";
 import { continueMessageId, interruptionDetail, interruptionOf, interruptionResumes, interruptions, interruptionTitle } from "./interruptions";

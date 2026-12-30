@@ -140,7 +140,7 @@ export type CandidatesRequest = Message<"aide.screen.v1.CandidatesRequest"> & {
    * What the viewer found of its own side, for the machine's log, where
    * the owner can read why a session took the path it did: how long the
    * offer took to be answered, and how its network maps its packets
-   * (internal/screen's probeNAT). Not used for anything else.
+   * (aide-provider's screen module). Not used for anything else.
    *
    * @generated from field: string network = 6;
    */

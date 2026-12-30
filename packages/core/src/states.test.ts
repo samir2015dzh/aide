@@ -2,7 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { GetStatusResponseSchema, MachineSchema, StateLimitsSchema } from "@aide/proto/local";
 import { FailureKind, FailureSchema, SessionLink, SessionProgressSchema, SessionSchema, SessionSeenSchema, SessionState, SessionStatus } from "@aide/proto/session";
-import cases from "../../../internal/sessionstate/testdata/cases.json" with { type: "json" };
+import cases from "../../../rust/crates/aide-session/testdata/cases.json" with { type: "json" };
 import { describe, expect, test } from "vitest";
 import { i18n } from "./i18n";
 import { defaultStateLimits, livenessOf, lostDuring, lostLine, sessionStateOf, stateLimitsOf, stateLine } from "./states";

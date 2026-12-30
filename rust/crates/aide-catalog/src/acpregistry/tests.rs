@@ -405,15 +405,10 @@ async fn list_caches_failure() {
     assert_eq!(hits.load(Ordering::SeqCst), 2);
 }
 
-/// The snapshot is the official index (and Go's, byte for byte): its
-/// antigravity entry is the Registry's id, guarded; it has no ids the
-/// Registry does not.
+/// The snapshot is the official index: its antigravity entry is the
+/// Registry's id, guarded; it has no ids the Registry does not.
 #[test]
 fn embedded_snapshot_is_official() {
-    let go = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../internal/acpregistry/snapshot.json");
-    if let Ok(b) = std::fs::read(&go) {
-        assert!(b == EMBEDDED_SNAPSHOT, "data/acp-registry.json differs from {}", go.display());
-    }
     let idx = embedded_index().unwrap();
     let ids: BTreeMap<&str, &Entry> = idx.agents.iter().map(|e| (e.id.as_str(), e)).collect();
     for wrong in ["claude-agent-acp", "amp"] {
