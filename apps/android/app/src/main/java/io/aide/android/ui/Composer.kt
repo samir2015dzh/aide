@@ -455,6 +455,7 @@ fun Composer(
     /** Whether the agent takes images (AgentCapabilities.images): one that does not gets each as a file, said under the box before it is sent (工单 #240). */
     images: Boolean = true,
     commands: List<SlashCommand> = emptyList(),
+    /** Whom to name in a room: in the buttons' row, within the width there is. */
     mentions: (@Composable () -> Unit)? = null,
     /** While a turn runs: into it, or the next one (SendWay.kt, 工单 #302), on the send button; agent: who gets it, in the menu's words. */
     way: SendWayChoice? = null,
@@ -548,13 +549,6 @@ fun Composer(
                 .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 7.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            mentions?.let {
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) { it() }
-            }
             if (files.isNotEmpty() && attach != null) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     files.forEach { d ->
@@ -594,6 +588,7 @@ fun Composer(
                     }
                 }
                 Box(Modifier.weight(1f)) {
+                    mentions?.invoke()
                     chips?.let {
                         Row(
                             Modifier.horizontalScroll(rememberScrollState()),

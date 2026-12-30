@@ -212,13 +212,16 @@ private fun ModeGrid(modes: List<Pair<String, String>>, picked: String, pick: (S
     }
 }
 
-/** The room page's ⋯ menu, in its bar: "删除房间…" in red, opening the same confirmation as before. */
+/** The room page's ⋯ menu, in its bar: who is in it and how each stands, and "删除房间…" in red, opening the same confirmation as before. */
 @Composable
-private fun RoomMoreMenu(onDelete: () -> Unit) {
+private fun RoomMoreMenu(onMembers: () -> Unit, onDelete: (() -> Unit)?) {
     var open by remember { mutableStateOf(false) }
     Box {
         BarButton(onClick = { open = true }) { Icon(AideIcons.More, t("More actions", "更多操作")) }
-        IosMenu(open, { open = false }, listOf(MenuEntry(t("Delete room…", "删除房间…"), destructive = true) { open = false; onDelete() }))
+        IosMenu(open, { open = false }, listOfNotNull(
+            MenuEntry(t("Members and their states", "成员和状态")) { open = false; onMembers() },
+            onDelete?.let { del -> MenuEntry(t("Delete room…", "删除房间…"), destructive = true) { open = false; del() } },
+        ))
     }
 }
 
@@ -250,7 +253,7 @@ fun RoomFaces(r: Room, bots: List<Bot>, size: Int) {
     }
 }
 
-/** A room's page: its members and how it is run at the top, its timeline, a box to say something and whom it wakes. */
+/** A room's page: who is in it and how it is run in its bar, its timeline, a box to say something and whom it wakes. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun RoomPage(model: AppModel, machineId: String, roomId: String, openSession: (String) -> Unit, openTopic: ((hostMachineId: String, roomId: String) -> Unit)? = null, back: () -> Unit) {
@@ -282,6 +285,12 @@ fun RoomPage(model: AppModel, machineId: String, roomId: String, openSession: (S
             delay(3_000)
         }
     }
+    fun update(p: RoomPatch) {
+        scope.launch {
+            mutVersion.incrementAndGet()
+            model.updateRoom(machineId, p)?.let { room = it }
+        }
+    }
     // Read up to the newest: what the roster counts as not read goes.
     val last = msgs.lastOrNull()?.messageId
     LaunchedEffect(last) { if (last != null && room?.seenMessageId != last) model.markRoomSeen(machineId, roomId) }
@@ -289,21 +298,33 @@ fun RoomPage(model: AppModel, machineId: String, roomId: String, openSession: (S
         snackbarHost = { PageFeedback(model) },
         topBar = {
             val topBots = rememberRoster(world, personas).all
+            var modes by rememberSaveable { mutableStateOf(false) }
+            var members by rememberSaveable { mutableStateOf(false) }
             NavBar(
                 back,
-                // Only icons on the right (统一稿 A): deleting is in the ⋯ menu, red, and asks first as before.
-                actions = { if (room != null && !room!!.shadow) RoomMoreMenu { deleting = true } },
-                lead = room?.let { rm -> { RoomFaces(rm, topBots, 34) } },
+                // How it is run and the ⋯ (统一稿 A): deleting is in the menu, red, and asks first as before.
+                actions = {
+                    room?.let { rm ->
+                        if (!rm.shadow) RoomModeButton(rm) { modes = true }
+                        RoomMoreMenu({ members = true }, if (rm.shadow) null else ({ deleting = true }))
+                    }
+                },
+                lead = room?.let { rm -> { Box(Modifier.dimPress { members = true }) { RoomFaces(rm, topBots, 34) } } },
             ) {
-                Column {
+                Column(Modifier.dimPressArea(onClickLabel = t("Members", "成员")) { members = true }) {
                     Text(room?.name.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     room?.takeIf { it.members.isNotEmpty() }?.let { rm ->
+                        val off = rm.members.count { memberOffline(it, topBots, world.machines) }
                         Text(
-                            rm.members.joinToString("、") { it.name },
+                            (if (off > 0) t("$off offline · ", "$off 个离线 · ") else "") + rm.members.joinToString("、") { it.name },
                             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
+            }
+            room?.let { rm ->
+                if (modes) RoomModeSheet(rm, topBots, ::update) { modes = false }
+                if (members) RoomMembersSheet(rm, topBots, world.machines) { members = false }
             }
         },
     ) { pad ->
@@ -340,151 +361,45 @@ fun RoomPage(model: AppModel, machineId: String, roomId: String, openSession: (S
         if (deleting) DeleteRoomDialog(model, r, { deleting = false }) { deleting = false; back() }
         val mode = r.mode.ifEmpty { MANUAL }
         val table = mode == ROUNDTABLE
-        val bots = rememberRoster(world, personas).all
         fun nameOf(key: String) = r.members.firstOrNull { it.botKey == key }?.name ?: key
-        fun update(p: RoomPatch) = scope.launch {
-            mutVersion.incrementAndGet()
-            model.updateRoom(machineId, p)?.let { room = it }
-        }
         var busyMsgs by remember(machineId, roomId) { mutableStateOf<Set<String>>(emptySet()) }
         // Opened at its newest, as a session's page (工单 #244, shadow conversations and every other room alike); its
         // end followed while the owner is there, and only then (工单 #241).
         val list = rememberLazyListState()
         val follow = rememberFollowEnd(list, remember(msgs) { msgs.map { "m-${it.messageId}" } })
+        var stopping by remember { mutableStateOf(false) }
+        fun act(call: suspend () -> Room?) {
+            scope.launch { mutVersion.incrementAndGet(); call()?.let { room = it }; read() }
+        }
+        if (stopping) IosAlert(
+            onDismissRequest = { stopping = false },
+            title = t("Stop this room?", "停止这个房间？"),
+            message = t("The agents stop taking turns here. What was said stays.", "Agent 们不再在这里轮流发言，已经说过的内容会保留。"),
+            actions = listOf(
+                AlertAction(t("Cancel", "取消"), AlertRole.Cancel) { stopping = false },
+                AlertAction(t("Stop", "停止"), AlertRole.Destructive) { stopping = false; act { model.stopRoom(machineId, roomId) } },
+            ),
+        )
+        val rootId = r.parentRoomId.ifEmpty { r.roomId }
+        val topics = if (r.shadow) emptyList() else world.rooms.filter { !it.shadow && (it.roomId == rootId || it.parentRoomId == rootId) }
         Column(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad)) {
+            if (!r.shadow) RoomRunBar(
+                r, blind = mode == INDEPENDENT && blindOpen(msgs),
+                pause = { act { model.pauseRoom(machineId, roomId) } }, stop = { stopping = true },
+                resume = { act { model.resumeRoom(machineId, roomId) } }, reveal = { act { model.revealIndependentRound(machineId, roomId) } },
+            )
+            RoomTopics(topics, r.roomId) { tp ->
+                // Another topic is its own room: opened in this page's place, so the room's reading, sending, pausing and
+                // stopping all follow it (read in place, the next poll took it back to the room the page was opened on).
+                if (openTopic != null) openTopic(tp.hostMachineId, tp.roomId)
+                else scope.launch { model.readRoom(tp.hostMachineId, tp.roomId)?.let { room = it.room; msgs = it.messages } }
+            }
             Box(Modifier.weight(1f)) {
-                LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
-                    item(key = "head") {
-                        val designated = mode == DESIGNATED
-                        val parallel = mode == PARALLEL
-                        val independent = mode == INDEPENDENT
-                        val rootId = r.parentRoomId.ifEmpty { r.roomId }
-                        val topics = world.rooms.filter { !it.shadow && (it.roomId == rootId || it.parentRoomId == rootId) }
-                        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            // Wraps on a narrow screen (工单 #288): the state, then what can be done to it.
-                            var stopping by remember { mutableStateOf(false) }
-                            if (stopping) {
-                                IosAlert(
-                                    onDismissRequest = { stopping = false },
-                                    title = t("Stop this room?", "停止这个房间？"),
-                                    message = t("The agents stop taking turns here. What was said stays.", "Agent 们不再在这里轮流发言，已经说过的内容会保留。"),
-                                    actions = listOf(
-                                        AlertAction(t("Cancel", "取消"), AlertRole.Cancel) { stopping = false },
-                                        AlertAction(t("Stop", "停止"), AlertRole.Destructive) {
-                                            stopping = false
-                                            scope.launch { mutVersion.incrementAndGet(); model.stopRoom(machineId, roomId)?.let { room = it }; read() }
-                                        },
-                                    ),
-                                )
-                            }
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                                StatusPill(if (r.shadow) t("Read-only · Agent conversation", "只读 · Agent 间对话") else roomLine(r), if (!r.shadow && r.run == "ROOM_RUN_RUNNING") Tone.Live else Tone.Quiet)
-                                if (!r.shadow && r.run == "ROOM_RUN_RUNNING") {
-                                    if (table) {
-                                        TintedButton(onClick = { scope.launch { mutVersion.incrementAndGet(); model.pauseRoom(machineId, roomId)?.let { room = it }; read() } }) { Text(t("Pause", "暂停")) }
-                                    }
-                                    TintedButton(onClick = { stopping = true }, destructive = true) { Text(t("Stop…", "停止…")) }
-                                }
-                                if (!r.shadow && r.run == "ROOM_RUN_PAUSED") {
-                                    TintedButton(onClick = { scope.launch { mutVersion.incrementAndGet(); model.resumeRoom(machineId, roomId)?.let { room = it }; read() } }) { Text(t("Resume", "继续")) }
-                                }
-                                if (!r.shadow && independent) {
-                                    TintedButton(onClick = { scope.launch { mutVersion.incrementAndGet(); model.revealIndependentRound(machineId, roomId)?.let { room = it }; read() } }) { Text(t("Reveal", "揭晓汇总")) }
-                                }
-                            }
-                            if (!r.shadow && topics.size > 1) {
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    topics.forEach { tp ->
-                                        val label = if (tp.parentRoomId.isNotEmpty()) tp.topicTitle.ifEmpty { tp.name } else t("Main", "主话题")
-                                        FilterCapsule(label, null, tp.roomId == r.roomId) {
-                                            // Another topic is its own room: opened in this page's place, so the room's reading,
-                                            // sending, pausing and stopping all follow it (read in place, the next poll took it back
-                                            // to the room the page was opened on).
-                                            if (tp.roomId != r.roomId && openTopic != null) openTopic(tp.hostMachineId, tp.roomId)
-                                            else if (tp.roomId != r.roomId) {
-                                                scope.launch {
-                                                    model.readRoom(tp.hostMachineId, tp.roomId)?.let {
-                                                        room = it.room
-                                                        msgs = it.messages
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                r.members.forEach { m ->
-                                    val b = bots.firstOrNull { it.key == m.botKey }
-                                    val mach = world.machines.firstOrNull { it.machineId == m.machineId }
-                                    val offline = (mach != null && !mach.online && !mach.local) || (b != null && b.state.usable == io.aide.android.model.Usable.NO)
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        if (b != null) BotFace(b, 22, dot = true) else Box(Modifier.size(22.dp).clip(CircleShape).background(aide.inset))
-                                        HSpace(5)
-                                        Text(m.name, style = MaterialTheme.typography.bodySmall)
-                                        if (offline) {
-                                            HSpace(4)
-                                            StatusPill(t("Offline", "离线"), Tone.Warn)
-                                        } else if (b != null) {
-                                            HSpace(4)
-                                            Text(b.state.word, style = MaterialTheme.typography.labelSmall, color = aide.faint)
-                                        }
-                                    }
-                                }
-                            }
-                            if (!r.shadow) {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    ModeGrid(
-                                        listOf(
-                                            MANUAL to t("Manual @", "手动 @"),
-                                            DESIGNATED to t("Designated", "指定发言"),
-                                            PARALLEL to t("Parallel", "并行并发"),
-                                            ROUNDTABLE to t("Round table", "自主圆桌"),
-                                            INDEPENDENT to t("Blind review", "独立盲审"),
-                                            LIGHT to t("Light chat", "轻聊"),
-                                        ),
-                                        mode,
-                                    ) { id ->
-                                        val def = if (id == DESIGNATED) r.defaultSpeaker.ifEmpty { r.members.firstOrNull()?.botKey.orEmpty() } else null
-                                        update(RoomPatch(roomId, mode = id, defaultSpeaker = def))
-                                    }
-                                    if (designated && r.members.isNotEmpty()) {
-                                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            val curDef = r.defaultSpeaker.ifEmpty { r.members.first().botKey }
-                                            r.members.forEach { m ->
-                                                FilterCapsule("@${m.name}", null, m.botKey == curDef) {
-                                                    update(RoomPatch(roomId, defaultSpeaker = m.botKey))
-                                                }
-                                            }
-                                        }
-                                    }
-                                    if (table) {
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            Text(t("Round limit: up to ${r.maxRounds}", "轮次上限：最多 ${r.maxRounds} 轮"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                                            IosStepper(r.maxRounds > 1, r.maxRounds < 20, { update(RoomPatch(roomId, maxRounds = r.maxRounds - 1)) }, { update(RoomPatch(roomId, maxRounds = r.maxRounds + 1)) })
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if (away) item(key = "away") {
-                        Text(
-                            t("${host?.machineName ?: "The machine"} keeping this room is offline.", "负责这个房间的 ${host?.machineName ?: "机器"} 不在线。") +
-                                if (waiting > 0) t(" $waiting replies wait at the post office to come in once it is back.", " 有 $waiting 条回复在邮局等它上线后入房。") else "",
-                            style = MaterialTheme.typography.bodySmall, color = Warning, modifier = Modifier.fillMaxWidth().aideInset().padding(12.dp),
-                        )
-                    }
-                    item(key = "timeline-h") { SectionHeader(t("Timeline", "时间线")) }
+                LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) {
                     if (msgs.isEmpty()) item(key = "none") {
                         Text(when {
                             r.shadow -> t("No agent messages recorded yet.", "暂时还没有记录到 Agent 之间的消息。")
-                            mode == LIGHT -> t("Light chat: the bots you name answer; name none and every member answers briefly.", "轻聊：@ 谁谁回；没 @ 时每个成员都简短回一句。")
-                            mode == DESIGNATED -> t("Messages without @mentions go to the designated default speaker.", "未 @ 成员时默认唤醒指定发言人。")
-                            mode == PARALLEL -> t("Every message is sent to all online members in parallel.", "每条消息同时并发唤醒所有在线成员作答。")
-                            mode == INDEPENDENT -> t("Members answer blindly without seeing peers until revealed.", "成员独立盲审作答，集齐或揭晓后再统一汇总。")
-                            table -> t("Say something: the ones you name (else the first member) act, and the bots hand on.", "说点什么：被 @ 的（没 @ 时第一个成员）先动，bot 之间会接力。")
-                            else -> t("Say something: the bots you name act.", "说点什么：@ 谁，谁就会动。")
+                            else -> modeLine(mode)
                         }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
                     }
                     val byId = msgs.associateBy { it.messageId }
@@ -540,6 +455,13 @@ fun RoomPage(model: AppModel, machineId: String, roomId: String, openSession: (S
                 }
                 // Over the list's foot, above the notes and the composer below it.
                 ToBottomPill(follow, Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp))
+            }
+            Reveal(away) {
+                Text(
+                    t("${host?.machineName ?: "The machine"} keeping this room is offline.", "负责这个房间的 ${host?.machineName ?: "机器"} 不在线。") +
+                        if (waiting > 0) t(" $waiting replies wait at the post office to come in once it is back.", " 有 $waiting 条回复在邮局等它上线后入房。") else "",
+                    style = MaterialTheme.typography.bodySmall, color = Warning, modifier = Modifier.fillMaxWidth().background(aide.inset).padding(horizontal = 16.dp, vertical = 8.dp),
+                )
             }
             if (r.shadow && unreached.isNotEmpty()) {
                 // 工单 #164: each machine keeps its own copy; one away may hold what the others missed.
@@ -761,8 +683,6 @@ private fun RoomCompose(model: AppModel, r: Room, enabled: Boolean, posted: (Roo
     val sendKey = rememberSendKey()
     var state by remember { mutableStateOf<ComposerState>(ComposerState.Idle) }
     val light = r.mode == LIGHT
-    val woken = mentions.ifEmpty { if (r.mode == ROUNDTABLE) r.members.take(1).map { it.botKey } else emptyList() }
-    val names = woken.joinToString("、") { k -> r.members.firstOrNull { it.botKey == k }?.name ?: k }
     fun send() {
         state = ComposerState.Sending
         // What goes: written on meanwhile, the words stay once it went (工单 #297 #43).
@@ -778,18 +698,10 @@ private fun RoomCompose(model: AppModel, r: Room, enabled: Boolean, posted: (Roo
         }
     }
     Composer(
-        text, { text = it }, { send() }, if (light) t("Quick message in light chat…", "轻聊一句…") else t("Say something in the room…", "在房间里说…"), state, enabled = enabled,
-        why = ComposerWhy(when {
-            light && woken.isNotEmpty() -> t("Light chat · wakes: $names", "轻聊模式 · 将叫醒：$names")
-            woken.isEmpty() -> t("Just saying it: wakes no one", "只是说一句，不叫醒任何人")
-            else -> t("Wakes: $names", "将叫醒：$names")
-        }),
-        mentions = {
-            r.members.forEach { m ->
-                val on = m.botKey in mentions
-                ToggleChip("@" + m.name, on) { mentions = if (on) mentions - m.botKey else mentions + m.botKey }
-            }
-        },
+        text, { text = it }, { send() }, roomPlaceholder(r, mentions), state, enabled = enabled,
+        // Whom it wakes is in the box's own words; only that it wakes nobody is said over it.
+        why = if (roomWakes(r, mentions).isEmpty()) ComposerWhy(t("Just saying it: wakes no one", "只是说一句，不叫醒任何人")) else null,
+        mentions = { RoomMentions(r.members, mentions) { k -> mentions = if (k in mentions) mentions - k else mentions + k } },
     )
 }
 
@@ -924,16 +836,7 @@ fun NewRoomPage(model: AppModel, opened: (Room) -> Unit, back: () -> Unit) {
             item(key = "name") { IosField(name, { name = it.take(64) }, Modifier.fillMaxWidth().padding(bottom = 14.dp), label = t("Name", "房间名")) }
             item(key = "mode") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ModeGrid(
-                        listOf(
-                            MANUAL to t("Manual @", "手动 @"),
-                            DESIGNATED to t("Designated", "指定发言"),
-                            PARALLEL to t("Parallel", "并行并发"),
-                            ROUNDTABLE to t("Round table", "自主圆桌"),
-                            INDEPENDENT to t("Blind review", "独立盲审"),
-                        ),
-                        mode,
-                    ) { mode = it }
+                    ModeGrid((ROOM_MODES - LIGHT).map { it to modeName(it) }, mode) { mode = it }
                     if (mode == ROUNDTABLE) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(t("Round limit: up to $maxRounds", "轮次上限：最多 $maxRounds 轮"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))

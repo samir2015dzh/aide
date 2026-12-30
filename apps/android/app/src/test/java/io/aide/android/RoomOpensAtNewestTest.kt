@@ -121,7 +121,6 @@ class RoomOpensAtNewestTest {
         assertTrue("the newest is in view on opening", displayed(word(200)))
         assertTrue("the one before it too", displayed(word(199)))
         assertTrue("the oldest is not", !displayed(word(1)))
-        assertTrue("nor the room's head", !displayed("时间线"))
         assertEquals("at the end: no button to it", 0, pills())
     }
 
