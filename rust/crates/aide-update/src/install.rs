@@ -167,7 +167,8 @@ impl Updates {
     /// `Dir`: the folder of the running program, which an update writes.
     pub fn dir(&self) -> Result<PathBuf, String> {
         let exe = self.build.executable.clone().map_err(|e| e.to_string())?;
-        let exe = exe.canonicalize().map_err(|e| aide_base::gofile::path_error("lstat", &exe, e).to_string())?;
+        let exe =
+            aide_base::paths::real(&exe).map_err(|e| aide_base::gofile::path_error("lstat", &exe, e).to_string())?;
         if exe.to_string_lossy().contains(".app/Contents/") {
             return Err("this aided is part of the Aide app, which updates itself".into());
         }

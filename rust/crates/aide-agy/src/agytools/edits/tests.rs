@@ -167,7 +167,8 @@ fn dynamic_mode_and_sanitized_env() {
         "apply_edits: 'verify' requires full-access/shell permission (0 files modified)"
     );
     mode.store(2, Ordering::SeqCst);
-    let out = apply_edits(&env, ApplyEditsInput { verify: "printf 'v=%s' \"$CI$PAGER\"".into(), ..input() }).unwrap();
+    let verify = if cfg!(windows) { "echo v=%CI%%PAGER%" } else { "printf 'v=%s' \"$CI$PAGER\"" };
+    let out = apply_edits(&env, ApplyEditsInput { verify: verify.into(), ..input() }).unwrap();
     assert!(out.contains("Verify [PASS") && out.ends_with("\nv=1cat"), "{out}");
 
     // What the child gets: this process's environment less the tool tokens.

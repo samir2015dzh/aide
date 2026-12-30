@@ -54,7 +54,7 @@ fn startable_follows_npm_and_volta_shims() {
 fn ext_and_dir_as_filepath_says() {
     assert_eq!(ext("a/b.CMD"), ".CMD");
     assert_eq!(ext("a.d/b"), "");
-    assert_eq!(dir("a/b/c.cmd"), "a/b");
+    assert_eq!(dir("a/b/c.cmd"), if cfg!(windows) { r"a\b" } else { "a/b" });
     assert_eq!(dir("c.cmd"), ".");
     assert_eq!(base("a/gemini.cmd"), "gemini.cmd");
 }

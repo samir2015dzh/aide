@@ -118,6 +118,7 @@ fn directories_errors_and_limits() {
     write(w, "empty.txt", "");
     let env = Env { work_dir: s(w), ..Default::default() };
     let out = quick_outline(&env, paths(&["pkg", "bin.dat", "nope.go", "empty.txt"])).unwrap();
+    let missing = aide_base::gofile::errno_text(&std::fs::metadata(w.join("nope.go")).unwrap_err());
     assert_eq!(
         out,
         "## Outline: pkg/a.go (3 lines)\n  [2-3] func A()\n\n\
@@ -126,7 +127,9 @@ fn directories_errors_and_limits() {
          ## Outline: nope.go\nERROR: lstat "
             .to_string()
             + &s(&w.join("nope.go"))
-            + ": no such file or directory\n\n## Outline: empty.txt (1 lines)\n(no top-level symbols detected)"
+            + ": "
+            + &missing
+            + "\n\n## Outline: empty.txt (1 lines)\n(no top-level symbols detected)"
     );
     assert_eq!(quick_outline(&env, paths(&[])).unwrap_err(), "quick_outline: 'paths' must contain at least 1 path");
     assert_eq!(quick_outline(&env, paths(&[" "])).unwrap_err(), "quick_outline: paths[0] must be a non-empty string");

@@ -355,6 +355,11 @@ jobs:
       - run: cargo test --locked --no-fail-fast -p aide-base -p aide-net -p aide-sqlite -p aide-identity -p aide-local -p aide-proc -p aide-sys
         env:
           AWS_LC_SYS_PREBUILT_NASM: 1
+      # And what else reads a path, starts a program or tells the time by
+      # Windows' rules.
+      - run: cargo test --locked --no-fail-fast --lib --features aide-provider/acp,aide-provider/claude,aide-provider/codex -p aide-provider -p aide-agy -p aide-cli -p aide-catalog -p aide-session -p aide-update
+        env:
+          AWS_LC_SYS_PREBUILT_NASM: 1
   # The relay's image (deploy/relay/Dockerfile), built and started
   # when rust/ or what builds it changed; pushed only by relay-image.yml.
   rust-image:

@@ -17,7 +17,9 @@ pub(crate) enum Val {
     Obj(Vec<(String, Val)>),
 }
 
-const MAX_DEPTH: usize = 10000;
+/// Go's is 10000. A value is walked and freed by recursion, and a stack holds
+/// that many levels on Linux only: past it the whole program would end.
+const MAX_DEPTH: usize = 1000;
 const END: &str = "unexpected end of JSON input";
 
 /// `strconv.QuoteRune` of the character at b (`'\xff'` for a byte that
@@ -500,8 +502,8 @@ mod tests {
         }
         assert_eq!(parse(b"[\xff]"), Err("invalid character '\\xff' looking for beginning of value".into()));
         let deep = |n| format!("{}{}", "[".repeat(n), "]".repeat(n));
-        assert!(parse(deep(10000).as_bytes()).is_ok());
-        assert_eq!(parse(deep(10001).as_bytes()), Err("exceeded max depth".into()));
+        assert!(parse(deep(1000).as_bytes()).is_ok());
+        assert_eq!(parse(deep(1001).as_bytes()), Err("exceeded max depth".into()));
     }
 
     #[test]

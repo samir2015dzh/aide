@@ -45,7 +45,7 @@ fn addresses(ss: &mut [mv1::ClaudeSession]) {
 
 /// `filepath.EvalSymlinks`, else `filepath.Clean`.
 fn real(p: &str) -> String {
-    std::fs::canonicalize(p).map_or_else(|_| aide_base::paths::clean(p), |r| r.to_string_lossy().into_owned())
+    aide_base::paths::real(p).map_or_else(|_| aide_base::paths::clean(p), |r| r.to_string_lossy().into_owned())
 }
 
 /// `gitCommonDir`: the repository dir's checkout shares with its worktrees;

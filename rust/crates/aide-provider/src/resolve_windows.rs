@@ -9,23 +9,9 @@ use std::os::windows::fs::MetadataExt;
 /// FILE_ATTRIBUTE_REPARSE_POINT.
 const REPARSE_POINT: u32 = 0x400;
 
-/// `stripWindowsDevicePrefix`: a path without its \??\ or \\?\ prefix,
-/// UNC ones as \\host\share.
-pub(crate) fn strip_device_prefix(p: &str) -> String {
-    for unc in [r"\??\UNC\", r"\\?\UNC\"] {
-        if let Some(rest) = p.strip_prefix(unc) {
-            return format!(r"\\{rest}");
-        }
-    }
-    let p = p.strip_prefix(r"\??\").unwrap_or(p);
-    p.strip_prefix(r"\\?\").unwrap_or(p).to_string()
-}
-
-/// `realPathWindows`: the path Windows opens for path (std's canonicalize
-/// is GetFinalPathNameByHandle on a handle opened with
-/// FILE_FLAG_BACKUP_SEMANTICS, as Go's is), without its device prefix.
+/// `realPathWindows`.
 fn real_path(path: &str) -> std::io::Result<String> {
-    Ok(strip_device_prefix(&std::fs::canonicalize(path)?.to_string_lossy()))
+    Ok(aide_base::paths::real(path)?.to_string_lossy().into_owned())
 }
 
 fn eq_fold(a: &str, b: &str) -> bool {
@@ -46,7 +32,7 @@ fn other_real(path: &str) -> Option<String> {
 pub(crate) fn read_link(path: &str, fi: &Metadata) -> (String, bool, bool) {
     if fi.file_attributes() & REPARSE_POINT != 0 {
         if let Ok(t) = std::fs::read_link(path) {
-            return (strip_device_prefix(&t.to_string_lossy()), true, true);
+            return (aide_base::winpath::strip_device_prefix(&t.to_string_lossy()), true, true);
         }
         if fi.file_type().is_symlink() {
             return (String::new(), true, false);

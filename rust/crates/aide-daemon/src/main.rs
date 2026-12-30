@@ -977,6 +977,7 @@ A computer that runs no coding agents can approve instead: aided device.",
 }
 
 fn main() {
+    aide_base::stdio::own();
     let _guard = rt().enter();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let code = cobra::execute(&root_command(), &args);

@@ -16,7 +16,9 @@ fn played(lines: &str) -> (tempfile::TempDir, std::sync::Arc<Inner>, Events) {
     let dir = tempfile::tempdir().unwrap();
     let out = dir.path().join("out.jsonl");
     std::fs::write(&out, lines).unwrap();
-    let proc = Proc::start("cat", &[out.to_string_lossy().into_owned()], &dir.path().to_string_lossy(), None).unwrap();
+    let (cat, mut args) = if cfg!(windows) { ("cmd", vec!["/c".into(), "type".into()]) } else { ("cat", vec![]) };
+    args.push(out.to_string_lossy().into_owned());
+    let proc = Proc::start(cat, &args, &dir.path().to_string_lossy(), None).unwrap();
     let (inner, events) = Inner::spawn(proc, None);
     (dir, inner, events)
 }
@@ -141,6 +143,7 @@ fn not_progress_of_status() {
 
 /// `TestReadDoesNotDeadlockOnDraftBurst`: a burst of drafts nobody reads
 /// does not hold up the answer to a call behind it.
+#[cfg(unix)] // its agent is a line of sh
 #[tokio::test]
 async fn read_does_not_deadlock_on_draft_burst() {
     let mut b = String::new();

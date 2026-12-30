@@ -622,8 +622,8 @@ fn cached_title(home: &str, id: &str) -> String {
 }
 
 /// `lockPath`: where a session in dir has its write lock: a file DSH
-/// flock(2)s on POSIX. Only Linux reads it (dshlock.rs, from /proc/locks).
-#[cfg(target_os = "linux")]
+/// flock(2)s on POSIX, and names its semaphore after on Windows (dshlock.rs).
+#[cfg(any(target_os = "linux", windows))]
 pub(crate) fn lock_path(dir: &Path) -> PathBuf {
     dir.join("session.lock")
 }
@@ -662,7 +662,7 @@ mod tests {
             (&format!("DSH_HOME={h}"), h.clone()),
         ] {
             let got = home(&["PATH=x".into(), env.into()]).unwrap();
-            assert_eq!(got, want, "{env:?}");
+            assert_eq!(Path::new(&got), Path::new(&want), "{env:?}");
         }
     }
 

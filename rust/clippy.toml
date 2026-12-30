@@ -1,0 +1,4 @@
+disallowed-methods = [
+  { path = "std::fs::canonicalize", reason = "on Windows it answers \\\\?\\C:\\…, which git and the agents don't take: aide_base::paths::real" },
+  { path = "std::path::Path::canonicalize", reason = "aide_base::paths::real, as for std::fs::canonicalize" },
+]

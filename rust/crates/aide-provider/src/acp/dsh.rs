@@ -668,5 +668,5 @@ pub(crate) async fn discover_dsh(
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))] // its agents are shell scripts, reached by links
 mod tests;

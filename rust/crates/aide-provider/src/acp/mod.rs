@@ -841,7 +841,7 @@ fn _assert_send_sync() {
     f::<Arc<AcpSession>>();
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))] // its agents are shell scripts, reached by links
 mod tests;
 
 /// A field as Go decodes it: a JSON null leaves it its zero value.

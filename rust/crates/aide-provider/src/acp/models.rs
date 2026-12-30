@@ -559,5 +559,5 @@ pub(crate) fn params_for_options(options: &RawValue) -> Vec<u8> {
     format!("{{\"configOptions\":{}}}", options.get()).into_bytes()
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))] // its agents are shell scripts, reached by links
 mod tests;

@@ -498,7 +498,7 @@ fn abs_real(path: &str) -> std::result::Result<PathBuf, String> {
     let p = Path::new(path);
     let abs =
         if p.is_absolute() { p.to_path_buf() } else { std::env::current_dir().map_err(|e| e.to_string())?.join(p) };
-    std::fs::canonicalize(&abs)
+    aide_base::paths::real(&abs)
         .map_err(|e| format!("path does not exist: lstat {}: {}", abs.display(), aide_base::gofile::errno_text(&e)))
 }
 
@@ -519,7 +519,7 @@ pub(crate) fn validate_repo(path: &str) -> std::result::Result<String, String> {
         Ok(t) => t.trim().to_string(),
         Err(_) => return Err(format!("{path} is not a git repository")),
     };
-    let top = std::fs::canonicalize(&top).map(|t| t.to_string_lossy().into_owned()).unwrap_or(top);
+    let top = aide_base::paths::real(&top).map(|t| t.to_string_lossy().into_owned()).unwrap_or(top);
     if top != abs_s {
         return Err(format!("{path} is inside repository {top}; register the repository root"));
     }
@@ -1125,8 +1125,8 @@ impl Workspace {
         let mut admin = Path::new(common).join("worktrees").join(id);
         let made: std::result::Result<(), WsErr> = async {
             std::fs::create_dir(&wt)?;
-            let real = std::fs::canonicalize(&wt)?;
-            let real_common = std::fs::canonicalize(common)?;
+            let real = aide_base::paths::real(&wt)?;
+            let real_common = aide_base::paths::real(common)?;
             admin = real_common.join("worktrees").join(id);
             std::fs::create_dir_all(admin.parent().unwrap())?;
             std::fs::create_dir(&admin)?;
@@ -1369,7 +1369,7 @@ impl Workspace {
             let admin = PathBuf::from(b.trim_start_matches("gitdir:").trim());
             if admin.is_absolute()
                 && let (Ok(common), Ok(real_admin)) =
-                    (std::fs::canonicalize(Path::new(repo).join(".git")), std::fs::canonicalize(&admin))
+                    (aide_base::paths::real(Path::new(repo).join(".git")), aide_base::paths::real(&admin))
                 && let Ok(rel) = real_admin.strip_prefix(common.join("worktrees"))
                 && rel.components().count() >= 1
                 && rel.components().all(|c| matches!(c, Component::Normal(_)))

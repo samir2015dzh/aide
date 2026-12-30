@@ -489,5 +489,5 @@ fn semver_compare(a: &str, b: &str) -> std::cmp::Ordering {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))] // its agents are shell scripts, reached by links
 mod tests;
