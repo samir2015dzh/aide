@@ -7,7 +7,7 @@ import { BotAvatarEditor, GrokBotMark } from "@aide/ui/grok";
 import { Component, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type InputHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { growFrom, useMenuGoes } from "./glide";
+import { growFrom, useGoes } from "./glide";
 import { Icon } from "./icons";
 import { LEAVE_MS } from "./motion";
 
@@ -286,7 +286,7 @@ export function menuKeys(e: ReactKeyboardEvent, box: HTMLElement | null, close: 
 export function PopMenu({ label, items, anchor, keyboard, onClose, align = "left" }: { label: string; items: MenuEntry[]; anchor: HTMLElement; keyboard: boolean; onClose: () => void; align?: "left" | "right" }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<CSSProperties>({ left: -9999, top: 0 });
-  useMenuGoes(ref);
+  useGoes(ref);
   useLayoutEffect(() => {
     const el = ref.current!;
     const r = anchor.getBoundingClientRect();

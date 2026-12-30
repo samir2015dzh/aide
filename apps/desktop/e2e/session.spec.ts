@@ -395,10 +395,20 @@ test("a question waits in the control area; the owner picks an option by key and
   await expect(ctl).toContainText("可选");
   await expect(answer).toBeEnabled();
   await snap(page, "session-question-chosen");
+  // Answered, it fades as it was, out of everyone's way.
+  await page.evaluate(() => {
+    const seen = new MutationObserver(() => {
+      const el = document.querySelector<HTMLElement>(".cbar.q.leaving");
+      if (el) document.documentElement.dataset.asked = `${el.inert} ${el.getAnimations().map((a) => (a as CSSAnimation).animationName)}`;
+    });
+    seen.observe(document.body, { childList: true, subtree: true });
+  });
   await page.keyboard.press("Enter");
 
   await expect(page.getByRole("status")).toContainText("已回答，Gemini CLI 继续工作");
   await expect(ctl.getByText("选哪个颜色")).toHaveCount(0);
+  await expect(page.locator("html")).toHaveAttribute("data-asked", "true cbar-out");
+  await expect(page.locator(".cbar.leaving")).toHaveCount(0);
   await expect.poll(() => status("选颜色")).not.toBe("waiting_input");
   const log = page.getByRole("log", { name: "对话" });
   await expect(log).toContainText("你回答：红");

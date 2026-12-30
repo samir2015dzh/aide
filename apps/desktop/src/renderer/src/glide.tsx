@@ -112,10 +112,10 @@ export const growFrom = (el: HTMLElement, left: number, top: number, x: number, 
   `${Math.max(0, Math.min(x - left, el.offsetWidth))}px ${Math.max(0, Math.min(y - top, el.offsetHeight))}px`;
 
 /**
- * A menu that closes fades as it was, whoever closes it: it is gone from the page at once (nothing waits for it), a
- * picture of it goes in its place. `open` where the menu is drawn by what stays.
+ * A menu that closes, or a question answered, fades as it was, whoever closes it: it is gone from the page at once
+ * (nothing waits for it), a picture of it goes in its place. `open` where it is drawn by what stays.
  */
-export function useMenuGoes(ref: RefObject<HTMLElement | null>, open: unknown = true) {
+export function useGoes(ref: RefObject<HTMLElement | null>, open: unknown = true) {
   useLayoutEffect(() => {
     const el = ref.current;
     const parent = el?.parentNode;

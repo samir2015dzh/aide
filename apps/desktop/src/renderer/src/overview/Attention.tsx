@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Children, cloneElement, useRef, type ReactElement, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Client } from "@aide/proto/local";
 import {
@@ -7,6 +7,7 @@ import {
 import { i18n } from "../../../shared/i18n";
 import { useBurns } from "./burns";
 import { opensActivityMonitor, problemBody, problemsOf, problemTitle, severe } from "../health";
+import { Glide } from "../glide";
 import { Icon } from "../icons";
 import { senderLine } from "../names";
 import { useSessions, useStore, type Store } from "../store";
@@ -78,7 +79,7 @@ export function Attention({ now }: { now: Date }) {
   return (
     <section id="ov-attention" aria-label={t("attention.title")}>
       <div className="sec-h">{t("attention.title")}<span className="n">{count}</span></div>
-      <div className="card attn" role="list">
+      <Rows>
         {burnRows.map((row) => {
           const { key, alert, text } = row;
           const sessionTitle = alert.title || st.sessions.find((s) => s.sessionId === alert.sessionId)?.title || alert.sessionId.slice(0, 8);
@@ -197,14 +198,25 @@ export function Attention({ now }: { now: Date }) {
             </Row>
           );
         })}
-      </div>
+      </Rows>
     </section>
   );
 }
 
-function Row({ icon, tint, title, detail, wrap, children }: { icon: string; tint: string; title: string; detail: ReactNode; wrap?: boolean; children: ReactNode }) {
+/** The rows of the list: one dealt with goes, and those under it close up. */
+function Rows({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const rows = Children.toArray(children) as ReactElement<{ id?: string }>[];
   return (
-    <div className="arow" role="listitem">
+    <div className="card attn" role="list" ref={box}>
+      <Glide of={box} order={`attn ${rows.map((r) => r.key).join(" ")}`}>{rows.map((r) => cloneElement(r, { id: r.key! }))}</Glide>
+    </div>
+  );
+}
+
+function Row({ id, icon, tint, title, detail, wrap, children }: { id?: string; icon: string; tint: string; title: string; detail: ReactNode; wrap?: boolean; children: ReactNode }) {
+  return (
+    <div className="arow" role="listitem" data-glide={id}>
       <span className={`ai ${tint}`}><Icon name={icon} /></span>
       <div className="at">
         <b>{title}</b>

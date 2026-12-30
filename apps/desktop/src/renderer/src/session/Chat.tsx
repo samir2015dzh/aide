@@ -22,6 +22,7 @@ import { local } from "../api";
 import { StatusDot, useStateView } from "../components";
 import { formatCompactTokens } from "../composerTelemetry";
 import { followOutbox, loadNotes, markNotesSent, notesToSend, pendingNotesForMessage, saveNotes } from "../diffNotes";
+import { useGoes } from "../glide";
 import { Icon } from "../icons";
 import { HEAVY_ROWS, releaseAfterLeaving } from "../memory";
 import { keys } from "../platform";
@@ -475,15 +476,27 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
       }
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
+        if (atEnd.current) return; // sent back to the end meanwhile: holding the old place would stop the way there
         holdPlace(el);
         lastTop.current = el.scrollTop;
         rememberAnchor();
       });
     });
     observer.observe(body);
-    // A glide cut short (the conversation grew under it) ends where it was meant to.
+    // A glide cut short (the conversation grew under it) goes on to where it was meant to end, for as long as it gets
+    // anywhere.
+    let cutAt = -1;
     const ended = () => {
-      if (!gliding.current) return;
+      if (!gliding.current) {
+        cutAt = -1;
+        return;
+      }
+      if (atEnd.current && el.scrollTop > cutAt && el.scrollHeight - el.scrollTop - el.clientHeight >= AT_END) {
+        cutAt = el.scrollTop;
+        stick(el);
+        return;
+      }
+      cutAt = -1;
       gliding.current = false;
       if (atEnd.current) el.scrollTop = el.scrollHeight;
     };
@@ -1772,7 +1785,7 @@ function ControlArea({
   const showMergedJump = !q && Boolean(jumpToEnd?.away);
   if (boxed) return <ControlBar panel={q && <QuestionPanel key={q.questionId} s={s} q={q} />} onHeight={onHeight} lift={lift} />;
   return (
-    <ControlBar panel={q && <QuestionPanel key={q.questionId} s={s} q={q} />} onHeight={onHeight} lift={lift}>
+    <ControlBar key={q ? "asks" : "runs"} panel={q && <QuestionPanel key={q.questionId} s={s} q={q} />} onHeight={onHeight} lift={lift}>
       <LiveStatus s={s} grant={grant} events={events} />
       {showMergedJump && (
         <>
@@ -1793,9 +1806,11 @@ function ControlArea({
 export function ControlBar({ panel, onHeight, lift = 0, children }: { panel?: ReactNode; onHeight: (h: number) => void; lift?: number; children?: ReactNode }) {
   const { t } = useTranslation("session");
   const ref = useRef<HTMLDivElement>(null);
+  useGoes(ref);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
+    onHeight(el.offsetHeight); // at once: one that takes another's place leaves the conversation where it is
     const ro = new ResizeObserver(() => onHeight(el.offsetHeight));
     ro.observe(el);
     return () => {

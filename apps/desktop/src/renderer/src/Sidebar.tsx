@@ -14,7 +14,7 @@ import { continuable, pickMachine } from "./ContinueOn";
 import { local } from "./api";
 import { forgetNotes } from "./diffNotes";
 import { forgetDraft } from "./session/drafts";
-import { Glide, growFrom, Thumb, useMenuGoes } from "./glide";
+import { Glide, growFrom, Thumb, useGoes } from "./glide";
 import { Icon } from "./icons";
 import { needsYou } from "./overview/Attention";
 import { machineTag, manyMachines } from "./machineScope";
@@ -315,7 +315,7 @@ export function AccountMenu() {
   const ref = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const foot = useRef<HTMLButtonElement>(null);
-  useMenuGoes(menu, open);
+  useGoes(menu, open);
   const held = useHeldCount(!!st.status && !st.reconnecting);
   // The pages that left the sidebar (工单 #63) are here, beside settings and the account (BotArk: at the foot) — but the
   // overview, at the sidebar's top (工单 #102). A machine only has settings and the account (null: a separator).
@@ -506,7 +506,7 @@ function RowMenu({ s, at, store, onClose, back }: { s: Session; at: { x: number;
   const { t } = useTranslation("common");
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<CSSProperties>({ left: -9999, top: at.y });
-  useMenuGoes(ref);
+  useGoes(ref);
   const archived = s.status === SessionStatus.ARCHIVED;
   const items: ({ id: string; label: string; run: (el: HTMLElement) => void; disabled?: boolean; danger?: boolean; sub?: boolean } | null)[] = [
     { id: "rename", label: t("sessionMenu.rename"), run: () => store.current.set({ renaming: s.sessionId }) },
@@ -697,8 +697,8 @@ export function ListViewMenu() {
   const btn = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const sub = useRef<HTMLDivElement>(null);
-  useMenuGoes(menu, open);
-  useMenuGoes(sub, open && pane?.id);
+  useGoes(menu, open);
+  useGoes(sub, open && pane?.id);
   const close = (back: boolean) => {
     setOpen(false);
     setPane(null);

@@ -430,6 +430,7 @@ html.blurred .nav-i.sel .ic{color:var(--l2)}
 .cbar{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);max-width:calc(100% - 48px);border-radius:var(--radius-pill);overflow:hidden;background:var(--surface-flyout);-webkit-backdrop-filter:var(--material);backdrop-filter:var(--material);box-shadow:var(--shadow-pop);z-index:4;font-size:var(--text-caption)}
 .cbar:not(.q)::before{content:"";position:absolute;left:0;top:0;width:50%;height:2px;background:linear-gradient(90deg,transparent,var(--color-fluent-blue),transparent);animation:wc-sweep 2.4s linear infinite;pointer-events:none}
 .cbar.q{width:min(620px,calc(100% - 48px));border-radius:var(--radius-dialog);overflow:hidden;box-shadow:inset 0 3px 0 var(--orange),var(--shadow-dialog);animation:cbarup var(--snappy-dur,var(--duration-slow)) var(--snappy,var(--ease-fluent))}
+@keyframes cbar-out{to{opacity:0;transform:translate(-50%,10px)}}
 @keyframes cbarup{from{opacity:0;transform:translate(-50%,10px) scale(.98)}}
 .cbar-row{display:flex;align-items:center;gap:10px;height:44px;padding:0 8px 0 16px;white-space:nowrap}
 .cbar.q .cbar-row{border-top:1px solid var(--sep);height:46px}
@@ -823,10 +824,11 @@ html.blurred .nav-i.sel .ic{color:var(--l2)}
 .dhero b{font-size:var(--fs-title2);font-weight:600;display:block}
 .dhero span{font-size:var(--text-caption);color:var(--l2);margin-top:2px}
 @keyframes pop3{from{opacity:0;transform:translateX(-50%) scale(.95)}}
-.sheet.leaving,.sheet-scrim.leaving,.pal.leaving,.scrim.leaving,.toast.leaving,.vmenu.leaving,.insp-pop.leaving{animation:fade-out .14s var(--ease-in) forwards;pointer-events:none}
+.sheet.leaving,.sheet-scrim.leaving,.pal.leaving,.scrim.leaving,.toast.leaving,.vmenu.leaving,.insp-pop.leaving,.cbar.leaving{animation:fade-out .14s var(--ease-in) forwards;pointer-events:none}
 .sheet.leaving{animation-name:sheet-out}
 .toast.leaving{animation-name:toast-out}
 .vmenu.leaving{animation-name:menu-out}
+.cbar.leaving{animation-name:cbar-out}
 .pal.leaving{animation-name:pal-out}
 @keyframes fade-out{to{opacity:0}}
 @keyframes sheet-out{to{opacity:0;transform:translate(-50%,-6px)}}

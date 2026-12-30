@@ -6,7 +6,7 @@ import { displayTitle } from "@aide/core";
 import { local } from "./api";
 import { cancellable, stageLine, stepped, whyNot, type Move } from "./continueView";
 import { menuKeys } from "./components";
-import { growFrom, useMenuGoes } from "./glide";
+import { growFrom, useGoes } from "./glide";
 import { Icon } from "./icons";
 import { machineName } from "./names";
 import { errorText, useStore, type Store } from "./store";
@@ -93,7 +93,7 @@ function PickerMenu({ s, at, onClose }: { s: Session; at: At; onClose: () => voi
   const st = useStore();
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<CSSProperties>({ left: -9999, top: at.y });
-  useMenuGoes(ref);
+  useGoes(ref);
   const [res, setRes] = useState<ListContinueTargetsResponse | { error: string }>();
   useEffect(() => {
     let gone = false;
