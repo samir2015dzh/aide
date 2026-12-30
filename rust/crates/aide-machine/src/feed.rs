@@ -169,15 +169,6 @@ pub(crate) fn project_changed(s: &Sessions, id: &str) {
     }
 }
 
-/// `deletedFor`: id is a deleted session p could read.
-fn deleted_for(s: &Sessions, p: &Principal, id: &str) -> bool {
-    if !matches!(s.st.session(id), Ok(None)) {
-        return false;
-    }
-    let Ok(deleted) = s.st.deleted_sessions() else { return false };
-    deleted.iter().any(|r| r.id == id && s.can_read(p, r))
-}
-
 /// `deletedSince`: the sessions p could read that were deleted at or
 /// after t.
 fn deleted_since(s: &Sessions, p: &Principal, t: SystemTime) -> Vec<String> {
@@ -284,7 +275,7 @@ impl Machine {
                     };
                     m.sessions.push(s);
                 }
-                Err(_) if deleted_for(&self.sessions, p, id) => m.deleted_session_ids.push(id.clone()),
+                Err(_) if self.sessions.deleted_for(p, id) => m.deleted_session_ids.push(id.clone()),
                 Err(_) => {}
             }
         }
