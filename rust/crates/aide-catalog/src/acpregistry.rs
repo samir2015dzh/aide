@@ -54,7 +54,9 @@ const INDEX_TIMEOUT: Duration = Duration::from_secs(20);
 const USER_AGENT: &str = "aide-acp-registry/1.0";
 
 /// The official Registry index, verbatim (indented), as of when it was last
-/// regenerated.
+/// regenerated: `curl -fsSL <DEFAULT_REGISTRY_URL> | python3 -m
+/// json.tool --indent 2 >
+/// data/acp-registry.json`, then this crate's tests.
 static EMBEDDED_SNAPSHOT: &[u8] = include_bytes!("../data/acp-registry.json");
 
 fn is_empty_str(s: &str) -> bool {
