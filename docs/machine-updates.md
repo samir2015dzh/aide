@@ -104,7 +104,7 @@ The owner's app (desktop, Android) updates Aide on a machine from its page: `Mac
 - **Never under a running session unless asked.** With sessions running or queued it answers `waiting` and installs once they have ended; its status (`MachineStatus.self_update.waiting`) says so on every device. Asked again with `now`, which the app asks the owner to confirm first, it updates at once and their turns end, as `aided update --yes` does.
 - **Only where something starts the new version.** The Aide app's own aided says the app updates it (`unsupported: app`); one not run as its service says to run `aided update` there (`unsupported: manual`). Automatic updates being off does not stop it: the owner asked. They are still turned on and off on the machine only (§9.3).
 - **Its status** carries what the app shows: whether it can be updated from a device, a newer release the last check found, the version a wait is for, and why the last update asked for failed.
-- **Tests:** `internal/update` (`TestRemoteUpdate*`), `internal/machine` (`TestUpdateMachine`), end to end `TestMachineUpdateFromDevice` (a machine on release 0.0.1 of the test's signed releases, run as a systemd unit would be: updated from the owner's app while a session runs, it waits, then restarts on 0.0.2, which the app reads back), and the desktop's `machineupdate` spec.
+- **Tests:** `rust/crates/aide-update` (`remote_update*`), `rust/crates/aide-machine/src/selfupdate.rs` (`update_machine`), end to end `TestMachineUpdateFromDevice` (a machine on release 0.0.1 of the test's signed releases, run as a systemd unit would be: updated from the owner's app while a session runs, it waits, then restarts on 0.0.2, which the app reads back), and the desktop's `machineupdate` spec.
 
 ## 6. Security
 
@@ -114,7 +114,7 @@ The owner's app (desktop, Android) updates Aide on a machine from its page: `Mac
 
 ## 7. Tests
 
-- **Unit** (`internal/update`): signature, version and hash checks, refusing a lower version and an app bundle, the rename and `.previous`, the schedule and the guard with a fake clock, going back from an update that does not connect (at start and while running) and skipping its version.
+- **Unit** (`rust/crates/aide-update`): signature, version and hash checks, refusing a lower version and an app bundle, the rename and `.previous`, the schedule and the guard with a fake clock, going back from an update that does not connect (at start and while running) and skipping its version.
 - **TestWindowsUpdate** (end to end, on `windows-latest`): `install.ps1` installs A from the test's releases and logs in; B published, the machine updates itself and its supervisor starts B; with automatic updates off, `aided update --yes` installs C.
 - **TestLinuxUpdate** (`AIDE_DOCKER=1`, end to end): a systemd Ubuntu container logged in as root, a relay on the Mac, and three signed releases A < B < C served by the test over HTTP (test builds name its address and a test key).
   1. The install command installs A and logs the machine in.

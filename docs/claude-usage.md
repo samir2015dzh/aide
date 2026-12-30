@@ -108,7 +108,7 @@ answers a `/usage` command itself — no model turn, nothing spent — from its
 sign-in's quota summary, which the server reads with its own sign-in: Aide
 sends nothing to Google and reads none of its credentials. /usage needs a
 session, so a check on purpose, signed in, starts the server once more in
-an empty folder (internal/provider/acp/agyusage.go):
+an empty folder (`rust/crates/aide-provider/src/acp/agyusage.rs`):
 
 - `session/new`; its `_meta.antigravity.tier.name` ("Google AI Pro") is the
   plan.
@@ -153,7 +153,7 @@ it anywhere of its own:
 
 The desktop data root is found by mechanism, not by the paths seen on one
 computer: the same discovery as the Code-session listing and the login-state
-probe (`internal/provider/claude`), which covers the MSIX (Microsoft Store)
+probe (`rust/crates/aide-provider/src/claude`), which covers the MSIX (Microsoft Store)
 and ordinary installs and multiple data roots.
 
 ### Opening the desktop token cache

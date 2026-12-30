@@ -193,8 +193,8 @@ unchanged: it signs nothing, so it erases nothing on a device.
 - `aided device erase-everything` is Erase Everything on a trusted
   device without an app (a Linux trusted device): the same list of what it
   erases and what stays, the account's email (or the server's address)
-  typed, the order signed with the device's passphrase (`internal/preview`
-  shows its card), each one ticked as it reports, then this computer.
+  typed, the order signed with the device's passphrase (its card
+  shown), each one ticked as it reports, then this computer.
 - What the operating system keeps is not Aide's to erase. For a first
   run as people meet it: on a Mac, notifications in System Settings ›
   Notifications and the login item in System Settings › General › Login
@@ -230,7 +230,7 @@ unchanged: it signs nothing, so it erases nothing on a device.
    e2e `TestEraseEverything`: a second trusted device, a machine-only Mac,
    an online and an offline machine and an agent; a dirty worktree kept, a
    clean one erased; the relay claimed again. Forged orders and acks:
-   `pkg/identity` tests.
+   `rust/crates/aide-identity`'s tests.
 2. Done: the Mac app and the iPhone: the sheet (`EraseStatus` without an
    erase id lists what it reaches, a device's own machine as the device),
    its progress, and the first run's line (`Erased.by` names the device
@@ -240,7 +240,7 @@ unchanged: it signs nothing, so it erases nothing on a device.
    start again with the next sign-in. If the app never asks `FinishErase`
    (its window closed), the device erases itself two minutes after the
    order. e2e: the desktop's onboarding spec, `TestIPhoneFirstRun`.
-3. Done: the center (aide-cloud `center/erase.go`): the order kept 10
+3. Done: the center (aide-cloud): the order kept 10
    minutes in Postgres, the owner forgotten (shared with start over, which
    now drops doorbells and inboxes too), every browser signed out, the mail,
    the account's email for the apps. Cloud e2e `TestEraseEverything`;

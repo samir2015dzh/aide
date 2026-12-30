@@ -1,5 +1,9 @@
 # Reliability and failure classification plan (2026-10-16, implemented)
 
+> Paths under `internal/`, `pkg/`, `cmd/` and `e2e/`, and `.go` files, are
+> those of the Go code, which [`rust/`](../rust/README.md) replaced in
+> v0.2.42; it is in git history, before its deletion.
+
 This plan fills in three pieces of Aide infrastructure: **failure classification**, **sessions that can continue after a failure**, and **stall detection**, plus robustness fixes for processes and pipes.
 
 Every "current state" in this document has been checked against the current code, and verified against the schemas of the real Claude Code 2.1.292 and Codex app-server on this machine.

@@ -12,6 +12,13 @@
 > runs" row of §15 describes Her before. The rest (the machine, the app,
 > packaging, updates, Her's seams) holds.
 
+> Paths under `internal/`, `pkg/`, `cmd/` and `e2e/`, and `.go` files, are
+> those of the Go code, which [`rust/`](../rust/README.md) replaced in
+> v0.2.42; it is in git history, before its deletion. The seams of §4 are
+> now in `rust/crates`: `aide-base` (`paths`, `flock`), `aide-local` (the
+> endpoints), `aide-provider` (`proc`, `tree`), `aide-proc` (`shellenv`)
+> and `aide-sys` (`service`).
+
 Status: accepted 2026-10-30, with the owner's decisions in §12; phases W0 to W3 are built, and §14 lists what is checked on a real PC next and what is left. Her on a PC is §15 (2026-11-17). It replaces [desktop-app.md](desktop-app.md) §9 for Windows. Windows goes into [technical-design.md](technical-design.md) §6.1 and [aided.md](aided.md) as it is built.
 
 ## 1. Goal

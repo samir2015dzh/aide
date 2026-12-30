@@ -54,7 +54,7 @@ sessions stay. Before #275 the machine kept only the last run
 
 ## 2. When it runs
 
-aided's scheduler (`internal/machine/automations.go`) wakes at each minute
+aided's scheduler (`rust/crates/aide-machine/src/automations.rs`) wakes at each minute
 and when an automation changes. For each automation turned on:
 
 - **Its next run** is the first time after now that its schedule names on

@@ -1,8 +1,8 @@
 # Contacts (personas)
 
 > Status: 2026-11-20, borrowed item 19 ("bot as a contact", from Codync and
-> Grok Bot's roster). Code: `pkg/relay/personas.go` (kept),
-> `internal/owner/personas.go` (talking), the desktop's
+> Grok Bot's roster). Code: `rust/crates/aide-relay/src/personas.rs` (kept),
+> `rust/crates/aide-owner/src/personas.rs` (talking), the desktop's
 > `sheets/Contacts.tsx`, Android's `ui/Contacts.kt`.
 
 A **contact** is a long-lived name the owner hands work to, on top of

@@ -6,6 +6,10 @@
 > page says of pairing requests (their lists, polls, fields and tests)
 > describes the feed before; the rest holds.
 
+> Paths under `internal/`, `pkg/`, `cmd/` and `e2e/`, and `.go` files, are
+> those of the Go code, which [`rust/`](../rust/README.md) replaced in
+> v0.2.42; it is in git history, before its deletion.
+
 Status: accepted, 2026-10-25 (decisions in §10). Built 2026-10-26, steps 1
 to 5 (§7); what the building changed is in §11. The hosted center gets
 `WatchOwner` with its own release (§10, 5); until then aided polls it
@@ -37,7 +41,7 @@ Three causes, one root:
    `ListDevices`, `ListProjects`, `GetUsage` and `findMachine` each call the
    relay's `ListMachines` before doing anything, so a list whose data is all
    on this Mac still waits one relay round trip
-   ([owner.go](../internal/owner/owner.go), `machines`, `onlineMachines`).
+   ([machines.rs](../rust/crates/aide-owner/src/machines.rs), `machines`, `onlineMachines`).
 2. **Every screen polls on its own timer.** Relay calls per minute today
    (N: other machines online):
 
@@ -86,7 +90,7 @@ details on demand: events by seq (BASIC view), full items by seq, older pages by
 Four rules:
 
 1. **One replica per device, in aided.** Electron main, every window and
-   the iPhone's in-process owner ([internal/mobile](../internal/mobile/mobile.go))
+   the iPhone's in-process owner ([mobile.rs](../rust/crates/aide-owner/src/mobile.rs))
    read the same replica. Every `List*` answers from it and never waits on
    the relay. Writes go to their source as today; the change comes back
    through the feed. Data flows one way, so there is nothing to invalidate.
@@ -173,7 +177,7 @@ message ToolOutputChunk {
 ```
 
 UNSPECIFIED means FULL, so the CLI (`aide session list` shows `result`
-and the excerpt, [session.go](../internal/cli/session.go)) and MCP see no
+and the excerpt, [cmd_session.rs](../rust/crates/aide-cli/src/cmd_session.rs)) and MCP see no
 change.
 
 `ListEvents` already pages by seq in both directions, which gives
@@ -201,7 +205,7 @@ message OwnerUpdate {
 ```
 
 - **Where it lives.** It is built the way `MachineControlService.WatchUpdates`
-  is ([services.go](../pkg/relay/services.go)): per-tenant watchers, fed
+  is ([services.rs](../rust/crates/aide-relay/src/services.rs)): per-tenant watchers, fed
   where presence and pairing already change (admission, disconnect,
   `ReportStatus`, `PutPairing`/`ClaimPairing`, `CompletePairing`,
   `PublishGrant`, `Revoke`, `PublishRootChain`).
@@ -272,7 +276,7 @@ message WatchResponse {
   second, in process, and sent when it changed. The counter is used, not
   `updated_at`, because the machine's clock can go back.
 - **Pacing.** Changes are batched at 100 ms, the dirty set and tick that
-  `Sessions.Watch` uses today ([sessionlist.go](../internal/machine/sessionlist.go)).
+  `Sessions.Watch` uses today ([sessionlist.rs](../rust/crates/aide-machine/src/sessionlist.rs)).
   Status changes ride the same tick. Agent scans still happen only on
   demand (`CheckAgents`); when one ends, the new status is pushed.
 - **Work counts are pulled, not pushed.** Each message carries the
@@ -365,7 +369,7 @@ message ListSessionEventsResponse {
 ### 3.5 Whole tool outputs (machine)
 
 Today every provider keeps only the first 16 KiB of a tool's output when it
-records it (`provider.Truncate(…, 16<<10)` in [claude.go](../internal/provider/claude/claude.go),
+records it (`provider.Truncate(…, 16<<10)` in claude.go,
 codex.go and acp.go); the rest is gone. That bound kept events small
 because every list and stream carried them whole. With previews in feeds
 and streams it can go:
@@ -416,7 +420,7 @@ rest: well under a megabyte.
 Only the owner's screens call LocalService: Electron main and the windows
 on the Mac, the app itself on the iPhone (and tests). The `aide` CLI is
 not one of them: it is an agent, and reaches machines over the relay with
-its grant ([state.go](../internal/cli/state.go)), never through the replica.
+its grant ([app.rs](../rust/crates/aide-cli/src/app.rs)), never through the replica.
 
 Sources run while anything needs them: a `Watch` subscriber, or a `List*`
 call in the last 60 s. The first `List*` with nothing running starts them
@@ -441,7 +445,7 @@ today. The last subscriber leaving stops them 60 s later, not at once.
   ([sessions.ts](../packages/core/src/sessions.ts)).
 - **Machine reset.** On a reset from (B), that machine's sessions are
   replaced. A reset after a refused resume also carries the ids that
-  `deleted_sessions` (kept for good, [store.go](../internal/machine/store.go))
+  `deleted_sessions` (kept for good, [store.rs](../rust/crates/aide-machine/src/store.rs))
   recorded since the request's `held_at`. So a deletion made while
   disconnected is never missed, without a fixed window, and both times are
   the machine's own clock. A fresh start holds nothing, so it needs none.
@@ -519,7 +523,7 @@ agent with FULL views, as today (§3.1).
   or a message, never from inside a run of tools, so a call is not split from
   its result. Over 300 ms RTT and 1 Mbit/s, 3,642 events took 5.2 s and
   588 KB whole, 0.7 s and 16 KB by the last segment
-  ([longsession308_test.go](../e2e/longsession308_test.go)).
+  ([longsession308.rs](../rust/crates/aide-e2e/src/cases/longsession308.rs)).
 - **Sessions of an unreachable machine** stay in the lists, marked as on a
   machine that cannot be reached. A turn in progress or a question shows as
   "state unknown" with no clock running; they count neither as in progress
@@ -538,7 +542,7 @@ screens are not touched again.
 
 | Step | Change | What it buys | Needs |
 |---|---|---|---|
-| 1 | The replica in aided, fed by today's calls (the fallback adapters of §5); `sessionWatch` becomes the machine sources; every `List*` from the replica; `GetStatus` stops dialing. **Built 2026-10-26** ([replica.go](../internal/owner/replica.go)): every list p50 60–160 µs with the relay 300 ms away, 54 relay control calls a minute with three windows polling ([replica_test.go](../e2e/replica_test.go)); `GetUsage` is still asked of the machines, its cache (§4.4) comes with step 2 | Local reads in ms; relay polls once per device (≈ 54 / min) whatever the screens | aided only |
+| 1 | The replica in aided, fed by today's calls (the fallback adapters of §5); `sessionWatch` becomes the machine sources; every `List*` from the replica; `GetStatus` stops dialing. **Built 2026-10-26** ([replica.rs](../rust/crates/aide-owner/src/replica.rs)): every list p50 60–160 µs with the relay 300 ms away, 54 relay control calls a minute with three windows polling ([its test](../rust/crates/aide-e2e/src/cases/replica.rs)); `GetUsage` is still asked of the machines, its cache (§4.4) comes with step 2 | Local reads in ms; relay polls once per device (≈ 54 / min) whatever the screens | aided only |
 | 2 | `LocalService.Watch`; Mac renderer, Mac main and iPhone follow it | No polls from any screen | step 1 |
 | 3 | Views (§3.1), whole tool outputs (§3.5), `ReadToolOutput`, `ListSessionEvents`, previews in the conversation, the conversation cache; the owner cuts payloads itself for machines that ignore views | List and conversation bytes down (≈ 220 B a session; the 421 KB session ≈ 100 KB); an opened tool output is whole up to 1 MiB | step 2; full gains on the tunnel once machines update |
 | 4 | `OwnerControlService.WatchOwner` | Relay control calls ≈ 0 while nothing changes | step 1; a center release (bump the submodule in aide-cloud, redeploy) |
@@ -551,7 +555,7 @@ Steps 3, 4 and 5 are independent of each other. All five were built on
 
 | Criterion | Target | Measured by |
 |---|---|---|
-| A list call (any `List*`, first page) | p50 ≤ 5 ms with the relay 300 ms away | Go e2e behind `delayProxy` ([latency_test.go](../e2e/latency_test.go)) |
+| A list call (any `List*`, first page) | p50 ≤ 5 ms with the relay 300 ms away | Go e2e behind `delayProxy` ([latency.rs](../rust/crates/aide-e2e/src/cases/latency.rs)) |
 | Relay control calls, owner idle | step 1: ≤ 60 / min per device, the same with 1 or 3 windows; step 4: 0 besides the stream | a new relay counter `aide_relay_owner_rpcs_total{method}` (a process metric, nothing per owner stored); Go e2e |
 | Calls from screens to aided, idle | 0 after step 2 | the gateway counts forwarded calls ([gateway.ts](../apps/desktop/src/main/gateway.ts)); desktop e2e |
 | One more window | +0 relay calls | the same counter |

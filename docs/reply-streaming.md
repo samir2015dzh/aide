@@ -1,5 +1,9 @@
 # Aide reply streaming: show an agent's reply as it is written
 
+> Paths under `internal/`, `pkg/`, `cmd/` and `e2e/`, and `.go` files, are
+> those of the Go code, which [`rust/`](../rust/README.md) replaced in
+> v0.2.42; it is in git history, before its deletion.
+
 Status: built, 2026-10-25 (Mac app, iPhone app, aided, all three providers).
 
 The owner watches a coding agent answer. Today the reply shows up all at
@@ -18,16 +22,16 @@ agent CLI ──chunks──► provider adapter ──whole message──► Se
 
 | Provider | What the agent sends | What we do with it |
 |---|---|---|
-| ACP ([acp.go](../internal/provider/acp/acp.go)) | `agent_message_chunk` as it writes | Buffered in `s.msg`; `flush()` emits one `EventAgentMessage` at the next tool call or at the end of the turn |
-| Claude Code ([claude.go](../internal/provider/claude/claude.go)) | Whole `assistant` messages (stream-json without `--include-partial-messages`) | One `EventAgentMessage` per text block |
-| Codex ([codex.go](../internal/provider/codex/codex.go)) | `item/agentMessage/delta`, then `item/completed` | Deltas skipped unparsed (`skipNotifications`, they only mark progress); one `EventAgentMessage` on completion |
+| ACP ([acp](../rust/crates/aide-provider/src/acp/session.rs)) | `agent_message_chunk` as it writes | Buffered in `s.msg`; `flush()` emits one `EventAgentMessage` at the next tool call or at the end of the turn |
+| Claude Code ([claude](../rust/crates/aide-provider/src/claude/session.rs)) | Whole `assistant` messages (stream-json without `--include-partial-messages`) | One `EventAgentMessage` per text block |
+| Codex ([codex](../rust/crates/aide-provider/src/codex/session.rs)) | `item/agentMessage/delta`, then `item/completed` | Deltas skipped unparsed (`skipNotifications`, they only mark progress); one `EventAgentMessage` on completion |
 
-[`Sessions.emit`](../internal/machine/sessions.go) gives every event a seq
+[`Sessions.emit`](../rust/crates/aide-machine/src/sessions/emit.rs) gives every event a seq
 and queues it for the writer. Subscribers get it once it is committed, in
 seq order. The Mac app ([events.ts](../apps/desktop/src/renderer/src/session/events.ts))
 and the iPhone app ([Service.swift](../apps/ios/Aide/App/Service.swift))
 both read `LocalService.StreamSessionEvents` with `follow`, and resume by
-`after_seq`. For the owner's own Mac, [`Owner.StreamSessionEvents`](../internal/owner/owner.go)
+`after_seq`. For the owner's own Mac, [`Owner.StreamSessionEvents`](../rust/crates/aide-owner/src/sessions.rs)
 reads the machine in process. For a remote machine it calls
 `SessionService.StreamEvents` through the relay tunnel, whose TLS runs end
 to end: the relay copies bytes it cannot read.
@@ -179,7 +183,7 @@ lines, not yet against a live Claude Code.
 ## 7. iPhone app
 
 It reads the same `StreamSessionEvents` in process
-([internal/mobile](../internal/mobile/mobile.go)), so it only has to set
+([mobile.rs](../rust/crates/aide-owner/src/mobile.rs)), so it only has to set
 `partial`, keep the draft as the Mac does, and show it as the last agent
 message. It renders agent text inline-only (`AttributedString(markdown:)`),
 so unfinished Markdown is a smaller problem there: no tables or fences. No
@@ -204,16 +208,16 @@ held-back blocks on the phone for now.
 
 ## 9. Tests
 
-- **Go, provider level** (`TestDraftsAddUpToMessage` in each adapter). The
+- **Provider level** (`drafts_add_up_to_message` in each adapter). The
   drafts add up to the final message: ACP with the fake agent; Claude Code
   and Codex with recorded lines (a subagent's deltas left out).
-- **Go, daemon** ([draft_test.go](../internal/machine/draft_test.go)). A
+- **Daemon** (the draft tests of [tests_m16.rs](../rust/crates/aide-machine/src/sessions/tests_m16.rs)). A
   stream with `partial` gets paced drafts, whole first, then additions; one
   without gets none; nothing is stored. One that joins mid-reply gets the
   draft whole. An interrupted turn, and a reply cut off by a tool call,
   store the draft as shown. After a stored event mid-reply the draft comes
   whole again.
-- **Go e2e, remote** (`TestUserJourney`). The owner's app reads a session on
+- **e2e, remote** (`TestUserJourney`). The owner's app reads a session on
   `vps-1` through the relay and sees the drafts add up to the message.
 - **Desktop e2e** (`session.spec.ts`). A session `stream`s a reply with a
   heading, long bold text, a table and a code fence. While the session

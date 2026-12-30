@@ -208,7 +208,7 @@ in to an owner another profile already has is refused: switch to it.
 | A server without HTTPS (plain HTTP, the relay warns) | The password crosses the network readable |
 | Guessing online | 20 login calls a minute per address; 5 wrong passwords in a row lock the account for a minute, doubling up to an hour (a stranger can lock the owner out that long) |
 | A device that logged in, stolen | Sign it out from another device, or change the password |
-| Something on the path without the server's key (the network, a relay that lost its key) | Can't log in without the password, can't forge credentials, can't read tunnels (e2e/evilrelay_test.go) |
+| Something on the path without the server's key (the network, a relay that lost its key) | Can't log in without the password, can't forge credentials, can't read tunnels (`TestEvilRelay`) |
 
 There is no other approval left to stop any of these: no device confirms a
 new machine, agent or device, and no agent action waits for the owner
@@ -221,11 +221,11 @@ new machine, agent or device, and no agent action waits for the owner
 | `proto/aide/relay/v1` | `SetUp`, `LogIn` (public); `Sign`, `GetLogin`, `SetLogin`, `ListDevices`, `RemoveDevice` (owner); `Joiner`, `JoinKind`, `Account`, `OldPasswordLogin` |
 | `proto/aide/identity/v1` | `RevocationList.revoked_device_keys`, `EraseOrder.by` |
 | `proto/aide/local/v1` | `Setup`, `LogIn`, `GetLogin`, `SetLogin` |
-| `pkg/relay/account.go` | The account, the server's key, logging in, signing for the owner, devices, the conversion, `SetPassword` |
-| `internal/machine/login.go` | `Machine.LogIn`, `LogInTo`, `CheckLogIn` |
-| `internal/owner/login.go` | A device logging in or setting up; `signRoot` through the server |
-| `internal/cli/login.go` | `aide auth login` |
-| `cmd/aided` | `aided login` |
-| `cmd/aide-relay` | `setup-code`, `password` |
-| `pkg/mcpgw` | The consent page logs in (`relay.IssueGrant`) |
-| Tests | `pkg/relay/account_test.go` (`TestAccountLogIn`, `TestAccountSignsAndSignsOut`, `TestAccountFromAnOldPasswordLogin`); e2e `TestUserJourney`, `TestMachineOnlyMac`, `TestAccountsOnOneDevice`, `TestMCPGateway`, `TestMCPStrangers`, `TestEraseEverything`, `TestAndroidCore`, `TestEvilRelay` |
+| `rust/crates/aide-relay/src/account.rs` | The account, the server's key, logging in, signing for the owner, devices, the conversion, `set_password` |
+| `rust/crates/aide-machine/src/login.rs` | `Machine::log_in`; what every login shares, `log_in_to` and `check_log_in`, is in `rust/crates/aide-cli/src/public.rs` |
+| `rust/crates/aide-owner/src/login.rs` | A device logging in or setting up; `sign_root` through the server |
+| `rust/crates/aide-cli/src/cmd_login.rs` | `aide auth login` |
+| `rust/crates/aide-daemon` | `aided login` |
+| `rust/crates/aide-relay/src/main.rs` | `setup-code`, `password` |
+| `rust/crates/aide-mcpgw` | The consent page logs in (`Relay::issue_grant`) |
+| Tests | `rust/crates/aide-relay/tests/account.rs` (`sets_up_and_logs_in`, `too_many_logins`, `old_password_login_converts`); e2e `TestUserJourney`, `TestMachineOnlyMac`, `TestAccountsOnOneDevice`, `TestMCPGateway`, `TestMCPStrangers`, `TestEraseEverything`, `TestAndroidCore`, `TestEvilRelay` |

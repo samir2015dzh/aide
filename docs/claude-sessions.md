@@ -16,7 +16,7 @@ grade A; the owner's ruling on what is shown, 2026-11-20).
   `lastActivityAt` (Unix ms), `isArchived`, `model`,
   `postTurnSummary.status_category`. The index folders
   (`claude-code-sessions`) are found as the app's own Claude Code is found
-  (`internal/provider/claude`: `desktopIndexes`): on macOS under
+  (`desktop_indexes` in `rust/crates/aide-provider/src/claude/desktop.rs`): on macOS under
   `~/Library/Application Support/Claude` (and `Claude-3p`); on Windows in
   any folder whose name begins with Claude in `%APPDATA%`, `%LOCALAPPDATA%`
   and an MSIX package's `LocalCache\{Roaming,Local}`, at most two folders
@@ -89,7 +89,7 @@ its own, and nothing of Aide's stands in for it. The app lists only those
 it has a record of, so:
 
 - As a session starts, Aide writes its record in the app's index
-  (`internal/provider/claude/desktop.go`). The app reads its index only as
+  (`rust/crates/aide-provider/src/claude/desktop.rs`). The app reads its index only as
   it starts, and its Microsoft Store (MSIX) build — the one on the owner's
   PC — is said to pass over records written from outside, so this alone is
   not counted on.

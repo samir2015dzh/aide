@@ -49,8 +49,8 @@ When a session of such a project starts (or resumes), aided adds a fixed
 section to the coding agent's system prompt: Claude Code's
 `--append-system-prompt`, Codex's `developer_instructions`. ACP agents have
 no system prompt to add to; their sessions get the tools (§3) with their
-descriptions only. The text is `workspacePromptTemplate` in
-[internal/machine/workspacereq.go](../internal/machine/workspacereq.go):
+descriptions only. The text is `WORKSPACE_PROMPT_TEMPLATE` in
+[workspacereq.rs](../rust/crates/aide-machine/src/workspacereq.rs):
 that it is in a managed workspace, its root and id, where the rules, the
 tools' ledger and (without a channel) the requests file are, who the
 coordinator is, how to ask (the four kinds and their fields), the statuses,
@@ -178,10 +178,10 @@ there.
 
 ## 6. Tests
 
-- `internal/machine` `TestFindWorkspace`, `TestWorkspacePrompt`,
-  `TestWorkspaceTemplateNamesNoMachine`, `TestCheckWorkspaceRequest`,
-  `TestWorkspaceReply`; `internal/provider/claude` `TestInstructionsArgs`;
-  `packages/core` and the Android app's transcript tests.
+- `rust/crates/aide-machine/src/workspacereq/tests.rs`: finding the
+  workspace, the prompt, that its template names no machine, checking a
+  request, who may reply; `rust/crates/aide-provider/src/claude/tests.rs`
+  `instructions_args`; `packages/core` and the Android app's transcript tests.
 - e2e `TestWorkspaceRequests`: a project outside any workspace (nothing
   added), a workspace without a channel (the requests file), and two
   made-up layouts, one at the top of a drive other than the system's

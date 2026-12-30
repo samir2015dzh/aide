@@ -319,10 +319,10 @@ The console's link page calls the same functions in process.
 
 | Where | Change |
 |---|---|
-| Post office (`pkg/relay`) | Fetch can peek; `Take` marks the messages a caller was shown. The envelope's name for woken addresses; counting and ringing by it. Contacts carry each agent's woken names. |
-| MCP gateway (`pkg/mcpgw`) | Doorbells per address, for any agent (in place of the webhook columns of `mcp_inboxes`, never deployed, so no migration); `message_wake` in place of `message_notify`; `aide_status` per name; the owner's calls; the check. |
-| CLI (`internal/cli`) | `--as` and `AIDE_AS` on every command, in place of `--from-session` and `AIDE_CONVERSATION`; `message list --as`; peek and take; `message wake`; `@name`; the envelope's name when writing to a woken address; `as` in every JSON result. |
-| aided (`internal/machine`) | The asker is the agent and its name; news to a woken address carries the name on its envelope. |
+| Post office (`rust/crates/aide-relay`) | Fetch can peek; `Take` marks the messages a caller was shown. The envelope's name for woken addresses; counting and ringing by it. Contacts carry each agent's woken names. |
+| MCP gateway (`rust/crates/aide-mcpgw`) | Doorbells per address, for any agent (in place of the webhook columns of `mcp_inboxes`, never deployed, so no migration); `message_wake` in place of `message_notify`; `aide_status` per name; the owner's calls; the check. |
+| CLI (`rust/crates/aide-cli`) | `--as` and `AIDE_AS` on every command, in place of `--from-session` and `AIDE_CONVERSATION`; `message list --as`; peek and take; `message wake`; `@name`; the envelope's name when writing to a woken address; `as` in every JSON result. |
+| aided (`rust/crates/aide-machine`) | The asker is the agent and its name; news to a woken address carries the name on its envelope. |
 | Hooks (`message hook`) | Write `AIDE_AS`. |
 | Mac app | An agent's doorbells on its Access page, and the wake setup. |
 | Console (aide-cloud) | The wake link's page. |

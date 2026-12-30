@@ -12,7 +12,7 @@ grants, Her's data and each machine's sessions keep working. What they
 depend on is read under the old name where it was stored, signed or
 registered under it. The old name is in three places only:
 
-- `internal/legacy/legacy.go`: for the Go programs (aided, aide, aide-relay,
+- `rust/crates/aide-base/src/legacy.rs`: for the programs (aided, aide, aide-relay,
   the phone's core), each value with why it stays;
 - `apps/desktop/src/main/legacy.ts`: for the desktop app;
 - `scripts/release.sh` (`LEGACY=`): the release's copies of the programs
@@ -22,10 +22,10 @@ registered under it. The old name is in three places only:
 
 | What | How an installation from before keeps working |
 |---|---|
-| Everything signed (root certs, machine and device certs, grants, cards, revocations, erase orders, admin commands, inbox messages) | A message is signed under its type's full name, which keeps the proto packages' old name (`legacy.SignedType`): what was signed before verifies, and what is signed now verifies on either side |
-| Sealed and hashed data (notices, inbox messages, the audit log, the MCP gateway's keys and secrets, the old password login, custom agents' secrets on Windows) | Their labels keep their bytes (`legacy.*`) |
+| Everything signed (root certs, machine and device certs, grants, cards, revocations, erase orders, admin commands, inbox messages) | A message is signed under its type's full name, which keeps the proto packages' old name (`legacy::signed_type`): what was signed before verifies, and what is signed now verifies on either side |
+| Sealed and hashed data (notices, inbox messages, the audit log, the MCP gateway's keys and secrets, the old password login, custom agents' secrets on Windows) | Their labels keep their bytes (`legacy::*`) |
 | The programs, which services, logon tasks and agents' hooks run by path | Releases carry the programs under both names (the same files): an updater from before downloads the old names. The updater now writes `aided`, `aidedw`, `aide` and keeps an old-named program that is there as a link to the new one (a copy on Windows) |
-| The data directory and the CLI's home | The old one is used where it is while it holds an identity (the owner's device, the machine, the CLI's key) and the new one holds none, or while no new one exists: worktrees, sessions and services point into it by absolute path (`paths.kept`, `legacy.ts kept`). A new directory that only something else made (the service's task definition, the CLI's home inside it) does not count. The machine's database is renamed to its new name at its first start |
+| The data directory and the CLI's home | The old one is used where it is while it holds an identity (the owner's device, the machine, the CLI's key) and the new one holds none, or while no new one exists: worktrees, sessions and services point into it by absolute path (`paths::kept`, `legacy.ts kept`). A new directory that only something else made (the service's task definition, the CLI's home inside it) does not count. The machine's database is renamed to its new name at its first start |
 | The background service (systemd unit, LaunchAgent, logon task) | One installed before keeps its name: installing the service again updates that one, now running `aided`, rather than adding a second; status, restart and uninstall find it |
 | Environment variables | `AIDE_X`, or the old prefix's when that is unset (`brandenv`) |
 | Sessions' git branches | A session started before goes on on its branch while only that one exists (`aide/<session>` otherwise) |

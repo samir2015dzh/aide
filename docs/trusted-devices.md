@@ -12,6 +12,10 @@
 > which devices set up then still carry (their root keys stay listed until
 > they are signed out, accounts.md §4–5); profiles (§4.8) are unchanged.
 
+> Paths under `internal/`, `pkg/`, `cmd/` and `e2e/`, and `.go` files, are
+> those of the Go code, which [`rust/`](../rust/README.md) replaced in
+> v0.2.42; it is in git history, before its deletion.
+
 In one sentence: **every device with the Aide app is an equal trusted
 device of its owner**: any of them can approve, each is usually a machine as
 well, a new one joins with the approval of one it already has, a lost one is
