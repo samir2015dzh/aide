@@ -1,0 +1,320 @@
+{"case":{"fn":"exiterr","ws":0},"is":{"code":null,"err":"","exitStatus":0,"exited":true,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":256},"is":{"code":1,"err":"exit status 1","exitStatus":1,"exited":true,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":512},"is":{"code":2,"err":"exit status 2","exitStatus":2,"exited":true,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":768},"is":{"code":3,"err":"exit status 3","exitStatus":3,"exited":true,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":32256},"is":{"code":126,"err":"exit status 126","exitStatus":126,"exited":true,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":32512},"is":{"code":127,"err":"exit status 127","exitStatus":127,"exited":true,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":32768},"is":{"code":128,"err":"exit status 128","exitStatus":128,"exited":true,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":65280},"is":{"code":255,"err":"exit status 255","exitStatus":255,"exited":true,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":1},"is":{"code":null,"err":"signal: hangup","exitStatus":-1,"exited":false,"signal":1,"signaled":true}}
+{"case":{"fn":"exiterr","ws":129},"is":{"code":null,"err":"signal: hangup","exitStatus":-1,"exited":false,"signal":1,"signaled":true}}
+{"case":{"fn":"exiterr","ws":383},"is":{"code":-1,"err":"exit status -1","exitStatus":-1,"exited":false,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":2},"is":{"code":null,"err":"signal: interrupt","exitStatus":-1,"exited":false,"signal":2,"signaled":true}}
+{"case":{"fn":"exiterr","ws":130},"is":{"code":null,"err":"signal: interrupt","exitStatus":-1,"exited":false,"signal":2,"signaled":true}}
+{"case":{"fn":"exiterr","ws":639},"is":{"code":-1,"err":"exit status -1","exitStatus":-1,"exited":false,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":3},"is":{"code":null,"err":"signal: quit","exitStatus":-1,"exited":false,"signal":3,"signaled":true}}
+{"case":{"fn":"exiterr","ws":131},"is":{"code":null,"err":"signal: quit","exitStatus":-1,"exited":false,"signal":3,"signaled":true}}
+{"case":{"fn":"exiterr","ws":895},"is":{"code":-1,"err":"exit status -1","exitStatus":-1,"exited":false,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":4},"is":{"code":null,"err":"signal: illegal instruction","exitStatus":-1,"exited":false,"signal":4,"signaled":true}}
+{"case":{"fn":"exiterr","ws":132},"is":{"code":null,"err":"signal: illegal instruction","exitStatus":-1,"exited":false,"signal":4,"signaled":true}}
+{"case":{"fn":"exiterr","ws":1151},"is":{"code":-1,"err":"exit status -1","exitStatus":-1,"exited":false,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":5},"is":{"code":null,"err":"signal: trace/breakpoint trap","exitStatus":-1,"exited":false,"signal":5,"signaled":true}}
+{"case":{"fn":"exiterr","ws":133},"is":{"code":null,"err":"signal: trace/breakpoint trap","exitStatus":-1,"exited":false,"signal":5,"signaled":true}}
+{"case":{"fn":"exiterr","ws":1407},"is":{"code":-1,"err":"exit status -1","exitStatus":-1,"exited":false,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":6},"is":{"code":null,"err":"signal: aborted","exitStatus":-1,"exited":false,"signal":6,"signaled":true}}
+{"case":{"fn":"exiterr","ws":134},"is":{"code":null,"err":"signal: aborted","exitStatus":-1,"exited":false,"signal":6,"signaled":true}}
+{"case":{"fn":"exiterr","ws":1663},"is":{"code":-1,"err":"exit status -1","exitStatus":-1,"exited":false,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":7},"is":{"code":null,"err":"signal: bus error","exitStatus":-1,"exited":false,"signal":7,"signaled":true}}
+{"case":{"fn":"exiterr","ws":135},"is":{"code":null,"err":"signal: bus error","exitStatus":-1,"exited":false,"signal":7,"signaled":true}}
+{"case":{"fn":"exiterr","ws":1919},"is":{"code":-1,"err":"exit status -1","exitStatus":-1,"exited":false,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":8},"is":{"code":null,"err":"signal: floating point exception","exitStatus":-1,"exited":false,"signal":8,"signaled":true}}
+{"case":{"fn":"exiterr","ws":136},"is":{"code":null,"err":"signal: floating point exception","exitStatus":-1,"exited":false,"signal":8,"signaled":true}}
+{"case":{"fn":"exiterr","ws":2175},"is":{"code":-1,"err":"exit status -1","exitStatus":-1,"exited":false,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":9},"is":{"code":null,"err":"signal: killed","exitStatus":-1,"exited":false,"signal":9,"signaled":true}}
+{"case":{"fn":"exiterr","ws":137},"is":{"code":null,"err":"signal: killed","exitStatus":-1,"exited":false,"signal":9,"signaled":true}}
+{"case":{"fn":"exiterr","ws":2431},"is":{"code":-1,"err":"exit status -1","exitStatus":-1,"exited":false,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":10},"is":{"code":null,"err":"signal: user defined signal 1","exitStatus":-1,"exited":false,"signal":10,"signaled":true}}
+{"case":{"fn":"exiterr","ws":138},"is":{"code":null,"err":"signal: user defined signal 1","exitStatus":-1,"exited":false,"signal":10,"signaled":true}}
+{"case":{"fn":"exiterr","ws":2687},"is":{"code":-1,"err":"exit status -1","exitStatus":-1,"exited":false,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":11},"is":{"code":null,"err":"signal: segmentation fault","exitStatus":-1,"exited":false,"signal":11,"signaled":true}}
+{"case":{"fn":"exiterr","ws":139},"is":{"code":null,"err":"signal: segmentation fault","exitStatus":-1,"exited":false,"signal":11,"signaled":true}}
+{"case":{"fn":"exiterr","ws":2943},"is":{"code":-1,"err":"exit status -1","exitStatus":-1,"exited":false,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":12},"is":{"code":null,"err":"signal: user defined signal 2","exitStatus":-1,"exited":false,"signal":12,"signaled":true}}
+{"case":{"fn":"exiterr","ws":140},"is":{"code":null,"err":"signal: user defined signal 2","exitStatus":-1,"exited":false,"signal":12,"signaled":true}}
+{"case":{"fn":"exiterr","ws":3199},"is":{"code":-1,"err":"exit status -1","exitStatus":-1,"exited":false,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":13},"is":{"code":null,"err":"signal: broken pipe","exitStatus":-1,"exited":false,"signal":13,"signaled":true}}
+{"case":{"fn":"exiterr","ws":141},"is":{"code":null,"err":"signal: broken pipe","exitStatus":-1,"exited":false,"signal":13,"signaled":true}}
+{"case":{"fn":"exiterr","ws":3455},"is":{"code":-1,"err":"exit status -1","exitStatus":-1,"exited":false,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":14},"is":{"code":null,"err":"signal: alarm clock","exitStatus":-1,"exited":false,"signal":14,"signaled":true}}
+{"case":{"fn":"exiterr","ws":142},"is":{"code":null,"err":"signal: alarm clock","exitStatus":-1,"exited":false,"signal":14,"signaled":true}}
+{"case":{"fn":"exiterr","ws":3711},"is":{"code":-1,"err":"exit status -1","exitStatus":-1,"exited":false,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":15},"is":{"code":null,"err":"signal: terminated","exitStatus":-1,"exited":false,"signal":15,"signaled":true}}
+{"case":{"fn":"exiterr","ws":143},"is":{"code":null,"err":"signal: terminated","exitStatus":-1,"exited":false,"signal":15,"signaled":true}}
+{"case":{"fn":"exiterr","ws":3967},"is":{"code":-1,"err":"exit status -1","exitStatus":-1,"exited":false,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":16},"is":{"code":null,"err":"signal: stack fault","exitStatus":-1,"exited":false,"signal":16,"signaled":true}}
+{"case":{"fn":"exiterr","ws":144},"is":{"code":null,"err":"signal: stack fault","exitStatus":-1,"exited":false,"signal":16,"signaled":true}}
+{"case":{"fn":"exiterr","ws":4223},"is":{"code":-1,"err":"exit status -1","exitStatus":-1,"exited":false,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":17},"is":{"code":null,"err":"signal: child exited","exitStatus":-1,"exited":false,"signal":17,"signaled":true}}
+{"case":{"fn":"exiterr","ws":145},"is":{"code":null,"err":"signal: child exited","exitStatus":-1,"exited":false,"signal":17,"signaled":true}}
+{"case":{"fn":"exiterr","ws":4479},"is":{"code":-1,"err":"exit status -1","exitStatus":-1,"exited":false,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":18},"is":{"code":null,"err":"signal: continued","exitStatus":-1,"exited":false,"signal":18,"signaled":true}}
+{"case":{"fn":"exiterr","ws":146},"is":{"code":null,"err":"signal: continued","exitStatus":-1,"exited":false,"signal":18,"signaled":true}}
+{"case":{"fn":"exiterr","ws":4735},"is":{"code":-1,"err":"exit status -1","exitStatus":-1,"exited":false,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":19},"is":{"code":null,"err":"signal: stopped (signal)","exitStatus":-1,"exited":false,"signal":19,"signaled":true}}
+{"case":{"fn":"exiterr","ws":147},"is":{"code":null,"err":"signal: stopped (signal)","exitStatus":-1,"exited":false,"signal":19,"signaled":true}}
+{"case":{"fn":"exiterr","ws":4991},"is":{"code":-1,"err":"exit status -1","exitStatus":-1,"exited":false,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":20},"is":{"code":null,"err":"signal: stopped","exitStatus":-1,"exited":false,"signal":20,"signaled":true}}
+{"case":{"fn":"exiterr","ws":148},"is":{"code":null,"err":"signal: stopped","exitStatus":-1,"exited":false,"signal":20,"signaled":true}}
+{"case":{"fn":"exiterr","ws":5247},"is":{"code":-1,"err":"exit status -1","exitStatus":-1,"exited":false,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":21},"is":{"code":null,"err":"signal: stopped (tty input)","exitStatus":-1,"exited":false,"signal":21,"signaled":true}}
+{"case":{"fn":"exiterr","ws":149},"is":{"code":null,"err":"signal: stopped (tty input)","exitStatus":-1,"exited":false,"signal":21,"signaled":true}}
+{"case":{"fn":"exiterr","ws":5503},"is":{"code":-1,"err":"exit status -1","exitStatus":-1,"exited":false,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":22},"is":{"code":null,"err":"signal: stopped (tty output)","exitStatus":-1,"exited":false,"signal":22,"signaled":true}}
+{"case":{"fn":"exiterr","ws":150},"is":{"code":null,"err":"signal: stopped (tty output)","exitStatus":-1,"exited":false,"signal":22,"signaled":true}}
+{"case":{"fn":"exiterr","ws":5759},"is":{"code":-1,"err":"exit status -1","exitStatus":-1,"exited":false,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":23},"is":{"code":null,"err":"signal: urgent I/O condition","exitStatus":-1,"exited":false,"signal":23,"signaled":true}}
+{"case":{"fn":"exiterr","ws":151},"is":{"code":null,"err":"signal: urgent I/O condition","exitStatus":-1,"exited":false,"signal":23,"signaled":true}}
+{"case":{"fn":"exiterr","ws":6015},"is":{"code":-1,"err":"exit status -1","exitStatus":-1,"exited":false,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":24},"is":{"code":null,"err":"signal: CPU time limit exceeded","exitStatus":-1,"exited":false,"signal":24,"signaled":true}}
+{"case":{"fn":"exiterr","ws":152},"is":{"code":null,"err":"signal: CPU time limit exceeded","exitStatus":-1,"exited":false,"signal":24,"signaled":true}}
+{"case":{"fn":"exiterr","ws":6271},"is":{"code":-1,"err":"exit status -1","exitStatus":-1,"exited":false,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":25},"is":{"code":null,"err":"signal: file size limit exceeded","exitStatus":-1,"exited":false,"signal":25,"signaled":true}}
+{"case":{"fn":"exiterr","ws":153},"is":{"code":null,"err":"signal: file size limit exceeded","exitStatus":-1,"exited":false,"signal":25,"signaled":true}}
+{"case":{"fn":"exiterr","ws":6527},"is":{"code":-1,"err":"exit status -1","exitStatus":-1,"exited":false,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":26},"is":{"code":null,"err":"signal: virtual timer expired","exitStatus":-1,"exited":false,"signal":26,"signaled":true}}
+{"case":{"fn":"exiterr","ws":154},"is":{"code":null,"err":"signal: virtual timer expired","exitStatus":-1,"exited":false,"signal":26,"signaled":true}}
+{"case":{"fn":"exiterr","ws":6783},"is":{"code":-1,"err":"exit status -1","exitStatus":-1,"exited":false,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":27},"is":{"code":null,"err":"signal: profiling timer expired","exitStatus":-1,"exited":false,"signal":27,"signaled":true}}
+{"case":{"fn":"exiterr","ws":155},"is":{"code":null,"err":"signal: profiling timer expired","exitStatus":-1,"exited":false,"signal":27,"signaled":true}}
+{"case":{"fn":"exiterr","ws":7039},"is":{"code":-1,"err":"exit status -1","exitStatus":-1,"exited":false,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":28},"is":{"code":null,"err":"signal: window changed","exitStatus":-1,"exited":false,"signal":28,"signaled":true}}
+{"case":{"fn":"exiterr","ws":156},"is":{"code":null,"err":"signal: window changed","exitStatus":-1,"exited":false,"signal":28,"signaled":true}}
+{"case":{"fn":"exiterr","ws":7295},"is":{"code":-1,"err":"exit status -1","exitStatus":-1,"exited":false,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":29},"is":{"code":null,"err":"signal: I/O possible","exitStatus":-1,"exited":false,"signal":29,"signaled":true}}
+{"case":{"fn":"exiterr","ws":157},"is":{"code":null,"err":"signal: I/O possible","exitStatus":-1,"exited":false,"signal":29,"signaled":true}}
+{"case":{"fn":"exiterr","ws":7551},"is":{"code":-1,"err":"exit status -1","exitStatus":-1,"exited":false,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":30},"is":{"code":null,"err":"signal: power failure","exitStatus":-1,"exited":false,"signal":30,"signaled":true}}
+{"case":{"fn":"exiterr","ws":158},"is":{"code":null,"err":"signal: power failure","exitStatus":-1,"exited":false,"signal":30,"signaled":true}}
+{"case":{"fn":"exiterr","ws":7807},"is":{"code":-1,"err":"exit status -1","exitStatus":-1,"exited":false,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":31},"is":{"code":null,"err":"signal: bad system call","exitStatus":-1,"exited":false,"signal":31,"signaled":true}}
+{"case":{"fn":"exiterr","ws":159},"is":{"code":null,"err":"signal: bad system call","exitStatus":-1,"exited":false,"signal":31,"signaled":true}}
+{"case":{"fn":"exiterr","ws":8063},"is":{"code":-1,"err":"exit status -1","exitStatus":-1,"exited":false,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":32},"is":{"code":null,"err":"signal: signal 32","exitStatus":-1,"exited":false,"signal":32,"signaled":true}}
+{"case":{"fn":"exiterr","ws":160},"is":{"code":null,"err":"signal: signal 32","exitStatus":-1,"exited":false,"signal":32,"signaled":true}}
+{"case":{"fn":"exiterr","ws":8319},"is":{"code":-1,"err":"exit status -1","exitStatus":-1,"exited":false,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":33},"is":{"code":null,"err":"signal: signal 33","exitStatus":-1,"exited":false,"signal":33,"signaled":true}}
+{"case":{"fn":"exiterr","ws":161},"is":{"code":null,"err":"signal: signal 33","exitStatus":-1,"exited":false,"signal":33,"signaled":true}}
+{"case":{"fn":"exiterr","ws":8575},"is":{"code":-1,"err":"exit status -1","exitStatus":-1,"exited":false,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":34},"is":{"code":null,"err":"signal: signal 34","exitStatus":-1,"exited":false,"signal":34,"signaled":true}}
+{"case":{"fn":"exiterr","ws":162},"is":{"code":null,"err":"signal: signal 34","exitStatus":-1,"exited":false,"signal":34,"signaled":true}}
+{"case":{"fn":"exiterr","ws":8831},"is":{"code":-1,"err":"exit status -1","exitStatus":-1,"exited":false,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":65535},"is":{"code":-1,"err":"exit status -1","exitStatus":-1,"exited":false,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":4294967295},"is":{"code":null,"err":"exit status unknown (spawn helper exited)","exitStatus":-1,"exited":false,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":4294967294},"is":{"code":null,"err":"signal: signal 126","exitStatus":-1,"exited":false,"signal":126,"signaled":true}}
+{"case":{"fn":"exiterr","ws":128},"is":{"code":null,"err":"","exitStatus":0,"exited":true,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":305419776},"is":{"code":86,"err":"exit status 86","exitStatus":86,"exited":true,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":32256},"is":{"code":126,"err":"exit status 126","exitStatus":126,"exited":true,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":65536},"is":{"code":null,"err":"","exitStatus":0,"exited":true,"signal":-1,"signaled":false}}
+{"case":{"fn":"exiterr","ws":4278190336},"is":{"code":1,"err":"exit status 1","exitStatus":1,"exited":true,"signal":-1,"signaled":false}}
+{"case":{"fn":"errno","n":0},"is":"errno 0"}
+{"case":{"fn":"errno","n":1},"is":"operation not permitted"}
+{"case":{"fn":"errno","n":2},"is":"no such file or directory"}
+{"case":{"fn":"errno","n":3},"is":"no such process"}
+{"case":{"fn":"errno","n":4},"is":"interrupted system call"}
+{"case":{"fn":"errno","n":5},"is":"input/output error"}
+{"case":{"fn":"errno","n":6},"is":"no such device or address"}
+{"case":{"fn":"errno","n":7},"is":"argument list too long"}
+{"case":{"fn":"errno","n":8},"is":"exec format error"}
+{"case":{"fn":"errno","n":9},"is":"bad file descriptor"}
+{"case":{"fn":"errno","n":10},"is":"no child processes"}
+{"case":{"fn":"errno","n":11},"is":"resource temporarily unavailable"}
+{"case":{"fn":"errno","n":12},"is":"cannot allocate memory"}
+{"case":{"fn":"errno","n":13},"is":"permission denied"}
+{"case":{"fn":"errno","n":14},"is":"bad address"}
+{"case":{"fn":"errno","n":15},"is":"block device required"}
+{"case":{"fn":"errno","n":16},"is":"device or resource busy"}
+{"case":{"fn":"errno","n":17},"is":"file exists"}
+{"case":{"fn":"errno","n":18},"is":"invalid cross-device link"}
+{"case":{"fn":"errno","n":19},"is":"no such device"}
+{"case":{"fn":"errno","n":20},"is":"not a directory"}
+{"case":{"fn":"errno","n":21},"is":"is a directory"}
+{"case":{"fn":"errno","n":22},"is":"invalid argument"}
+{"case":{"fn":"errno","n":23},"is":"too many open files in system"}
+{"case":{"fn":"errno","n":24},"is":"too many open files"}
+{"case":{"fn":"errno","n":25},"is":"inappropriate ioctl for device"}
+{"case":{"fn":"errno","n":26},"is":"text file busy"}
+{"case":{"fn":"errno","n":27},"is":"file too large"}
+{"case":{"fn":"errno","n":28},"is":"no space left on device"}
+{"case":{"fn":"errno","n":29},"is":"illegal seek"}
+{"case":{"fn":"errno","n":30},"is":"read-only file system"}
+{"case":{"fn":"errno","n":31},"is":"too many links"}
+{"case":{"fn":"errno","n":32},"is":"broken pipe"}
+{"case":{"fn":"errno","n":33},"is":"numerical argument out of domain"}
+{"case":{"fn":"errno","n":34},"is":"numerical result out of range"}
+{"case":{"fn":"errno","n":35},"is":"resource deadlock avoided"}
+{"case":{"fn":"errno","n":36},"is":"file name too long"}
+{"case":{"fn":"errno","n":37},"is":"no locks available"}
+{"case":{"fn":"errno","n":38},"is":"function not implemented"}
+{"case":{"fn":"errno","n":39},"is":"directory not empty"}
+{"case":{"fn":"errno","n":40},"is":"too many levels of symbolic links"}
+{"case":{"fn":"errno","n":41},"is":"errno 41"}
+{"case":{"fn":"errno","n":42},"is":"no message of desired type"}
+{"case":{"fn":"errno","n":43},"is":"identifier removed"}
+{"case":{"fn":"errno","n":44},"is":"channel number out of range"}
+{"case":{"fn":"errno","n":45},"is":"level 2 not synchronized"}
+{"case":{"fn":"errno","n":46},"is":"level 3 halted"}
+{"case":{"fn":"errno","n":47},"is":"level 3 reset"}
+{"case":{"fn":"errno","n":48},"is":"link number out of range"}
+{"case":{"fn":"errno","n":49},"is":"protocol driver not attached"}
+{"case":{"fn":"errno","n":50},"is":"no CSI structure available"}
+{"case":{"fn":"errno","n":51},"is":"level 2 halted"}
+{"case":{"fn":"errno","n":52},"is":"invalid exchange"}
+{"case":{"fn":"errno","n":53},"is":"invalid request descriptor"}
+{"case":{"fn":"errno","n":54},"is":"exchange full"}
+{"case":{"fn":"errno","n":55},"is":"no anode"}
+{"case":{"fn":"errno","n":56},"is":"invalid request code"}
+{"case":{"fn":"errno","n":57},"is":"invalid slot"}
+{"case":{"fn":"errno","n":58},"is":"errno 58"}
+{"case":{"fn":"errno","n":59},"is":"bad font file format"}
+{"case":{"fn":"errno","n":60},"is":"device not a stream"}
+{"case":{"fn":"errno","n":61},"is":"no data available"}
+{"case":{"fn":"errno","n":62},"is":"timer expired"}
+{"case":{"fn":"errno","n":63},"is":"out of streams resources"}
+{"case":{"fn":"errno","n":64},"is":"machine is not on the network"}
+{"case":{"fn":"errno","n":65},"is":"package not installed"}
+{"case":{"fn":"errno","n":66},"is":"object is remote"}
+{"case":{"fn":"errno","n":67},"is":"link has been severed"}
+{"case":{"fn":"errno","n":68},"is":"advertise error"}
+{"case":{"fn":"errno","n":69},"is":"srmount error"}
+{"case":{"fn":"errno","n":70},"is":"communication error on send"}
+{"case":{"fn":"errno","n":71},"is":"protocol error"}
+{"case":{"fn":"errno","n":72},"is":"multihop attempted"}
+{"case":{"fn":"errno","n":73},"is":"RFS specific error"}
+{"case":{"fn":"errno","n":74},"is":"bad message"}
+{"case":{"fn":"errno","n":75},"is":"value too large for defined data type"}
+{"case":{"fn":"errno","n":76},"is":"name not unique on network"}
+{"case":{"fn":"errno","n":77},"is":"file descriptor in bad state"}
+{"case":{"fn":"errno","n":78},"is":"remote address changed"}
+{"case":{"fn":"errno","n":79},"is":"can not access a needed shared library"}
+{"case":{"fn":"errno","n":80},"is":"accessing a corrupted shared library"}
+{"case":{"fn":"errno","n":81},"is":".lib section in a.out corrupted"}
+{"case":{"fn":"errno","n":82},"is":"attempting to link in too many shared libraries"}
+{"case":{"fn":"errno","n":83},"is":"cannot exec a shared library directly"}
+{"case":{"fn":"errno","n":84},"is":"invalid or incomplete multibyte or wide character"}
+{"case":{"fn":"errno","n":85},"is":"interrupted system call should be restarted"}
+{"case":{"fn":"errno","n":86},"is":"streams pipe error"}
+{"case":{"fn":"errno","n":87},"is":"too many users"}
+{"case":{"fn":"errno","n":88},"is":"socket operation on non-socket"}
+{"case":{"fn":"errno","n":89},"is":"destination address required"}
+{"case":{"fn":"errno","n":90},"is":"message too long"}
+{"case":{"fn":"errno","n":91},"is":"protocol wrong type for socket"}
+{"case":{"fn":"errno","n":92},"is":"protocol not available"}
+{"case":{"fn":"errno","n":93},"is":"protocol not supported"}
+{"case":{"fn":"errno","n":94},"is":"socket type not supported"}
+{"case":{"fn":"errno","n":95},"is":"operation not supported"}
+{"case":{"fn":"errno","n":96},"is":"protocol family not supported"}
+{"case":{"fn":"errno","n":97},"is":"address family not supported by protocol"}
+{"case":{"fn":"errno","n":98},"is":"address already in use"}
+{"case":{"fn":"errno","n":99},"is":"cannot assign requested address"}
+{"case":{"fn":"errno","n":100},"is":"network is down"}
+{"case":{"fn":"errno","n":101},"is":"network is unreachable"}
+{"case":{"fn":"errno","n":102},"is":"network dropped connection on reset"}
+{"case":{"fn":"errno","n":103},"is":"software caused connection abort"}
+{"case":{"fn":"errno","n":104},"is":"connection reset by peer"}
+{"case":{"fn":"errno","n":105},"is":"no buffer space available"}
+{"case":{"fn":"errno","n":106},"is":"transport endpoint is already connected"}
+{"case":{"fn":"errno","n":107},"is":"transport endpoint is not connected"}
+{"case":{"fn":"errno","n":108},"is":"cannot send after transport endpoint shutdown"}
+{"case":{"fn":"errno","n":109},"is":"too many references: cannot splice"}
+{"case":{"fn":"errno","n":110},"is":"connection timed out"}
+{"case":{"fn":"errno","n":111},"is":"connection refused"}
+{"case":{"fn":"errno","n":112},"is":"host is down"}
+{"case":{"fn":"errno","n":113},"is":"no route to host"}
+{"case":{"fn":"errno","n":114},"is":"operation already in progress"}
+{"case":{"fn":"errno","n":115},"is":"operation now in progress"}
+{"case":{"fn":"errno","n":116},"is":"stale file handle"}
+{"case":{"fn":"errno","n":117},"is":"structure needs cleaning"}
+{"case":{"fn":"errno","n":118},"is":"not a XENIX named type file"}
+{"case":{"fn":"errno","n":119},"is":"no XENIX semaphores available"}
+{"case":{"fn":"errno","n":120},"is":"is a named type file"}
+{"case":{"fn":"errno","n":121},"is":"remote I/O error"}
+{"case":{"fn":"errno","n":122},"is":"disk quota exceeded"}
+{"case":{"fn":"errno","n":123},"is":"no medium found"}
+{"case":{"fn":"errno","n":124},"is":"wrong medium type"}
+{"case":{"fn":"errno","n":125},"is":"operation canceled"}
+{"case":{"fn":"errno","n":126},"is":"required key not available"}
+{"case":{"fn":"errno","n":127},"is":"key has expired"}
+{"case":{"fn":"errno","n":128},"is":"key has been revoked"}
+{"case":{"fn":"errno","n":129},"is":"key was rejected by service"}
+{"case":{"fn":"errno","n":130},"is":"owner died"}
+{"case":{"fn":"errno","n":131},"is":"state not recoverable"}
+{"case":{"fn":"errno","n":132},"is":"operation not possible due to RF-kill"}
+{"case":{"fn":"errno","n":133},"is":"errno 133"}
+{"case":{"fn":"errno","n":134},"is":"errno 134"}
+{"case":{"fn":"errno","n":135},"is":"errno 135"}
+{"case":{"fn":"errno","n":136},"is":"errno 136"}
+{"case":{"fn":"errno","n":137},"is":"errno 137"}
+{"case":{"fn":"errno","n":138},"is":"errno 138"}
+{"case":{"fn":"errno","n":139},"is":"errno 139"}
+{"case":{"fn":"errno","n":140},"is":"errno 140"}
+{"case":{"fn":"signal","n":0},"is":"signal 0"}
+{"case":{"fn":"signal","n":1},"is":"hangup"}
+{"case":{"fn":"signal","n":2},"is":"interrupt"}
+{"case":{"fn":"signal","n":3},"is":"quit"}
+{"case":{"fn":"signal","n":4},"is":"illegal instruction"}
+{"case":{"fn":"signal","n":5},"is":"trace/breakpoint trap"}
+{"case":{"fn":"signal","n":6},"is":"aborted"}
+{"case":{"fn":"signal","n":7},"is":"bus error"}
+{"case":{"fn":"signal","n":8},"is":"floating point exception"}
+{"case":{"fn":"signal","n":9},"is":"killed"}
+{"case":{"fn":"signal","n":10},"is":"user defined signal 1"}
+{"case":{"fn":"signal","n":11},"is":"segmentation fault"}
+{"case":{"fn":"signal","n":12},"is":"user defined signal 2"}
+{"case":{"fn":"signal","n":13},"is":"broken pipe"}
+{"case":{"fn":"signal","n":14},"is":"alarm clock"}
+{"case":{"fn":"signal","n":15},"is":"terminated"}
+{"case":{"fn":"signal","n":16},"is":"stack fault"}
+{"case":{"fn":"signal","n":17},"is":"child exited"}
+{"case":{"fn":"signal","n":18},"is":"continued"}
+{"case":{"fn":"signal","n":19},"is":"stopped (signal)"}
+{"case":{"fn":"signal","n":20},"is":"stopped"}
+{"case":{"fn":"signal","n":21},"is":"stopped (tty input)"}
+{"case":{"fn":"signal","n":22},"is":"stopped (tty output)"}
+{"case":{"fn":"signal","n":23},"is":"urgent I/O condition"}
+{"case":{"fn":"signal","n":24},"is":"CPU time limit exceeded"}
+{"case":{"fn":"signal","n":25},"is":"file size limit exceeded"}
+{"case":{"fn":"signal","n":26},"is":"virtual timer expired"}
+{"case":{"fn":"signal","n":27},"is":"profiling timer expired"}
+{"case":{"fn":"signal","n":28},"is":"window changed"}
+{"case":{"fn":"signal","n":29},"is":"I/O possible"}
+{"case":{"fn":"signal","n":30},"is":"power failure"}
+{"case":{"fn":"signal","n":31},"is":"bad system call"}
+{"case":{"fn":"signal","n":32},"is":"signal 32"}
+{"case":{"fn":"signal","n":33},"is":"signal 33"}
+{"case":{"fn":"signal","n":34},"is":"signal 34"}
+{"case":{"fn":"signal","n":35},"is":"signal 35"}
+{"case":{"fn":"signal","n":36},"is":"signal 36"}
+{"case":{"fn":"signal","n":37},"is":"signal 37"}
+{"case":{"fn":"signal","n":38},"is":"signal 38"}
+{"case":{"fn":"signal","n":39},"is":"signal 39"}
+{"case":{"fn":"signal","n":40},"is":"signal 40"}
+{"case":{"env":["PATH=/a","Path=/b","HOME=/h","PATHX=/c","TMPDIR=/t","X","=Y","PATH=/d"],"fn":"without","names":["PATH"]},"is":["Path=/b","HOME=/h","PATHX=/c","TMPDIR=/t","X","=Y"]}
+{"case":{"env":["PATH=/a","Path=/b","HOME=/h","PATHX=/c","TMPDIR=/t","X","=Y","PATH=/d"],"fn":"without","names":["PATH","TMPDIR"]},"is":["Path=/b","HOME=/h","PATHX=/c","X","=Y"]}
+{"case":{"env":["PATH=/a","Path=/b","HOME=/h","PATHX=/c","TMPDIR=/t","X","=Y","PATH=/d"],"fn":"without","names":[]},"is":["PATH=/a","Path=/b","HOME=/h","PATHX=/c","TMPDIR=/t","X","=Y","PATH=/d"]}
+{"case":{"env":["PATH=/a","Path=/b","HOME=/h","PATHX=/c","TMPDIR=/t","X","=Y","PATH=/d"],"fn":"without","names":["X",""]},"is":["PATH=/a","Path=/b","HOME=/h","PATHX=/c","TMPDIR=/t","PATH=/d"]}
+{"case":{"env":["PATH=/a","Path=/b","HOME=/h","PATHX=/c","TMPDIR=/t","X","=Y","PATH=/d"],"fn":"without","names":["path"]},"is":["PATH=/a","Path=/b","HOME=/h","PATHX=/c","TMPDIR=/t","X","=Y","PATH=/d"]}
+{"case":{"path":"/usr/bin:/bin","profile":"export AIDE_T_LOGIN=from-profile\nexport AIDE_T_BOTH=from-profile\nexport AIDE_T_LINES='a\nb'\necho noise\n","shell":"/bin/sh","tmp":"/tmp/session"},"is":{"bytes":649,"sha256":"9083013ae83da41f03634b194303a6cb009bd5c1d0fa35bf9b490f6d25e7dd38"}}
+{"case":{"path":"/usr/bin:/bin","profile":"export AIDE_T_LOGIN=from-profile\nexport AIDE_T_BOTH=from-profile\nexport AIDE_T_LINES='a\nb'\necho noise\n","shell":"/bin/bash","tmp":""},"is":{"bytes":630,"sha256":"8ce724c499621757af59da48e6d720aed936df8ca9cadc511f04feaf713577ec"}}
+{"case":{"path":"/usr/bin:/bin","profile":"exit 3\n","shell":"/bin/sh","tmp":"/tmp/session"},"is":{"environ":["AIDE_T_BOTH=from-daemon","PATH=/usr/bin:/bin:$DIR/home2/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/sbin"],"path":"/usr/bin:/bin:$DIR/home2/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/sbin","problem":"sh -lic failed: /bin/sh: 0: can't access tty; job control turned off","source":"/bin/sh -lic","tmpdir":["TMPDIR=/tmp/session"]}}
+{"case":{"path":"/usr/bin:/bin","profile":"echo bad >&2\necho worse >&2\nexit 4\n","shell":"/bin/sh","tmp":""},"is":{"environ":["AIDE_T_BOTH=from-daemon","PATH=/usr/bin:/bin:$DIR/home3/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/sbin"],"path":"/usr/bin:/bin:$DIR/home3/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/sbin","problem":"sh -lic failed: /bin/sh: 0: can't access tty; job control turned off","source":"/bin/sh -lic","tmpdir":[]}}
+{"case":{"path":"/usr/bin:/bin","profile":"\n  \necho '  spaced  ' >&2\nexit 5\n","shell":"/bin/sh","tmp":"/tmp/session"},"is":{"environ":["AIDE_T_BOTH=from-daemon","PATH=/usr/bin:/bin:$DIR/home4/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/sbin"],"path":"/usr/bin:/bin:$DIR/home4/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/sbin","problem":"sh -lic failed: /bin/sh: 0: can't access tty; job control turned off","source":"/bin/sh -lic","tmpdir":["TMPDIR=/tmp/session"]}}
+{"case":{"path":"/usr/bin:/bin","profile":"exec true\n","shell":"/bin/sh","tmp":""},"is":{"environ":["AIDE_T_BOTH=from-daemon","PATH=/usr/bin:/bin:$DIR/home5/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/sbin"],"path":"/usr/bin:/bin:$DIR/home5/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/sbin","problem":"sh -lic printed no PATH","source":"/bin/sh -lic","tmpdir":[]}}
+{"case":{"path":"/usr/bin:/bin","profile":"kill -9 $$\n","shell":"/bin/sh","tmp":"/tmp/session"},"is":{"environ":["AIDE_T_BOTH=from-daemon","PATH=/usr/bin:/bin:$DIR/home6/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/sbin"],"path":"/usr/bin:/bin:$DIR/home6/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/sbin","problem":"sh -lic failed: /bin/sh: 0: can't access tty; job control turned off","source":"/bin/sh -lic","tmpdir":["TMPDIR=/tmp/session"]}}
+{"case":{"path":"/usr/bin:/bin","profile":"export PATH=/opt/login/bin:/usr/bin:/opt/login/bin\n","shell":"/bin/sh","tmp":""},"is":{"environ":["AIDE_T_BOTH=from-daemon","PATH=/opt/login/bin:/usr/bin:/bin:$DIR/home7/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/sbin"],"path":"/opt/login/bin:/usr/bin:/bin:$DIR/home7/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/sbin","problem":"","source":"/bin/sh -lic","tmpdir":[]}}
+{"case":{"path":"/usr/bin:/bin","profile":"export PATH=\nexport AIDE_T_EMPTY=\n","shell":"/bin/sh","tmp":"/tmp/session"},"is":{"environ":["AIDE_T_BOTH=from-daemon","PATH=/usr/bin:/bin:$DIR/home8/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/sbin"],"path":"/usr/bin:/bin:$DIR/home8/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/sbin","problem":"","source":"/bin/sh -lic","tmpdir":["TMPDIR=/tmp/session"]}}
+{"case":{"path":"/usr/bin:/bin","profile":"export AIDE_T_LOGIN=from-profile\nexport AIDE_T_BOTH=from-profile\nexport AIDE_T_LINES='a\nb'\necho noise\n","shell":"/nonexistent/sh","tmp":""},"is":{"environ":["AIDE_T_BOTH=from-daemon","PATH=/usr/bin:/bin:$DIR/home9/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/sbin"],"path":"/usr/bin:/bin:$DIR/home9/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/sbin","problem":"sh -lic failed: fork/exec /nonexistent/sh: no such file or directory","source":"/nonexistent/sh -lic","tmpdir":[]}}
+{"case":{"path":"/usr/bin:/bin","profile":"export AIDE_T_LOGIN=from-profile\nexport AIDE_T_BOTH=from-profile\nexport AIDE_T_LINES='a\nb'\necho noise\n","shell":"nosuchshell-aide","tmp":"/tmp/session"},"is":{"environ":["AIDE_T_BOTH=from-daemon","PATH=/usr/bin:/bin:$DIR/home10/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/sbin"],"path":"/usr/bin:/bin:$DIR/home10/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/sbin","problem":"nosuchshell-aide -lic failed: exec: \"nosuchshell-aide\": executable file not found in $PATH","source":"nosuchshell-aide -lic","tmpdir":["TMPDIR=/tmp/session"]}}
+{"case":{"path":"/usr/bin:/bin","profile":"export AIDE_T_LOGIN=from-profile\nexport AIDE_T_BOTH=from-profile\nexport AIDE_T_LINES='a\nb'\necho noise\n","shell":"sh","tmp":""},"is":{"bytes":625,"sha256":"db0d4fbfb57ecff92da0772e76244d1571beb61a9bb39af4b07c82f131ea6fb2"}}
+{"case":{"path":"/usr/bin:/bin","profile":"export AIDE_T_LOGIN=from-profile\nexport AIDE_T_BOTH=from-profile\nexport AIDE_T_LINES='a\nb'\necho noise\n","shell":"","tmp":"/tmp/session"},"is":{"bytes":651,"sha256":"ca01782b0537eaaeb15ea34bc751d273f0985e5407237dab26bccb4719414e7b"}}
+{"case":{"path":"/usr/bin:/bin","profile":null,"shell":"/bin/sh","tmp":""},"is":{"environ":["AIDE_T_BOTH=from-daemon","PATH=/opt/ruby-3.3.6/bin:/opt/rbenv/bin:/opt/rbenv/shims:/opt/node22/bin:/opt/maven/bin:/usr/lib/jvm/java-21-openjdk-amd64/bin:/opt/gradle/bin:/root/.bun/bin:/usr/bin:/bin:.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/sbin"],"path":"/opt/ruby-3.3.6/bin:/opt/rbenv/bin:/opt/rbenv/shims:/opt/node22/bin:/opt/maven/bin:/usr/lib/jvm/java-21-openjdk-amd64/bin:/opt/gradle/bin:/root/.bun/bin:/usr/bin:/bin:.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/sbin","problem":"","source":"/bin/sh -lic","tmpdir":[]}}
+{"case":{"path":"/usr/bin::/bin:/usr/bin::/usr/bin:/bin","profile":"export AIDE_T_LOGIN=from-profile\nexport AIDE_T_BOTH=from-profile\nexport AIDE_T_LINES='a\nb'\necho noise\n","shell":"/bin/sh","tmp":"/tmp/session"},"is":{"bytes":651,"sha256":"4fd38395a5a4b7b520bb114788a6b3610c039d17edfbde1fdc1e264902c98dab"}}

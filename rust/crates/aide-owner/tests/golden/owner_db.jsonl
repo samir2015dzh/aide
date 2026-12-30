@@ -1,0 +1,21 @@
+{"case":"sqlite_autoindex_grants_1","is":{"name":"sqlite_autoindex_grants_1","sql":"","tbl":"grants","type":"index"}}
+{"case":"sqlite_autoindex_her_bots_1","is":{"name":"sqlite_autoindex_her_bots_1","sql":"","tbl":"her_bots","type":"index"}}
+{"case":"sqlite_autoindex_her_conversations_1","is":{"name":"sqlite_autoindex_her_conversations_1","sql":"","tbl":"her_conversations","type":"index"}}
+{"case":"sqlite_autoindex_her_deliveries_1","is":{"name":"sqlite_autoindex_her_deliveries_1","sql":"","tbl":"her_deliveries","type":"index"}}
+{"case":"sqlite_autoindex_her_status_1","is":{"name":"sqlite_autoindex_her_status_1","sql":"","tbl":"her_status","type":"index"}}
+{"case":"sqlite_autoindex_her_waiting_1","is":{"name":"sqlite_autoindex_her_waiting_1","sql":"","tbl":"her_waiting","type":"index"}}
+{"case":"sqlite_autoindex_kv_1","is":{"name":"sqlite_autoindex_kv_1","sql":"","tbl":"kv","type":"index"}}
+{"case":"sqlite_autoindex_work_machines_1","is":{"name":"sqlite_autoindex_work_machines_1","sql":"","tbl":"work_machines","type":"index"}}
+{"case":"grants","is":{"name":"grants","sql":"CREATE TABLE grants (\n  grant_id TEXT PRIMARY KEY,\n  client_id TEXT NOT NULL,\n  version INTEGER NOT NULL,\n  signed BLOB NOT NULL,\n  revoked INTEGER NOT NULL DEFAULT 0,\n  updated_at INTEGER NOT NULL\n)","tbl":"grants","type":"table"}}
+{"case":"her_bots","is":{"name":"her_bots","sql":"CREATE TABLE her_bots (\n  machine_id TEXT PRIMARY KEY,\n  bot BLOB NOT NULL\n)","tbl":"her_bots","type":"table"}}
+{"case":"her_conversations","is":{"name":"her_conversations","sql":"CREATE TABLE her_conversations (\n  machine_id TEXT PRIMARY KEY,\n  snapshot BLOB NOT NULL\n)","tbl":"her_conversations","type":"table"}}
+{"case":"her_deliveries","is":{"name":"her_deliveries","sql":"CREATE TABLE her_deliveries (\n  machine_id TEXT PRIMARY KEY,\n  page BLOB NOT NULL\n)","tbl":"her_deliveries","type":"table"}}
+{"case":"her_status","is":{"name":"her_status","sql":"CREATE TABLE her_status (\n  machine_id TEXT PRIMARY KEY,\n  status BLOB NOT NULL\n)","tbl":"her_status","type":"table"}}
+{"case":"her_waiting","is":{"name":"her_waiting","sql":"CREATE TABLE her_waiting (\n  seq INTEGER PRIMARY KEY AUTOINCREMENT,\n  id TEXT NOT NULL UNIQUE,\n  machine_id TEXT NOT NULL,\n  bot_id TEXT NOT NULL,\n  waiting BLOB NOT NULL\n)","tbl":"her_waiting","type":"table"}}
+{"case":"kv","is":{"name":"kv","sql":"CREATE TABLE kv (key TEXT PRIMARY KEY, value BLOB NOT NULL)","tbl":"kv","type":"table"}}
+{"case":"sqlite_sequence","is":{"name":"sqlite_sequence","sql":"CREATE TABLE sqlite_sequence(name,seq)","tbl":"sqlite_sequence","type":"table"}}
+{"case":"work_keys","is":{"name":"work_keys","sql":"CREATE TABLE work_keys (\n  m INTEGER NOT NULL,\n  k INTEGER NOT NULL,\n  client TEXT NOT NULL,\n  agent TEXT NOT NULL,\n  project_id TEXT NOT NULL,\n  PRIMARY KEY (m, k)\n) WITHOUT ROWID","tbl":"work_keys","type":"table"}}
+{"case":"work_machines","is":{"name":"work_machines","sql":"CREATE TABLE work_machines (\n  m INTEGER PRIMARY KEY,\n  machine_id TEXT NOT NULL UNIQUE,\n  store BLOB NOT NULL,\n  seq INTEGER NOT NULL,\n  synced_at INTEGER NOT NULL,\n  history INTEGER NOT NULL DEFAULT 0\n)","tbl":"work_machines","type":"table"}}
+{"case":"work_measures","is":{"name":"work_measures","sql":"CREATE TABLE work_measures (\n  q INTEGER NOT NULL,\n  m INTEGER NOT NULL,\n  k INTEGER NOT NULL,\n  turns INTEGER NOT NULL,\n  failed_turns INTEGER NOT NULL,\n  input_tokens INTEGER NOT NULL,\n  output_tokens INTEGER NOT NULL,\n  busy_seconds INTEGER NOT NULL,\n  PRIMARY KEY (q, m, k)\n) WITHOUT ROWID","tbl":"work_measures","type":"table"}}
+{"case":"work_quarters","is":{"name":"work_quarters","sql":"CREATE TABLE work_quarters (\n  q INTEGER NOT NULL,\n  m INTEGER NOT NULL,\n  k INTEGER NOT NULL,\n  n INTEGER NOT NULL,\n  PRIMARY KEY (q, m, k, n)\n) WITHOUT ROWID","tbl":"work_quarters","type":"table"}}
+{"case":"work_sessions","is":{"name":"work_sessions","sql":"CREATE TABLE work_sessions (\n  m INTEGER NOT NULL,\n  n INTEGER NOT NULL,\n  k INTEGER NOT NULL,\n  status INTEGER NOT NULL,\n  failed INTEGER NOT NULL,\n  PRIMARY KEY (m, n)\n) WITHOUT ROWID","tbl":"work_sessions","type":"table"}}

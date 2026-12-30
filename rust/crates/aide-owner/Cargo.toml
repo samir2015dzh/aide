@@ -43,5 +43,6 @@ tower-service = "0.3.3"
 libc = "0.2"
 
 [dev-dependencies]
+aide-fakes = { path = "../aide-fakes" }
 aide-relay = { path = "../aide-relay" }
 tempfile = "3.27.0"

@@ -21,4 +21,5 @@ buffa-types.workspace = true
 libc = "0.2"
 
 [dev-dependencies]
+aide-fakes = { path = "../aide-fakes" }
 tempfile = "3.27.0"

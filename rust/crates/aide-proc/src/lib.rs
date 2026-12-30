@@ -5,7 +5,7 @@
 //! new terminal of the user's would have (the login shell's on Unix, the
 //! registry's PATH on Windows); `rlimit` raises the open-file limit.
 //! `gosys` says what Go's `syscall` says of an errno or a signal.
-//! `tests/goproc.rs` checks them against Go.
+//! `tests/answers.rs` checks them against what Go answered.
 
 pub mod gosys;
 pub mod rlimit;

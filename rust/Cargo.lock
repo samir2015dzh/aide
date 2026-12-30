@@ -64,6 +64,7 @@ version = "0.1.0"
 dependencies = [
  "aide-base",
  "aide-cli",
+ "aide-fakes",
  "aide-provider",
  "aide-update",
  "futures-util",
@@ -75,6 +76,7 @@ name = "aide-agy"
 version = "0.0.0"
 dependencies = [
  "aide-base",
+ "aide-fakes",
  "aide-proc",
  "aide-proto",
  "aide-provider",
@@ -91,10 +93,12 @@ dependencies = [
 name = "aide-base"
 version = "0.0.0"
 dependencies = [
+ "aide-fakes",
  "base64 0.22.1",
  "libc",
  "serde_json",
  "sha2 0.10.9",
+ "tempfile",
  "windows-sys 0.61.2",
 ]
 
@@ -245,6 +249,7 @@ name = "aide-identity"
 version = "0.0.0"
 dependencies = [
  "aide-base",
+ "aide-fakes",
  "aide-proto",
  "base64 0.22.1",
  "buffa",
@@ -257,6 +262,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "tempfile",
  "thiserror",
  "unicode-normalization",
 ]
@@ -330,6 +336,7 @@ dependencies = [
  "aes-gcm",
  "aide-base",
  "aide-cli",
+ "aide-fakes",
  "aide-identity",
  "aide-net",
  "aide-peer",
@@ -339,6 +346,7 @@ dependencies = [
  "buffa",
  "buffa-types",
  "bytes",
+ "flate2",
  "hmac 0.12.1",
  "http",
  "http-body",
@@ -389,6 +397,7 @@ version = "0.1.0"
 dependencies = [
  "aide-base",
  "aide-cli",
+ "aide-fakes",
  "aide-identity",
  "aide-local",
  "aide-peer",
@@ -459,9 +468,11 @@ name = "aide-proc"
 version = "0.0.0"
 dependencies = [
  "aide-base",
+ "aide-fakes",
  "libc",
  "serde",
  "serde_json",
+ "tempfile",
  "tokio",
  "windows-sys 0.61.2",
 ]
@@ -582,6 +593,7 @@ name = "aide-sys"
 version = "0.0.0"
 dependencies = [
  "aide-base",
+ "aide-fakes",
  "libc",
  "serde_json",
  "windows-sys 0.61.2",

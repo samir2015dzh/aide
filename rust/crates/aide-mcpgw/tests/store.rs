@@ -1,47 +1,16 @@
-//! The store against the Go gateway's (testdata/mcpdb): each side fills
-//! mcp.db from the same fixture, and reads back and changes the databases
-//! either side made; what they print must be the same, and so must the
-//! tables they make.
+//! The store as Go's gateway had it: from one fixture it makes the tables Go
+//! made, reads and changes the database Go made (tests/golden) as its own,
+//! and answers what Go answered.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
-use std::sync::OnceLock;
 
+use aide_fakes::golden::Golden;
 use aide_mcpgw::store::{STATE_ACTIVE, STATE_EXPIRED, STATE_REVOKED};
 use aide_mcpgw::*;
 use serde_json::{Value, json};
 
-fn mcpdb() -> PathBuf {
-    static BIN: OnceLock<PathBuf> = OnceLock::new();
-    BIN.get_or_init(|| {
-        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
-        let bin = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("aide-mcpgw-mcpdb");
-        let st = Command::new("go")
-            .current_dir(&repo)
-            .args(["build", "-o"])
-            .arg(&bin)
-            .arg("./rust/crates/aide-mcpgw/tests/testdata/mcpdb")
-            .status()
-            .expect("go is needed for these tests");
-        assert!(st.success(), "go build of mcpdb failed");
-        bin
-    })
-    .clone()
-}
-
 fn fixture_path() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/testdata/fixture.json")
-}
-
-fn go(args: &[&str], dir: &Path) -> Value {
-    let mut c = Command::new(mcpdb());
-    c.arg(args[0]);
-    if args[0] != "schema" {
-        c.arg(fixture_path());
-    }
-    let out = c.arg(dir).output().unwrap();
-    assert!(out.status.success(), "mcpdb {args:?}: {}", String::from_utf8_lossy(&out.stderr));
-    if out.stdout.is_empty() { Value::Null } else { serde_json::from_slice(&out.stdout).unwrap() }
 }
 
 fn unhex(s: &str) -> Vec<u8> {
@@ -584,70 +553,52 @@ fn raw_json(dir: &Path) -> Vec<String> {
     out
 }
 
-/// The first place two documents differ, for a readable failure.
-fn diff(a: &Value, b: &Value, path: &str) -> Option<String> {
-    match (a, b) {
-        (Value::Object(x), Value::Object(y)) => {
-            for k in x.keys().chain(y.keys()) {
-                let (p, q) = (x.get(k).unwrap_or(&Value::Null), y.get(k).unwrap_or(&Value::Null));
-                if let Some(d) = diff(p, q, &format!("{path}.{k}")) {
-                    return Some(d);
-                }
-            }
-            None
-        }
-        (Value::Array(x), Value::Array(y)) if x.len() == y.len() => {
-            x.iter().zip(y).enumerate().find_map(|(n, (p, q))| diff(p, q, &format!("{path}[{n}]")))
-        }
-        _ if a == b => None,
-        _ => Some(format!("{path}: {a} vs {b}")),
-    }
-}
-
-fn same(what: &str, a: &Value, b: &Value) {
-    if let Some(d) = diff(a, b, "") {
-        panic!("{what}: {d}");
-    }
+/// The database Go's gateway made of the fixture, and its vault's key.
+fn made_by_go(dir: &Path) {
+    std::fs::create_dir_all(dir).unwrap();
+    let mut db = std::fs::File::create(dir.join("mcp.db")).unwrap();
+    std::io::copy(&mut flate2::read::GzDecoder::new(&include_bytes!("golden/go-mcp.db.gz")[..]), &mut db).unwrap();
+    std::fs::write(
+        dir.join("mcp-vault.key"),
+        unhex("7880a5b8d1cc16e8ca015bab511ed03e2d2646c6b6e03c15376fec7d2ea7c8a9"),
+    )
+    .unwrap();
 }
 
 #[test]
-fn same_as_go() {
+fn as_go() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = |n: &str| tmp.path().join(n);
-
-    // Made and filled by each.
-    go(&["fill"], &dir("go"));
+    made_by_go(&dir("go"));
     World::load(&dir("rust")).fill();
+    // The tables Go made, and the JSON in their columns.
     let tables = schema(&dir("go"));
     assert_eq!(tables["user_version"], 1);
     assert_eq!(tables["objects"].as_array().unwrap().len(), 33, "{tables}");
-    same("tables", &tables, &schema(&dir("rust")));
+    assert_eq!(tables, schema(&dir("rust")));
     let raw = raw_json(&dir("go"));
     assert!(raw.iter().any(|r| r.contains(r#"a=1\u0026b=\u003c2\u003e"#)), "{raw:?}");
     assert_eq!(raw, raw_json(&dir("rust")));
 
-    // Read back by each.
-    let want = go(&["dump"], &dir("go"));
-    same("rust reading go's", &want, &World::load(&dir("go")).dump());
-    same("go reading rust's", &want, &go(&["dump"], &dir("rust")));
-    same("rust reading its own", &want, &World::load(&dir("rust")).dump());
+    // Read, then changed: what Go read and what its changes did.
+    let read = World::load(&dir("rust")).dump();
+    assert_eq!(read, World::load(&dir("go")).dump(), "Go's database");
+    let changed = World::load(&dir("rust")).ops();
+    assert_eq!(changed, World::load(&dir("go")).ops(), "Go's database, changed");
+    let mut kept = Golden::open(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/store.jsonl"));
+    for (what, of) in [("read", &read), ("changed", &changed), ("read after", &changed["dump"])] {
+        let of = of.as_object().unwrap().iter().filter(|(k, _)| *k != "dump");
+        of.for_each(|(k, v)| kept.check(&json!([what, k]), v));
+    }
+    kept.done();
     // What the fixture says comes back (sealed and opened, the URI's &).
+    let want = &read;
     assert_eq!(want["connection_get"][0]["sealed_key"], json!({"opened": "client-key-1"}));
     assert_eq!(want["clients"][0]["redirect_uris"][0], "https://claude.ai/api/mcp/auth_callback?a=1&b=<2>");
     assert_eq!(want["clients"][3]["redirect_uris"], json!([]));
     assert_eq!(want["wake_link_get"][0]["problems"].as_array().unwrap().len(), 1);
 
-    // Changed by each, on databases either made.
-    for (a, b) in [("go", "go2"), ("rust", "rust2")] {
-        std::fs::create_dir_all(dir(b)).unwrap();
-        for f in ["mcp.db", "mcp-vault.key"] {
-            std::fs::copy(dir(a).join(f), dir(b).join(f)).unwrap();
-        }
-    }
-    let want = go(&["ops"], &dir("go"));
-    same("rust changing its own", &want, &World::load(&dir("rust")).ops());
-    same("rust changing go's", &want, &World::load(&dir("go2")).ops());
-    same("go changing rust's", &want, &go(&["ops"], &dir("rust2")));
+    let want = &changed;
     let d = &want["dump"];
     assert_eq!(want["use_1"]["first"], true);
     assert_eq!(want["use_2"]["first"], false);
