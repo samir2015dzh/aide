@@ -184,6 +184,15 @@ ON CONFLICT(inbox) DO UPDATE SET registration = excluded.registration, updated_a
         Ok(())
     }
 
+    /// An inbox's signed registration.
+    pub(crate) fn registration(&self, inbox: &str) -> Result<Option<Signed>> {
+        let db = self.db.lock().unwrap();
+        let b: Option<Vec<u8>> = db
+            .query_row_cached("SELECT registration FROM inbox_registrations WHERE inbox = ?", [inbox], |r| r.get(0))
+            .optional()?;
+        b.map(|b| decode_signed(&b)).transpose()
+    }
+
     /// The inboxes' signed registrations, by inbox.
     pub fn registrations(&self) -> Result<HashMap<String, Signed>> {
         let db = self.db.lock().unwrap();

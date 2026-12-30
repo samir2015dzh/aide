@@ -19,6 +19,11 @@ pub const ERASE_RETENTION: Duration = Duration::from_secs(10 * 60);
 /// Bounds what anyone who knows an erase id can make a relay keep.
 pub(crate) const MAX_ERASE_ACKS: i64 = 1000;
 
+/// Drops the connection log up to its first row young enough: it is in
+/// order, and has no index on ts to spare reading it whole each time.
+const PRUNE_LOG: &str =
+    "DELETE FROM connection_log WHERE id < (SELECT id FROM connection_log WHERE ts >= ? ORDER BY id LIMIT 1)";
+
 #[derive(Debug)]
 pub struct StoreError(pub String);
 
@@ -240,6 +245,14 @@ impl Store {
         Ok(b.map(|b| Signed::decode_from_slice(&b)).transpose()?)
     }
 
+    /// The agent's grants, each by its id.
+    pub(crate) fn grants_for_client(&self, client_id: &str) -> Result<Vec<Signed>> {
+        let db = self.db.lock().unwrap();
+        let mut st = db.prepare_cached("SELECT grant FROM grants WHERE client_id=?")?;
+        let rows = st.query_map([client_id], |r| r.get::<_, Vec<u8>>(0))?;
+        rows.map(|b| Ok(Signed::decode_from_slice(&b?)?)).collect()
+    }
+
     pub fn log_connection(&self, role: i32, subject_id: &str, remote: &str, event: &str) {
         let db = self.db.lock().unwrap();
         let t = now();
@@ -247,7 +260,7 @@ impl Store {
             "INSERT INTO connection_log(ts,role,subject_id,remote,event) VALUES(?,?,?,?,?)",
             params![t, role, subject_id, remote, event],
         );
-        let _ = db.execute_cached("DELETE FROM connection_log WHERE ts < ?", [t - 30 * 24 * 3600]);
+        let _ = db.execute_cached(PRUNE_LOG, [t - 30 * 24 * 3600]);
     }
 
     /// The owner's erase order, its root chain and the key ids that acked it;
@@ -383,5 +396,41 @@ ON CONFLICT(erase_id, key_id) DO NOTHING",
             params![erase_id, key_id, unix(at), erase_id, erase_id, MAX_ERASE_ACKS],
         )?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Each connection drops the log's rows past a month, and reads no others.
+    #[test]
+    fn connection_log_pruned() {
+        let dir = tempfile::tempdir().unwrap();
+        let st = Store::open(&dir.path().join("relay.db")).unwrap();
+        {
+            let mut db = st.db.lock().unwrap();
+            let tx = db.transaction().unwrap();
+            for i in 0..2000 {
+                let ts = if i < 3 { now() - 31 * 24 * 3600 } else { now() - 3600 };
+                tx.execute("INSERT INTO connection_log(ts,role,subject_id,remote,event) VALUES(?,1,'m','r','e')", [ts])
+                    .unwrap();
+            }
+            tx.commit().unwrap();
+        }
+        let steps = || {
+            let db = st.db.lock().unwrap();
+            db.prepare_cached(PRUNE_LOG).unwrap().get_status(rusqlite::StatementStatus::VmStep)
+        };
+        st.log_connection(1, "m", "r", "connect");
+        let first = steps();
+        st.log_connection(1, "m", "r", "disconnect");
+        let (n, old): (i64, i64) = (st.db.lock().unwrap())
+            .query_row("SELECT COUNT(*), SUM(ts < ?) FROM connection_log", [now() - 30 * 24 * 3600], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .unwrap();
+        assert_eq!((n, old), (1999, 0));
+        assert!((1..200).contains(&(steps() - first)), "{} steps, then {}", first, steps() - first);
     }
 }

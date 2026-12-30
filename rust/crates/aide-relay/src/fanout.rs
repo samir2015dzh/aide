@@ -128,6 +128,15 @@ pub(crate) fn recently_active(live: &Live, client_id: &str, custodied: bool, now
             .is_some_and(|seen| now.duration_since(*seen).map(|d| d < ACTIVE_WINDOW).unwrap_or(true))
 }
 
+/// The unrevoked of grants that cover machine_id.
+fn covering(grants: &[(Grant, Signed)], rev: &RevocationList, machine_id: &str) -> MachineGrants {
+    let covers = |g: &Grant| aide_identity::allows(&g.machine_ids, machine_id) && grant_revoked(rev, g).is_ok();
+    MachineGrants {
+        grants: grants.iter().filter(|(g, _)| covers(g)).map(|(_, sg)| sg.clone()).collect(),
+        ..Default::default()
+    }
+}
+
 impl Server {
     /// The owner's grants, decoded; those that do not decode are left out.
     pub(crate) fn grants(&self) -> Result<Vec<(Grant, Signed)>, String> {
@@ -323,15 +332,7 @@ impl Server {
                 return None;
             }
         };
-        let rev = t.live.lock().unwrap().revocations.clone();
-        let mut out = MachineGrants::default();
-        for (g, sg) in grants {
-            if !aide_identity::allows(&g.machine_ids, machine_id) || grant_revoked(&rev, &g).is_err() {
-                continue;
-            }
-            out.grants.push(sg);
-        }
-        Some(out)
+        Some(covering(&grants, &t.live.lock().unwrap().revocations, machine_id))
     }
 
     /// `pushGrants`: each connected machine gets the grants that cover it.
@@ -341,9 +342,18 @@ impl Server {
             let live = t.live.lock().unwrap();
             live.watchers.iter().filter(|(_, set)| !set.is_empty()).map(|(id, _)| id.clone()).collect()
         };
+        if ids.is_empty() {
+            return;
+        }
+        let grants = match self.grants() {
+            Ok(g) => g,
+            Err(e) => {
+                return log::warn("listing grants for the machines", &[("owner", t.owner_id.clone()), ("err", e)]);
+            }
+        };
+        let live = t.live.lock().unwrap();
         for id in ids {
-            let Some(g) = self.machine_grants(t, &id) else { continue };
-            let live = t.live.lock().unwrap();
+            let g = covering(&grants, &live.revocations, &id);
             for q in live.watchers.get(&id).into_iter().flat_map(|s| s.values()) {
                 q.put(Kind::Grants(Box::new(g.clone())));
             }
