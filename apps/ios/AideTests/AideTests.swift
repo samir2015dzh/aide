@@ -42,6 +42,15 @@ final class WorldTests: XCTestCase {
         XCTAssertEqual(w.status.version, "0.2.25") // kept when a message has none
     }
 
+    func testGroupsFollowASessionPutIn() {
+        var w = World()
+        XCTAssertTrue(w.groups.working.isEmpty)
+        w.sessions["s1"] = Session(sessionId: "s1", status: SessionStatus.running, updatedAt: "2026-12-01T10:00:00Z") // a task just started
+        XCTAssertEqual(w.groups.working.map(\.sessionId), ["s1"])
+        w.sessions["s1"] = nil
+        XCTAssertTrue(w.groups.working.isEmpty)
+    }
+
     func testNotLoggedIn() throws {
         let w = World().apply(try decode(#"{"reset":true,"status":{}}"#, as: WatchResponse.self))
         XCTAssertFalse(w.status.isInitialized)
