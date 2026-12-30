@@ -434,6 +434,41 @@ async fn snapshot_follows_agent_branch_switch() {
     assert!(head3 == head2 && stat3.files_changed == 0, "no-op snapshot: {head3} {stat3:?}");
 }
 
+/// What a session asks of git from start to archive: each command costs as
+/// much as the daemon's own work for the whole session, and waits for a
+/// slot. The answers stay right once the refs are packed.
+#[tokio::test]
+async fn few_git_commands_a_session() {
+    let (t, repo) = test_repo(&[]);
+    let (_tw, w) = new_ws();
+    let log = t.path().join("trace");
+    let traced = ctx().with_env(&[format!("GIT_TRACE2={}", log.display())]);
+    let ran = || {
+        let all = std::fs::read_to_string(&log).unwrap_or_default();
+        let _ = std::fs::remove_file(&log);
+        let names = all.lines().filter_map(|l| l.split_once("cmd_name ")?.1.split_whitespace().next());
+        names.map(String::from).collect::<Vec<_>>()
+    };
+    let (base, _) = w.create(&traced, &repo, "", "s_1").await.unwrap();
+    assert_eq!(ran(), ["rev-parse", "reset"], "start");
+    std::fs::write(Path::new(&w.path("s_1")).join("c.txt"), "c\n").unwrap();
+    let (head, _) = w.snapshot(&traced, &repo, "s_1", 1).await.unwrap();
+    w.write_checkpoint(&traced, &repo, "s_1", 1, &head).await.unwrap();
+    assert_eq!(ran(), ["add", "commit", "hash-object", "update-ref"], "a turn's end");
+    assert!(w.unsaved(&traced, &repo, "s_1").await.unwrap().is_empty());
+    assert_eq!(ran(), ["status"], "archive");
+
+    git_out(&repo, &["pack-refs", "--all"]);
+    assert!(base != head && read_ref(&repo, "refs/heads/aide/s_1").is_empty());
+    assert_eq!(w.snapshot(&ctx(), &repo, "s_1", 2).await.unwrap().0, head, "nothing new");
+    assert!(w.unsaved(&ctx(), &repo, "s_1").await.unwrap().is_empty());
+    w.remove(&ctx(), &repo, "s_1").await.unwrap();
+    w.restore(&ctx(), &repo, "s_1").await.unwrap();
+    let wt = w.path("s_1");
+    assert_eq!(trim(git_out(&wt, &["rev-parse", "HEAD"])), head);
+    assert_eq!(git_out(&wt, &["status", "--porcelain"]), "");
+}
+
 /// TestProjectBase.
 #[tokio::test]
 async fn project_base_names_the_branch_or_commit() {

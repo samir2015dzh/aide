@@ -10,7 +10,7 @@ use connectrpc::ErrorCode;
 use sha2::Digest as _;
 
 use crate::sessions::reason;
-use crate::workspace::{Ctx, TempDir, Workspace, git, resolve_ref, session_branch};
+use crate::workspace::{Ctx, TempDir, Workspace, git, session_branch};
 use crate::{Result, plain};
 
 /// `rollbackListed`: how many files each list of a preview sends at most.
@@ -153,7 +153,7 @@ pub(crate) async fn plan_rollback(
     let wt = w.path(id);
     readable(ctx, &wt, commit).await?;
     let mut p = RollbackPlan { commit: commit.into(), ..Default::default() };
-    p.was = resolve_ref(ctx, repo, &format!("refs/heads/{}", session_branch(ctx, repo, id).await)).await?;
+    p.was = session_branch(ctx, repo, id).await.1?;
     let head = match git(ctx, &wt, &["rev-parse", "--verify", "-q", "HEAD^{commit}"]).await {
         Ok(h) => h.trim().to_string(),
         Err(e) => {

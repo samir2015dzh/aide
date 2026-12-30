@@ -570,24 +570,8 @@ pub(crate) async fn resolve_ref(ctx: &Ctx, repo: &str, rf: &str) -> std::result:
     Ok(out.trim().to_string())
 }
 
-/// `resolveCommit`: ref in repo as a commit id, reading loose refs
-/// directly when it can.
+/// `resolveCommit`: ref in repo as a commit id.
 pub(crate) async fn resolve_commit(ctx: &Ctx, repo: &str, rf: &str) -> std::result::Result<String, GitErr> {
-    if rf == "HEAD" {
-        if let Ok(b) = std::fs::read_to_string(Path::new(repo).join(".git").join("HEAD"))
-            && let Some(t) = b.trim().strip_prefix("ref: ")
-        {
-            let h = read_ref(repo, t);
-            if !h.is_empty() {
-                return Ok(h);
-            }
-        }
-    } else {
-        let h = read_ref(repo, &format!("refs/heads/{rf}"));
-        if !h.is_empty() {
-            return Ok(h);
-        }
-    }
     let out = git(ctx, repo, &["rev-parse", "--verify", "--end-of-options", &format!("{rf}^{{commit}}")]).await?;
     Ok(out.trim().to_string())
 }
@@ -757,17 +741,33 @@ pub(crate) fn plain_git_dir(repo: &str) -> String {
 
 /// `sessionBranch`: the session's branch in repo: aide/<session>, or the
 /// branch a session started before the rename has, while only that one
-/// exists.
-pub(crate) async fn session_branch(ctx: &Ctx, repo: &str, id: &str) -> String {
-    let branch = format!("{SESSION_BRANCH_PREFIX}{id}");
-    if resolve_ref(ctx, repo, &format!("refs/heads/{branch}")).await.is_ok() {
-        return branch;
+/// exists; and the commit it is at.
+pub(crate) async fn session_branch(ctx: &Ctx, repo: &str, id: &str) -> (String, std::result::Result<String, GitErr>) {
+    let find = async |prefix: &str| {
+        let branch = format!("{prefix}{id}");
+        let at = resolve_ref(ctx, repo, &format!("refs/heads/{branch}")).await;
+        (branch, at)
+    };
+    let new = find(SESSION_BRANCH_PREFIX).await;
+    if new.1.is_err() {
+        let old = find(aide_base::legacy::BRANCH).await;
+        if old.1.is_ok() {
+            return old;
+        }
     }
-    let old = format!("{}{id}", aide_base::legacy::BRANCH);
-    if resolve_ref(ctx, repo, &format!("refs/heads/{old}")).await.is_ok() {
-        return old;
-    }
-    branch
+    new
+}
+
+/// Whether the HEAD file of the worktree at wt says it is on branch, so
+/// that HEAD is the branch's commit without asking git. false also where
+/// only git knows (a repository that keeps its refs elsewhere, reftable,
+/// has a HEAD file that names no branch).
+fn on_branch(wt: &str, branch: &str) -> bool {
+    let read = |p: PathBuf, key: &str| Some(std::fs::read_to_string(p).ok()?.trim_end().strip_prefix(key)?.to_string());
+    let wt = Path::new(wt);
+    read(wt.join(".git"), "gitdir: ")
+        .and_then(|admin| read(wt.join(admin).join("HEAD"), "ref: refs/heads/"))
+        .is_some_and(|b| b == branch)
 }
 
 /// `short`: a commit's first ten characters.
@@ -969,14 +969,13 @@ impl Workspace {
         aide_base::gofile::mkdir_all(Path::new(&self.root), 0o700)?;
         let common = plain_git_dir(repo);
         let made = if !common.is_empty() {
-            self.add_worktree(ctx, repo, &common, &base, &branch, id, false).await
+            self.add_worktree(ctx, &common, &base, &branch, id, false).await
         } else {
             self.git_worktree_add(ctx, repo, &base, &branch, id, false).await
         };
         if let Err(e) = made {
             return Err(WsErr::Other(format!("create worktree at {}: {e}", aide_base::goquote::quote(base_ref))));
         }
-        let base = resolve_ref(ctx, repo, &format!("refs/heads/{branch}")).await?;
         Ok((base, branch))
     }
 
@@ -1093,13 +1092,13 @@ impl Workspace {
         if self.exists(id) {
             return Ok(());
         }
-        let branch = session_branch(ctx, repo, id).await;
+        let (branch, base) = session_branch(ctx, repo, id).await;
         // A removed directory may still be registered with git: its stale
         // metadata goes before either checkout path registers it again.
         self.prune(ctx, repo).await;
         let common = plain_git_dir(repo);
         if !common.is_empty() {
-            return self.add_worktree(ctx, repo, &common, &branch, &branch, id, true).await;
+            return self.add_worktree(ctx, &common, &base?, &branch, id, true).await;
         }
         self.git_worktree_add(ctx, repo, &branch, &branch, id, true).await
     }
@@ -1108,19 +1107,16 @@ impl Workspace {
     /// layout (gitrepository-layout(5), "worktrees/<id>"): git worktree add
     /// reads every existing worktree's metadata first, so with a thousand
     /// sessions on one repository each add cost ~0.3 s and all of them
-    /// O(n^2).
-    #[allow(clippy::too_many_arguments)]
+    /// O(n^2). base is a commit id.
     async fn add_worktree(
         &self,
         ctx: &Ctx,
-        repo: &str,
         common: &str,
-        base_ref: &str,
+        base: &str,
         branch: &str,
         id: &str,
         existing: bool,
     ) -> std::result::Result<(), WsErr> {
-        let base = resolve_commit(ctx, repo, base_ref).await?;
         let wt = self.path(id);
         let mut admin = Path::new(common).join("worktrees").join(id);
         let made: std::result::Result<(), WsErr> = async {
@@ -1145,7 +1141,7 @@ impl Workspace {
             }
             // HEAD names the (unborn) session branch, so this creates it at
             // base and checks it out in one git process.
-            git_unlimited(ctx, &wt, &["reset", "--hard", "-q", "--no-recurse-submodules", &base, "--"]).await?;
+            git_unlimited(ctx, &wt, &["reset", "--hard", "-q", "--no-recurse-submodules", base, "--"]).await?;
             std::fs::remove_file(admin.join("locked"))?;
             Ok(())
         }
@@ -1227,21 +1223,21 @@ impl Workspace {
             Err(e) if format!("{}{}", e.out, e.text).contains("nothing to commit") => DiffStat::default(),
             Err(e) => return Err(e.into()),
         };
-        let branch = format!("refs/heads/{}", session_branch(ctx, repo, id).await);
-        let mut head = resolve_ref(ctx, repo, &branch).await?;
+        let (branch, head) = session_branch(ctx, repo, id).await;
+        let mut head = head?;
         // The agent may have moved HEAD off the session branch (checkout,
         // switch, detached HEAD): the commit above went there. The session
         // branch is what is delivered, so the worktree's state goes on it.
-        let cur = git(ctx, &wt, &["rev-parse", "HEAD"]).await?.trim().to_string();
-        if cur != head {
-            let out = git(ctx, &wt, &["rev-parse", &format!("{cur}^{{tree}}"), &format!("{head}^{{tree}}")]).await?;
-            let trees: Vec<&str> = out.split_whitespace().collect();
-            if trees.len() == 2 && trees[0] != trees[1] {
-                let m = format!("{msg} (from {})", short(&cur));
+        if !on_branch(&wt, &branch) {
+            let out = git(ctx, &wt, &["rev-parse", "HEAD", "HEAD^{tree}", &format!("{head}^{{tree}}")]).await?;
+            if let [cur, tree, kept] = out.split_whitespace().collect::<Vec<_>>()[..]
+                && tree != kept
+            {
+                let m = format!("{msg} (from {})", short(cur));
                 let mut args = who.to_vec();
-                args.extend(["commit-tree", trees[0], "-p", &head, "-m", &m]);
+                args.extend(["commit-tree", tree, "-p", &head, "-m", &m]);
                 let c = git(ctx, &wt, &args).await?.trim().to_string();
-                git(ctx, &wt, &["update-ref", &branch, &c, &head]).await?;
+                git(ctx, &wt, &["update-ref", &format!("refs/heads/{branch}"), &c, &head]).await?;
                 stat = diff_stat_revs(ctx, &wt, &[&head, &c]).await?;
                 head = c;
             }
@@ -1263,7 +1259,7 @@ impl Workspace {
         delete_fresh: bool,
     ) -> Result<()> {
         let wt = self.path(id);
-        let branch = session_branch(ctx, repo, id).await;
+        let (branch, _) = session_branch(ctx, repo, id).await;
         let mut gone = plan.removed.clone();
         if delete_fresh {
             gone.extend(plan.fresh.iter().cloned());
@@ -1457,7 +1453,11 @@ impl Workspace {
                 i += 1; // -z puts a rename's source next
             }
         }
-        let branch = format!("refs/heads/{}", session_branch(ctx, repo, id).await);
+        let (branch, _) = session_branch(ctx, repo, id).await;
+        if on_branch(&wt, &branch) {
+            return Ok(paths);
+        }
+        let branch = format!("refs/heads/{branch}");
         let trees = git(ctx, &wt, &["rev-parse", "HEAD^{tree}", &format!("{branch}^{{tree}}")]).await?;
         let t: Vec<&str> = trees.split_whitespace().collect();
         if t.len() == 2 && t[0] != t[1] {

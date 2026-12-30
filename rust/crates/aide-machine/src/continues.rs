@@ -30,8 +30,7 @@ use crate::sessionmeta::{GoTime, SessionMeta};
 use crate::sessions::{Live, LiveState, Principal, Sessions, event, go, reason, unavailable};
 use crate::store::{Project, SessionRow, session_meta_key, start_notes_key};
 use crate::workspace::{
-    Ctx, SESSION_BRANCH_PREFIX, copy_index, git, git_unlimited, index_file, is_commit, resolve_ref, session_branch,
-    short,
+    Ctx, SESSION_BRANCH_PREFIX, copy_index, git, git_unlimited, index_file, is_commit, session_branch, short,
 };
 use crate::writer::{WriteOp, clone_row};
 use crate::{Error, Result, cerr, go_text, plain};
@@ -372,8 +371,7 @@ impl Sessions {
             let out = git(ctx, &self.ws_path(&r.id), &["rev-parse", "--verify", "HEAD^{commit}"]).await?;
             return Ok(out.trim().to_string());
         }
-        let b = session_branch(ctx, repo, &r.id).await;
-        Ok(resolve_ref(ctx, repo, &format!("refs/heads/{b}")).await?)
+        Ok(session_branch(ctx, repo, &r.id).await.1?)
     }
 
     /// `continueRefusal`: why the session's worktree can't move as it is:
