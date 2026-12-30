@@ -19,6 +19,8 @@ pub mod lifecycle;
 pub mod link;
 pub mod local;
 pub mod localonly;
+#[cfg(unix)]
+pub mod longsession308;
 pub mod machine_exec;
 pub mod machinenames;
 pub mod machineonly;
@@ -29,6 +31,9 @@ pub mod offline_unix;
 pub mod owner239;
 pub mod ownersession;
 pub mod profiles;
+pub mod projectagents;
+pub mod projectmerge298;
+pub mod projectname;
 pub mod relay239;
 #[cfg(unix)]
 pub mod relaylimits309;
@@ -47,3 +52,7 @@ pub mod steererror;
 pub mod weaknet;
 #[cfg(unix)]
 pub mod work;
+pub mod workspace_requests;
+pub mod workspace_roots;
+pub mod worktree_base;
+pub mod worktree_resume;
