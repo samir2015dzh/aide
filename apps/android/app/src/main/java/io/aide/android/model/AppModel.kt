@@ -977,6 +977,14 @@ class AppModel(private val context: Context) {
         _canPoll.first { it }
     }
 
+    /** Runs work until it is done, or the app is no longer in front (as awaitForegroundActive tells it). */
+    suspend fun whileForegroundActive(work: suspend () -> Unit) = coroutineScope {
+        val running = launch { work() }
+        val away = launch { _canPoll.first { !it }; running.cancel() }
+        running.join()
+        away.cancel()
+    }
+
     /** The owner's next message in a session, from its page (工单 #91: with its files); null when it went, else why. */
     suspend fun sendTo(s: Session, text: String, files: List<io.aide.android.api.AttachmentIn>): String? = try {
         api!!.sendMessage(s.sessionId, text, files)?.let { replace(it) }
