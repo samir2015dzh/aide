@@ -6,7 +6,7 @@ import { promptAction } from '@kit.ArkUI';
 import { util } from '@kit.ArkTS';
 import { Client } from '../core/gen/local';
 import { Room, RoomDelivery, RoomMessage, RoomMode } from '../core/gen/machine';
-import { model, WORLD_KEY } from '../model/AppModel';
+import { model, SendKey, WORLD_KEY } from '../model/AppModel';
 import { clientName, deliveryWords, mine, reachedNobody, resendable, Words2 } from '../model/World';
 import { t } from '../model/Words';
 import { BODY, CARD_RADIUS, PAD, SMALL, TINY } from './Style';
@@ -32,6 +32,7 @@ export struct BotChat {
   private mutVer: number = 0;
   private atBottom: boolean = true;
   private initialScroll: boolean = true;
+  private sendKey: SendKey = new SendKey();
   private resendKeys: Map<string, string> = new Map<string, string>();
   private scroller: Scroller = new Scroller();
 
@@ -136,7 +137,9 @@ export struct BotChat {
     this.busy = true;
     this.mutVer++;
     let key = '';
-    if (resendOf !== '') {
+    if (resendOf === '') {
+      key = this.sendKey.of(text);
+    } else {
       const existing = this.resendKeys.get(resendOf);
       if (existing !== undefined) {
         key = existing;
@@ -152,7 +155,10 @@ export struct BotChat {
     if (r.ok()) {
       this.mutVer++;
       if (resendOf !== '') this.resendKeys.delete(resendOf);
-      if (resendOf === '') this.text = '';
+      if (resendOf === '') {
+        this.text = '';
+        this.sendKey.taken();
+      }
       this.atBottom = true;
       const ver = this.mutVer;
       const m = await model.roomMessages(room);

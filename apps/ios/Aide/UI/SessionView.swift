@@ -7,6 +7,7 @@ struct SessionView: View {
     let sessionId: String
     @State private var timeline = Timeline()
     @State private var text = ""
+    @State private var sendKey = SendKey()
     @State private var sending = false
     @State private var failure: String?
 
@@ -121,8 +122,8 @@ struct SessionView: View {
                     guard !body.isEmpty && !sending else { return }
                     Task {
                         sending = true
-                        failure = await model.send(sessionId, body)
-                        if failure == nil { text = "" }
+                        failure = await model.send(sessionId, body, id: sendKey.of(body))
+                        if failure == nil { text = ""; sendKey.taken() }
                         sending = false
                     }
                 } label: { Image(systemName: "arrow.up.circle.fill").font(.title) }

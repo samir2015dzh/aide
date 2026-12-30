@@ -55,6 +55,7 @@ struct DirectChatView: View {
     @State private var room: Room?
     @State private var messages: [RoomMessage] = []
     @State private var text = ""
+    @State private var sendKey = SendKey()
     @State private var light = false
     @State private var busy = false
     @State private var failure: String?
@@ -183,11 +184,12 @@ struct DirectChatView: View {
         defer { busy = false }
         let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !body.isEmpty else { return }
-        switch await model.post(room, text: body, light: light) {
+        switch await model.post(room, text: body, light: light, idempotencyKey: sendKey.of(body)) {
         case let .success(m):
             mutVersion += 1
             messages = messages.filter { $0.messageId != m.messageId } + [m]
             text = ""
+            sendKey.taken()
             failure = nil
         case let .failure(f): failure = f.text
         }

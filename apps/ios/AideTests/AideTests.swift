@@ -127,6 +127,25 @@ final class ConnectTests: XCTestCase {
     }
 }
 
+/// What is tried again after its answer was lost keeps its id, so the machine does not take it twice.
+final class SendKeyTests: XCTestCase {
+    func testKeptUntilTaken() {
+        var key = SendKey()
+        let first = key.of("修一下登录")
+        XCTAssertFalse(first.isEmpty)
+        XCTAssertEqual(key.of("修一下登录"), first) // sent again as it was
+        key.taken()
+        XCTAssertNotEqual(key.of("修一下登录"), first) // said once more: a new message
+    }
+
+    func testAnotherTextIsAnotherMessage() {
+        var key = SendKey()
+        let first = key.of("m1", "p1", "claude", "修一下登录")
+        XCTAssertNotEqual(key.of("m1", "p1", "claude", "修一下登录页"), first)
+        XCTAssertNotEqual(key.of("m1", "p1", "codex", "修一下登录"), first)
+    }
+}
+
 /// The session page's conversation (P2 batch 2): a reply grows as it is written and is then the written one, tools
 /// get how they went, a question waits until resolved, failures are words, and events seen already are not again.
 final class TimelineTests: XCTestCase {
