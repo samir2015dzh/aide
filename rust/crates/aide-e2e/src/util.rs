@@ -20,6 +20,11 @@ pub const fn millis(n: u64) -> Duration {
 
 pub const MINUTE: Duration = secs(60);
 
+/// An environment variable that says something.
+pub fn env(name: &str) -> Option<String> {
+    std::env::var(name).ok().filter(|v| !v.is_empty())
+}
+
 /// Waits until ok; the test's end when it takes longer than a time.
 #[track_caller]
 pub fn eventually(t: &T, within: Duration, what: &str, mut ok: impl FnMut() -> bool) {
@@ -190,6 +195,11 @@ fn pump(mut from: TcpStream, mut to: TcpStream, one_way: Duration) {
 pub fn without_inbox_note(stderr: &str) -> String {
     let lines = stderr.split('\n').filter(|l| !l.contains("wait in your inbox: aide message list"));
     lines.collect::<Vec<_>>().join("\n")
+}
+
+/// Now, in milliseconds since 1970.
+pub fn now_millis() -> i64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
 }
 
 /// A message's time.

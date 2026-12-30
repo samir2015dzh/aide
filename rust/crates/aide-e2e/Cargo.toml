@@ -25,11 +25,15 @@ aide-local = { path = "../aide-local" }
 aide-peer = { path = "../aide-peer" }
 aide-proto = { path = "../aide-proto" }
 aide-session = { path = "../aide-session" }
+base64 = "0.22"
 buffa-types.workspace = true
 connectrpc = { workspace = true, features = ["client"] }
+getrandom = "0.3"
+http = "1"
 regex = "1"
 serde.workspace = true
 serde_json.workspace = true
+sha2 = "0.10"
 tempfile = "3"
 tokio = { version = "1", features = ["full"] }
 

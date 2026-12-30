@@ -116,6 +116,22 @@ impl<M: Send + 'static> Stream<M> {
     }
 }
 
+impl<M: Send + 'static> Stream<M> {
+    /// Its messages from here to its end, which must come within a time.
+    #[track_caller]
+    pub fn all(&self, t: &T, within: Duration) -> Vec<M> {
+        let end = Instant::now() + within;
+        let mut got = Vec::new();
+        loop {
+            match self.next(end.saturating_duration_since(Instant::now())) {
+                Ok(m) => got.push(m),
+                Err(NoMessage::End(None)) => return got,
+                Err(e) => t.fatal(format_args!("the stream did not end: {e:?}")),
+            }
+        }
+    }
+}
+
 impl<M> Drop for Stream<M> {
     fn drop(&mut self) {
         self.call.abort();

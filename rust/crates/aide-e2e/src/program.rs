@@ -1,9 +1,10 @@
 //! The programs under test, started as people start them: where they are,
 //! those that run on (`Proc`) and those that answer and end (`run`).
 
-use std::io::{BufRead, BufReader, Read};
+use std::io::{BufRead, BufReader, PipeReader, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -26,7 +27,7 @@ pub fn repo_root() -> PathBuf {
     }
 }
 
-const PROGRAMS: [&str; 6] = ["aide-relay", "aided", "aide", "fakeacp", "fakeclaude", "fakecodex"];
+const PROGRAMS: [&str; 7] = ["aide-relay", "aided", "aide", "aide-mobile-core", "fakeacp", "fakeclaude", "fakecodex"];
 
 /// The folder of aide-relay, aided, aide and the scripted agents: the
 /// prebuilt ones of AIDE_E2E_BIN_DIR, else those cargo builds, once a run.
@@ -41,7 +42,8 @@ pub fn bin_dir(t: &T) -> String {
             _ => build()?,
         };
         for p in PROGRAMS {
-            if !dir.join(format!("{p}{EXE}")).is_file() {
+            // The phone's core only the tests of the phone need.
+            if p != "aide-mobile-core" && !dir.join(format!("{p}{EXE}")).is_file() {
                 return Err(format!("{}: no {p}{EXE}", dir.display()));
             }
         }
@@ -62,7 +64,19 @@ fn build() -> Result<PathBuf, String> {
     let rust = repo_root().join("rust");
     let mut c = Command::new("cargo");
     c.current_dir(&rust).args(["build", "--locked", "--bins"]);
-    c.args(["-p", "aide-relay", "-p", "aide-daemon", "-p", "aide", "-p", "aide-fakes", "--message-format=json"]);
+    c.args([
+        "-p",
+        "aide-relay",
+        "-p",
+        "aide-daemon",
+        "-p",
+        "aide",
+        "-p",
+        "aide-fakes",
+        "-p",
+        "aide-owner",
+        "--message-format=json",
+    ]);
     let out = c.stderr(Stdio::inherit()).output().map_err(|e| format!("cargo: {e}"))?;
     let made = String::from_utf8_lossy(&out.stdout);
     let made = made.lines().filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok());
@@ -81,7 +95,9 @@ fn with_program(dir: &Path, name: &str, prog: &Path) -> std::io::Result<PathBuf>
     for p in PROGRAMS {
         let file = format!("{p}{EXE}");
         let from = if p == name { prog.clone() } else { dir.join(&file) };
-        link(&from, &to.join(&file))?;
+        if from.exists() {
+            link(&from, &to.join(&file))?;
+        }
     }
     Ok(to)
 }
@@ -164,11 +180,23 @@ pub fn start<E: AsRef<str>, A: AsRef<str>>(t: &T, name: &str, env: &[E], bin: &s
 /// `start`, for a command that needs more said (a folder, its input).
 #[track_caller]
 pub fn start_command(t: &T, name: &str, cmd: &mut Command) -> Arc<Proc> {
-    end_links(t, cmd);
-    own_group(cmd);
     let (from, to) = std::io::pipe().or_fatal(t, "a pipe");
     cmd.stdout(to.try_clone().or_fatal(t, "a pipe")).stderr(to);
-    let child = spawn(cmd, Running::Group).or_fatal(t, format_args!("start {name}"));
+    begin(t, name, cmd, from).0
+}
+
+/// Starts cmd, which writes what `Proc` keeps to the other end of `from`.
+#[track_caller]
+fn begin(
+    t: &T,
+    name: &str,
+    cmd: &mut Command,
+    from: PipeReader,
+) -> (Arc<Proc>, Option<ChildStdin>, Option<ChildStdout>) {
+    end_links(t, cmd);
+    own_group(cmd);
+    let mut child = spawn(cmd, Running::Group).or_fatal(t, format_args!("start {name}"));
+    let (stdin, stdout) = (child.stdin.take(), child.stdout.take());
     // The command holds the pipe's other end, which must close with the program.
     cmd.stdout(Stdio::null()).stderr(Stdio::null());
     let p = Arc::new(Proc { name: name.into(), pid: child.id(), now: Mutex::default(), changed: Condvar::new() });
@@ -199,7 +227,60 @@ pub fn start_command(t: &T, name: &str, cmd: &mut Command) -> Arc<Proc> {
     });
     let q = p.clone();
     t.cleanup(move || q.kill());
-    p
+    (p, stdin, stdout)
+}
+
+/// A program the test talks with a line at a time.
+pub struct Talk {
+    /// It, with its stderr as its output.
+    pub proc: Arc<Proc>,
+    stdin: Mutex<Option<ChildStdin>>,
+    lines: Mutex<Receiver<String>>,
+}
+
+/// Starts cmd to talk with; its stderr is told when the test fails.
+#[track_caller]
+pub fn talk(t: &T, name: &str, cmd: &mut Command) -> Talk {
+    let (from, to) = std::io::pipe().or_fatal(t, "a pipe");
+    cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(to);
+    let (proc, stdin, stdout) = begin(t, name, cmd, from);
+    let (to, lines) = channel();
+    std::thread::spawn(move || {
+        for l in BufReader::new(stdout.expect("piped")).lines().map_while(Result::ok) {
+            if to.send(l).is_err() {
+                return;
+            }
+        }
+    });
+    let (failed, p) = (t.clone(), proc.clone());
+    t.cleanup(move || {
+        if failed.failed() {
+            failed.log(format_args!("==== {} ====\n{}", p.name(), p.output()));
+        }
+    });
+    Talk { proc, stdin: Mutex::new(stdin), lines: Mutex::new(lines) }
+}
+
+impl Talk {
+    #[track_caller]
+    pub fn say(&self, t: &T, line: &str) {
+        let mut stdin = self.stdin.lock().unwrap();
+        let w = stdin.as_mut().or_fatal(t, "its input is closed");
+        w.write_all(format!("{line}\n").as_bytes()).or_fatal(t, format_args!("say {line:?} to {}", self.proc.name()));
+    }
+
+    /// The next line; none when it said none in time, or ended.
+    pub fn line(&self, within: Duration) -> Option<String> {
+        self.lines.lock().unwrap().recv_timeout(within).ok()
+    }
+
+    /// Closes its input and waits until it ended, which it does by itself.
+    pub fn close(&self) {
+        drop(self.stdin.lock().unwrap().take());
+        if !self.proc.until(Duration::from_secs(10), |_, code| code.is_some()) {
+            self.proc.kill();
+        }
+    }
 }
 
 impl Proc {
