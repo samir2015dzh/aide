@@ -3,7 +3,6 @@
 //! the rename, and where Aide keeps its things.
 
 use std::net::IpAddr;
-use std::path::Path;
 
 use aide_base::{brandenv, connaddr, goquote, gourl, legacy, netif, netip, paths};
 use aide_fakes::golden::replay;
@@ -81,7 +80,8 @@ fn answer_here(c: &Value) -> Value {
 
 /// Homes the cases name: new, and from before the rename with and without
 /// an identity.
-fn homes(root: &Path) {
+#[cfg(target_os = "linux")]
+fn homes(root: &std::path::Path) {
     let (old, title) = (legacy::DATA_DIR, legacy::DATA_DIR_TITLE);
     std::fs::create_dir_all(root.join("new")).unwrap();
     for f in [
@@ -104,12 +104,20 @@ fn homes(root: &Path) {
 fn answers_as_go() {
     replay(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/answers.jsonl"), &[], answer);
     // Where Aide keeps its things is each system's own.
-    if cfg!(target_os = "linux") {
+    #[cfg(target_os = "linux")]
+    {
         let root = tempfile::tempdir().unwrap();
         homes(root.path());
+        // What this run's own environment says is no answer: a CI runner's
+        // has XDG_CONFIG_HOME.
         // SAFETY: this binary has no other test.
-        unsafe { std::env::set_var("HOME", "/home/me") };
-        let names = [(root.path().to_str().unwrap(), "$ROOT")];
+        unsafe {
+            ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "TMPDIR"].iter().for_each(|k| std::env::remove_var(k));
+            std::env::set_var("HOME", "/home/me");
+        }
+        use std::os::unix::fs::MetadataExt;
+        let mine = format!("/aide-{}/", std::fs::metadata(root.path()).unwrap().uid());
+        let names = [(root.path().to_str().unwrap(), "$ROOT"), (&*mine, "/aide-$UID/")];
         replay(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/paths-linux.jsonl"), &names, answer);
     }
 }

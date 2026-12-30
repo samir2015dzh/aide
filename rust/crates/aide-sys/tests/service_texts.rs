@@ -2,8 +2,6 @@
 //! launchd job, the systemd unit, the Task Scheduler task, and what Task
 //! Scheduler says of the task.
 
-use std::path::Path;
-
 use aide_base::legacy;
 use aide_sys::service::{NEW_LABEL, text};
 use serde_json::{Value, json};
@@ -139,8 +137,7 @@ fn cases() -> Vec<Value> {
     ] {
         out.push(json!({"fn": "utf16", "in": h}));
     }
-    let prog = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
-    let prog = prog.to_str().unwrap();
+    let prog = PROG;
     let mut states = vec![
         format!("Ready\r\n{prog}\r\n1\r\n2026-11-26 08:41:30\r\n"),
         format!("Disabled\r\n{prog}\r\n0\r\n"),
@@ -193,11 +190,14 @@ fn cases() -> Vec<Value> {
     out
 }
 
+/// A program that is there.
+const PROG: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml");
+
 #[test]
 fn texts_as_go_writes_them() {
     let cases = cases();
     let mut kept = aide_fakes::golden::Golden::open(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/service.jsonl"));
-    kept.hide(env!("CARGO_MANIFEST_DIR"), "$CRATE");
+    kept.hide(PROG, "$CRATE/Cargo.toml");
     cases.iter().for_each(|c| kept.check(c, &rust_answer(c)));
     kept.done();
 }
@@ -223,8 +223,7 @@ fn task_xml_and_state() {
     }
     assert_eq!(text::from_utf16(&text::utf16_file(&x)), x);
 
-    let prog = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
-    let prog = prog.to_str().unwrap();
+    let prog = PROG;
     let s = text::parse_task_state(&format!("Ready\r\n{prog}\r\n1\r\n2026-11-26 08:41:30\r\n"));
     assert_eq!(
         (s.state.as_str(), s.program.as_str(), s.last_result, s.last_run.as_str()),
