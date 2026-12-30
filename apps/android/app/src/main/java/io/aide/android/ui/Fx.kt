@@ -3,11 +3,13 @@ package io.aide.android.ui
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
@@ -15,6 +17,7 @@ import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -40,6 +43,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -95,7 +99,7 @@ fun <T : Any> RevealOf(value: T?, modifier: Modifier = Modifier, content: @Compo
     Reveal(value != null, modifier) { last.value?.let { content(it) } }
 }
 
-/** A small thing that comes and goes in a line (a button, a tag): it grows a little as it fades in, and leaves the same way. */
+/** A small thing that comes and goes where nothing else is moved by it (a pill over a list): it grows a little as it fades in, and leaves the same way. */
 @Composable
 fun Appear(visible: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) = AnimatedVisibility(
     visible, modifier,
@@ -103,15 +107,32 @@ fun Appear(visible: Boolean, modifier: Modifier = Modifier, content: @Composable
     exit = fadeOut(tween(Motion.Short, easing = Motion.EaseOut)) + scaleOut(Motion.snappy(), targetScale = 0.8f),
 ) { content() }
 
+/** What comes and goes at a line's end (a button, a tag): as [Appear], the line making room for it. */
+@Composable
+fun AppearInLine(visible: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) = AnimatedVisibility(
+    visible, modifier,
+    enter = fadeIn(tween(Motion.Medium, easing = Motion.EaseOut)) + scaleIn(Motion.smooth(), initialScale = 0.7f) + expandHorizontally(Motion.smooth(IntSize.VisibilityThreshold), Alignment.End, clip = false),
+    exit = fadeOut(tween(Motion.Short, easing = Motion.EaseOut)) + scaleOut(Motion.snappy(), targetScale = 0.7f) + shrinkHorizontally(Motion.snappy(IntSize.VisibilityThreshold), Alignment.End, clip = false),
+) { content() }
+
+/**
+ * One thing in another's place (a button for a box, a list for its loading ring): the new fades in as the old fades out,
+ * the place easing to its size. key: states that are the same thing, which only changes in place.
+ */
+@Composable
+fun <T> Swap(state: T, modifier: Modifier = Modifier, align: Alignment = Alignment.TopStart, key: (T) -> Any? = { it }, content: @Composable (T) -> Unit) = AnimatedContent(
+    state, modifier,
+    transitionSpec = {
+        fadeIn(tween(Motion.Medium, easing = Motion.EaseOut)) togetherWith fadeOut(tween(Motion.Short, easing = Motion.EaseOut)) using
+            SizeTransform(clip = false) { _, _ -> Motion.snappy(IntSize.VisibilityThreshold) }
+    },
+    contentAlignment = align, contentKey = key, label = "swap",
+) { content(it) }
+
 /** Words that change in place: the new over the old, faded; where only their numbers change, they just change. */
 @Composable
-fun WordFade(text: String, modifier: Modifier = Modifier, content: @Composable (String) -> Unit) = AnimatedContent(
-    text, modifier,
-    transitionSpec = { fadeIn(tween(Motion.Medium, easing = Motion.EaseOut)) togetherWith fadeOut(tween(Motion.Short, easing = Motion.EaseOut)) using SizeTransform(clip = false) },
-    contentAlignment = Alignment.CenterStart,
-    contentKey = { it.filterNot(Char::isDigit) },
-    label = "words",
-) { content(it) }
+fun WordFade(text: String, modifier: Modifier = Modifier, content: @Composable (String) -> Unit) =
+    Swap(text, modifier, Alignment.CenterStart, { it.filterNot(Char::isDigit) }, content)
 
 /** The keys of the cards that have already risen in, so a card scrolled back into view does not rise again. */
 val LocalRisen = compositionLocalOf<MutableSet<Any>?> { null }
@@ -182,10 +203,12 @@ fun PulseDot(color: Color, size: Dp = 8.dp, modifier: Modifier = Modifier, pulsi
     )
 }
 
-/** A light band sweeping across while something runs: drawn over the content, along its bottom [thickness], or its top. */
+/** A light band sweeping across while something runs, fading in as it starts and out as it ends: drawn over the content, along its bottom [thickness], or its top. */
 fun Modifier.sweepBar(color: Color, running: Boolean, thickness: Dp = 2.dp, top: Boolean = false): Modifier = composed {
-    val still = reducedMotion() || LocalScrolling.current || !running
-    if (!running) return@composed this
+    val there = animateFloatAsState(if (running) 1f else 0f, tween(Motion.Long, easing = Motion.EaseOut), label = "sweepThere")
+    val gone by remember { derivedStateOf { there.value == 0f } }
+    if (!running && gone) return@composed this
+    val still = reducedMotion() || LocalScrolling.current
     val sweep: State<Float> = if (still) StillSweep else {
         val tr = rememberInfiniteTransition(label = "sweep")
         tr.animateFloat(-0.35f, 1f, infiniteRepeatable(tween(1600, easing = Motion.EaseOut)), label = "sweepT")
@@ -193,9 +216,10 @@ fun Modifier.sweepBar(color: Color, running: Boolean, thickness: Dp = 2.dp, top:
     this.drawWithContent {
         drawContent()
         val t = sweep.value
+        val color = color.copy(alpha = color.alpha * there.value)
         val h = thickness.toPx()
         val y = if (top) 0f else size.height - h
-        drawRect(color.copy(alpha = 0.12f), Offset(0f, y), Size(size.width, h))
+        drawRect(color.copy(alpha = color.alpha * 0.12f), Offset(0f, y), Size(size.width, h))
         drawRect(
             Brush.horizontalGradient(listOf(color.copy(alpha = 0f), color, color.copy(alpha = 0f)), startX = size.width * t, endX = size.width * (t + 0.35f)),
             Offset(size.width * t, y), Size(size.width * 0.35f, h),

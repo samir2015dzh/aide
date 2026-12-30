@@ -551,7 +551,6 @@ private fun DSHComposer(
         note != null -> ComposerState.Done(note!!)
         else -> ComposerState.Idle
     }
-    if (!takeover) return TakeOverButton(switchError, takeOver)
     val placeholder = when {
         running && way == null -> t("A turn is running: this waits for the next turn", "会话正在运行：这条消息会排到这一轮之后")
         manyMachines(world.machines.size) -> world.machineName(entry.machineId).let { t("Message the session on $it", "给 $it 上的会话发消息") }
@@ -559,6 +558,7 @@ private fun DSHComposer(
     }
 
     // Not there, or not coming up (工单 #307): why, then installing it, here, and how that goes.
+    Swap(takeover, align = Alignment.BottomCenter) { taken -> if (!taken) TakeOverButton(switchError, takeOver) else Column {
     val plugin = if (problem != null) bridgeRow(bridge, null).takeIf { it.install || it.installSession.isNotEmpty() } else null
     val m = world.machines.firstOrNull { it.machineId == entry.machineId }
     if (plugin != null && m != null) Box(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 4.dp)) {
@@ -601,6 +601,7 @@ private fun DSHComposer(
         interrupt = if (running) ::interrupt else null,
         canInterrupt = problem == null,
     )
+    } }
 }
 
 /** All there is to do with a session not taken over: take it over. error: why its switch did not change. */

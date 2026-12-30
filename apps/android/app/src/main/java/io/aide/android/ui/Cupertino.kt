@@ -4,6 +4,7 @@ import android.os.Build
 import android.view.WindowManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.MutableTransitionState
@@ -566,8 +567,8 @@ fun IosAlert(onDismissRequest: () -> Unit, title: String, actions: List<AlertAct
         CompositionLocalProvider(LocalAideTokens provides k) {
             AnimatedVisibility(
                 shown,
-                enter = scaleIn(tween(Motion.Medium, easing = Motion.EaseOut), initialScale = 0.96f) + fadeIn(tween(Motion.Short)),
-                exit = scaleOut(tween(Motion.Short), targetScale = 0.96f) + fadeOut(tween(Motion.Short)),
+                enter = scaleIn(Motion.smooth(), initialScale = 0.94f) + fadeIn(tween(Motion.Short, easing = Motion.EaseOut)),
+                exit = scaleOut(Motion.snappy(), targetScale = 0.96f) + fadeOut(tween(Motion.Short, easing = Motion.EaseOut)),
             ) {
                 Column(Modifier.widthIn(min = 296.dp, max = 340.dp).clip(shape).background(k.menu).border(1.dp, k.cardEdge, shape).padding(20.dp)) {
                     Column(
@@ -609,10 +610,15 @@ data class MenuEntry(val text: String, val enabled: Boolean = true, val checked:
 
 /** Under the anchor, its leading edge on the anchor's (kept on screen), or over it when there is no room under. */
 private class UnderAnchor(private val gap: Int, private val margin: Int) : PopupPositionProvider {
+    /** The anchor's middle on the menu's near edge: where the menu grows from. */
+    var origin by mutableStateOf(TransformOrigin(0.15f, 0f))
+        private set
+
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
         val x = anchorBounds.left.coerceAtMost(windowSize.width - popupContentSize.width - margin).coerceAtLeast(margin)
         val below = anchorBounds.bottom + gap
         val y = if (below + popupContentSize.height <= windowSize.height - margin) below else (anchorBounds.top - gap - popupContentSize.height).coerceAtLeast(margin)
+        if (popupContentSize.width > 0) origin = TransformOrigin(((anchorBounds.center.x - x).toFloat() / popupContentSize.width).coerceIn(0f, 1f), if (y == below) 0f else 1f)
         return IntOffset(x, y)
     }
 }
@@ -628,12 +634,10 @@ fun IosMenu(expanded: Boolean, onDismissRequest: () -> Unit, entries: List<MenuE
     if (!state.currentState && !state.targetState) return
     val density = LocalDensity.current
     val position = remember(density) { with(density) { UnderAnchor(6.dp.roundToPx(), 8.dp.roundToPx()) } }
-    Popup(popupPositionProvider = position, onDismissRequest = onDismissRequest, properties = PopupProperties(focusable = true)) {
-        AnimatedVisibility(
-            state,
-            enter = scaleIn(tween(Motion.Medium, easing = Motion.EaseOut), initialScale = 0.94f, transformOrigin = TransformOrigin(0.15f, 0f)) + fadeIn(tween(Motion.Short)),
-            exit = scaleOut(tween(Motion.Short), targetScale = 0.96f, transformOrigin = TransformOrigin(0.15f, 0f)) + fadeOut(tween(Motion.Short)),
-        ) {
+    // Closing, it takes no more touches: what is under it answers at once.
+    Popup(popupPositionProvider = position, onDismissRequest = onDismissRequest, properties = PopupProperties(focusable = expanded)) {
+        AnimatedVisibility(state, enter = fadeIn(tween(Motion.Short, easing = Motion.EaseOut)), exit = fadeOut(tween(Motion.Short, easing = Motion.EaseOut))) {
+            val grown = transition.animateFloat({ Motion.smooth() }, label = "menu") { if (it == EnterExitState.Visible) 1f else 0.9f }
             val shape = RoundedCornerShape(Radius.Lg)
             val rowShape = RoundedCornerShape(Radius.Md)
             val ticks = entries.any { it.checked }
@@ -641,7 +645,7 @@ fun IosMenu(expanded: Boolean, onDismissRequest: () -> Unit, entries: List<MenuE
             // its last entry reachable: it was cut off at the window's edge.
             val tallest = (LocalConfiguration.current.screenHeightDp * 0.6f).dp
             Column(
-                Modifier.padding(12.dp).widthIn(min = 200.dp, max = 290.dp)
+                Modifier.graphicsLayer { scaleX = grown.value; scaleY = grown.value; transformOrigin = position.origin }.padding(12.dp).widthIn(min = 200.dp, max = 290.dp)
                     .shadow(20.dp, shape, ambientColor = Color.Black.copy(alpha = 0.24f), spotColor = Color.Black.copy(alpha = 0.24f))
                     .clip(shape).background(aide.menu).border(1.dp, aide.cardEdge, shape)
                     .heightIn(max = tallest).verticalScroll(rememberScrollState()).padding(6.dp),

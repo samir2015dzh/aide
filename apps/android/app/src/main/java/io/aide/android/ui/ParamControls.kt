@@ -171,6 +171,7 @@ private fun ParamChoices(p: Param, close: () -> Unit) {
         close()
     }
     var all by remember { mutableStateOf(p.options.size <= FOLD_OVER) }
+    val unfold = { all = true }
     Text(p.title, Modifier.padding(start = 4.dp, top = 8.dp).semantics { heading() }, style = IosType.Footnote, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
     val measure = rememberTextMeasurer()
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -178,12 +179,12 @@ private fun ParamChoices(p: Param, close: () -> Unit) {
         val each = with(LocalDensity.current) { p.options.maxOf { measure.measure(it.short, IosType.Subheadline.copy(fontWeight = FontWeight.SemiBold)).size.width }.toDp() } + 8.dp
         if (p.options.size > 2 && p.options.all { it.sub.isEmpty() && it.short.length <= SHORT_WORD } && each * p.options.size <= maxWidth - 6.dp) {
             Segmented(p.options.map { it.value to it.short }, p.value) { choose(it) }
-        } else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        } else Swap(all) { all -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             GroupRows(if (all) p.options else p.options.filter { it.value == p.value }.ifEmpty { p.options.take(1) }) { o ->
                 CheckRow(o.label, o.value == p.value, o.sub, if (o.wide) aide.orangeText else Color.Unspecified) { choose(o.value) }
             }
-            if (!all) TintedButton(onClick = { all = true }, Modifier.fillMaxWidth()) { Text(t("All ${p.options.size} choices", "全部 ${p.options.size} 个")) }
-        }
+            if (!all) TintedButton(onClick = unfold, Modifier.fillMaxWidth()) { Text(t("All ${p.options.size} choices", "全部 ${p.options.size} 个")) }
+        } }
     }
     p.notes.forEach { Text(it, Modifier.padding(horizontal = 4.dp), style = IosType.Footnote, color = MaterialTheme.colorScheme.onSurfaceVariant) }
 }

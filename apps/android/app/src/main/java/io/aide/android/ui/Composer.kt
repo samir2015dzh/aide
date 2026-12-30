@@ -1,6 +1,9 @@
 package io.aide.android.ui
 
 import kotlinx.coroutines.withTimeoutOrNull
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarDuration
 import io.aide.android.model.Notice
@@ -513,9 +516,9 @@ fun Composer(
     val written = value.isNotBlank() || files.isNotEmpty()
     // Once something is written the line is the send button's: the microphone waits under +, where there is one.
     val micUnderPlus = written && items.isNotEmpty()
-    Column(Modifier.fillMaxWidth().imePadding().padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        why?.let { w ->
-            Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxWidth().imePadding().padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 8.dp)) {
+        RevealOf(why) { w ->
+            Row(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(w.text, style = MaterialTheme.typography.labelMedium, color = if (w.warn) Warning else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f, fill = false))
                 w.action?.let { (label, run) ->
                     HSpace(8)
@@ -524,8 +527,8 @@ fun Composer(
             }
         }
         // The commands what is typed names, over the box.
-        if (shown.isNotEmpty()) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.Xl)).background(aide.menu).border(1.dp, aide.cardEdge, RoundedCornerShape(Radius.Xl))) {
+        RevealOf(shown.ifEmpty { null }) { shown ->
+            Column(Modifier.padding(bottom = 4.dp).fillMaxWidth().clip(RoundedCornerShape(Radius.Xl)).background(aide.menu).border(1.dp, aide.cardEdge, RoundedCornerShape(Radius.Xl))) {
                 shown.forEach { c ->
                     Row(Modifier.fillMaxWidth().rowPress { onChange(""); c.run() }.padding(horizontal = 16.dp, vertical = 11.dp)) {
                         Text("/" + c.name, fontWeight = FontWeight.SemiBold, modifier = Modifier.widthIn(min = 90.dp))
@@ -547,16 +550,16 @@ fun Composer(
                 .border(if (focused && enabled) 1.5.dp else 1.dp, borderColor, boxShape)
                 .sweepBar(aide.accent, running, top = true)
                 .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 7.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            if (files.isNotEmpty() && attach != null) {
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    files.forEach { d ->
+            RevealOf(if (attach == null) null else files.ifEmpty { null }) { shownFiles ->
+                LazyRow(Modifier.fillMaxWidth().padding(bottom = 4.dp), contentPadding = PaddingValues(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(shownFiles, key = { System.identityHashCode(it) }) { d ->
                         // A long paste put back as words, at the end of what is written (工单 #182).
                         val asText = d.pasted?.takeIf { pastedAsText(it) }?.let { words ->
-                            { attach.remove(d); onChange(withPasted(value, words)); runCatching { focus.requestFocus() }; Unit }
+                            // Once: it is still there for a moment as it leaves.
+                            { if (attach != null && d in attach.files) { attach.remove(d); onChange(withPasted(value, words)); runCatching { focus.requestFocus() } } }
                         }
-                        FileChip(d, asText, images) { attach.remove(d) }
+                        Box(Modifier.itemMotion(this)) { FileChip(d, asText, images) { attach?.remove(d) } }
                     }
                 }
             }
@@ -579,15 +582,16 @@ fun Composer(
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary), maxLines = 6,
                 )
             }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            // The arrow keeps the row's end; the microphone and the square come and go before it, making room as they do.
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (items.isNotEmpty()) {
                     var open by remember { mutableStateOf(false) }
                     Box {
-                        RoundButton(enabled = enabled, filled = false, onClick = { open = true }) { Icon(AideIcons.Plus, t("More", "更多"), Modifier.size(20.dp)) }
+                        RoundButton(enabled = enabled, onClick = { open = true }) { Icon(AideIcons.Plus, t("More", "更多"), Modifier.size(20.dp)) }
                         IosMenu(open, { open = false }, (if (micUnderPlus) items + PlusItem(t("Dictate", "语音输入"), run = dictate) else items).map { p -> MenuEntry(p.label, p.enabled) { open = false; p.run() } })
                     }
                 }
-                Box(Modifier.weight(1f)) {
+                Box(Modifier.weight(1f).padding(start = if (items.isNotEmpty()) 4.dp else 0.dp)) {
                     mentions?.invoke()
                     chips?.let {
                         Row(
@@ -597,15 +601,17 @@ fun Composer(
                         ) { it() }
                     }
                 }
-                if (!micUnderPlus) RoundButton(enabled = enabled, filled = false, onClick = dictate) { Icon(MicIcon, t("Dictate", "语音输入"), Modifier.size(19.dp)) }
-                if (interrupt != null) InterruptButton(canInterrupt, emptied = !written, interrupt)
+                AppearInLine(!micUnderPlus) {
+                    Box(Modifier.padding(start = 4.dp)) { RoundButton(enabled = enabled && !micUnderPlus, onClick = dictate) { Icon(MicIcon, t("Dictate", "语音输入"), Modifier.size(19.dp)) } }
+                }
+                val stop = remember { mutableStateOf(interrupt) }
+                if (interrupt != null) stop.value = interrupt
+                AppearInLine(interrupt != null) {
+                    Box(Modifier.padding(start = 4.dp)) { stop.value?.let { InterruptButton(canInterrupt && interrupt != null, emptied = !written, it) } }
+                }
                 // Nothing written while a turn runs: only the way to stop it, in the send button's place.
-                if (interrupt == null || written || sending) {
-                    if (way != null) WaySendButton(agent, way, can, sending, onSend)
-                    else RoundButton(enabled = can, filled = true, onClick = onSend) {
-                        if (sending) ActivityIndicator(size = 17.dp, color = Color.White)
-                        else Icon(AideIcons.Send, t("Send", "发送"), Modifier.size(21.dp))
-                    }
+                AppearInLine(interrupt == null || written || sending) {
+                    Box(Modifier.padding(start = 4.dp)) { SendButton(agent, way, can, sending, onSend) }
                 }
             }
         }
@@ -613,31 +619,34 @@ fun Composer(
         val refused = attach?.refused.orEmpty()
         // How the agent will get what is attached, when that is not what the owner might think (工单 #240).
         val notes = if (state is ComposerState.Idle) attachmentNotes(files.map { it.pending }, images) else emptyList()
-        val hasStatus = refused.isNotEmpty() || hint.isNotEmpty() || notes.isNotEmpty() || state !is ComposerState.Idle
-        if (hasStatus || telemetry != null) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (hasStatus) {
-                    Box(Modifier.weight(1f, fill = telemetry == null)) {
-                        when {
-                            refused.isNotEmpty() -> StateLine(refused.joinToString("\n"), Warning)
-                            hint.isNotEmpty() -> StateLine(hint, aide.faint)
-                            notes.isNotEmpty() -> StateLine(notes.joinToString("\n"), aide.faint)
-                            state == ComposerState.Sending -> StateLine(t("Sending…", "正在发送…"), aide.faint)
-                            state is ComposerState.Done -> StateLine(state.text, Positive)
-                            state is ComposerState.Failed -> Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(state.text, style = MaterialTheme.typography.labelMedium, color = Warning, modifier = Modifier.weight(1f, fill = false))
-                                state.retry?.let { HSpace(8); Text(t("Retry", "重试"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.pressableArea(Modifier, onClick = it)) }
-                            }
-                            else -> {}
-                        }
-                    }
-                } else {
-                    Box(Modifier.weight(1f))
-                }
+        val status = when {
+            refused.isNotEmpty() -> BoxStatus(refused.joinToString("\n"), Warning)
+            hint.isNotEmpty() -> BoxStatus(hint, aide.faint)
+            notes.isNotEmpty() -> BoxStatus(notes.joinToString("\n"), aide.faint)
+            state == ComposerState.Sending -> BoxStatus(t("Sending…", "正在发送…"), aide.faint)
+            state is ComposerState.Done -> BoxStatus(state.text, Positive)
+            state is ComposerState.Failed -> BoxStatus(state.text, Warning, state.retry)
+            else -> null
+        }
+        val lastStatus = remember { mutableStateOf(status) }
+        if (status != null) lastStatus.value = status
+        Reveal(status != null || telemetry != null) {
+            Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Folding away, it still says the last.
+                Swap(status ?: lastStatus.value.takeIf { telemetry == null }, Modifier.weight(1f), key = { it?.text }) { it?.let { s -> StatusRow(s) } }
                 telemetry?.invoke()
             }
         }
     }
+}
+
+/** What became of the last message, or of what was picked for the next; retry: the way to send it again. */
+private data class BoxStatus(val text: String, val color: Color, val retry: (() -> Unit)? = null)
+
+@Composable
+private fun StatusRow(s: BoxStatus) = Row(Modifier.padding(horizontal = if (s.retry == null) 12.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text(s.text, style = MaterialTheme.typography.labelMedium, color = s.color, modifier = Modifier.weight(1f, fill = false))
+    s.retry?.let { HSpace(8); Text(t("Retry", "重试"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.pressableArea(Modifier, onClick = it)) }
 }
 
 private const val MAX_PICK = 20
@@ -684,25 +693,10 @@ private fun FileChip(d: Draft, asText: (() -> Unit)?, images: Boolean, remove: (
 }
 
 @Composable
-private fun StateLine(text: String, color: Color) {
-    Text(text, style = MaterialTheme.typography.labelMedium, color = color, modifier = Modifier.padding(horizontal = 12.dp))
-}
-
-@Composable
-private fun RoundButton(enabled: Boolean, filled: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
-    val bg = when {
-        filled && enabled -> aide.accent
-        filled -> aide.fill
-        else -> Color.Transparent
-    }
-    val fg = if (filled && enabled) Color.White else if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else aide.disabled
-    val btnShape = if (filled) CircleShape else RoundedCornerShape(Radius.Md)
-    Box(
-        // Drawn at 32dp; taps land within 48dp of it (工单 #288 #18).
-        Modifier.pressableArea(Modifier.size(32.dp).clip(btnShape).background(bg), enabled, onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides fg) { content() }
+private fun RoundButton(enabled: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
+    // Drawn at 32dp; taps land within 48dp of it (工单 #288 #18).
+    Box(Modifier.pressableArea(Modifier.size(32.dp).clip(RoundedCornerShape(Radius.Md)), enabled, onClick), contentAlignment = Alignment.Center) {
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else aide.disabled) { content() }
     }
 }
 
