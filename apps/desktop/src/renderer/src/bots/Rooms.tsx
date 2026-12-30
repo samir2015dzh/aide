@@ -5,6 +5,7 @@ import { agoText, allBots, dateOf, displayTitle, listTime } from "@aide/core";
 import { RoomDeliveryState, RoomMode, RoomRun, type Room, type RoomDelivery, type RoomMessage } from "@aide/proto/machine";
 import { local } from "../api";
 import { PopMenu, StateText, type MenuEntry } from "../components";
+import { Thumb } from "../glide";
 import { Icon } from "../icons";
 import { TimeLine } from "../session/Chat";
 import { ToBottomStick, useFollowEnd } from "../session/FollowEnd";
@@ -147,7 +148,7 @@ export function SidebarRooms() {
   const unread = rooms.reduce((n, r) => n + r.unread, 0);
   return (
     <div role="group" aria-label={t("rooms.title")}>
-      <div className="grp-h-row">
+      <div className="grp-h-row" data-glide={key}>
         <button className={`grp-h ${open ? "" : "shut"}`} aria-expanded={open} onClick={() => st.set({ collapsed: open ? [...st.collapsed, key] : st.collapsed.filter((c) => c !== key) })}>
           {t("rooms.title")}
           <Icon name="caret" className="sm" />
@@ -157,9 +158,10 @@ export function SidebarRooms() {
           <Icon name="plus" className="sm" />
         </button>
       </div>
-      {open && rooms.length === 0 && <div className="side-none">{t("rooms.none")}</div>}
+      {open && rooms.length === 0 && <div className="side-none" data-glide="rooms:none">{t("rooms.none")}</div>}
       {open && rooms.map((r) => (
-        <button key={r.roomId} className={`bot-row ${sel === r.roomId ? "sel" : ""}`} aria-current={sel === r.roomId || undefined} onClick={() => st.set({ selection: { kind: "room", machineId: r.hostMachineId, roomId: r.roomId } })}>
+        <button key={r.roomId} data-glide={r.roomId} className={`bot-row ${sel === r.roomId ? "sel" : ""}`} aria-current={sel === r.roomId || undefined} onClick={() => st.set({ selection: { kind: "room", machineId: r.hostMachineId, roomId: r.roomId } })}>
+          {sel === r.roomId && <Thumb group="side" className="selbar" />}
           <span className="room-faces" aria-hidden="true">
             {r.members.slice(0, 3).map((m) => {
               const b = bots.find((x) => x.key === m.botKey);

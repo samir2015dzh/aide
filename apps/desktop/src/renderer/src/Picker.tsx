@@ -1,7 +1,8 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { i18n } from "../../shared/i18n";
 import { menuKeys, useLeaving } from "./components";
+import { growFrom, Thumb } from "./glide";
 import { Icon } from "./icons";
 
 // The app's own pop-up button (工单 #68): the label of what is chosen with ⌃⌄ beside it, and on a click a menu of the
@@ -43,7 +44,7 @@ export function Picker<T extends string | number>({
   const menuAnim = useLeaving(open ? open : null);
   const btn = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
-  const [at, setAt] = useState({ left: -9999, top: 0, minWidth: 0 });
+  const [at, setAt] = useState<CSSProperties>({ left: -9999, top: 0, minWidth: 0 });
   const chosen = options.find((o) => o && o.value === value);
   // Its name stays what it picks; what is chosen is read after it, as its description (工单 #291 #51).
   const valueId = useId();
@@ -53,7 +54,9 @@ export function Picker<T extends string | number>({
     const h = menu.current.offsetHeight;
     const w = Math.max(menu.current.offsetWidth, r.width);
     const below = r.bottom + 4 + h <= innerHeight - 8;
-    setAt({ left: Math.max(8, Math.min(r.left, innerWidth - 8 - w)), top: below ? r.bottom + 4 : Math.max(8, r.top - 4 - h), minWidth: r.width });
+    const left = Math.max(8, Math.min(r.left, innerWidth - 8 - w));
+    const top = below ? r.bottom + 4 : Math.max(8, r.top - 4 - h);
+    setAt({ left, top, minWidth: r.width, transformOrigin: growFrom(menu.current, left, top, (r.left + r.right) / 2, r.top) });
     const items = [...menu.current.querySelectorAll<HTMLElement>("[role=menuitemradio]:not(:disabled)")];
     (open === "key" ? (items.find((x) => x.getAttribute("aria-checked") === "true") ?? items[0]) : menu.current)?.focus();
   }, [open]);
@@ -181,6 +184,7 @@ export function Segmented<T extends string | number>({
   className?: string;
 }) {
   const box = useRef<HTMLDivElement>(null);
+  const id = useId();
   const open = options.filter((o) => !o.disabled);
   const stop = open.some((o) => o.value === value) ? value : open[0]?.value;
   const onKeyDown = (e: ReactKeyboardEvent) => {
@@ -209,6 +213,7 @@ export function Segmented<T extends string | number>({
             title={o.title}
             onClick={() => !on && onChange(o.value)}
           >
+            {on && <Thumb group={id} className="seg-thumb" />}
             {o.icon}
             {o.label}
             {o.count !== undefined && <span className="seg-n">{o.count}</span>}

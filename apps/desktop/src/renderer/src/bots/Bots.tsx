@@ -15,6 +15,7 @@ import { local } from "../api";
 import { ClaudeLogin, claudeLoginWaiting, botDot } from "../Connections";
 import { Install } from "../dsh/Install";
 import { StateText, StatusDot, useLeaving } from "../components";
+import { Glide, Thumb } from "../glide";
 import { Icon } from "../icons";
 import { AgentLogo } from "@aide/ui";
 import { effortMark, modelFace, modelOptions } from "../modelOptions";
@@ -156,6 +157,7 @@ export function SidebarRoster() {
   const r = useRoster();
   const [pins, pin] = usePins();
   const [lookBot, setLookBot] = useState<Bot | null>(null);
+  const box = useRef<HTMLElement>(null);
   const all = allBots(r);
   const sel = st.selection.kind === "bot" ? st.selection.key : "";
   const open = (b: Bot) => st.set({ selection: { kind: "bot", key: b.key } });
@@ -174,7 +176,7 @@ export function SidebarRoster() {
     const waiting = bots.reduce((n, b) => n + b.waiting, 0);
     return (
       <div key={id} role="group" aria-label={title}>
-        <button className={`grp-h ${shown ? "" : "shut"}`} aria-expanded={shown} onClick={() => st.set({ collapsed: shown ? [...st.collapsed, key] : st.collapsed.filter((c) => c !== key) })}>
+        <button className={`grp-h ${shown ? "" : "shut"}`} data-glide={key} aria-expanded={shown} onClick={() => st.set({ collapsed: shown ? [...st.collapsed, key] : st.collapsed.filter((c) => c !== key) })}>
           {title}
           <Icon name="caret" className="sm" />
           {!shown && waiting > 0 && <span className="cnt-w">{waiting}</span>}
@@ -182,11 +184,13 @@ export function SidebarRoster() {
         {shown && bots.map((b) => (
           <button
             key={b.key}
+            data-glide={b.key}
             className={`bot-row ${sel === b.key ? "sel" : ""}`}
             aria-current={sel === b.key || undefined}
             onClick={() => open(b)}
             onContextMenu={(e) => botMenu(e, b, pins.includes(b.key), pin, () => open(b), () => openSettings(b), () => editLook(b), () => st.set({ sheet: removeSheet(b, st.machines, t) }), t)}
           >
+            {sel === b.key && <Thumb group="side" className="selbar" />}
             <BotFace b={b} size={32} dot />
             <span className="bot-t">
               <span className="bot-l1">
@@ -201,8 +205,10 @@ export function SidebarRoster() {
       </div>
     );
   };
+  const order = ["bots", pins.length, ...st.collapsed, ...all.map((b) => b.key)].join(" ");
   return (
-    <section className="side-bots" aria-label={t("bots.title")}>
+    <section className="side-bots" aria-label={t("bots.title")} ref={box}>
+      <Glide of={box} order={order}>
       {pinned.length > 0 && (
         <div className="bot-tiles" role="list" aria-label={t("bots.pinned")}>
           {pinned.map((b) => (
@@ -231,6 +237,7 @@ export function SidebarRoster() {
           <button className="link" onClick={() => window.aide?.openSettings("connect")}>{t("bots.noneConnect")}</button>
         </div>
       )}
+      </Glide>
       {lookBot?.client && <LookSheet c={lookBot.client} st={st} close={() => setLookBot(null)} />}
     </section>
   );

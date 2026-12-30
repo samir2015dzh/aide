@@ -7,7 +7,7 @@
 .bot-row:hover{background:var(--surface-hover)}
 .bot-row:active{transform:scale(.99)}
 .bot-row.sel{background:var(--surface-selected);box-shadow:0 1px 2px rgba(15,23,42,.04)}
-.bot-row.sel::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:var(--radius-pill);background:var(--color-fluent-blue);animation:pill-in var(--snappy-dur,var(--duration-fast)) var(--snappy,var(--ease-fluent))}
+.bot-row .selbar{top:10px;bottom:10px}
 /* 置顶 bot 磁贴 */
 .bot-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(58px,1fr));gap:4px;padding:4px 0 8px;border-bottom:1px solid var(--sep);margin-bottom:4px}
 .bot-tile{display:flex;flex-direction:column;align-items:center;gap:4px;padding:7px 2px 5px;border:0;border-radius:var(--radius-card);background:none;font:inherit;color:inherit;min-width:0;transition:background-color var(--duration-fast) var(--ease-fluent),transform var(--duration-fast) var(--ease-fluent)}

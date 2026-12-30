@@ -69,3 +69,6 @@ export function stillWhileHidden(doc: Document = document): () => void {
   apply();
   return () => doc.removeEventListener("visibilitychange", apply);
 }
+
+/** How long a sheet, a menu, the search or a toast takes to go (`.leaving` in app.css), drawn as it was. */
+export const LEAVE_MS = 140;

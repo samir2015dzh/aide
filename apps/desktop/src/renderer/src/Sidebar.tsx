@@ -1,5 +1,5 @@
 import { useHeldCount } from "./held/HeldMessages";
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { SessionLink, SessionStatus, type Session } from "@aide/proto/session";
 import {
@@ -14,6 +14,7 @@ import { continuable, pickMachine } from "./ContinueOn";
 import { local } from "./api";
 import { forgetNotes } from "./diffNotes";
 import { forgetDraft } from "./session/drafts";
+import { Glide, growFrom, Thumb, useMenuGoes } from "./glide";
 import { Icon } from "./icons";
 import { needsYou } from "./overview/Attention";
 import { machineTag, manyMachines } from "./machineScope";
@@ -189,17 +190,21 @@ export function Sessions({ now }: { now: Date }) {
     const m = machineTag(machines, id);
     return m.local ? "" : m.name;
   };
+  const openIn = (sec: SessionSection) => !st.collapsed.includes(`${sec.grouping}:${sec.key}`);
+  const order = [JSON.stringify([view, archived]).replaceAll(" ", ""), ...sections.flatMap((sec) => [`${sec.grouping}:${sec.key}`, ...(openIn(sec) ? sec.sessions.map((s) => s.sessionId) : [])])].join(" ");
   return (
     <div className="side-list" ref={list}>
+      <Glide of={list} order={order}>
       <div className="side-sessions" role="list" aria-label={t("sidebar.sessions")}>
         {sections.map((sec) => {
           const id = `${sec.grouping}:${sec.key}`;
-          const open = !st.collapsed.includes(id);
+          const open = openIn(sec);
           return (
             <div key={id} role="group" aria-label={sectionTitle(st, sec)}>
               <GroupHead project={sec.grouping === "project" ? sec.key : undefined}>
                 <button
                   className={`grp-h grp-${sec.grouping}-${sec.key} ${open ? "" : "shut"}`}
+                  data-glide={id}
                   aria-expanded={open}
                   onClick={() => st.set({ collapsed: open ? [...st.collapsed, id] : st.collapsed.filter((c) => c !== id) })}
                 >
@@ -224,7 +229,7 @@ export function Sessions({ now }: { now: Date }) {
           );
         })}
         {!st.sessionsLoaded ? null : moreSessions ? (
-          <div className="endrow" ref={end}>{t("sidebar.loadingOlder")}</div>
+          <div className="endrow" data-glide="end" ref={end}>{t("sidebar.loadingOlder")}</div>
         ) : total === 0 ? (
           <div className="side-empty">
             <b>{t("sidebar.emptyTitle")}</b>
@@ -232,13 +237,14 @@ export function Sessions({ now }: { now: Date }) {
             {!st.status?.machineOnly && <ConnectLink>{t("sidebar.howToConnect")}</ConnectLink>}
           </div>
         ) : (
-          <div className="endrow">
+          <div className="endrow" data-glide="end">
             {t("sidebar.noOlder")}
             {" · "}
             <button className="link" onClick={() => st.set({ archived: !st.archived })}>{t(st.archived ? "sidebar.hideArchived" : "sidebar.showArchived")}</button>
           </div>
         )}
       </div>
+      </Glide>
     </div>
   );
 }
@@ -282,6 +288,7 @@ function SideNav() {
         const sel = st.selection.kind === it.id;
         return (
           <button key={it.id} className={`nav-i ${sel ? "sel" : ""}`} aria-current={sel || undefined} title={[t(`sidebar.${it.id}`), it.shortcut].filter(Boolean).join(" ")} onClick={() => st.set({ selection: { kind: it.id } })}>
+            {sel && <Thumb group="side" className="selbar" />}
             <Icon name={it.icon} />
             <span>{t(`sidebar.${it.id}`)}</span>
             {it.count > 0 && <span className="nav-count cnt-w">{it.count}</span>}
@@ -308,6 +315,7 @@ export function AccountMenu() {
   const ref = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const foot = useRef<HTMLButtonElement>(null);
+  useMenuGoes(menu, open);
   const held = useHeldCount(!!st.status && !st.reconnecting);
   // The pages that left the sidebar (工单 #63) are here, beside settings and the account (BotArk: at the foot) — but the
   // overview, at the sidebar's top (工单 #102). A machine only has settings and the account (null: a separator).
@@ -407,6 +415,7 @@ export const SessionRow = memo(function SessionRow({ s, sel, sender, machine = "
     <div
       className={`srow has-act ${sel ? "sel" : ""} ${menu ? "menu-open" : ""} ${archived ? "arch" : ""} ${s.status === SessionStatus.WAITING_INPUT ? "needy" : ""}`}
       role="listitem"
+      data-glide={s.sessionId}
       aria-current={sel || undefined}
       tabIndex={0}
       onClick={() => !renaming && store.current.select(s.sessionId)}
@@ -416,6 +425,7 @@ export const SessionRow = memo(function SessionRow({ s, sel, sender, machine = "
         sessionMenu(store.current, s, { x: e.clientX, y: e.clientY });
       }}
     >
+      {sel && <Thumb group="tasks" className="selbar" />}
       <span className="slogo"><AgentLogo agent={s.agent} size={16} /></span>
       <div className="smain">
         <div className="sl1">
@@ -495,7 +505,8 @@ export async function sessionMenu(st: Store, s: Session, at?: { x: number; y: nu
 function RowMenu({ s, at, store, onClose, back }: { s: Session; at: { x: number; y: number; key: boolean }; store: RefObject<Store>; onClose: () => void; back: HTMLElement | null }) {
   const { t } = useTranslation("common");
   const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState({ left: -9999, top: at.y });
+  const [pos, setPos] = useState<CSSProperties>({ left: -9999, top: at.y });
+  useMenuGoes(ref);
   const archived = s.status === SessionStatus.ARCHIVED;
   const items: ({ id: string; label: string; run: (el: HTMLElement) => void; disabled?: boolean; danger?: boolean; sub?: boolean } | null)[] = [
     { id: "rename", label: t("sessionMenu.rename"), run: () => store.current.set({ renaming: s.sessionId }) },
@@ -515,7 +526,8 @@ function RowMenu({ s, at, store, onClose, back }: { s: Session; at: { x: number;
   useLayoutEffect(() => {
     const el = ref.current!;
     const top = at.y + el.offsetHeight > innerHeight - 8 ? at.y - el.offsetHeight - 30 : at.y;
-    setPos({ left: Math.max(8, at.x - el.offsetWidth), top });
+    const left = Math.max(8, at.x - el.offsetWidth);
+    setPos({ left, top, transformOrigin: growFrom(el, left, top, at.x, at.y) });
     (at.key ? el.querySelector<HTMLElement>("[role=menuitem]:not(:disabled)") : el)?.focus();
   }, [at]);
   useEffect(() => {
@@ -685,6 +697,8 @@ export function ListViewMenu() {
   const btn = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const sub = useRef<HTMLDivElement>(null);
+  useMenuGoes(menu, open);
+  useMenuGoes(sub, open && pane?.id);
   const close = (back: boolean) => {
     setOpen(false);
     setPane(null);
@@ -761,7 +775,7 @@ export function ListViewMenu() {
         <Icon name="filter" />
       </button>
       {open && (
-        <div className="vmenu" role="menu" aria-label={t("listView.title")} tabIndex={-1} ref={menu} style={{ right: at.x, top: at.y }} onKeyDown={onMenuKey}>
+        <div className="vmenu" role="menu" aria-label={t("listView.title")} tabIndex={-1} ref={menu} style={{ right: at.x, top: at.y, transformOrigin: "100% 0" }} onKeyDown={onMenuKey}>
           {panes.map((p) => (
             <button
               key={p.id}
@@ -782,7 +796,7 @@ export function ListViewMenu() {
         </div>
       )}
       {open && pane && (
-        <div className="vmenu" role="menu" aria-label={panes.find((p) => p.id === pane.id)!.label} tabIndex={-1} ref={sub} style={{ left: at.sx, top: at.sy }} onKeyDown={onSubKey}>
+        <div className="vmenu" role="menu" aria-label={panes.find((p) => p.id === pane.id)!.label} tabIndex={-1} ref={sub} style={{ left: at.sx, top: at.sy, transformOrigin: "0 14px" }} onKeyDown={onSubKey}>
           {choices[pane.id].map((c, i) =>
             c ? (
               <button key={c.label} className="mi" role={c.role} aria-checked={c.on} tabIndex={-1} onMouseMove={(e) => e.currentTarget.focus()} onClick={() => choose(c.patch)}>

@@ -144,8 +144,11 @@ button{font:inherit;color:inherit}
 .seg{display:inline-flex;background:var(--seg-track);border-radius:var(--radius-control);padding:2px;gap:2px;flex:none}
 .seg button{border:0;background:transparent;color:var(--l1);height:26px;padding:0 12px;border-radius:calc(var(--radius-control) - 2px);font-size:var(--text-caption);font-weight:var(--font-weight-normal);display:flex;align-items:center;gap:5px;white-space:nowrap;transition:background-color var(--duration-normal) var(--ease-fluent),color var(--duration-fast) var(--ease-fluent),box-shadow var(--duration-normal) var(--ease-fluent),transform var(--snappy-dur,var(--duration-fast)) var(--snappy,var(--ease-fluent))}
 .seg button:hover:not(.on):not(:disabled){background:var(--surface-hover)}
-.seg button.on{background:var(--seg-on);font-weight:var(--font-weight-semibold);box-shadow:var(--seg-sh);animation:seg-pop var(--snappy-dur,var(--duration-normal)) var(--snappy,var(--ease-fluent))}
-@keyframes seg-pop{0%{transform:scale(.96)}100%{transform:none}}
+.seg button.on{font-weight:var(--font-weight-semibold)}
+/* The thumb is under every word of the track, so it glides beneath them (glide.tsx). */
+.seg{isolation:isolate}
+.seg button{position:relative}
+.seg-thumb{position:absolute;inset:0;z-index:-1;border-radius:inherit;background:var(--seg-on);box-shadow:var(--seg-sh)}
 /* 按钮上的数量：角标（不用括号拼在字里；主按钮上随字色浅一档） */
 .btn .btn-n{min-width:18px;height:18px;padding:0 5px;border-radius:var(--radius-pill);background:color-mix(in srgb,currentColor 14%,transparent);font-size:11px;font-weight:var(--font-weight-bold);line-height:18px;text-align:center;font-variant-numeric:tabular-nums}
 /* 分段里的数量：灰角标（不用括号拼在字里） */
@@ -197,7 +200,7 @@ button.chip{border-radius:var(--radius-control)}
 .sdot.a{box-shadow:inset 0 0 0 1.5px var(--l4)}
 @keyframes spin{to{transform:rotate(360deg)}}
 /* Fluent 云母浮岛主窗布局（方案一）：顶部 40px 无缝云母标题栏，左侧 280px 无边框悬浮名册，右侧圆角浮岛主舞台 */
-.mainwrap{position:relative;display:grid;grid-template-columns:var(--size-nav-pane) minmax(0,1fr);grid-template-rows:var(--size-titlebar) minmax(0,1fr);height:100%;transition:grid-template-columns var(--duration-normal) var(--ease-fluent)}
+.mainwrap{position:relative;display:grid;grid-template-columns:var(--size-nav-pane) minmax(0,1fr);grid-template-rows:var(--size-titlebar) minmax(0,1fr);height:100%}
 /* The sidebar hidden: the page has the whole width (工单 #141). */
 .mainwrap.noside{grid-template-columns:minmax(0,1fr)}
 .mainwrap.noside>.content{grid-column:1;border-top-left-radius:0;border-top:1px solid var(--sep)}
@@ -212,7 +215,7 @@ html[data-platform=win] .win-titlebar{padding-right:calc(var(--caption) + 8px)}
 .side-searchbox:hover{color:var(--l1);background:var(--surface-card-hover);border-color:var(--color-border-strong)}
 .side-searchbox .ph{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .side-searchbox .kbd{flex:none}
-.side{background:transparent;border-right:0;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.side{animation:side-in var(--duration-slow) var(--ease-fluent);background:transparent;border-right:0;display:flex;flex-direction:column;min-height:0;overflow:hidden}
 .tasks-col{background:var(--surface-acrylic);border-top-left-radius:16px;border-right:1px solid var(--sep);box-shadow:var(--rim-top)}
 .mainwrap.listed:not(.noside)>.content{border-top-left-radius:0}
 .mainwrap>.side{grid-column:1;grid-row:2}
@@ -220,6 +223,7 @@ html[data-platform=win] .win-titlebar{padding-right:calc(var(--caption) + 8px)}
 .mainwrap.peek .side{position:absolute;top:var(--size-titlebar);left:0;bottom:0;z-index:20;width:var(--size-nav-pane);opacity:1;pointer-events:auto;background:var(--surface-flyout);-webkit-backdrop-filter:blur(var(--blur-flyout));backdrop-filter:blur(var(--blur-flyout));box-shadow:var(--shadow-flyout);animation:peek-in var(--duration-normal) var(--ease-fluent)}
 .peek-scrim{position:absolute;inset:0;top:var(--size-titlebar);z-index:19;background:var(--surface-scrim);animation:scrim-in var(--duration-fast)}
 @keyframes scrim-in{from{opacity:0}}
+@keyframes side-in{from{transform:translateX(-12px);opacity:0}}
 @keyframes peek-in{from{transform:translateX(-24px);opacity:0}}
 :root[data-motion=off]{.mainwrap.peek .side{animation:none}}
 .side-top{height:var(--size-titlebar);display:flex;align-items:center;padding:0 10px;flex:none}
@@ -237,7 +241,9 @@ html[data-platform=win] .win-titlebar{padding-right:calc(var(--caption) + 8px)}
 .nav-i:hover{background:var(--surface-hover)}
 .nav-i.sel{background:var(--surface-selected);font-weight:600;box-shadow:0 1px 2px rgba(15,23,42,.04)}
 .nav-i.sel .ic{color:var(--color-fluent-blue)}
-.nav-i.sel::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:var(--radius-pill);background:var(--color-fluent-blue);animation:pill-in var(--snappy-dur,var(--duration-fast)) var(--snappy,var(--ease-fluent))}
+/* The bar of the chosen one: it glides from row to row (glide.tsx); a first one grows in. */
+.selbar{position:absolute;left:0;top:7px;bottom:7px;width:3px;border-radius:var(--radius-pill);background:var(--color-fluent-blue);animation:pill-in var(--snappy-dur) var(--snappy)}
+.nav-i .selbar{top:8px;bottom:8px}
 .dot-w{width:7px;height:7px;border-radius:50%;background:var(--orange);flex:none;display:inline-block}
 /* 黄底计数徽标配深字 #201f1e（9.55:1，DESIGN-107 §0.6） */
 .cnt-w{min-width:20px;height:20px;padding:0 6px;border-radius:var(--radius-pill);background:var(--color-caution);color:#201f1e;font-size:12px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
@@ -274,7 +280,6 @@ html[data-platform=win] .win-titlebar{padding-right:calc(var(--caption) + 8px)}
 .srow.needy::after{content:"";position:absolute;left:0;top:7px;bottom:7px;width:3px;border-radius:var(--radius-pill);background:var(--orange)}
 .srow.needy .stitle{font-weight:600}
 .srow.sel{background:var(--surface-selected);font-weight:600}
-.srow.sel::before{content:"";position:absolute;left:0;top:7px;bottom:7px;width:3px;border-radius:var(--radius-pill);background:var(--color-fluent-blue);animation:pill-in var(--duration-fast) var(--ease-fluent)}
 .srow.arch .stitle{color:var(--l2)}
 .rowact{display:none;border:0;background:none;width:22px;height:20px;border-radius:var(--radius-small);align-items:center;justify-content:center;color:var(--l2);padding:0;flex:none;margin:-2px -4px -2px 0}
 .rowact:hover{background:var(--surface-pressed);color:var(--l1)}
@@ -321,11 +326,13 @@ html[data-platform=win] .win-titlebar{padding-right:calc(var(--caption) + 8px)}
 .acct{position:relative;flex:none;border-top:1px solid var(--sep);padding-top:6px}
 /* Fluent 菜单与浮层（DESIGN-107 §15）：12 圆角、亚克力 85% + 30px 模糊、项高 36、8 圆角、左 3px 主蓝条 */
 /* The account menu (统一稿 A): the app's one menu (.vmenu), opening upward from the sidebar's foot, as wide as it. */
-.vmenu.acct-menu{position:absolute;left:8px;right:8px;bottom:calc(100% + 6px);z-index:10;min-width:0;transform-origin:50% 100%;animation:menuup var(--snappy-dur,var(--duration-fast)) var(--snappy,var(--ease-fluent))}
-@keyframes menuup{from{opacity:0;transform:translateY(4px) scale(.98)}to{opacity:1;transform:none}}
+.vmenu.acct-menu{position:absolute;left:8px;right:8px;bottom:calc(100% + 6px);z-index:10;min-width:0;transform-origin:50% 100%}
 .vmenu .mi .kbd{margin-left:auto}
 /* Menus are drawn over sheets (z-index 46): a pop-up button in a sheet opens its menu on top (工单 #189). */
-.vmenu{position:fixed;z-index:47;min-width:184px;background:var(--menu);-webkit-backdrop-filter:var(--material);backdrop-filter:var(--material);border-radius:var(--radius-overlay);box-shadow:var(--shadow-pop);padding:6px;outline:none;animation:fadein var(--snappy-dur,var(--duration-fast)) var(--snappy,var(--ease-fluent))}
+.vmenu{position:fixed;z-index:47;min-width:184px;background:var(--menu);-webkit-backdrop-filter:var(--material);backdrop-filter:var(--material);border-radius:var(--radius-overlay);box-shadow:var(--shadow-pop);padding:6px;outline:none;animation:menu-in var(--snappy-dur) var(--snappy)}
+/* A menu grows out of where it was opened and goes back towards it. */
+@keyframes menu-in{from{opacity:0;transform:scale(.92)}}
+@keyframes menu-out{to{opacity:0;transform:scale(.97)}}
 .vmenu .mi{position:relative;display:flex;align-items:center;gap:10px;width:100%;height:var(--size-row);padding:0 10px;border:0;border-radius:var(--radius-menu-item);background:none;text-align:left;outline:none;white-space:nowrap;color:var(--l1)}
 .vmenu .mi:focus,.vmenu .mi.open,.vmenu .mi:hover{background:var(--surface-hover);color:var(--l1)}
 .vmenu .mi:is(:focus,.open,:hover)::before{content:"";position:absolute;left:0;top:9px;bottom:9px;width:3px;border-radius:var(--radius-pill);background:var(--color-fluent-blue)}
@@ -390,7 +397,7 @@ button.shead-line:hover{color:var(--l1)}
 .ro-foot{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px 10px;width:100%;max-width:var(--conversation-width);min-height:44px;margin:8px auto 0;padding:8px 12px;box-sizing:border-box;border-radius:var(--radius-card);background:var(--fill);font-size:var(--text-caption);color:var(--l1);flex:none}
 .ro-foot>.ic{color:var(--l2)}
 html.blurred .ctitle h2,html.blurred .set-top h1,html.blurred .update-title{color:var(--l2)}
-html.blurred :is(.nav-i.sel,.bot-row.sel,.srow.sel,.sesslist-row.cur,.conv-current-card)::before{background:var(--color-border-strong)}
+html.blurred :is(.selbar,.conv-current-card::before){background:var(--color-border-strong)}
 html.blurred .nav-i.sel .ic{color:var(--l2)}
 .cscroll{flex:1;overflow-y:auto;min-height:0}
 /* overview */
@@ -480,7 +487,6 @@ html.blurred .nav-i.sel .ic{color:var(--l2)}
 .sesslist-row{position:relative;display:flex;align-items:center;gap:8px;width:calc(100% - 16px);height:34px;margin:0 8px;padding:0 10px;border:0;border-radius:var(--radius-control);background:none;font:inherit;font-size:var(--fs-text);color:var(--l1);text-align:left;transition:background-color var(--duration-fast) var(--ease-fluent)}
 .sesslist-row:hover{background:var(--surface-hover)}
 .sesslist-row.cur{background:var(--surface-selected);font-weight:600}
-.sesslist-row.cur::before{content:"";position:absolute;left:0;top:7px;bottom:7px;width:3px;border-radius:var(--radius-pill);background:var(--color-fluent-blue);animation:pill-in var(--duration-fast) var(--ease-fluent)}
 .sesslist-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sesslist-time{flex:none;font-size:11.5px;color:var(--l2)}
 .insp-pop{position:absolute;top:var(--sp-2);right:var(--sp-3);z-index:6;width:280px;max-height:calc(100% - 2 * var(--sp-3));overflow-y:auto;border-radius:var(--radius-overlay);background:var(--menu);-webkit-backdrop-filter:var(--material);backdrop-filter:var(--material);box-shadow:var(--shadow-pop);animation:fade var(--duration-fast) var(--ease-fluent)}
@@ -820,6 +826,7 @@ html.blurred .nav-i.sel .ic{color:var(--l2)}
 .sheet.leaving,.sheet-scrim.leaving,.pal.leaving,.scrim.leaving,.toast.leaving,.vmenu.leaving,.insp-pop.leaving{animation:fade-out .14s var(--ease-in) forwards;pointer-events:none}
 .sheet.leaving{animation-name:sheet-out}
 .toast.leaving{animation-name:toast-out}
+.vmenu.leaving{animation-name:menu-out}
 .pal.leaving{animation-name:pal-out}
 @keyframes fade-out{to{opacity:0}}
 @keyframes sheet-out{to{opacity:0;transform:translate(-50%,-6px)}}

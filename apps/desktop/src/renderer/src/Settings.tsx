@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { dateOf } from "@aide/core";
 import { type Tab } from "./ConnectGuide";
 import { lines } from "./connectGuideLogic";
+import { Thumb } from "./glide";
 import { Icon } from "./icons";
 import { ToastView } from "./ToastCard";
 import { SheetHost } from "./Sheets";
@@ -115,6 +116,7 @@ function Settings() {
         <nav className="side-nav" aria-label={t("title")}>
           {shown.map((p) => (
             <button key={p.id} className={`nav-i ${p.id === page ? "sel" : ""}`} aria-current={p.id === page ? "page" : undefined} onClick={() => open(p.id)}>
+              {p.id === page && <Thumb group="settings" className="selbar" />}
               <Icon name={p.icon} />
               {title(p.id)}
               {p.id === "grants" && soon > 0 && <span className="set-soon">{t("expiringSoon", { count: soon })}</span>}

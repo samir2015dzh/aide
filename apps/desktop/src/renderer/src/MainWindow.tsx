@@ -16,6 +16,7 @@ import { ContinuePicker } from "./ContinueOn";
 import { Sidebar, TaskColumn } from "./Sidebar";
 import { selected, useCommands } from "./commands";
 import { PageBoundary, useLeaving } from "./components";
+import { useBeside } from "./glide";
 import { Icon } from "./icons";
 import { layoutOf, setSidebar, usePeekEnd } from "./layout";
 import { keys, ownKeys, platform } from "./platform";
@@ -97,6 +98,8 @@ export function MainWindow() {
   const { sidebar } = layoutOf(st, { listed });
   // The search, keyed by what it was opened for; closed, it fades out as it was.
   const search = useLeaving(st.searching ? JSON.stringify(st.searchFor) : null);
+  const content = useRef<HTMLElement>(null);
+  useBeside(content, `${sidebar} ${listed}`);
   return (
     <div className={`mainwrap ${sidebar === "docked" ? "" : "noside"} ${sidebar === "over" ? "peek" : ""} ${listed ? "listed" : ""}`}>
       {/* Fluent 40px 窗口标题栏（DESIGN-107 §0.2 / §0.5c #5A）：左侧菜单与侧栏切换，居中搜索框，右侧留窗口按钮区 */}
@@ -124,7 +127,7 @@ export function MainWindow() {
       {/* Over the conversation, the sidebar goes again with a click beside it. */}
       {sidebar === "over" && <div className="peek-scrim" onClick={() => setSidebar(st, false)} />}
       {listed && <TaskColumn />}
-      <section className="content">
+      <section className="content" ref={content}>
         {st.reconnecting && <ReconnectingBanner />}
         <div
           key={
