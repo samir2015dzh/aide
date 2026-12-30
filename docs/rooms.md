@@ -125,8 +125,8 @@ run, and one timeline.
 ## 批 H (工单 #69–#71, #73, #74)
 
 - **Taken** (#71): a member's copy goes sent → taken → replied. The host asks the
-  post office (relay MessageService.Status) every few seconds what became of
-  the copies it sent: `taken`, `handed`, `handled` or `held` is taken;
+  post office (relay MessageService.Status) what became of the copies it sent,
+  every 5 seconds for one's first three minutes, then once a minute: `taken`, `handed`, `handled` or `held` is taken;
   `refused` and `expired` say so. A coding agent on the host has it at once.
 - **At most 8 at work** (#70): no more than `roomMaxBusy` (8) wakes of the
   host's rooms wait on their members at once. Past that a wake is queued

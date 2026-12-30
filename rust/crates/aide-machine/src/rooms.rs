@@ -199,6 +199,8 @@ pub(crate) struct Book {
     /// overdue: copies taken a day ago and still not answered, as the
     /// rooms' last look found them: they hold no place (工单 #239 R-01).
     pub(crate) overdue: HashSet<String>,
+    /// When the post office last said what became of the letters.
+    pub(crate) asked: Option<SystemTime>,
     /// starting: a room's coding agent whose session is being made (room
     /// id/agent), done once it is, or failed: another wake for it waits,
     /// not making one of its own (工单 #239 R-05).

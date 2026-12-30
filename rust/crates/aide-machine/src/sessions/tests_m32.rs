@@ -209,6 +209,35 @@ impl Table {
     }
 }
 
+/// The post office is asked of a letter at each look while it is young, then
+/// once a minute, and at each look again once a new one waits.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_old_letter_is_asked_of_less() {
+    let h = harness(Limits::default_limits());
+    let n = &h.n;
+    let clients = bots(n, 2);
+    let _sent = capture(n);
+    let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = asked.clone();
+    *n.m3_2.states.lock().unwrap() = Some(Arc::new(move |ids: Vec<String>| {
+        count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let out = ids.into_iter().map(|id| (id, "waiting".to_string())).collect();
+        Box::pin(async move { Ok(out) })
+    }));
+    let looks = async |from: SystemTime| {
+        asked.store(0, std::sync::atomic::Ordering::Relaxed);
+        for i in 0..24 {
+            n.room_tick(from + Duration::from_secs(5 * i)).await;
+        }
+        asked.load(std::sync::atomic::Ordering::Relaxed)
+    };
+    direct_rooms(n, &clients[..1], false).await;
+    assert_eq!(looks(SystemTime::now()).await, 24, "two minutes of a young letter");
+    assert_eq!(looks(SystemTime::now() + Duration::from_secs(3600)).await, 2, "two minutes, an hour on");
+    direct_rooms(n, &clients[1..], false).await;
+    assert_eq!(looks(SystemTime::now()).await, 24, "a new letter beside the old one");
+}
+
 /// TestRoomTableSkip (工单 #159, skip): a member silent ROOM_SKIP_AFTER is
 /// skipped and the table goes on; with nobody left, the last to speak
 /// wraps up.
