@@ -102,23 +102,24 @@ pub(crate) fn user_text(e: &LogEvent) -> Option<(String, String)> {
     if m.source.kind != "user" {
         return None;
     }
-    let mut text = m.text(true);
-    let words = m.text(false);
-    if !attached_files(&words).is_empty() {
-        text = words; // the pictures Aide sent with it are in its list
+    let (words, all) = (m.text(false), m.text(true));
+    // The pictures Aide sent with it are in its list.
+    let text = if attached_files(&words).is_empty() { all } else { words };
+    Some(sent_from_aide(text, &m.source.rpc_id))
+}
+
+/// A message's text as it was written, and the request id it came with
+/// when Aide sent it, else "": an agent's, which the bridge prefaced for
+/// the model with who wrote it, is shown as the agent's (Sender), without
+/// that.
+pub fn sent_from_aide(text: String, rpc_id: &str) -> (String, String) {
+    if !rpc_id.starts_with(REQUEST_PREFIX) && !rpc_id.starts_with(aide_base::legacy::DSH_REQUEST) {
+        return (text, String::new());
     }
-    let mut rpc_id = String::new();
-    if m.source.rpc_id.starts_with(REQUEST_PREFIX) || m.source.rpc_id.starts_with(aide_base::legacy::DSH_REQUEST) {
-        rpc_id = m.source.rpc_id.clone();
-        // An agent's message, which the bridge prefaced for the model with
-        // who wrote it: shown as the agent's (Sender), without it.
-        if text.starts_with(FROM_PREFACE)
-            && let Some((_, rest)) = text.split_once("\n\n")
-        {
-            text = rest.to_string();
-        }
+    match text.split_once("\n\n") {
+        Some((_, rest)) if text.starts_with(FROM_PREFACE) => (rest.to_string(), rpc_id.to_string()),
+        _ => (text, rpc_id.to_string()),
     }
-    Some((text, rpc_id))
 }
 
 fn ts_ms(ms: i64) -> buffa_types::google::protobuf::Timestamp {
@@ -190,6 +191,7 @@ pub(crate) fn transcript(p: &Parsed, who: Option<Sender>) -> Vec<SessionEvent> {
                 if !rpc_id.is_empty() {
                     // sent from Aide: the owner, or an agent the machine recorded
                     um.from = "owner".into();
+                    um.client_message_ids = vec![rpc_id.clone()];
                     um.attachments = attached_files(&um.text);
                     if let Some(who) = who {
                         let (from, name) = who(&rpc_id);

@@ -4,13 +4,15 @@ import { connect, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { test } from "node:test";
-import { type Attached, BridgeError, DshHost, type Host, type Image, type Selections, type SessionOptions } from "./host.ts";
+import { type Attached, BridgeError, DshHost, type Host, type Image, type Mode, type Queued, type QueueChange, type Selections, type SessionOptions } from "./host.ts";
 import { bridgeHome } from "./index.ts";
 import { BridgeServer, type Rendezvous } from "./server.ts";
 import { Outbox, replyTool, type Send } from "./outbox.ts";
 
 class FakeHost implements Host {
-  prompts: { sessionId: string; requestId: string; text: string; selections?: Selections; images?: Image[] }[] = [];
+  prompts: { sessionId: string; requestId: string; text: string; selections?: Selections; images?: Image[]; mode?: Mode }[] = [];
+  waiting: Queued[] = [];
+  changes: { sessionId: string; itemId: string; change: QueueChange }[] = [];
   cancelled: string[] = [];
   live = new Set<string>(["s_live"]);
   hang = false;
@@ -21,11 +23,20 @@ class FakeHost implements Host {
   state(id: string) {
     return { live: this.live.has(id), status: this.live.has(id) ? "running" : "" };
   }
-  async prompt(sessionId: string, requestId: string, text: string, signal: AbortSignal, selections?: Selections, images: Image[] = []) {
+  async prompt(sessionId: string, requestId: string, text: string, signal: AbortSignal, selections?: Selections, images: Image[] = [], mode: Mode = "queue"): Promise<Mode> {
     if (this.fail) throw this.fail;
-    if (this.hang) return new Promise<void>(() => {}); // ignores the signal, as the worst Host would
+    if (this.hang) return new Promise<Mode>(() => {}); // ignores the signal, as the worst Host would
     void signal;
-    this.prompts.push({ sessionId, requestId, text, ...(selections ? { selections } : {}), ...(images.length ? { images } : {}) });
+    this.prompts.push({ sessionId, requestId, text, ...(selections ? { selections } : {}), ...(images.length ? { images } : {}), ...(mode === "steer" ? { mode } : {}) });
+    return mode;
+  }
+  queue(sessionId: string) {
+    return { items: this.live.has(sessionId) ? this.waiting : [], running: this.live.has(sessionId) };
+  }
+  async changeQueue(sessionId: string, itemId: string, change: QueueChange) {
+    if (this.fail) throw this.fail;
+    this.changes.push({ sessionId, itemId, change });
+    this.waiting = this.waiting.filter((i) => i.id !== itemId || change.kind !== "remove");
   }
   async options(sessionId: string): Promise<SessionOptions> {
     return { models: [{ provider: "deepseek", providerName: "DeepSeek", model: "m1", modelName: "M1", efforts: ["low", "high"] }], permissions: [{ id: "ask", name: "Ask", description: "" }], current: sessionId === "s_live" ? { permission: "ask" } : {} };
@@ -119,7 +130,7 @@ test("hello, state, prompt in queue order with its request id, cancel", async ()
   assert.deepEqual(hello.services, { sessionController: true, agents: true });
   assert.deepEqual((await c.call("state", { sessionId: "s_live" })).result, { live: true, status: "running" });
   assert.deepEqual((await c.call("state", { sessionId: "s_cold" })).result, { live: false, status: "" });
-  assert.deepEqual((await c.call("prompt", { sessionId: "s_live", requestId: "aide-01", text: "继续" })).result, { accepted: true });
+  assert.deepEqual((await c.call("prompt", { sessionId: "s_live", requestId: "aide-01", text: "继续" })).result, { accepted: true, mode: "queue" });
   assert.deepEqual(host.prompts, [{ sessionId: "s_live", requestId: "aide-01", text: "继续" }]);
   assert.deepEqual((await c.call("cancel", { sessionId: "s_live" })).result, { cancelled: true });
   assert.deepEqual((await c.call("cancel", { sessionId: "s_cold" })).result, { cancelled: false });
@@ -159,7 +170,7 @@ test("a prompt's pictures are read from where aided saved them; what is no pictu
   const path = join(dir, "截图 1.png");
   writeFileSync(path, png);
   const prompt = (images: unknown) => c.call("prompt", { sessionId: "s_live", requestId: "aide-04", text: "看图", images });
-  assert.deepEqual((await prompt([{ path, mediaType: "image/png" }])).result, { accepted: true });
+  assert.deepEqual((await prompt([{ path, mediaType: "image/png" }])).result, { accepted: true, mode: "queue" });
   assert.deepEqual(host.prompts, [{ sessionId: "s_live", requestId: "aide-04", text: "看图", images: [{ mediaType: "image/png", data: png.toString("base64") }] }]);
   host.prompts = [];
 
@@ -242,6 +253,102 @@ test("DshHost: queue mode with the request id, DSH's error codes, cancel only a 
   await assert.rejects(none.prompt("s1", "r", "x", new AbortController().signal), (e: BridgeError) => e.code === "unavailable");
 });
 
+test("a prompt steered into the turn, and the queue read and changed, over the wire", async () => {
+  const host = new FakeHost();
+  host.waiting = [
+    { id: "m1", requestId: "aide-1", text: "one", parts: [], steering: true },
+    { id: "m2", requestId: "", text: "x".repeat(100 * 1024 + 1), parts: ["image"], steering: false },
+  ];
+  const { server, r } = await started(host);
+  const c = await client(r);
+  assert.deepEqual((await c.call("prompt", { sessionId: "s_live", requestId: "aide-1", text: "now", mode: "steer" })).result, { accepted: true, mode: "steer" });
+  assert.deepEqual((await c.call("prompt", { sessionId: "s_live", requestId: "aide-2", text: "then" })).result, { accepted: true, mode: "queue" });
+  assert.deepEqual(host.prompts.map((p) => p.mode), ["steer", undefined]);
+  const q = (await c.call("queue", { sessionId: "s_live" })).result as { items: (Queued & { cut?: boolean })[]; running: boolean };
+  assert.equal(q.running, true);
+  assert.deepEqual(q.items[0], host.waiting[0]);
+  assert.deepEqual([q.items[1].text.length, q.items[1].cut], [100 * 1024, true]);
+  await c.call("queueChange", { sessionId: "s_live", itemId: "m1", action: "edit", text: "uno" });
+  await c.call("queueChange", { sessionId: "s_live", itemId: "m1", action: "send" });
+  const left = (await c.call("queueChange", { sessionId: "s_live", itemId: "m1", action: "remove" })).result as typeof q;
+  assert.deepEqual(left.items.map((i) => i.id), ["m2"]);
+  assert.deepEqual(host.changes.map((x) => x.change), [{ kind: "edit", text: "uno" }, { kind: "send" }, { kind: "remove" }]);
+  for (const bad of [{ action: "edit", text: " " }, { action: "drop" }, { action: "edit" }]) {
+    assert.equal(((await c.call("queueChange", { sessionId: "s_live", itemId: "m2", ...bad })).error as { code: string }).code, "bad-request");
+  }
+  assert.equal(((await c.call("prompt", { sessionId: "s_live", requestId: "aide-3", text: "x", mode: "now" })).error as { code: string }).code, "bad-request");
+  assert.equal(host.changes.length, 3);
+  c.close();
+  await server.close();
+});
+
+test("DshHost: steering and the queue through DSH's session controller", async () => {
+  type M = { id: string; content: { type: string; text?: string }[]; source: { kind: string; rpcId?: string } };
+  const msg = (id: string, text: string, rpcId?: string, more: M["content"] = []): M => ({ id, content: [{ type: "text", text }, ...more], source: { kind: "user", ...(rpcId ? { rpcId } : {}) } });
+  const inbox = { nextStep: [] as M[], nextTurn: [] as M[] };
+  const cancels: unknown[] = [];
+  const again: M[] = [];
+  const agent = { id: "s1", status: "running", session: {}, inbox, cancel: (...a: unknown[]) => void cancels.push(a), followup: (m: M) => void again.push(m) };
+  const log: unknown[] = [];
+  const remote = (code: string) => Object.assign(new Error(code), { code });
+  const controller: Record<string, unknown> = {
+    prompt: async (r: { mode: string }) => void log.push(r.mode),
+    updateQueue: async (r: { itemId: string; action: { kind: string; content?: M["content"] } }) => {
+      const at = [inbox.nextStep, inbox.nextTurn].find((l) => l.some((m) => m.id === r.itemId));
+      if (!at) throw remote("session/queue-item-not-found");
+      const i = at.findIndex((m) => m.id === r.itemId);
+      if (r.action.kind === "edit") at[i] = { ...at[i], content: r.action.content! };
+      else {
+        const [m] = at.splice(i, 1);
+        if (r.action.kind === "steer") inbox.nextStep.push(m);
+      }
+    },
+  };
+  const services: Record<string, unknown> = { sessionController: controller, agents: { get: (id: string) => (id === "s1" ? agent : undefined) } };
+  const host = new DshHost({ get: (n) => services[n] }, "");
+  const signal = new AbortController().signal;
+  assert.equal(await host.prompt("s1", "aide-1", "x", signal, undefined, [], "steer"), "steer");
+  agent.status = "idle";
+  assert.equal(await host.prompt("s1", "aide-2", "x", signal, undefined, [], "steer"), "queue", "no turn to steer into");
+  assert.equal(await host.prompt("cold", "aide-3", "x", signal, undefined, [], "steer"), "queue");
+  assert.deepEqual(log, ["steer", "queue", "queue"]);
+
+  agent.status = "running";
+  inbox.nextStep = [{ id: "sub", content: [{ type: "text", text: "a subagent's" }], source: { kind: "agent" } }];
+  inbox.nextTurn = [msg("m1", "one", "aide-1"), msg("m2", "look", undefined, [{ type: "image" }]), msg("m3", "three")];
+  assert.deepEqual(host.queue("s1"), {
+    items: [
+      { id: "m1", requestId: "aide-1", text: "one", parts: [], steering: false },
+      { id: "m2", requestId: "", text: "look", parts: ["image"], steering: false },
+      { id: "m3", requestId: "", text: "three", parts: [], steering: false },
+    ],
+    running: true,
+  });
+  assert.deepEqual(host.queue("cold"), { items: [], running: false });
+  const ids = () => host.queue("s1").items.map((i) => (i.steering ? ">" : "") + i.id + ":" + i.text);
+  await host.changeQueue("s1", "m1", { kind: "edit", text: "uno" });
+  await host.changeQueue("s1", "m3", { kind: "send" });
+  await host.changeQueue("s1", "m3", { kind: "send" }); // on its way already
+  assert.deepEqual(ids(), [">m3:three", "m1:uno", "m2:look"]);
+  await assert.rejects(host.changeQueue("s1", "m2", { kind: "edit", text: "words" }), (e: BridgeError) => e.code === "bad-request", "its picture would go");
+  await host.changeQueue("s1", "m2", { kind: "remove" });
+  for (const gone of [host.changeQueue("s1", "m2", { kind: "remove" }), host.changeQueue("cold", "m1", { kind: "remove" })]) await assert.rejects(gone, (e: BridgeError) => e.code === "not-found");
+
+  // Stopped, what waits stays; sent on: DSH 0.4.0 resumes its queue, an older one gets the message again.
+  assert.equal(host.cancel("s1"), true);
+  assert.deepEqual(cancels, [[{ kind: "user" }, { keepInbox: true }]]);
+  agent.status = "idle";
+  await host.changeQueue("s1", "m1", { kind: "send" });
+  assert.deepEqual([again.map((m) => m.id), ids()], [["m1"], [">m3:three"]]);
+  const resumed: unknown[] = [];
+  controller.resumeQueue = async (r: unknown) => void resumed.push(r);
+  await host.changeQueue("s1", "m3", { kind: "send" });
+  assert.deepEqual([resumed, ids()], [[{ sessionId: "s1" }], [">m3:three"]]);
+  await assert.rejects(host.changeQueue("s1", "gone", { kind: "send" }), (e: BridgeError) => e.code === "not-found");
+  delete controller.updateQueue;
+  await assert.rejects(host.changeQueue("s1", "m3", { kind: "remove" }), (e: BridgeError) => e.code === "unavailable");
+});
+
 test("the bridge's folder follows DSH_HOME as aided reads it", () => {
   assert.equal(bridgeHome({ DSH_HOME: "/srv/dsh" }), join("/srv/dsh", "aide-bridge"));
   assert.match(bridgeHome({}), /\.dsh[\\/]aide-bridge$/);
@@ -257,7 +364,7 @@ test("options and a prompt's model and permission, over the wire; a bad one refu
   const c = await client(r);
   try {
     const hello = (await c.call("hello")).result as { features: string[] };
-    assert.deepEqual(hello.features, ["options", "selections", "from", "outbox", "attach", "archive", "discard", "images"]);
+    assert.deepEqual(hello.features, ["options", "selections", "from", "outbox", "attach", "archive", "discard", "images", "queue"]);
     const opts = (await c.call("options", { sessionId: "s_live" })).result as SessionOptions;
     assert.equal(opts.models[0].model, "m1");
     assert.deepEqual(opts.current, { permission: "ask" });

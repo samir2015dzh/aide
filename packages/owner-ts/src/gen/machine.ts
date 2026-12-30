@@ -2280,6 +2280,7 @@ export class DSHBridge {
   offline: number = 0;
   installedVersion: string = "";
   attachments: boolean = false;
+  queue: boolean = false;
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -2296,6 +2297,7 @@ export class DSHBridge {
     if (!(this.offline === 0)) w.tagged(9, WIRE_VARINT).int64(this.offline);
     if (!(this.installedVersion === "")) w.bytes(10, utf8(this.installedVersion), true);
     if (!(!this.attachments)) w.tagged(11, WIRE_VARINT).varint(this.attachments ? 1 : 0);
+    if (!(!this.queue)) w.tagged(12, WIRE_VARINT).varint(this.queue ? 1 : 0);
     return w.finish();
   }
 
@@ -2357,6 +2359,11 @@ export class DSHBridge {
         case 11:
           if (r.wire === WIRE_VARINT) {
             m.attachments = r.varint() !== 0;
+          } else r.skip();
+          break;
+        case 12:
+          if (r.wire === WIRE_VARINT) {
+            m.queue = r.varint() !== 0;
           } else r.skip();
           break;
         default:

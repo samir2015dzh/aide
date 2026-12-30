@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Code, ConnectError } from "@connectrpc/connect";
 import type { DSHBridge } from "@aide/proto/machine";
-import { bridgeView, dshEffortFor, dshFilesNeed, dshModelChoices, dshPickedModel, newRequestId, retryKeepsId } from "./dshTakeover.ts";
+import { bridgeView, dshEffortFor, dshFilesNeed, dshJustSent, dshModelChoices, dshPickedModel, dshQueueNeed, dshWaiting, newRequestId, retryKeepsId, type JustSent } from "./dshTakeover.ts";
 
 test("a message's id is aide- and 26 lowercase letters and digits, as the machine takes it", () => {
   const id = newRequestId();
@@ -37,6 +37,31 @@ test("工单 #315: what must be updated before files can go: the plugin where th
   assert.equal(dshFilesNeed({ latestVersion: "1.0.0", attachments: false }), "plugin");
   assert.equal(dshFilesNeed({ latestVersion: "0.7.0", attachments: false }), "machine");
   assert.equal(dshFilesNeed({ latestVersion: "", attachments: false }), "machine");
+});
+
+test("what must be updated before a message can be steered in, and what waits changed: the plugin from 0.10.0 on", () => {
+  assert.equal(dshQueueNeed({ latestVersion: "0.10.0", queue: true }), "");
+  assert.equal(dshQueueNeed({ latestVersion: "0.10.0", queue: false }), "plugin");
+  assert.equal(dshQueueNeed({ latestVersion: "1.0.0", queue: false }), "plugin");
+  assert.equal(dshQueueNeed({ latestVersion: "0.9.1", queue: false }), "machine");
+});
+
+test("a message just sent shows until the transcript or DSH's queue has it, each message once", () => {
+  const user = (seq: bigint, text: string, ids: string[] = [], from = "owner") => ({ seq, kind: { case: "userMessage", value: { text, from, clientMessageIds: ids } } });
+  const just: JustSent = { requestId: "aide-1", text: "go on", files: 0, steered: false, after: 5n, inQueue: false };
+  // Neither has it yet: shown, also beside an older message with the same words.
+  assert.equal(dshJustSent([user(3n, "go on")], [], just), just);
+  // Queued: DSH's queue shows it; once it left the queue it is not shown again, written yet or not (it may have been taken back).
+  const queued = dshJustSent([], [{ requestId: "aide-1" }], just);
+  assert.deepEqual(queued, { ...just, inQueue: true });
+  assert.equal(dshJustSent([], [], queued), undefined);
+  // Written: by its id, or from a machine that gives none, by the owner's same words since.
+  assert.equal(dshJustSent([user(6n, "go on", ["aide-1"])], [], just), undefined);
+  assert.equal(dshJustSent([user(6n, "go on\n")], [], just), undefined);
+  assert.equal(dshJustSent([user(6n, "go on", ["aide-2"])], [], just), just);
+  assert.equal(dshJustSent([user(6n, "go on", [], "")], [], just), just);
+  // What the transcript has is not shown as waiting too; one typed in DSH has no id to know it by.
+  assert.deepEqual(dshWaiting([user(6n, "go on", ["aide-1"])], [{ requestId: "aide-1" }, { requestId: "aide-2" }, { requestId: "" }]), [{ requestId: "aide-2" }, { requestId: "" }]);
 });
 
 test("工单 #226: one choice a model, provider first; its efforts apart; sent combined, nothing when unchanged", () => {

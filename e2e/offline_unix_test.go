@@ -105,7 +105,9 @@ func TestSessionsOfAnOfflineMachine(t *testing.T) {
 			t.Fatalf("the owner's ListSessions: %v %v", list, err)
 		}
 		// The agent's list: the machine offline since when; not the session.
-		r := w.cli(time.Minute, "session", "list", "-o", "json")
+		// Lost once its own last word from the machine is that old, which can
+		// be a moment after the screen's; until then checking, never live.
+		var r result
 		var doc struct {
 			Sessions     []sessionJSON
 			LostSessions []sessionJSON `json:"lost_sessions"`
@@ -114,13 +116,23 @@ func TestSessionsOfAnOfflineMachine(t *testing.T) {
 				LastSeen *string `json:"last_seen"`
 			}
 		}
-		json.Unmarshal([]byte(r.stdout), &doc)
-		i := slices.IndexFunc(doc.LostSessions, func(s sessionJSON) bool { return s.SessionID == id })
-		if r.code != 0 || slices.ContainsFunc(doc.Sessions, func(s sessionJSON) bool { return s.SessionID == id }) ||
-			len(doc.Offline) != 1 || doc.Offline[0].Machine != "vps-1" || doc.Offline[0].LastSeen == nil || i < 0 {
-			t.Fatalf("session list: %+v", r)
-		}
-		if l := doc.LostSessions[i]; l.State != "running" || l.Link != "lost" || !l.Stale || l.HeartbeatAge == nil || *l.HeartbeatAge < int64(lostAfter/time.Second) {
+		i := -1
+		eventually(t, 10*time.Second, id+" lost in the CLI's list", func() bool {
+			r = w.cli(time.Minute, "session", "list", "-o", "json")
+			doc.Sessions, doc.LostSessions, doc.Offline = nil, nil, nil
+			json.Unmarshal([]byte(r.stdout), &doc)
+			i = slices.IndexFunc(doc.LostSessions, func(s sessionJSON) bool { return s.SessionID == id })
+			if r.code != 0 || slices.ContainsFunc(doc.Sessions, func(s sessionJSON) bool { return s.SessionID == id }) ||
+				len(doc.Offline) != 1 || doc.Offline[0].Machine != "vps-1" || doc.Offline[0].LastSeen == nil || i < 0 {
+				t.Fatalf("session list: %+v", r)
+			}
+			l := doc.LostSessions[i]
+			if l.State != "running" || l.Link != "checking" && l.Link != "lost" || !l.Stale || l.HeartbeatAge == nil {
+				t.Fatalf("session list: lost_sessions: %+v\n%s", l, r.stdout)
+			}
+			return l.Link == "lost"
+		})
+		if l := doc.LostSessions[i]; *l.HeartbeatAge < int64(lostAfter/time.Second) {
 			t.Fatalf("session list: lost_sessions: %+v\n%s", l, r.stdout)
 		}
 		t.Logf("CLI list: lost_sessions[%s] = %q, heartbeat %ds ago", id, doc.LostSessions[i].StateText, *doc.LostSessions[i].HeartbeatAge)

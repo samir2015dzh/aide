@@ -198,6 +198,12 @@ const (
 	// MachineAdminServiceInterruptDSHSessionProcedure is the fully-qualified name of the
 	// MachineAdminService's InterruptDSHSession RPC.
 	MachineAdminServiceInterruptDSHSessionProcedure = "/aide.machine.v1.MachineAdminService/InterruptDSHSession"
+	// MachineAdminServiceDSHSessionQueueProcedure is the fully-qualified name of the
+	// MachineAdminService's DSHSessionQueue RPC.
+	MachineAdminServiceDSHSessionQueueProcedure = "/aide.machine.v1.MachineAdminService/DSHSessionQueue"
+	// MachineAdminServiceUpdateDSHQueueProcedure is the fully-qualified name of the
+	// MachineAdminService's UpdateDSHQueue RPC.
+	MachineAdminServiceUpdateDSHQueueProcedure = "/aide.machine.v1.MachineAdminService/UpdateDSHQueue"
 	// MachineAdminServicePrepareDSHBridgeProcedure is the fully-qualified name of the
 	// MachineAdminService's PrepareDSHBridge RPC.
 	MachineAdminServicePrepareDSHBridgeProcedure = "/aide.machine.v1.MachineAdminService/PrepareDSHBridge"
@@ -862,7 +868,8 @@ type MachineAdminServiceClient interface {
 	// messages and stops its turn through the Aide bridge plugin in DSH
 	// Desktop, which hands them to the DSH Host that owns the session: a
 	// message sent while a turn runs waits for the next turn there, as one
-	// typed in DSH would. Owner only. Turning it off changes nothing in DSH.
+	// typed in DSH would, or goes into that turn (SendDSHMessageRequest.steer).
+	// Owner only. Turning it off changes nothing in DSH.
 	SetDSHTakeover(context.Context, *v1.SetDSHTakeoverRequest) (*v1.SetDSHTakeoverResponse, error)
 	// Sends the owner's message into a taken-over DSH session.
 	// FAILED_PRECONDITION, with what to do, when takeover is off, the bridge
@@ -871,8 +878,19 @@ type MachineAdminServiceClient interface {
 	// when DSH did not take it in time. Nothing is sent then.
 	SendDSHMessage(context.Context, *v1.SendDSHMessageRequest) (*v1.SendDSHMessageResponse, error)
 	// Stops the current turn of a taken-over DSH session that runs in DSH
-	// Desktop.
+	// Desktop. What waits in its queue stays there, as after DSH's own stop
+	// (a plugin before 0.10.0 cleared it).
 	InterruptDSHSession(context.Context, *v1.InterruptDSHSessionRequest) (*v1.InterruptDSHSessionResponse, error)
+	// The messages a taken-over DSH session has not taken yet, in the order
+	// it will: those steered into the turn that runs, then those waiting for
+	// a turn of their own; the owner's, their agents' and those typed in DSH.
+	// Empty where DSH Desktop does not have the session open. Only where
+	// DSHBridge.queue: FAILED_PRECONDITION otherwise. Owner only.
+	DSHSessionQueue(context.Context, *v1.DSHSessionQueueRequest) (*v1.DSHSessionQueueResponse, error)
+	// Changes one of them: its words, sent now, or taken back. NOT_FOUND
+	// (reason dsh_queue_item_gone) once DSH took it up. Answers the queue as
+	// it is then. Owner only.
+	UpdateDSHQueue(context.Context, *v1.UpdateDSHQueueRequest) (*v1.DSHSessionQueueResponse, error)
 	// Prepares installing the bridge plugin, which DSH Desktop's own plugin
 	// manager then does (Plugins page): backs up DSH's configuration files
 	// and writes the plugin's package into the DSH home. Changes nothing DSH
@@ -1229,6 +1247,18 @@ func NewMachineAdminServiceClient(httpClient connect.HTTPClient, baseURL string,
 			connect.WithSchema(machineAdminServiceMethods.ByName("InterruptDSHSession")),
 			connect.WithClientOptions(opts...),
 		),
+		dSHSessionQueue: connect.NewClient[v1.DSHSessionQueueRequest, v1.DSHSessionQueueResponse](
+			httpClient,
+			baseURL+MachineAdminServiceDSHSessionQueueProcedure,
+			connect.WithSchema(machineAdminServiceMethods.ByName("DSHSessionQueue")),
+			connect.WithClientOptions(opts...),
+		),
+		updateDSHQueue: connect.NewClient[v1.UpdateDSHQueueRequest, v1.DSHSessionQueueResponse](
+			httpClient,
+			baseURL+MachineAdminServiceUpdateDSHQueueProcedure,
+			connect.WithSchema(machineAdminServiceMethods.ByName("UpdateDSHQueue")),
+			connect.WithClientOptions(opts...),
+		),
 		prepareDSHBridge: connect.NewClient[v1.PrepareDSHBridgeRequest, v1.PrepareDSHBridgeResponse](
 			httpClient,
 			baseURL+MachineAdminServicePrepareDSHBridgeProcedure,
@@ -1441,6 +1471,8 @@ type machineAdminServiceClient struct {
 	setDSHTakeover            *connect.Client[v1.SetDSHTakeoverRequest, v1.SetDSHTakeoverResponse]
 	sendDSHMessage            *connect.Client[v1.SendDSHMessageRequest, v1.SendDSHMessageResponse]
 	interruptDSHSession       *connect.Client[v1.InterruptDSHSessionRequest, v1.InterruptDSHSessionResponse]
+	dSHSessionQueue           *connect.Client[v1.DSHSessionQueueRequest, v1.DSHSessionQueueResponse]
+	updateDSHQueue            *connect.Client[v1.UpdateDSHQueueRequest, v1.DSHSessionQueueResponse]
 	prepareDSHBridge          *connect.Client[v1.PrepareDSHBridgeRequest, v1.PrepareDSHBridgeResponse]
 	installDSHBridge          *connect.Client[v1.InstallDSHBridgeRequest, v1.InstallDSHBridgeResponse]
 	listCustomAgents          *connect.Client[v1.ListCustomAgentsRequest, v1.ListCustomAgentsResponse]
@@ -1875,6 +1907,24 @@ func (c *machineAdminServiceClient) InterruptDSHSession(ctx context.Context, req
 	return nil, err
 }
 
+// DSHSessionQueue calls aide.machine.v1.MachineAdminService.DSHSessionQueue.
+func (c *machineAdminServiceClient) DSHSessionQueue(ctx context.Context, req *v1.DSHSessionQueueRequest) (*v1.DSHSessionQueueResponse, error) {
+	response, err := c.dSHSessionQueue.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// UpdateDSHQueue calls aide.machine.v1.MachineAdminService.UpdateDSHQueue.
+func (c *machineAdminServiceClient) UpdateDSHQueue(ctx context.Context, req *v1.UpdateDSHQueueRequest) (*v1.DSHSessionQueueResponse, error) {
+	response, err := c.updateDSHQueue.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // PrepareDSHBridge calls aide.machine.v1.MachineAdminService.PrepareDSHBridge.
 func (c *machineAdminServiceClient) PrepareDSHBridge(ctx context.Context, req *v1.PrepareDSHBridgeRequest) (*v1.PrepareDSHBridgeResponse, error) {
 	response, err := c.prepareDSHBridge.CallUnary(ctx, connect.NewRequest(req))
@@ -2256,7 +2306,8 @@ type MachineAdminServiceHandler interface {
 	// messages and stops its turn through the Aide bridge plugin in DSH
 	// Desktop, which hands them to the DSH Host that owns the session: a
 	// message sent while a turn runs waits for the next turn there, as one
-	// typed in DSH would. Owner only. Turning it off changes nothing in DSH.
+	// typed in DSH would, or goes into that turn (SendDSHMessageRequest.steer).
+	// Owner only. Turning it off changes nothing in DSH.
 	SetDSHTakeover(context.Context, *v1.SetDSHTakeoverRequest) (*v1.SetDSHTakeoverResponse, error)
 	// Sends the owner's message into a taken-over DSH session.
 	// FAILED_PRECONDITION, with what to do, when takeover is off, the bridge
@@ -2265,8 +2316,19 @@ type MachineAdminServiceHandler interface {
 	// when DSH did not take it in time. Nothing is sent then.
 	SendDSHMessage(context.Context, *v1.SendDSHMessageRequest) (*v1.SendDSHMessageResponse, error)
 	// Stops the current turn of a taken-over DSH session that runs in DSH
-	// Desktop.
+	// Desktop. What waits in its queue stays there, as after DSH's own stop
+	// (a plugin before 0.10.0 cleared it).
 	InterruptDSHSession(context.Context, *v1.InterruptDSHSessionRequest) (*v1.InterruptDSHSessionResponse, error)
+	// The messages a taken-over DSH session has not taken yet, in the order
+	// it will: those steered into the turn that runs, then those waiting for
+	// a turn of their own; the owner's, their agents' and those typed in DSH.
+	// Empty where DSH Desktop does not have the session open. Only where
+	// DSHBridge.queue: FAILED_PRECONDITION otherwise. Owner only.
+	DSHSessionQueue(context.Context, *v1.DSHSessionQueueRequest) (*v1.DSHSessionQueueResponse, error)
+	// Changes one of them: its words, sent now, or taken back. NOT_FOUND
+	// (reason dsh_queue_item_gone) once DSH took it up. Answers the queue as
+	// it is then. Owner only.
+	UpdateDSHQueue(context.Context, *v1.UpdateDSHQueueRequest) (*v1.DSHSessionQueueResponse, error)
 	// Prepares installing the bridge plugin, which DSH Desktop's own plugin
 	// manager then does (Plugins page): backs up DSH's configuration files
 	// and writes the plugin's package into the DSH home. Changes nothing DSH
@@ -2619,6 +2681,18 @@ func NewMachineAdminServiceHandler(svc MachineAdminServiceHandler, opts ...conne
 		connect.WithSchema(machineAdminServiceMethods.ByName("InterruptDSHSession")),
 		connect.WithHandlerOptions(opts...),
 	)
+	machineAdminServiceDSHSessionQueueHandler := connect.NewUnaryHandlerSimple(
+		MachineAdminServiceDSHSessionQueueProcedure,
+		svc.DSHSessionQueue,
+		connect.WithSchema(machineAdminServiceMethods.ByName("DSHSessionQueue")),
+		connect.WithHandlerOptions(opts...),
+	)
+	machineAdminServiceUpdateDSHQueueHandler := connect.NewUnaryHandlerSimple(
+		MachineAdminServiceUpdateDSHQueueProcedure,
+		svc.UpdateDSHQueue,
+		connect.WithSchema(machineAdminServiceMethods.ByName("UpdateDSHQueue")),
+		connect.WithHandlerOptions(opts...),
+	)
 	machineAdminServicePrepareDSHBridgeHandler := connect.NewUnaryHandlerSimple(
 		MachineAdminServicePrepareDSHBridgeProcedure,
 		svc.PrepareDSHBridge,
@@ -2873,6 +2947,10 @@ func NewMachineAdminServiceHandler(svc MachineAdminServiceHandler, opts ...conne
 			machineAdminServiceSendDSHMessageHandler.ServeHTTP(w, r)
 		case MachineAdminServiceInterruptDSHSessionProcedure:
 			machineAdminServiceInterruptDSHSessionHandler.ServeHTTP(w, r)
+		case MachineAdminServiceDSHSessionQueueProcedure:
+			machineAdminServiceDSHSessionQueueHandler.ServeHTTP(w, r)
+		case MachineAdminServiceUpdateDSHQueueProcedure:
+			machineAdminServiceUpdateDSHQueueHandler.ServeHTTP(w, r)
 		case MachineAdminServicePrepareDSHBridgeProcedure:
 			machineAdminServicePrepareDSHBridgeHandler.ServeHTTP(w, r)
 		case MachineAdminServiceInstallDSHBridgeProcedure:
@@ -3114,6 +3192,14 @@ func (UnimplementedMachineAdminServiceHandler) SendDSHMessage(context.Context, *
 
 func (UnimplementedMachineAdminServiceHandler) InterruptDSHSession(context.Context, *v1.InterruptDSHSessionRequest) (*v1.InterruptDSHSessionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.InterruptDSHSession is not implemented"))
+}
+
+func (UnimplementedMachineAdminServiceHandler) DSHSessionQueue(context.Context, *v1.DSHSessionQueueRequest) (*v1.DSHSessionQueueResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.DSHSessionQueue is not implemented"))
+}
+
+func (UnimplementedMachineAdminServiceHandler) UpdateDSHQueue(context.Context, *v1.UpdateDSHQueueRequest) (*v1.DSHSessionQueueResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.UpdateDSHQueue is not implemented"))
 }
 
 func (UnimplementedMachineAdminServiceHandler) PrepareDSHBridge(context.Context, *v1.PrepareDSHBridgeRequest) (*v1.PrepareDSHBridgeResponse, error) {

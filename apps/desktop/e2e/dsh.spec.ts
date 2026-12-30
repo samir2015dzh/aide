@@ -42,7 +42,7 @@ test("taking over a DSH session: off by default, asked, a message through the pl
   // Turning it on asks first; Cancel leaves it off.
   await takeover.click();
   const ask = page.getByRole("dialog", { name: "开启接管？" });
-  await expect(ask).toContainText("会话正在运行时，消息会排到这一轮之后");
+  await expect(ask).toContainText("会话正在运行时，可以选插话（进当前这一轮）或排队（等这一轮跑完）");
   await ask.getByRole("button", { name: "取消" }).click();
   await expect(takeover).toHaveAttribute("aria-checked", "false");
   await takeover.click();
@@ -121,6 +121,45 @@ test("taking over a DSH session: off by default, asked, a message through the pl
   await expect(composer.getByRole("alert")).toContainText("20");
   for (let n = 20; n > 0; n--) await composer.locator(".composer-file-x").first().click();
   await expect(composer.locator(".composer-file")).toHaveCount(0);
+
+  // While a turn runs, a message goes into it or waits, as the owner chooses; what waits is shown under the conversation,
+  // to change, send now or take back, and stays when the turn is stopped.
+  const busy = fixture.dshLog! + ".busy";
+  fs.writeFileSync(busy, "");
+  const runbar = page.locator(".own-session .runbar");
+  await expect(runbar).toHaveText(/^运行中(?!.*排在)/, { timeout: 40_000 });
+  const way = composer.getByRole("radiogroup", { name: "这条消息怎么送" });
+  await expect(way.getByRole("radio", { name: "插话" })).toHaveAttribute("aria-checked", "true");
+  const waits = page.getByTestId("dsh-waiting").locator(".outbox-item");
+  await box.fill("先别动数据库");
+  await composer.getByRole("button", { name: "插话发送" }).click();
+  await expect(waits.filter({ hasText: "先别动数据库" })).toContainText("已插话", { timeout: 30_000 });
+  await way.getByRole("radio", { name: "排队" }).click();
+  for (const words of ["跑完发个版", "再写更新说明", "顺手清理分支"]) {
+    await box.fill(words);
+    await composer.getByRole("button", { name: "排队发送" }).click();
+    await expect(waits.filter({ hasText: words })).toContainText("排队中", { timeout: 30_000 });
+    await expect(waits.filter({ hasText: words })).toHaveCount(1);
+  }
+  await snap(page, "dsh-takeover-queue");
+  await waits.filter({ hasText: "跑完发个版" }).getByRole("button", { name: "修改" }).click();
+  await page.getByRole("textbox", { name: "修改排队的消息" }).fill("跑完先别发版");
+  await page.getByRole("button", { name: "保存" }).click();
+  await expect(waits.filter({ hasText: "跑完先别发版" })).toBeVisible();
+  await expect(page.getByText("跑完发个版", { exact: true })).toHaveCount(0);
+  await waits.filter({ hasText: "再写更新说明" }).getByRole("button", { name: "删除" }).click();
+  await expect(page.getByText("再写更新说明")).toHaveCount(0);
+  await waits.filter({ hasText: "顺手清理分支" }).getByRole("button", { name: "直接发送" }).click();
+  await expect(waits.filter({ hasText: "顺手清理分支" })).toContainText("已插话");
+  await runbar.getByRole("button", { name: "打断" }).click();
+  // No turn left to go into: those steered in wait too.
+  for (const words of ["先别动数据库", "跑完先别发版"]) await expect(waits.filter({ hasText: words })).toContainText("等待中", { timeout: 30_000 });
+  await expect(runbar).toHaveCount(0);
+  await snap(page, "dsh-takeover-queue-held");
+  await waits.filter({ hasText: "跑完先别发版" }).getByRole("button", { name: "直接发送" }).click();
+  for (const words of ["先别动数据库", "顺手清理分支", "跑完先别发版"]) await expect(page.locator(".dsh-msg.user").filter({ hasText: words })).toHaveCount(1, { timeout: 30_000 });
+  await expect(page.getByTestId("dsh-waiting")).toHaveCount(0);
+  await expect(page.locator(".dsh-msg.user").filter({ hasText: "再写更新说明" })).toHaveCount(0);
 
   // DSH Desktop quits: the send says what to do, nothing goes, the text stays.
   process.kill(fixture.dshHost!, "SIGKILL");

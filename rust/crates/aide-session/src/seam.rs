@@ -559,6 +559,24 @@ pub trait LocalMachine: Send + Sync {
         Box::pin(async { Err(not_local("InterruptDSHSession")) })
     }
 
+    /// `DSHSessionQueue`.
+    fn dsh_session_queue(
+        &self,
+        req: aide_proto::aide::machine::v1::DSHSessionQueueRequest,
+    ) -> BoxFuture<'_, crate::Result<aide_proto::aide::machine::v1::DSHSessionQueueResponse>> {
+        let _ = req;
+        Box::pin(async { Err(not_local("DSHSessionQueue")) })
+    }
+
+    /// `UpdateDSHQueue`.
+    fn update_dsh_queue(
+        &self,
+        req: aide_proto::aide::machine::v1::UpdateDSHQueueRequest,
+    ) -> BoxFuture<'_, crate::Result<aide_proto::aide::machine::v1::DSHSessionQueueResponse>> {
+        let _ = req;
+        Box::pin(async { Err(not_local("UpdateDSHQueue")) })
+    }
+
     /// `PrepareDSHBridge`.
     fn prepare_dsh_bridge(
         &self,

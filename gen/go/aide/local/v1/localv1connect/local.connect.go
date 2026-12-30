@@ -333,6 +333,12 @@ const (
 	// LocalServiceInterruptDSHSessionProcedure is the fully-qualified name of the LocalService's
 	// InterruptDSHSession RPC.
 	LocalServiceInterruptDSHSessionProcedure = "/aide.local.v1.LocalService/InterruptDSHSession"
+	// LocalServiceDSHSessionQueueProcedure is the fully-qualified name of the LocalService's
+	// DSHSessionQueue RPC.
+	LocalServiceDSHSessionQueueProcedure = "/aide.local.v1.LocalService/DSHSessionQueue"
+	// LocalServiceUpdateDSHQueueProcedure is the fully-qualified name of the LocalService's
+	// UpdateDSHQueue RPC.
+	LocalServiceUpdateDSHQueueProcedure = "/aide.local.v1.LocalService/UpdateDSHQueue"
 	// LocalServicePrepareDSHBridgeProcedure is the fully-qualified name of the LocalService's
 	// PrepareDSHBridge RPC.
 	LocalServicePrepareDSHBridgeProcedure = "/aide.local.v1.LocalService/PrepareDSHBridge"
@@ -825,6 +831,10 @@ type LocalServiceClient interface {
 	SetDSHTakeover(context.Context, *v1.SetDSHTakeoverRequest) (*v11.SetDSHTakeoverResponse, error)
 	SendDSHMessage(context.Context, *v1.SendDSHMessageRequest) (*v11.SendDSHMessageResponse, error)
 	InterruptDSHSession(context.Context, *v1.InterruptDSHSessionRequest) (*v11.InterruptDSHSessionResponse, error)
+	// What waits in it (aide.machine.v1.MachineAdminService.DSHSessionQueue,
+	// UpdateDSHQueue).
+	DSHSessionQueue(context.Context, *v1.DSHSessionQueueRequest) (*v11.DSHSessionQueueResponse, error)
+	UpdateDSHQueue(context.Context, *v1.UpdateDSHQueueRequest) (*v11.DSHSessionQueueResponse, error)
 	PrepareDSHBridge(context.Context, *v1.PrepareDSHBridgeRequest) (*v11.PrepareDSHBridgeResponse, error)
 	// Hands installing the bridge plugin to DSH on the machine (工单 #59).
 	InstallDSHBridge(context.Context, *v1.InstallDSHBridgeRequest) (*v11.InstallDSHBridgeResponse, error)
@@ -1639,6 +1649,18 @@ func NewLocalServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(localServiceMethods.ByName("InterruptDSHSession")),
 			connect.WithClientOptions(opts...),
 		),
+		dSHSessionQueue: connect.NewClient[v1.DSHSessionQueueRequest, v11.DSHSessionQueueResponse](
+			httpClient,
+			baseURL+LocalServiceDSHSessionQueueProcedure,
+			connect.WithSchema(localServiceMethods.ByName("DSHSessionQueue")),
+			connect.WithClientOptions(opts...),
+		),
+		updateDSHQueue: connect.NewClient[v1.UpdateDSHQueueRequest, v11.DSHSessionQueueResponse](
+			httpClient,
+			baseURL+LocalServiceUpdateDSHQueueProcedure,
+			connect.WithSchema(localServiceMethods.ByName("UpdateDSHQueue")),
+			connect.WithClientOptions(opts...),
+		),
 		prepareDSHBridge: connect.NewClient[v1.PrepareDSHBridgeRequest, v11.PrepareDSHBridgeResponse](
 			httpClient,
 			baseURL+LocalServicePrepareDSHBridgeProcedure,
@@ -2271,6 +2293,8 @@ type localServiceClient struct {
 	setDSHTakeover                 *connect.Client[v1.SetDSHTakeoverRequest, v11.SetDSHTakeoverResponse]
 	sendDSHMessage                 *connect.Client[v1.SendDSHMessageRequest, v11.SendDSHMessageResponse]
 	interruptDSHSession            *connect.Client[v1.InterruptDSHSessionRequest, v11.InterruptDSHSessionResponse]
+	dSHSessionQueue                *connect.Client[v1.DSHSessionQueueRequest, v11.DSHSessionQueueResponse]
+	updateDSHQueue                 *connect.Client[v1.UpdateDSHQueueRequest, v11.DSHSessionQueueResponse]
 	prepareDSHBridge               *connect.Client[v1.PrepareDSHBridgeRequest, v11.PrepareDSHBridgeResponse]
 	installDSHBridge               *connect.Client[v1.InstallDSHBridgeRequest, v11.InstallDSHBridgeResponse]
 	openDirectRoom                 *connect.Client[v1.OpenDirectRoomRequest, v1.OpenDirectRoomResponse]
@@ -3283,6 +3307,24 @@ func (c *localServiceClient) SendDSHMessage(ctx context.Context, req *v1.SendDSH
 // InterruptDSHSession calls aide.local.v1.LocalService.InterruptDSHSession.
 func (c *localServiceClient) InterruptDSHSession(ctx context.Context, req *v1.InterruptDSHSessionRequest) (*v11.InterruptDSHSessionResponse, error) {
 	response, err := c.interruptDSHSession.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// DSHSessionQueue calls aide.local.v1.LocalService.DSHSessionQueue.
+func (c *localServiceClient) DSHSessionQueue(ctx context.Context, req *v1.DSHSessionQueueRequest) (*v11.DSHSessionQueueResponse, error) {
+	response, err := c.dSHSessionQueue.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// UpdateDSHQueue calls aide.local.v1.LocalService.UpdateDSHQueue.
+func (c *localServiceClient) UpdateDSHQueue(ctx context.Context, req *v1.UpdateDSHQueueRequest) (*v11.DSHSessionQueueResponse, error) {
+	response, err := c.updateDSHQueue.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -4345,6 +4387,10 @@ type LocalServiceHandler interface {
 	SetDSHTakeover(context.Context, *v1.SetDSHTakeoverRequest) (*v11.SetDSHTakeoverResponse, error)
 	SendDSHMessage(context.Context, *v1.SendDSHMessageRequest) (*v11.SendDSHMessageResponse, error)
 	InterruptDSHSession(context.Context, *v1.InterruptDSHSessionRequest) (*v11.InterruptDSHSessionResponse, error)
+	// What waits in it (aide.machine.v1.MachineAdminService.DSHSessionQueue,
+	// UpdateDSHQueue).
+	DSHSessionQueue(context.Context, *v1.DSHSessionQueueRequest) (*v11.DSHSessionQueueResponse, error)
+	UpdateDSHQueue(context.Context, *v1.UpdateDSHQueueRequest) (*v11.DSHSessionQueueResponse, error)
 	PrepareDSHBridge(context.Context, *v1.PrepareDSHBridgeRequest) (*v11.PrepareDSHBridgeResponse, error)
 	// Hands installing the bridge plugin to DSH on the machine (工单 #59).
 	InstallDSHBridge(context.Context, *v1.InstallDSHBridgeRequest) (*v11.InstallDSHBridgeResponse, error)
@@ -5155,6 +5201,18 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(localServiceMethods.ByName("InterruptDSHSession")),
 		connect.WithHandlerOptions(opts...),
 	)
+	localServiceDSHSessionQueueHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceDSHSessionQueueProcedure,
+		svc.DSHSessionQueue,
+		connect.WithSchema(localServiceMethods.ByName("DSHSessionQueue")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceUpdateDSHQueueHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceUpdateDSHQueueProcedure,
+		svc.UpdateDSHQueue,
+		connect.WithSchema(localServiceMethods.ByName("UpdateDSHQueue")),
+		connect.WithHandlerOptions(opts...),
+	)
 	localServicePrepareDSHBridgeHandler := connect.NewUnaryHandlerSimple(
 		LocalServicePrepareDSHBridgeProcedure,
 		svc.PrepareDSHBridge,
@@ -5889,6 +5947,10 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 			localServiceSendDSHMessageHandler.ServeHTTP(w, r)
 		case LocalServiceInterruptDSHSessionProcedure:
 			localServiceInterruptDSHSessionHandler.ServeHTTP(w, r)
+		case LocalServiceDSHSessionQueueProcedure:
+			localServiceDSHSessionQueueHandler.ServeHTTP(w, r)
+		case LocalServiceUpdateDSHQueueProcedure:
+			localServiceUpdateDSHQueueHandler.ServeHTTP(w, r)
 		case LocalServicePrepareDSHBridgeProcedure:
 			localServicePrepareDSHBridgeHandler.ServeHTTP(w, r)
 		case LocalServiceInstallDSHBridgeProcedure:
@@ -6490,6 +6552,14 @@ func (UnimplementedLocalServiceHandler) SendDSHMessage(context.Context, *v1.Send
 
 func (UnimplementedLocalServiceHandler) InterruptDSHSession(context.Context, *v1.InterruptDSHSessionRequest) (*v11.InterruptDSHSessionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.InterruptDSHSession is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) DSHSessionQueue(context.Context, *v1.DSHSessionQueueRequest) (*v11.DSHSessionQueueResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.DSHSessionQueue is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) UpdateDSHQueue(context.Context, *v1.UpdateDSHQueueRequest) (*v11.DSHSessionQueueResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.UpdateDSHQueue is not implemented"))
 }
 
 func (UnimplementedLocalServiceHandler) PrepareDSHBridge(context.Context, *v1.PrepareDSHBridgeRequest) (*v11.PrepareDSHBridgeResponse, error) {

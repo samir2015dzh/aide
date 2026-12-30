@@ -11,7 +11,7 @@ import { showSidebar } from "./sessions";
 
 test.describe.configure({ timeout: 240_000 });
 
-const why = "装的是 0.3.0，配套的是 0.9.0，可能太旧，在现在的 DSH 里跑不起来。重启解决不了，点「重新安装／更新插件」换上新版";
+const why = "装的是 0.3.0，配套的是 0.10.0，可能太旧，在现在的 DSH 里跑不起来。重启解决不了，点「重新安装／更新插件」换上新版";
 const reinstall = { name: "重新安装／更新插件" };
 
 test("a plugin that never comes up: said so on every page, installed again from there, then a restart asked for", async () => {

@@ -10,12 +10,14 @@ use std::time::{Duration, SystemTime};
 
 use aide_proto::aide::machine::v1 as mv1;
 use aide_proto::aide::session::v1::Attachment;
-use aide_provider::acp::{dshnative, dshtranscript::REQUEST_PREFIX};
+use aide_provider::acp::dshnative;
+use aide_provider::acp::dshtranscript::{REQUEST_PREFIX, sent_from_aide};
+use aide_provider::attached_files;
 use connectrpc::ErrorCode;
 use serde::{Deserialize, Serialize};
 
 use crate::audit::AuditRecord;
-use crate::dshbridge::{Bridge, BridgeErr, Image, Model, Selections, dial_bridge};
+use crate::dshbridge::{Bridge, BridgeErr, Image, Model, Queue, Selections, dial_bridge};
 use crate::dshinstall::dsh_bridge_dial;
 use crate::dshsessions::{with_real, within};
 use crate::message::Message;
@@ -88,6 +90,9 @@ pub(crate) fn dsh_bridge_err(err: BridgeErr) -> Error {
     match err {
         BridgeErr::NoImages => {
             crate::sessions::reason(ErrorCode::FailedPrecondition, "dsh_attachments_unsupported", err.to_string(), &[])
+        }
+        BridgeErr::NoQueue => {
+            crate::sessions::reason(ErrorCode::FailedPrecondition, "dsh_queue_unsupported", err.to_string(), &[])
         }
         // Without the system's own words after it: the apps say nothing that has them.
         BridgeErr::NotRunning(_) => cerr(ErrorCode::FailedPrecondition, crate::dshbridge::ERR_NOT_RUNNING),
@@ -343,25 +348,33 @@ impl Machine {
             detail += &format!(" permission={}", sel.permission);
         }
         let sent = if p.kind == PrincipalKind::Owner {
-            b.prompt(dsh_prompt_wait(), &req.session_id, &req_id, &msg.text, &sel, &images).await
+            b.prompt(dsh_prompt_wait(), &req.session_id, &req_id, &msg.text, &sel, &images, req.steer).await
         } else {
             let from = crate::dshbridge::From { address: p.id(), name: p.name() };
-            b.prompt_with_from(dsh_prompt_wait(), &req.session_id, &req_id, &msg.text, &sel, &from, "", &images).await
+            b.prompt_with_from(dsh_prompt_wait(), &req.session_id, &req_id, &msg.text, &sel, &from, "", &images)
+                .await
+                .map(|()| false)
         };
-        if let Err(e) = sent {
-            // Refused, it is nowhere; out of time or cut off, DSH may still have it, and its files with it.
-            if matches!(&e, BridgeErr::Refused { code, .. } if code != "timeout") {
-                drop();
+        let steered = match sent {
+            Ok(s) => s,
+            Err(e) => {
+                // Refused, it is nowhere; out of time or cut off, DSH may still have it, and its files with it.
+                if matches!(&e, BridgeErr::Refused { code, .. } if code != "timeout") {
+                    drop();
+                }
+                self.audit_log(AuditRecord {
+                    kind: "dsh.send".into(),
+                    subject: p.id(),
+                    session: req.session_id.clone(),
+                    decision: "error".into(),
+                    detail: format!("{detail} error={e}"),
+                    ..Default::default()
+                });
+                return Err(dsh_bridge_err(e));
             }
-            self.audit_log(AuditRecord {
-                kind: "dsh.send".into(),
-                subject: p.id(),
-                session: req.session_id.clone(),
-                decision: "error".into(),
-                detail: format!("{detail} error={e}"),
-                ..Default::default()
-            });
-            return Err(dsh_bridge_err(e));
+        };
+        if steered {
+            detail += " steered";
         }
         self.audit_log(AuditRecord {
             kind: "dsh.send".into(),
@@ -371,7 +384,121 @@ impl Machine {
             detail,
             ..Default::default()
         });
-        Ok(mv1::SendDSHMessageResponse { request_id: req_id, ..Default::default() })
+        Ok(mv1::SendDSHMessageResponse { request_id: req_id, steered, ..Default::default() })
+    }
+
+    /// `DSHSessionQueue`: what a taken-over session has not taken yet.
+    pub(crate) async fn dsh_session_queue(
+        &self,
+        req: &mv1::DSHSessionQueueRequest,
+    ) -> Result<mv1::DSHSessionQueueResponse> {
+        let (_, mut b) = self.dsh_takeover_bridge(&req.session_id).await?;
+        let q = b.queue(dsh_bridge_dial(), &req.session_id).await.map_err(dsh_bridge_err)?;
+        Ok(self.dsh_queue(q))
+    }
+
+    /// `UpdateDSHQueue`: changes one of them.
+    pub(crate) async fn update_dsh_queue(
+        &self,
+        req: &mv1::UpdateDSHQueueRequest,
+    ) -> Result<mv1::DSHSessionQueueResponse> {
+        let action = match req.action.as_known() {
+            Some(mv1::DSHQueueAction::DSH_QUEUE_ACTION_EDIT) => "edit",
+            Some(mv1::DSHQueueAction::DSH_QUEUE_ACTION_SEND_NOW) => "send",
+            Some(mv1::DSHQueueAction::DSH_QUEUE_ACTION_REMOVE) => "remove",
+            _ => {
+                return Err(cerr(
+                    ErrorCode::InvalidArgument,
+                    "say what to do with the message: edit, send now or remove",
+                ));
+            }
+        };
+        if action == "edit" {
+            crate::message::check_attachments(&req.text, &[])?;
+            if req.text.len() > MAX_DSH_MESSAGE {
+                return Err(cerr(
+                    ErrorCode::InvalidArgument,
+                    format!("the message is {} bytes; at most {MAX_DSH_MESSAGE}", req.text.len()),
+                ));
+            }
+        }
+        let gone = || {
+            crate::sessions::reason(
+                ErrorCode::NotFound,
+                "dsh_queue_item_gone",
+                "DSH already took this message: it does not wait any more",
+                &[],
+            )
+        };
+        let (_, mut b) = self.dsh_takeover_bridge(&req.session_id).await?;
+        let was = self.dsh_queue(b.queue(dsh_bridge_dial(), &req.session_id).await.map_err(dsh_bridge_err)?);
+        let item = was.items.iter().find(|i| i.item_id == req.item_id).ok_or_else(gone)?;
+        if action == "edit" && !item.editable {
+            return Err(cerr(
+                ErrorCode::FailedPrecondition,
+                "only the owner's own words can be changed: not an agent's message, nor one with files",
+            ));
+        }
+        let done = b.change_queue(dsh_prompt_wait(), &req.session_id, &req.item_id, action, &req.text).await;
+        let mut detail = format!("{action} item={} request={}", req.item_id, item.request_id);
+        if action == "edit" {
+            detail += &format!(" message_sha={}", crate::message::sha256_hex(req.text.as_bytes()));
+        }
+        if let Err(e) = &done {
+            detail += &format!(" error={e}");
+        }
+        self.audit_log(AuditRecord {
+            kind: "dsh.queue".into(),
+            subject: "owner".into(),
+            session: req.session_id.clone(),
+            decision: if done.is_ok() { "allow" } else { "error" }.into(),
+            detail,
+            ..Default::default()
+        });
+        let q = done.map_err(|e| if e.code() == "not-found" { gone() } else { dsh_bridge_err(e) })?;
+        if action == "remove" && !item.attachments.is_empty() && valid_request_id(&item.request_id) {
+            drop_dir(&self.dsh_files(&req.session_id).join(&item.request_id)); // nothing reads its files now
+        }
+        Ok(self.dsh_queue(q))
+    }
+
+    /// The queue as the apps show it: each message as in the conversation.
+    fn dsh_queue(&self, q: Queue) -> mv1::DSHSessionQueueResponse {
+        let items = q.items.into_iter().map(|i| {
+            let words = i.parts.is_empty() && !i.cut;
+            let attachments = attached_files(&i.text);
+            let mut text = i.text;
+            if attachments.is_empty() {
+                for p in &i.parts {
+                    text += &format!("{}[{p}]", if text.is_empty() { "" } else { "\n" });
+                }
+            }
+            let (text, request_id) = sent_from_aide(text, &i.request_id);
+            let (mut from, mut from_name) = Default::default();
+            if !request_id.is_empty() {
+                (from, from_name) = self.dsh_sender(&request_id);
+                if from.is_empty() {
+                    from = "owner".into();
+                }
+            }
+            mv1::DSHQueuedMessage {
+                item_id: i.id,
+                editable: words && attachments.is_empty() && matches!(from.as_str(), "" | "owner"),
+                text,
+                attachments,
+                from,
+                from_name,
+                request_id,
+                steering: i.steering,
+                ..Default::default()
+            }
+        });
+        mv1::DSHSessionQueueResponse { items: items.collect(), running: q.running, ..Default::default() }
+    }
+
+    /// Where the files sent into a session are kept.
+    fn dsh_files(&self, session: &str) -> std::path::PathBuf {
+        self.cfg.data_dir.join("dsh-attachments").join(path_escape(session))
     }
 
     /// `dshMessage`: a message with its files saved on this machine and
@@ -392,7 +519,7 @@ impl Machine {
         }
         let root = self.cfg.data_dir.join("dsh-attachments");
         prune_dsh_files(&root, home);
-        let dir = root.join(path_escape(session)).join(req_id);
+        let dir = self.dsh_files(session).join(req_id);
         let fresh = !dir.is_dir();
         let d = dir.clone();
         let drop: Box<dyn Fn() + Send> = if fresh { Box::new(move || drop_dir(&d)) } else { Box::new(|| {}) };

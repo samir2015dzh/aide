@@ -2,8 +2,8 @@
 
 A DeepSeek Harness (DSH) plugin that lets this computer's Aide take over
 DSH sessions: send the owner's messages into a session (queued as its next
-turn, as DSH's own window queues them while a turn runs) and stop its
-current turn. It runs inside the DSH Host (DSH Desktop's `desktop` profile)
+turn, or steered into the one that runs, as DSH's own window does), show and
+change what waits there, and stop its current turn. It runs inside the DSH Host (DSH Desktop's `desktop` profile)
 and calls DSH's own session controller in-process, so the Host that owns a
 session is the one that writes it: no second writer, no lock taken behind
 DSH's back.
@@ -12,7 +12,7 @@ DSH's back.
   socket in `<DSH_HOME>/aide-bridge/` (0700) or, on Windows, a named pipe
   with a random name; `bridge.json` there (0600) holds the endpoint and a
   random token that every request must carry.
-- **What it does**: `hello`, `state`, `prompt` (queue mode, with Aide's
+- **What it does**: `hello`, `state`, `prompt` (queue or steer mode, with Aide's
   request id, which DSH records as the message's `rpcId` and uses to drop a
   retry), `cancel`. A prompt DSH has not accepted within 20 seconds fails as
   `timeout`; nothing is left silently pending.
@@ -26,6 +26,11 @@ DSH's back.
   on this computer (`images`: path and type); the plugin reads them and hands
   them to DSH after the text, for the session's model to see. Other files are
   only named in the text, by their paths.
+- **Steering and the queue** (0.10.0): `prompt` with `mode` `steer` puts a
+  message into the turn that runs, at the agent's next step; `queue` lists
+  what the session has not taken yet, and `queueChange` changes a message's
+  words, sends it now or takes it back, through DSH's own `updateQueue`.
+  `cancel` keeps what waits, as DSH's own stop button does.
 - **Aide's sessions, run by DSH Desktop** (0.7.0): a DSH session Aide
   starts is made and run in this Host, through DSH's own services (session
   controller, workspace registry, model, permission presets), and aided
