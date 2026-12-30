@@ -10,7 +10,7 @@ use crate::flags::{self, Parsed, usage};
 use crate::json::Json;
 use crate::{
     cmd_agent, cmd_auth, cmd_automation, cmd_hook, cmd_login, cmd_machine, cmd_message, cmd_projects, cmd_roster,
-    cmd_session, cmd_usage, cmd_wake, cmd_work, lang, link,
+    cmd_session, cmd_usage, cmd_wake, cmd_work, completion, lang, link,
 };
 
 /// Runs one command (args without "aide", e.g. "session", "get", "s_..."),
@@ -192,7 +192,7 @@ async fn command(a: &mut App, p: &Parsed) -> Result<()> {
         ["work"] => Box::pin(cmd_work::work(a, p)).await,
         ["link"] => Box::pin(link::run(a, p.dur("idle"))).await,
         ["completion", shell] => {
-            a.print(completion(shell, !p.bool("no-descriptions")));
+            a.print(completion::script("aide", shell, !p.bool("no-descriptions")));
             Ok(())
         }
         ["version"] => {
@@ -211,15 +211,4 @@ async fn command(a: &mut App, p: &Parsed) -> Result<()> {
         }
         ref path => Err(Failure::fail(EXIT_GENERIC, format!("aide {}: no such command", path.join(" ")))),
     }
-}
-
-/// `aide completion <shell>`: the script cobra makes for it.
-fn completion(shell: &str, descriptions: bool) -> String {
-    let script = match shell {
-        "bash" => include_str!("completion/aide.bash"),
-        "zsh" => include_str!("completion/aide.zsh"),
-        "fish" => include_str!("completion/aide.fish"),
-        _ => include_str!("completion/aide.ps1"),
-    };
-    if descriptions { script.into() } else { script.replacen(" __complete ", " __completeNoDesc ", 1) }
 }

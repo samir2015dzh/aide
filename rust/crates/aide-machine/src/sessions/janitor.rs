@@ -4,6 +4,7 @@
 //! running turn (stalled).
 
 use super::*;
+use crate::metrics::M;
 
 /// Go's `time.Duration.String`: "1h2m3.5s", "2m0s", "40ms", "0s".
 pub(crate) fn go_duration(d: Duration) -> String {
@@ -88,6 +89,7 @@ impl Sessions {
                     && since(prep_started) > lim
                 {
                     self.warn("stopping a stalled start", &[("session", l.id.clone())]);
+                    M.watchdog.inc();
                     let f = Failure::new(
                         FailureKind::FAILURE_KIND_STALLED,
                         format!("the session did not finish starting in {}", go_duration(lim)),
@@ -123,6 +125,7 @@ impl Sessions {
                             ("stderr", d.stderr.clone()),
                         ],
                     );
+                    M.watchdog.inc();
                     match &ps {
                         Some(ps) => self.interrupt_turn(&l, ps, f),
                         None => self.stop_turn(&l, None, f, CRASHED),

@@ -530,11 +530,31 @@ impl Machine {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// The agents' folders a test gave (root_of).
     pub(super) static ROOTS: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+    static ROOTS_HELD: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+    /// The agents' folders as a test gave them, one test at a time, until
+    /// this is dropped.
+    pub(crate) struct Roots(#[expect(dead_code)] tokio::sync::MutexGuard<'static, ()>);
+
+    impl Drop for Roots {
+        fn drop(&mut self) {
+            *ROOTS.lock().unwrap() = None;
+        }
+    }
+
+    pub(crate) async fn with_roots(claude: &Path, codex: &Path) -> Roots {
+        let held = ROOTS_HELD.lock().await;
+        *ROOTS.lock().unwrap() = Some(HashMap::from([
+            ("CLAUDE_CONFIG_DIR".to_string(), claude.to_string_lossy().into_owned()),
+            ("CODEX_HOME".to_string(), codex.to_string_lossy().into_owned()),
+        ]));
+        Roots(held)
+    }
 
     fn write(p: &Path, s: &str) {
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
@@ -619,10 +639,7 @@ mod tests {
             let line = serde_json::json!({"type": "user", "cwd": cwd, "message": {"role": "user", "content": "hi"}});
             write(&dir.path().join("projects").join("x").join(format!("{sid}.jsonl")), &format!("{line}\n"));
         }
-        *ROOTS.lock().unwrap() = Some(HashMap::from([
-            ("CLAUDE_CONFIG_DIR".to_string(), dir.path().to_string_lossy().into_owned()),
-            ("CODEX_HOME".to_string(), codex.path().to_string_lossy().into_owned()),
-        ]));
+        let roots = with_roots(dir.path(), codex.path()).await;
         let p = Principal::owner();
         let imp = async |sid: &str| {
             let req = ImportCLISessionRequest { agent: "claude".into(), session_id: sid.into(), ..Default::default() };
@@ -633,7 +650,7 @@ mod tests {
         // Again: the session it was imported as.
         let req = ImportCLISessionRequest { agent: "claude".into(), session_id: "cli-a".into(), ..Default::default() };
         assert!(n.import_cli_session(&p, &req).await.unwrap().existed);
-        *ROOTS.lock().unwrap() = None;
+        drop(roots);
         let names: Vec<String> = n.st.projects().unwrap().iter().map(|p| format!("{}={}", p.id, p.name)).collect();
         assert_eq!(names, ["acme=Acme", "demo=", "new-work=New Work"]);
         n.close();

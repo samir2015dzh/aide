@@ -66,6 +66,26 @@ impl Provider {
         self.sign_in(method, true, output, env, expired(deadline)).await
     }
 
+    /// Login, or Relogin, until deadline or stop, whichever is first: the
+    /// server is stopped before either answers.
+    pub async fn login_or_relogin(
+        &self,
+        method: &str,
+        relogin: bool,
+        output: &mut (dyn Write + Send),
+        env: &[String],
+        deadline: Instant,
+        stop: impl Future<Output = ()> + Send,
+    ) -> Result<(), Error> {
+        let given_up = async {
+            tokio::select! {
+                why = expired(Some(deadline)) => why,
+                _ = stop => "context canceled",
+            }
+        };
+        self.sign_in(method, relogin, output, env, given_up).await
+    }
+
     async fn sign_in(
         &self,
         method: &str,

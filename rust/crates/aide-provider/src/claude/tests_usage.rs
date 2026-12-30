@@ -358,7 +358,7 @@ async fn usage_reader_renew_fail_restores_cache() {
 fn kept_log() -> (Log, Arc<Mutex<String>>) {
     let buf = Arc::new(Mutex::new(String::new()));
     let b = buf.clone();
-    (Arc::new(move |_, line: &str| b.lock().unwrap().push_str(&format!("{line}\n"))), buf)
+    (Arc::new(move |_, msg, attrs| b.lock().unwrap().push_str(&format!("{msg} {attrs:?}\n"))), buf)
 }
 
 /// `TestUsage_NoTokenLeak` (the ticket's §验收③): a token's fingerprint

@@ -16,6 +16,7 @@
 
 // M1.1
 mod audit;
+mod call;
 mod config;
 mod defaults;
 mod erase;
@@ -23,6 +24,7 @@ mod expand;
 mod gate;
 mod grants;
 mod machine;
+mod metrics;
 mod ownerseam;
 mod projectname;
 mod repo;
@@ -132,6 +134,7 @@ pub use control::{Check, CheckAgent, CheckHer, CheckPower, Roots, control_reques
 pub use link::ERR_ERASED;
 pub use login::relay_info;
 pub use machine::{Config, Log, Machine, Providers, stderr_log};
+pub use metrics::metrics;
 pub use open::{clean_name, key_path, retire, sanitize_name};
 pub use ownerseam::{Host, Local};
 pub use projectname::folder_is_project;

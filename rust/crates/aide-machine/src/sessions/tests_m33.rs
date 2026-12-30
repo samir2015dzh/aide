@@ -99,7 +99,7 @@ impl Harness {
         out
     }
 
-    fn user_texts(&self, id: &str) -> Vec<String> {
+    pub(super) fn user_texts(&self, id: &str) -> Vec<String> {
         self.events(id)
             .iter()
             .filter_map(|e| match &e.kind {
@@ -1716,3 +1716,22 @@ async fn gone_session_is_keyed() {
         "{e:?}"
     );
 }
+
+#[path = "turnback_tests.rs"]
+mod turnback_tests;
+
+#[path = "kept_tests.rs"]
+mod kept_tests;
+
+/// Antigravity's sessions.
+#[path = "antigravity_tests.rs"]
+mod antigravity_tests;
+
+/// Who may drive a session, and what it runs with.
+#[cfg(unix)]
+#[path = "drive_tests.rs"]
+mod drive_tests;
+
+/// What a machine holds to.
+#[path = "guards_tests.rs"]
+mod guards_tests;

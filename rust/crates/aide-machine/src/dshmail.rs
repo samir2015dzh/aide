@@ -20,15 +20,15 @@ use tokio_util::sync::CancellationToken;
 
 use crate::audit::AuditRecord;
 use crate::dshbridge::{Bridge, BridgeErr, From, Send, dial_bridge};
-use crate::dshinstall::DSH_BRIDGE_DIAL;
-use crate::dshtakeover::{DSH_PROMPT_WAIT, DshSent, MAX_DSH_MESSAGE, dsh_sent_key};
+use crate::dshinstall::dsh_bridge_dial;
+use crate::dshtakeover::{DshSent, MAX_DSH_MESSAGE, dsh_prompt_wait, dsh_sent_key};
 use crate::news::{SendError, inbox_address};
 use crate::sessions::{Principal, PrincipalKind};
 use crate::{Error, Machine, Result, cerr};
 
 /// `dshOutPerHour`: what one DSH session may send through Aide in an hour,
 /// as an Aide session (docs/agent-messages.md §5).
-const DSH_OUT_PER_HOUR: usize = 30;
+pub(crate) const DSH_OUT_PER_HOUR: usize = 30;
 /// `dshHandledWatch`: how long a message handed to DSH is watched for its
 /// turn's end (then it is handled).
 const DSH_HANDLED_WATCH: Duration = Duration::from_secs(2 * 3600);
@@ -40,7 +40,7 @@ pub(crate) fn dsh_address(machine_id: &str, dsh_id: &str) -> String {
     format!("dsh_{}_{dsh_id}", &m[..m.len().min(8)])
 }
 
-fn dsh_last_key(id: &str) -> String {
+pub(crate) fn dsh_last_key(id: &str) -> String {
     format!("dsh-last/{id}")
 }
 
@@ -97,7 +97,7 @@ impl Machine {
         }
         self.dsh_agent_may(p, &id)?;
         let home = self.dsh_home().map_err(crate::plain)?;
-        let mut b = match dial_bridge(&home, DSH_BRIDGE_DIAL).await {
+        let mut b = match dial_bridge(&home, dsh_bridge_dial()).await {
             Ok(b) => b,
             Err(BridgeErr::Incompatible(r)) => return Err(cerr(ErrorCode::FailedPrecondition, r)),
             Err(_) => {
@@ -110,7 +110,7 @@ impl Machine {
         let rec =
             DshSent { from: p.id(), name: name.into(), address: from_addr.clone(), message_id: m.message_id.clone() };
         self.st.set(&dsh_sent_key(&req_id), &serde_json::to_vec(&rec).unwrap_or_default())?;
-        let live = match b.state(DSH_BRIDGE_DIAL, &id).await {
+        let live = match b.state(dsh_bridge_dial(), &id).await {
             Ok((live, _)) => live,
             Err(e) => {
                 self.dsh_waiting();
@@ -129,7 +129,7 @@ impl Machine {
             crate::message::sha256_hex(m.text.as_bytes())
         );
         let from = From { address: from_addr, name: name.into() };
-        if let Err(e) = b.prompt_from(DSH_PROMPT_WAIT, &id, &req_id, &m.text, &from, &m.message_id).await {
+        if let Err(e) = b.prompt_from(dsh_prompt_wait(), &id, &req_id, &m.text, &from, &m.message_id).await {
             self.audit_log(AuditRecord {
                 kind: "dsh.message".into(),
                 subject: p.id(),
@@ -184,8 +184,8 @@ impl Machine {
                     _ = tokio::time::sleep(Duration::from_secs(2)) => {}
                 }
                 let look = async {
-                    let mut b = dial_bridge(&home, DSH_BRIDGE_DIAL).await.ok()?;
-                    b.state(DSH_BRIDGE_DIAL, &id).await.ok()
+                    let mut b = dial_bridge(&home, dsh_bridge_dial()).await.ok()?;
+                    b.state(dsh_bridge_dial(), &id).await.ok()
                 };
                 let got = tokio::select! {
                     _ = stop.cancelled() => return,
@@ -219,7 +219,7 @@ impl Machine {
             // The install's project, let go once its install ended (工单 #283).
             self.release_bridge_project();
             if let Ok(home) = self.dsh_home() {
-                let dialed = dial_bridge(&home, DSH_BRIDGE_DIAL).await;
+                let dialed = dial_bridge(&home, dsh_bridge_dial()).await;
                 let s = crate::dshbridgeinstall::report_stamp(&home);
                 if dialed.is_ok() != up || s != stamp {
                     if dialed.is_ok() || s != stamp {
@@ -413,7 +413,7 @@ impl Machine {
 
     /// `dshSentLastHour`: how many messages DSH session id sent through
     /// Aide in the hour before now (the older are forgotten).
-    fn dsh_sent_last_hour(&self, id: &str, now: SystemTime) -> usize {
+    pub(crate) fn dsh_sent_last_hour(&self, id: &str, now: SystemTime) -> usize {
         let mut d = self.dsh.mu.lock().unwrap();
         let recent: Vec<SystemTime> = d
             .out

@@ -11,6 +11,7 @@
 //! its limits, refusals and HTTP/2 server; the Rust aide CLI and machine
 //! will use it too.
 
+pub mod debug;
 pub mod e2e;
 mod error;
 pub mod frame;
@@ -23,5 +24,5 @@ pub mod tlscert;
 pub mod ws;
 
 pub use error::Error;
-pub use peer::{Client, Machine};
+pub use peer::{Client, Machine, client_config};
 pub use relayconn::{BoxIo, Connector, Dialer, LinkDial, LocalDial, RelayConn};

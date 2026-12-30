@@ -1951,3 +1951,242 @@ async fn room_turn_keeps_owners_message_out_239() {
 
 #[path = "tests_m32.rs"]
 mod m32;
+
+/// A room's member there under its old client and its new one is there
+/// once after the move, with the further of its two deliveries; what was
+/// waiting for it waits once. TestMoveRoomSkipsShadowAndDedupes.
+#[test]
+fn move_room_skips_shadow_and_dedupes() {
+    use aide_proto::aide::machine::v1::{RoomDelivery, RoomMember};
+    let member =
+        |c: &str| RoomMember { bot_key: format!("c:{c}"), address: c.into(), name: "Bot".into(), ..Default::default() };
+    let to = |c: &str, copy: &str, state: DS| RoomDelivery {
+        bot_key: format!("c:{c}"),
+        copy_id: copy.into(),
+        state: state.into(),
+        ..Default::default()
+    };
+    let both = || vec!["c:c_old".to_string(), "c:c_new".to_string()];
+    let queued = |msg: &str, copy: &str, c: &str| crate::roomwatch::RoomQueued {
+        msg: msg.into(),
+        copy: copy.into(),
+        bot: format!("c:{c}"),
+        ..Default::default()
+    };
+    let queued_state = DS::ROOM_DELIVERY_STATE_QUEUED;
+    let mut st = crate::rooms::RoomState {
+        room: Room { room_id: "room_g".into(), members: vec![member("c_old"), member("c_new")], ..Default::default() },
+        msgs: vec![
+            RoomMessage {
+                message_id: "msg_1".into(),
+                from: "owner".into(),
+                deliveries: vec![
+                    to("c_old", "copy_1", DS::ROOM_DELIVERY_STATE_FAILED),
+                    to("c_new", "copy_2", DS::ROOM_DELIVERY_STATE_REPLIED),
+                ],
+                mentions: both(),
+                asks: both(),
+                ..Default::default()
+            },
+            RoomMessage {
+                message_id: "msg_2".into(),
+                from: "owner".into(),
+                deliveries: vec![to("c_old", "copy_q1", queued_state), to("c_new", "copy_q2", queued_state)],
+                ..Default::default()
+            },
+        ],
+        queue: vec![
+            queued("msg_1", "copy_1", "c_old"),
+            queued("msg_1", "copy_2", "c_new"),
+            queued("msg_2", "copy_q1", "c_old"),
+            queued("msg_2", "copy_q2", "c_new"),
+        ],
+        ..Default::default()
+    };
+    let moved = crate::roommove::move_room(&mut st, &HashMap::from([("c_old".to_string(), "c_new".to_string())]));
+    assert_eq!(moved.len(), 1, "{moved:?}");
+    let first = &st.msgs[0];
+    assert!(
+        first.deliveries.len() == 1 && first.deliveries[0].state == DS::ROOM_DELIVERY_STATE_REPLIED,
+        "not the better of the two: {:?}",
+        first.deliveries
+    );
+    assert!(first.mentions.len() == 1 && first.asks.len() == 1, "{:?} {:?}", first.mentions, first.asks);
+    assert!(
+        st.queue.len() == 1 && st.queue[0].msg == "msg_2" && st.queue[0].copy == st.msgs[1].deliveries[0].copy_id,
+        "{:?}",
+        st.queue
+    );
+}
+
+/// A message sent again to the one it did not reach keeps its place before
+/// a later one, under its own idempotency key too; what the post office
+/// says of one it kept too long is already in words.
+/// TestResendPartialPreservesOrderAndExpiryInWords.
+#[tokio::test]
+async fn resend_partial_preserves_order_and_expiry_in_words() {
+    assert!(crate::roomresend::in_words("在邮局放太久过期了，对方一直没来取"));
+    let x = resend_harness(&["c_a", "c_b"]);
+    let member = |k: &str| CreateRoomMember { bot_key: k.into(), ..Default::default() };
+    let req = CreateRoomRequest {
+        name: "两个".into(),
+        members: vec![member("c:c_a"), member("c:c_b")],
+        ..Default::default()
+    };
+    let room = x.h.n.create_room(&req).unwrap().room_id;
+    let say = async |text: &str, key: &str, to: &[&str]| {
+        let req = PostRoomMessageRequest {
+            room_id: room.clone(),
+            text: text.into(),
+            idempotency_key: key.into(),
+            mentions: to.iter().map(|s| s.to_string()).collect(),
+            ..Default::default()
+        };
+        x.h.n.post_room_message(req).await.unwrap().message_id
+    };
+    x.set("c_b", true);
+    let first = say("第一条", "k1", &["c:c_a", "c:c_b"]).await;
+    x.set("c_b", false);
+    let second = say("第二条", "k2", &["c:c_a"]).await;
+    let before = x.count("c_b");
+    x.h.n.post_room_message(resend_of(&room, &first, "k1")).await.unwrap();
+    let ids: Vec<String> = room_msgs(&x.h.n, &room).into_iter().map(|m| m.message_id).collect();
+    assert_eq!(ids, [first, second], "the message sent again moved");
+    assert_eq!(x.count("c_b"), before + 1, "how often it went to the one it had not reached");
+}
+
+/// A message that did not reach a personal agent says so in the owner's
+/// words, without the error's own or its IDs (工单 #139 P01).
+/// TestDeliveryFailure.
+#[test]
+fn delivery_failure_in_words() {
+    use crate::news::SendError;
+    let unavailable = connectrpc::ConnectError::new(ErrorCode::Unavailable, "relay restarting");
+    let other = connectrpc::ConnectError::new(ErrorCode::Internal, "send tunnel: c_1 broke");
+    for (e, want) in [
+        (SendError::NoInbox("c_1 has no inbox yet".into()), "更新"),
+        (SendError::NotContact("c_1".into()), "联系人"),
+        (SendError::NotConnected, "中继"),
+        (SendError::Unreached("context deadline exceeded".into()), "中继"),
+        (crate::rooms::send_error_of(&unavailable), "中继"),
+        (crate::rooms::send_error_of(&other), "稍后重发"),
+    ] {
+        let got = crate::rooms::delivery_failure("Hermes Agent", &e);
+        assert!(got.starts_with("没送到 Hermes Agent：") && got.contains(want), "{e:?}: {got}");
+        assert!(!got.contains("c_1") && !got.contains("inbox") && !got.contains("tunnel"), "{e:?}: {got}");
+    }
+}
+
+/// A direct conversation with an agent that has no inbox: the failure is
+/// said in words, and the same text sent again is another message, the
+/// failed one staying in the room. TestDirectRoomFailureInWords.
+#[tokio::test]
+async fn direct_room_failure_in_words() {
+    let id = "c_wmexon2lzsr2bmydpo3n4uka";
+    let x = resend_harness(&[]);
+    add_grants(&x.h.n, [grant("g_h", id, "Hermes Agent", 0)]);
+    x.set(id, true);
+    let room = x.h.n.open_direct_room(id).unwrap().room_id;
+    let say = async |key: &str| {
+        let req = PostRoomMessageRequest {
+            room_id: room.clone(),
+            text: "在吗".into(),
+            idempotency_key: key.into(),
+            ..Default::default()
+        };
+        x.h.n.post_room_message(req).await.unwrap()
+    };
+    let m = say("k1").await;
+    let d = &m.deliveries[0];
+    assert!(
+        d.state == DS::ROOM_DELIVERY_STATE_FAILED
+            && d.reason.starts_with("没送到 Hermes Agent：")
+            && !d.reason.contains("c_")
+            && !d.reason.contains("inbox"),
+        "failed: {d:?}"
+    );
+    x.set(id, false);
+    let again = say("k2").await;
+    assert!(
+        again.message_id != m.message_id && again.deliveries[0].state == DS::ROOM_DELIVERY_STATE_SENT,
+        "sent again: {again:?}"
+    );
+    let msgs = room_msgs(&x.h.n, &room);
+    assert!(msgs.len() == 2 && msgs[0].deliveries[0].state == DS::ROOM_DELIVERY_STATE_FAILED, "{msgs:?}");
+}
+
+/// Who a room's modes wake: the default speaker alone, all at once, each
+/// in the order set; a room pauses and goes on; answers given blind stay
+/// hidden until the round is revealed, which sums them up; a topic is a
+/// room of its own under its parent. TestRoomDiscussionModesAndTopics.
+#[tokio::test]
+async fn room_discussion_modes_and_topics() {
+    use crate::rooms_modes::{ordered_members, select_wakes_for_mode, visible_room_msgs};
+    let h = harness(Limits::default());
+    let n = &h.n;
+    add_grants(n, [grant("g_alpha", "c_alpha", "Alpha", 0), grant("g_beta", "c_beta", "Beta", 0)]);
+    let members = || {
+        [("c:c_alpha", "Alpha"), ("c:c_beta", "Beta")]
+            .map(|(k, name)| CreateRoomMember { bot_key: k.into(), name: name.into(), ..Default::default() })
+            .into()
+    };
+    let make = |name: &str, mode: RoomMode, more: CreateRoomRequest| {
+        n.create_room(&CreateRoomRequest { name: name.into(), members: members(), mode: mode.into(), ..more }).unwrap()
+    };
+    let woken = |r: &Room, id: &str, text: &str| -> Vec<String> {
+        let mut m = RoomMessage { message_id: id.into(), from: "owner".into(), ..Default::default() };
+        select_wakes_for_mode(r, &mut m, text, false).into_iter().map(|w| w.mem.bot_key).collect()
+    };
+
+    let more = CreateRoomRequest { default_speaker: "c:c_beta".into(), ..Default::default() };
+    let designated = make("Desig Room", RoomMode::ROOM_MODE_DESIGNATED, more);
+    assert_eq!(woken(&designated, "rm_1", "question"), ["c:c_beta"], "the default speaker alone");
+    let parallel = make("Parallel Room", RoomMode::ROOM_MODE_PARALLEL, Default::default());
+    assert_eq!(woken(&parallel, "rm_2", "answer all").len(), 2, "all at once");
+
+    let more = CreateRoomRequest {
+        max_rounds: 2,
+        speaker_order: vec!["c:c_beta".into(), "c:c_alpha".into()],
+        ..Default::default()
+    };
+    let table = make("Roundtable", RoomMode::ROOM_MODE_ROUNDTABLE, more);
+    let order: Vec<String> = ordered_members(&table).into_iter().map(|m| m.bot_key).collect();
+    assert_eq!(order, ["c:c_beta", "c:c_alpha"]);
+    n.book().get(&table.room_id).unwrap().room.run = RoomRun::ROOM_RUN_RUNNING.into();
+    assert_eq!(n.pause_room(&table.room_id).unwrap().run, RoomRun::ROOM_RUN_PAUSED);
+    assert_ne!(n.resume_room(&table.room_id).await.unwrap().run, RoomRun::ROOM_RUN_PAUSED);
+
+    let blind = make("Blind Review", RoomMode::ROOM_MODE_INDEPENDENT, Default::default());
+    let said = |id: &str, from: &str, name: &str, text: &str, hidden: bool| RoomMessage {
+        message_id: id.into(),
+        room_id: blind.room_id.clone(),
+        from: from.into(),
+        from_name: name.into(),
+        text: text.into(),
+        blind_round_id: "rmsg_prompt".into(),
+        hidden_blind: hidden,
+        ..Default::default()
+    };
+    {
+        let mut b = n.book();
+        let st = b.get(&blind.room_id).unwrap();
+        st.msgs.push(said("rmsg_prompt", "owner", "", "Review this design", false));
+        st.msgs.push(said("rmsg_a", "c:c_alpha", "Alpha", "Alpha private review", true));
+        st.msgs.push(said("rmsg_b", "c:c_beta", "Beta", "Beta private review", true));
+        let seen = visible_room_msgs(&st.msgs);
+        assert!(!seen.iter().any(|m| m.from.starts_with("c:")), "a withheld answer is told before its time: {seen:?}");
+    }
+    n.reveal_independent_round(&blind.room_id).unwrap();
+    let after = room_msgs(n, &blind.room_id);
+    assert!(!after.iter().any(|m| m.hidden_blind), "still hidden: {after:?}");
+    assert!(after.iter().any(|m| m.blind_summary), "no summary: {after:?}");
+
+    let more = CreateRoomRequest {
+        parent_room_id: designated.room_id.clone(),
+        topic_title: "API Design".into(),
+        ..Default::default()
+    };
+    let topic = make("Desig Room / API Design", RoomMode::ROOM_MODE_UNSPECIFIED, more);
+    assert!(topic.parent_room_id == designated.room_id && topic.topic_title == "API Design", "{topic:?}");
+    assert_ne!(topic.room_id, designated.room_id, "the topic is its parent room");
+}

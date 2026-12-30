@@ -122,6 +122,14 @@ impl Machine {
         }
     }
 
+    fn update_timeout(&self) -> Duration {
+        #[cfg(test)]
+        if let Some(d) = self.acc().update_timeout {
+            return d;
+        }
+        UPDATE_TIMEOUT
+    }
+
     async fn run_update(self: &Arc<Self>, name: &str) -> Result<UpdateAgentResponse> {
         let Some(p) = self.provider(name) else {
             return Err(cerr(
@@ -160,8 +168,9 @@ impl Machine {
         // Its own time, not the caller's. In a group of its own, stopped
         // whole once its time is up.
         let env = aide_provider::probe_env("");
+        let timeout = self.update_timeout();
         let (out, ended) =
-            aide_provider::run_command_until(&bin, &args, "", Some(&env), tokio::time::sleep(UPDATE_TIMEOUT)).await;
+            aide_provider::run_command_until(&bin, &args, "", Some(&env), tokio::time::sleep(timeout)).await;
         // Go writes both to one buffer, in the order they were printed;
         // here stdout comes first, then stderr.
         let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
@@ -171,7 +180,7 @@ impl Machine {
         match &out.result {
             Ok(()) if !ended => res.succeeded = true,
             _ if ended => {
-                res.message = format!("{line} stopped after {}", crate::sessions::go_duration(UPDATE_TIMEOUT));
+                res.message = format!("{line} stopped after {}", crate::sessions::go_duration(timeout));
             }
             Err(e) if e.exit_code().is_some_and(|c| c >= 0) => {
                 res.message = format!("{line} exited with code {}", e.exit_code().unwrap());

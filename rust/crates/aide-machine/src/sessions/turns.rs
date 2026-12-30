@@ -17,6 +17,7 @@ use buffa::Enumeration as _;
 
 use super::*;
 use crate::Project;
+use crate::metrics::{M, count_failure, count_resume};
 
 /// `retryFactors` scale Limits.retry_delay, one per automatic retry of a
 /// turn.
@@ -144,7 +145,10 @@ impl Sessions {
                 (st.row.base_commit.clone(), st.row.branch.clone())
             };
             let base_ref = if base_ref.is_empty() { proj.default_base_ref.clone() } else { base_ref };
-            let (base, branch) = match self.ws_prepare(&cancel, &l, &proj, &base_ref, &branch, &id).await {
+            let start = std::time::Instant::now();
+            let made = self.ws_prepare(&cancel, &l, &proj, &base_ref, &branch, &id).await;
+            M.worktree.since(start);
+            let (base, branch) = match made {
                 Ok(v) => v,
                 Err(e) => {
                     self.start_fail(&l, &cancel, e);
@@ -306,7 +310,12 @@ impl Sessions {
         };
         self.note_dsh_shell(&agent, &crate::dshbridge::session_id(&spec.new_ref), !spec.new_ref.is_empty());
         let resuming = !spec.resume_ref.is_empty();
+        let start = std::time::Instant::now();
         let mut started = self.start_agent(&n, &agent, &cancel, spec.clone()).await;
+        M.provider_start.since(start);
+        if resuming && started.is_ok() {
+            count_resume(&agent, "resumed");
+        }
         if resuming
             && !cancel.is_cancelled()
             && let Err(e) = &started
@@ -316,6 +325,7 @@ impl Sessions {
                 // Not evidence that the conversation is gone (login,
                 // network, ...): kept for a later retry.
                 self.warn("resume failed; session kept", &[("session", id.clone()), ("err", e.to_string())]);
+                count_resume(&agent, "failed_kept");
                 self.start_failed(&l, &cancel, Some(f));
                 return;
             }
@@ -323,6 +333,7 @@ impl Sessions {
                 "resume refused, continuing in a fresh provider session",
                 &[("session", id.clone()), ("err", e.to_string())],
             );
+            count_resume(&agent, "rejected_fresh");
             self.drop_context(
                 &l,
                 None,
@@ -571,10 +582,12 @@ impl Sessions {
         ps: Arc<dyn aide_provider::Session>,
         mut events: aide_provider::Events,
     ) {
+        let running = crate::metrics::up(&M.procs);
         while let Some(e) = events.recv().await {
             self.on_event(&l, &ps, e).await;
         }
         ps.done().wait().await;
+        drop(running);
         self.background_stopped(&l, &ps);
         let (mine, status, told) = {
             let mut st = l.mu.lock().unwrap();
@@ -664,6 +677,7 @@ impl Sessions {
             }
             if wc.is_none() && st.awaiting_first && e.kind != EventKind::Ref && e.kind != EventKind::Title {
                 st.awaiting_first = false;
+                M.first_event.since_time(st.turn_started);
             }
             !st.sess.as_ref().is_some_and(|s| same_sess(s, ps))
         };
@@ -869,12 +883,13 @@ impl Sessions {
                         }
                     }
                     FailureKind::FAILURE_KIND_RESUME_REJECTED => {
-                        let retry = {
+                        let (retry, agent) = {
                             let st = l.mu.lock().unwrap();
-                            st.resumed_start && st.turn_tools == 0
+                            (st.resumed_start && st.turn_tools == 0, st.row.agent.clone())
                         };
                         let f = e.failure.clone().expect("a failure");
                         if retry {
+                            count_resume(&agent, "rejected_fresh");
                             self.restart_fresh(l, Some(ps), &f);
                             return;
                         }
@@ -1020,6 +1035,7 @@ impl Sessions {
             self.finish_turn(l, e, CRASHED).await;
             return;
         }
+        count_failure(&agent, &pf);
         self.saw_sign_in(&agent, &account, Some(&pf));
         let ev =
             ErrorEvent { message: pf.message.clone(), failure: MessageField::some(pf.clone()), ..Default::default() };
@@ -1303,6 +1319,7 @@ impl Sessions {
                 st.turn_started,
             )
         };
+        M.turn.since_time(turn_started);
         let u = &e.usage;
         let mut cost_usd = u.cost_usd;
         let mut cost_estimated = false;
@@ -1353,6 +1370,7 @@ impl Sessions {
         if e.is_error {
             let f = e.failure.clone().unwrap_or_else(|| Failure::new(aide_provider::classify(&e.text), e.text.clone()));
             let pf = self.failure_proto(&agent, &f);
+            count_failure(&agent, &pf);
             if pf.kind != FailureKind::FAILURE_KIND_INTERRUPTED {
                 self.warn(
                     "turn failed",
@@ -1368,12 +1386,16 @@ impl Sessions {
         }
         self.saw_sign_in(&agent, &account, tc.failure.as_option());
         let (commit, turn_stat, err) = if edits {
-            match self.ws().snapshot(&crate::workspace::Ctx::none(), &repo, &id, turn).await {
+            let start = std::time::Instant::now();
+            let made = self.ws().snapshot(&crate::workspace::Ctx::none(), &repo, &id, turn).await;
+            M.snapshot.since(start);
+            match made {
                 Ok((c, st)) => (c, st, None),
                 Err(e) => (String::new(), DiffStat::default(), Some(e)),
             }
         } else {
             // Nothing could have changed files: the previous commit stays.
+            M.snapshot_skipped.inc();
             let (mut commit, base) = {
                 let st = l.mu.lock().unwrap();
                 (st.last_commit.clone(), st.row.base_commit.clone())

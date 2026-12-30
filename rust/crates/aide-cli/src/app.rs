@@ -299,7 +299,7 @@ pub(crate) use aide_base::connaddr::format as conn_address;
 
 /// A Connect client config for the relay's control services.
 fn relay_config() -> ClientConfig {
-    ClientConfig::new("http://relay".parse().unwrap())
+    aide_peer::client_config("http://relay".parse().unwrap())
 }
 
 pub(crate) fn credentials_of(trust: &Trust, grant: &Signed) -> Credentials {

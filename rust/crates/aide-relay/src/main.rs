@@ -2,12 +2,12 @@
 //! `cmd/aide-relay` (工单 #320). Its commands, flags, environment and
 //! texts are the Go command's.
 
-use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
+use aide_peer::debug::listen;
 use aide_relay::{Config, Server, env, gofmt, log};
 use clap::{Args, Parser, Subcommand};
 use tokio::net::TcpListener;
@@ -164,7 +164,7 @@ async fn serve(a: ServeArgs) -> Result<(), String> {
     if !a.debug_addr.is_empty() {
         let addr = a.debug_addr.clone();
         tokio::spawn(async move {
-            let e = serve_debug(&addr).await;
+            let e = aide_peer::debug::serve(&addr).await;
             log::warn("debug server stopped", &[("err", e)]);
         });
     }
@@ -232,7 +232,7 @@ async fn run(
     if !domain.is_empty() {
         let tls = acme(domain, &data_dir.join("acme"))?;
         tokio::spawn(serve_http01(domain.to_string()));
-        let ln = bind(":443").await?;
+        let ln = listen(":443").await?;
         log::info(
             "relay listening",
             &[("addr", ":443".into()), ("domain", domain.into()), ("relay", srv.relay_id().into())],
@@ -243,14 +243,14 @@ async fn run(
         }
     } else if !a.tls_cert.is_empty() {
         let tls = static_tls(&a.tls_cert, &a.tls_key)?;
-        let ln = bind(&a.listen).await?;
+        let ln = listen(&a.listen).await?;
         log::info("relay listening (tls)", &[("addr", a.listen.clone()), ("relay", srv.relay_id().into())]);
         tokio::select! {
             _ = accept_tls(srv, ln, Tls::Static(tls)) => {}
             _ = &mut stop => {}
         }
     } else {
-        let ln = bind(&a.listen).await?;
+        let ln = listen(&a.listen).await?;
         log::info("relay listening (plain HTTP)", &[("addr", a.listen.clone()), ("relay", srv.relay_id().into())]);
         tokio::select! {
             _ = srv.clone().serve(ln) => {}
@@ -277,19 +277,6 @@ async fn shutdown_signal() {
     }
     #[cfg(not(unix))]
     let _ = tokio::signal::ctrl_c().await;
-}
-
-/// Go's listen addresses: ":8080" is every interface.
-async fn bind(addr: &str) -> Result<TcpListener, String> {
-    let a = if addr.starts_with(':') { format!("[::]{addr}") } else { addr.to_string() };
-    match TcpListener::bind(&a).await {
-        Ok(l) => Ok(l),
-        // No IPv6 here: every IPv4 interface.
-        Err(_) if addr.starts_with(':') => {
-            TcpListener::bind(format!("0.0.0.0{addr}")).await.map_err(|e| format!("listen tcp {addr}: {e}"))
-        }
-        Err(e) => Err(format!("listen tcp {addr}: {e}")),
-    }
 }
 
 enum Tls {
@@ -389,7 +376,7 @@ async fn handshake(
 /// :80 sends to https (as autocert's HTTPHandler(nil) does for what is not
 /// a challenge); what stops it is logged, as Go's serveHTTP01 does.
 async fn serve_http01(domain: String) {
-    let ln = match bind(":80").await {
+    let ln = match listen(":80").await {
         Ok(l) => l,
         Err(e) => {
             log::error(
@@ -432,39 +419,6 @@ async fn serve_http01(domain: String) {
                     .serve_connection(hyper_util::rt::TokioIo::new(tcp), svc),
             )
             .await;
-        });
-    }
-}
-
-/// `--debug-addr`: /metrics (no pprof in this build). It returns what
-/// stopped it.
-async fn serve_debug(addr: &str) -> String {
-    let ln = match bind(addr).await {
-        Ok(l) => l,
-        Err(e) => return e,
-    };
-    loop {
-        let (tcp, _): (_, SocketAddr) = match ln.accept().await {
-            Ok(c) => c,
-            Err(e) => return e.to_string(),
-        };
-        tokio::spawn(async move {
-            let svc = hyper::service::service_fn(|req: http::Request<hyper::body::Incoming>| async move {
-                let resp = if req.uri().path() == "/metrics" {
-                    http::Response::builder().header("content-type", "text/plain; version=0.0.4").body(
-                        http_body_util::Full::new(bytes::Bytes::from(aide_relay::metrics::DEFAULT.write_prometheus())),
-                    )
-                } else {
-                    http::Response::builder()
-                        .status(404)
-                        .header("content-type", "text/plain; charset=utf-8")
-                        .body(http_body_util::Full::new(bytes::Bytes::from_static(b"404 page not found\n")))
-                };
-                Ok::<_, std::convert::Infallible>(resp.unwrap())
-            });
-            let _ = hyper::server::conn::http1::Builder::new()
-                .serve_connection(hyper_util::rt::TokioIo::new(tcp), svc)
-                .await;
         });
     }
 }

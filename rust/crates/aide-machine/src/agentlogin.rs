@@ -43,7 +43,7 @@ pub(crate) static LOGIN_TIMEOUT_MS: AtomicU64 = AtomicU64::new(15 * 60 * 1000);
 pub(crate) static LOGIN_URL_WAIT_MS: AtomicU64 = AtomicU64::new(30 * 1000);
 
 /// `loginNoURL`: why a sign-in failed that printed no address to open.
-const LOGIN_NO_URL: &str = "Claude Code's sign-in printed no address to open";
+pub(crate) const LOGIN_NO_URL: &str = "Claude Code's sign-in printed no address to open";
 
 fn ms(a: &AtomicU64) -> Duration {
     Duration::from_millis(a.load(Ordering::Relaxed))
@@ -387,10 +387,11 @@ impl Machine {
             tokio::pin!(pumps);
             let mut waited = Box::pin(child.wait());
             tokio::pin!(url_or_wait);
-            let mut url_known = false;
+            let (mut url_known, mut read_all) = (false, false);
             let res = loop {
                 tokio::select! {
                     r = &mut waited => break r,
+                    _ = &mut pumps, if !read_all => read_all = true,
                     got = &mut url_or_wait, if !url_known => {
                         url_known = true;
                         if !got && n.acc().logins.get(&name).is_some_and(|l| l.st.url.is_empty()) {
@@ -408,7 +409,9 @@ impl Machine {
                     }
                 }
             };
-            let _ = tokio::time::timeout(Duration::from_secs(2), &mut pumps).await;
+            if !read_all {
+                let _ = tokio::time::timeout(Duration::from_secs(2), &mut pumps).await;
+            }
             if let Some(w) = &stdin {
                 let _ = w.lock().await.shutdown().await;
             }
@@ -598,27 +601,10 @@ impl Machine {
             let Some(acp) = p.as_any().downcast_ref::<aide_provider::acp::Provider>() else { return };
             let mut w = SharedOut(outs.clone());
             let deadline = Instant::now() + timeout;
-            let login = async {
-                if relogin {
-                    acp.relogin("oauth-personal", &mut w, &env, Some(deadline)).await
-                } else {
-                    acp.login("oauth-personal", &mut w, &env, Some(deadline)).await
-                }
-            };
-            let (mut cancelled, mut timed_out) = (false, false);
-            let res = tokio::select! {
-                r = login => r,
-                _ = stop.cancelled() => {
-                    cancelled = true;
-                    Err(aide_provider::Error::new("context canceled"))
-                }
-            };
-            if let Err(e) = &res
-                && !cancelled
-                && (e.is_deadline() || Instant::now() >= deadline)
-            {
-                timed_out = true;
-            }
+            // It answers once its server stopped, cancelled or not.
+            let res = acp.login_or_relogin("oauth-personal", relogin, &mut w, &env, deadline, stop.cancelled()).await;
+            let cancelled = res.is_err() && stop.is_cancelled();
+            let timed_out = !cancelled && res.as_ref().is_err_and(|e| e.is_deadline() || Instant::now() >= deadline);
             let (signed_in, active) = if account != n.active_account(&name) {
                 // Another account's (工单 #191): its alone.
                 let signed_in = res.is_ok();

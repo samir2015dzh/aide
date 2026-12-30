@@ -43,6 +43,8 @@ impl Machine {
     /// cancelled.
     pub(crate) async fn serve_local(self: Arc<Self>, ctx: CancellationToken) {
         let path = aide_base::paths::local(&self.machine_id);
+        #[cfg(test)]
+        let path = tests::DIR.with_borrow(|d| if d.is_empty() { path } else { format!("{d}/door.sock") });
         if path.is_empty() {
             return;
         }
@@ -128,6 +130,46 @@ mod tests {
 
     use super::*;
     use crate::machine::test_machine;
+
+    thread_local! {
+        /// Where a test's local doors are, on its thread alone.
+        pub(super) static DIR: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+    }
+
+    /// The local door opened again in this process (the owner's machine
+    /// stopped and started) while the one before is still closing keeps its
+    /// socket: the one before no longer removes it as it closes (工单 #239
+    /// I-L11). TestIL11LocalDoorReopened.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn local_door_reopened() {
+        use std::os::unix::fs::FileTypeExt as _;
+        let dir = tempfile::tempdir().unwrap();
+        DIR.set(dir.path().to_string_lossy().into_owned());
+        let path = dir.path().join("door.sock");
+        let (_dir, n) = test_machine();
+        let listening = async || {
+            let deadline = std::time::Instant::now() + Duration::from_secs(30);
+            while !std::fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_socket()) {
+                assert!(std::time::Instant::now() < deadline, "no socket");
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+        let (first, second) = (CancellationToken::new(), CancellationToken::new());
+        let one = tokio::spawn(n.clone().serve_local(first.clone()));
+        listening().await;
+        let two = tokio::spawn(n.clone().serve_local(second.clone()));
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        first.cancel();
+        one.await.unwrap();
+        listening().await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        listening().await; // still there
+        assert!(!two.is_finished(), "the door opened again closed");
+        second.cancel();
+        two.await.unwrap();
+        assert!(!path.exists(), "a closed door leaves its socket");
+    }
 
     /// A door that fails to take a connection a few times, then waits.
     struct Flaky {

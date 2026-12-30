@@ -5,7 +5,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 use aide_proto::aide::machine::v1::{
-    AgentModel, AgentStatus, ClaudeUsage, QuotaRecoveryPolicy, QuotaWarmup, SetQuotaRecoveryPolicyRequest, UsageWindow,
+    AgentModel, AgentStatus, ClaudeUsage, GetQuotaRecoveryPolicyRequest, QuotaRecoveryPolicy, QuotaWarmup,
+    SetQuotaRecoveryPolicyRequest, UsageWindow,
 };
 use aide_proto::aide::session::v1::{Failure, FailureKind, ResetSource};
 use buffa::MessageField;
@@ -161,10 +162,22 @@ fn forecast() {
 }
 
 // The owner's recovery policy: kept per agent, off by default, a switch of
-// accounts only with its risk acknowledged.
+// accounts only with its risk acknowledged; a window with what it used says
+// how fast, and when it is used up.
+// TestQuotaRecoveryPolicyDefaultsAndRiskGate.
 #[tokio::test]
 async fn recovery_policy() {
     let (_d, n) = test_machine();
+    let req = GetQuotaRecoveryPolicyRequest { agent: "claude".into(), ..Default::default() };
+    let got = n.get_quota_recovery_policy(&req).policies;
+    assert!(got.len() == 1 && !got[0].auto_switch_account, "{got:?}");
+    let now = SystemTime::now();
+    let u = ClaudeUsage { windows: vec![win("five_hour", "5h", Some(now + h(2)), 60.0)], ..Default::default() };
+    let w = n.observe_and_annotate_usage("claude", "default", &u, now).windows.remove(0);
+    assert!(
+        w.burn_rate_per_hour > 0.0 && w.estimated_exhaustion_at.is_set() && !w.pace_status.is_empty(),
+        "no burn rate or forecast: {w:?}"
+    );
     let p = n.quota_recovery_policy("codex");
     assert!(p.agent == "codex" && !p.auto_resume_on_reset && !p.auto_switch_account);
     let set =
@@ -238,7 +251,12 @@ struct Warm {
 
 impl Warm {
     fn new() -> Warm {
-        let (d, n) = test_machine();
+        Warm::with(Default::default())
+    }
+
+    /// One whose machine has these coding agents.
+    fn with(ps: crate::machine::Providers) -> Warm {
+        let (d, n) = crate::machine::test_machine_with(ps);
         let now = Arc::new(Mutex::new(t0()));
         let calls = Arc::new(Mutex::new(Vec::new()));
         let fail: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
@@ -397,6 +415,7 @@ async fn quota_warmup_at_a_reset() {
             && r[0].model == "haiku",
         "{r:?}"
     );
+    assert_eq!(crate::rooms::time_of(&r[0].window_reset_at), rt(reset));
     // Once: the next minutes send nothing more for that reset.
     w.tick(reset + m(2)).await;
     w.tick(reset + h(1)).await;
@@ -472,4 +491,254 @@ async fn quota_warmup_daily_times() {
     w.reading("claude", false, vec![w10("five_hour", "", Some(at("2026-12-03T01:00:00Z")))]);
     w.tick(at("2026-12-03T09:30:00Z")).await;
     assert_eq!(w.count(), 1, "a missed daily time was caught up");
+}
+
+/// Models as a check found them: (id, price in, efforts).
+fn found(ms: &[(&str, f64, &[&str])]) -> aide_provider::Info {
+    let model = |(id, p, efforts): &(&str, f64, &[&str])| aide_provider::Model {
+        id: id.to_string(),
+        input_cost_per_million: *p,
+        efforts: (!efforts.is_empty()).then(|| efforts.iter().map(|e| e.to_string()).collect()),
+        ..Default::default()
+    };
+    aide_provider::Info { models: ms.iter().map(model).collect(), ..Default::default() }
+}
+
+fn call(agent: &str, model: &str, effort: &str) -> (String, String, String) {
+    (agent.into(), model.into(), effort.into())
+}
+
+/// TestQuotaWarmupCatchesUpOnceAfterSleep.
+#[tokio::test]
+async fn quota_warmup_catches_up_once_after_sleep() {
+    let w = Warm::new();
+    w.set("codex", true, true, &[]);
+    let info = found(&[("gpt-6", 5.0, &["low", "medium", "high"]), ("gpt-6-mini", 0.5, &["minimal", "low"])]);
+    w.n.mu.lock().unwrap().infos.insert("codex".into(), info);
+    let reset = w.now() + m(10);
+    w.reading("codex", false, vec![w10("five_hour", "", Some(reset))]);
+    w.tick(w.now()).await;
+    // The computer sleeps past the reset; it wakes two hours on: one
+    // catch-up, with the cheapest model at its least effort.
+    w.tick(reset + h(2)).await;
+    w.tick(reset + h(2) + m(1)).await;
+    assert_eq!(*w.calls.lock().unwrap(), [call("codex", "gpt-6-mini", "minimal")], "after sleep");
+    assert_eq!(w.status("codex").records[0].trigger, "catch_up");
+    // Asleep past the whole window: too old to warm for.
+    let reset2 = reset + h(5);
+    w.reading("codex", false, vec![w10("five_hour", "", Some(reset2))]);
+    w.tick(reset2 + h(6)).await;
+    assert_eq!(w.count(), 1, "a window over before it woke was warmed");
+}
+
+/// TestQuotaWarmupNotWhenARealTurnStartedIt.
+#[tokio::test]
+async fn quota_warmup_not_when_a_real_turn_started_it() {
+    let w = Warm::new();
+    w.set("claude", true, true, &[]);
+    let reset = w.now() + m(10);
+    w.reading("claude", false, vec![w10("five_hour", "", Some(reset))]);
+    w.tick(w.now()).await;
+    *w.now.lock().unwrap() = reset + m(1);
+    w.n.note_real_turn("claude");
+    w.tick(reset + m(2)).await;
+    assert_eq!(w.count(), 0, "warmed a window a session started");
+    // It says which agent warms.
+    w.n.m4_1.qw.lock().unwrap().running = ["antigravity".to_string()].into();
+    assert!(w.n.quota_warming("antigravity") && !w.n.quota_warming("claude"));
+}
+
+/// TestQuotaWarmupAntigravityGroups.
+#[tokio::test]
+async fn quota_warmup_antigravity_groups() {
+    let w = Warm::new();
+    w.set("antigravity", true, true, &[]);
+    let info = found(&[
+        ("gemini-large", 2.0, &[]),
+        ("gemini-flash", 0.3, &["low", "high"]),
+        ("claude-large", 3.0, &[]),
+        ("claude-mini", 1.0, &[]),
+        ("gpt-6-mini", 0.0, &[]),
+    ]);
+    w.n.mu.lock().unwrap().infos.insert("antigravity".into(), info);
+    let reset = w.now() + m(1);
+    w.reading(
+        "antigravity",
+        false,
+        vec![
+            w10("seven_day", "Gemini Models", Some(reset)),
+            w10("five_hour", "Gemini Models", Some(reset)),
+            w10("seven_day", "Claude and GPT models", Some(reset)),
+        ],
+    );
+    w.tick(reset + m(1)).await;
+    let mut got = w.calls.lock().unwrap().clone();
+    got.sort();
+    let want = [call("antigravity", "claude-mini", ""), call("antigravity", "gemini-flash", "low")];
+    assert_eq!(got, want, "one per group of models, each its cheapest");
+    let mut windows: Vec<String> =
+        w.status("antigravity").records.iter().flat_map(|r| r.windows.iter().map(|x| x.to_string())).collect();
+    windows.sort();
+    let want = ["Claude and GPT models · seven_day", "Gemini Models · five_hour", "Gemini Models · seven_day"];
+    assert_eq!(windows, want);
+}
+
+/// TestQuotaWarmupDailyWithoutAFreshReading (工单 #278): a reading whose
+/// refresh failed holds back no daily time; a group whose window its own
+/// warm-up started is held back while that window may run; resets still
+/// wait for a fresh one.
+#[tokio::test]
+async fn quota_warmup_daily_without_a_fresh_reading() {
+    let w = Warm::new();
+    w.set("claude", true, true, &["09:00", "11:00"]);
+    w.reading("claude", true, vec![w10("five_hour", "", Some(w.now() - h(3)))]);
+    w.tick(at("2026-12-01T08:50:00Z")).await;
+    let s = w.status("claude");
+    assert!(
+        s.state == "waiting_reading" && s.reason == "not_reread" && w.count() == 0,
+        "a stale reading's old reset was acted on, or not said: {s:?}"
+    );
+    w.tick(at("2026-12-01T09:00:30Z")).await;
+    assert_eq!(w.count(), 1, "a stale reading held back the daily time");
+    assert_eq!(w.status("claude").records[0].trigger, "daily");
+    // 11:00: the window its 09:00 warm-up started runs till 14:00.
+    w.tick(at("2026-12-01T11:01:00Z")).await;
+    assert_eq!(w.count(), 1, "warmed a window its own warm-up started");
+    // The next day, still stale: 09:00 goes again (that window is over).
+    w.tick(at("2026-12-02T09:01:00Z")).await;
+    assert_eq!(w.count(), 2, "the next day's time");
+    // The status still says it waits for a reading, and why.
+    let s = w.status("claude");
+    assert!(s.state == "waiting_reading" && s.reason == "not_reread", "after a daily warm-up: {s:?}");
+    // One whose last refresh failed says what failed, as it was.
+    w.n.acc().usage.as_mut().unwrap().detail = "claude -p /usage: timed out".into();
+    w.tick(at("2026-12-02T09:30:00Z")).await;
+    let s = w.status("claude");
+    assert!(s.reason == "refresh_failed" && s.detail == "claude -p /usage: timed out", "{s:?}");
+}
+
+/// TestQuotaWarmupDailyByTheLastGroups: with no reading at all, a daily
+/// time sends one warm-up, the agent's cheapest model; by the groups of
+/// models of a stale reading, one each.
+#[tokio::test]
+async fn quota_warmup_daily_by_the_last_groups() {
+    let w = Warm::new();
+    let info = found(&[("gemini-flash", 0.3, &[]), ("claude-mini", 1.0, &[])]);
+    w.n.mu.lock().unwrap().infos.insert("antigravity".into(), info);
+    w.set("antigravity", true, false, &["09:00"]);
+    w.tick(at("2026-12-01T09:00:30Z")).await;
+    assert_eq!(w.count(), 1, "no reading");
+    let s = w.status("antigravity");
+    assert!(s.state == "waiting_reading" && s.reason == "no_reading", "no reading, not said: {s:?}");
+    let nine = Some(at("2026-12-01T09:00:00Z"));
+    w.reading(
+        "antigravity",
+        true,
+        vec![w10("five_hour", "Gemini Models", nine), w10("five_hour", "Claude and GPT models", nine)],
+    );
+    w.tick(at("2026-12-02T09:00:30Z")).await;
+    let mut got: Vec<String> = w.calls.lock().unwrap()[1..].iter().map(|c| c.1.clone()).collect();
+    got.sort();
+    assert_eq!(got, ["claude-mini", "gemini-flash"], "one per group of the last reading");
+}
+
+/// `rereadAgent`: an agent whose check says what info says, counting the
+/// checks that asked its plan usage.
+#[derive(Default)]
+struct RereadAgent {
+    info: Mutex<aide_provider::Info>,
+    asked: Mutex<usize>,
+}
+
+#[async_trait::async_trait]
+impl aide_provider::Provider for RereadAgent {
+    fn name(&self) -> String {
+        "antigravity".into()
+    }
+    async fn discover(&self, c: aide_provider::Check) -> aide_provider::Info {
+        if !c.ask_usage || !c.on_purpose {
+            return agy(true, None);
+        }
+        *self.asked.lock().unwrap() += 1;
+        self.info.lock().unwrap().clone()
+    }
+    async fn start(
+        &self,
+        _: aide_provider::StartSpec,
+    ) -> std::result::Result<aide_provider::Started, aide_provider::Error> {
+        Err(aide_provider::Error::new("no sessions here"))
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+/// Antigravity as a check found it.
+fn agy(logged_in: bool, plan_usage: Option<aide_provider::PlanUsage>) -> aide_provider::Info {
+    aide_provider::Info { name: "antigravity".into(), available: true, logged_in, plan_usage, ..Default::default() }
+}
+
+/// TestQuotaWarmupRereadsAReadingItWaitsFor (工单 #278): Antigravity's
+/// reading comes only from its checks; while the warm-up waits for one, it
+/// asks one again itself, no more often than its wait (longer after each
+/// that brought none), and says why none came.
+#[tokio::test]
+async fn quota_warmup_rereads_a_reading_it_waits_for() {
+    let p = Arc::new(RereadAgent::default());
+    let mut ps = crate::machine::Providers::new();
+    ps.insert("antigravity".into(), p.clone());
+    let w = Warm::with(ps);
+    // This machine reads plan usage.
+    w.n.m4_2.sources.lock().unwrap().src = Some(Arc::new(crate::tests_m42::FakeUsage::default()));
+    w.set("antigravity", true, true, &[]);
+    let t0 = w.now();
+    w.reading("antigravity", true, vec![w10("five_hour", "Gemini Models", Some(t0 - h(1)))]);
+    let asked = || *p.asked.lock().unwrap();
+
+    // Its check fails to answer /usage: the failure shows, as it was said.
+    let failed = aide_provider::PlanUsage {
+        at: Some(t0),
+        unavailable: aide_provider::USAGE_FAILED.into(),
+        detail: "antigravity /usage: not started".into(),
+        ..Default::default()
+    };
+    *p.info.lock().unwrap() = agy(true, Some(failed));
+    w.tick(t0).await;
+    w.tick(t0).await;
+    let s = w.status("antigravity");
+    assert!(
+        asked() == 1 && s.reason == "refresh_failed" && s.detail == "antigravity /usage: not started",
+        "after a failed reread ({} asked): {s:?}",
+        asked()
+    );
+    assert_eq!(crate::rooms::time_of(&s.reread_at), rt(t0 + m(30)));
+    // Within its wait (doubled after a miss): not asked again.
+    w.tick(t0 + m(20)).await;
+    assert_eq!(asked(), 1, "asked again within its wait");
+    // Not signed in: no reading, and that is said.
+    *p.info.lock().unwrap() = agy(false, None);
+    w.tick(t0 + m(31)).await;
+    w.tick(t0 + m(31)).await;
+    let s = w.status("antigravity");
+    assert!(asked() == 2 && s.reason == "signed_out", "signed out ({} asked): {s:?}", asked());
+    // Signed in again: the next reread brings a reading and it watches.
+    let next = t0 + h(3);
+    let good = aide_provider::PlanUsage {
+        at: Some(t0),
+        windows: vec![aide_provider::UsageWindow {
+            key: "five_hour".into(),
+            label: "Gemini Models".into(),
+            utilization: 1.0,
+            resets_at: Some(next),
+        }],
+        ..Default::default()
+    };
+    *p.info.lock().unwrap() = agy(true, Some(good));
+    w.tick(t0 + m(32)).await;
+    assert_eq!(asked(), 2, "asked again before its wait (an hour after two misses) was over");
+    w.tick(t0 + m(31) + h(1)).await;
+    w.tick(t0 + m(31) + h(1)).await;
+    let s = w.status("antigravity");
+    assert!(asked() == 3 && s.state == "watching", "after a reread that read it ({} asked): {s:?}", asked());
+    assert_eq!(crate::rooms::time_of(&s.next_reset_at), rt(next));
 }

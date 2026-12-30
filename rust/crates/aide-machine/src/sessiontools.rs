@@ -2,14 +2,11 @@
 //! §7.4). aided listens on a Unix socket only its user can reach; each
 //! session's coding agent starts `aided message-mcp` with a token naming
 //! its session, and asks aided through it.
-//!
-//! What the tools reach of other batches: the owner's contacts and
-//! sending (news.go, M3.6) answer that they are not in this aided yet
-//! until that batch wires them here.
 
 use std::collections::{BTreeMap, HashMap};
 use std::convert::Infallible;
 use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
 
 use bytes::Bytes;
 use http::{Method, Request, Response, StatusCode};
@@ -17,10 +14,17 @@ use http_body_util::{BodyExt, Full, Limited};
 use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
 
-use aide_proto::aide::session::v1::{ListAgentTodosRequest, UpsertAgentTodoRequest};
+use aide_base::goquote::quote;
+use aide_identity::{ContactInfo, normalize_name};
+use aide_proto::aide::inbox::v1::{Address, Message};
+use aide_proto::aide::session::v1::__buffa::oneof::session_event::Kind;
+use aide_proto::aide::session::v1::{ListAgentTodosRequest, MessageSent, SessionEvent, UpsertAgentTodoRequest};
+use buffa::MessageField;
 
 use crate::audit::AuditRecord;
+use crate::checks::timestamp;
 use crate::defaults::DSH_AGENT;
+use crate::news::inbox_address;
 use crate::sessionmeta::go_marshal;
 use crate::store::{Project, SessionRow};
 use crate::{Machine, Result, plain};
@@ -123,6 +127,64 @@ fn request_json(w: &aide_proto::aide::session::v1::WorkspaceRequest) -> serde_js
         }
     }
     m.into()
+}
+
+/// `ToolContact`: one of the owner's agents.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub(crate) struct ToolContact {
+    pub(crate) name: String,
+    pub(crate) address: String,
+    pub(crate) kind: String,
+    pub(crate) takes_messages: String,
+    /// The names under it with a doorbell: <name>/<woken name>.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) woken: Vec<String>,
+}
+
+/// `ToolSent`: the message as it went.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub(crate) struct ToolSent {
+    pub(crate) message_id: String,
+    pub(crate) to: String,
+    pub(crate) name: String,
+}
+
+/// The agent of list a session's message to `to` is for, and the name
+/// under it ("" for none). An agent goes by its address or its name, maybe
+/// with a name under it: "Grok Bot/tech-demos", "c_…/tech-demos"
+/// (docs/agent-names.md §5); "@name" is a woken name, under one agent.
+fn agent_for(to: &str, list: &[ContactInfo], woken: &HashMap<String, Vec<String>>) -> Result<(ContactInfo, String)> {
+    let mut to = to.to_string();
+    let bad_name = |to: &str, e| plain(format!("{}: {e}", quote(to)));
+    if let Some(handle) = to.strip_prefix('@') {
+        let name = normalize_name(handle).map_err(|e| bad_name(&to, e))?;
+        let hits: Vec<_> = woken.iter().filter(|(_, names)| names.contains(&name)).collect();
+        let [(inbox, _)] = hits[..] else {
+            return Err(plain(format!(
+                "@{name} is a woken name of {} agents: write <agent>/{name} (see message_contacts)",
+                hits.len()
+            )));
+        };
+        to = format!("{inbox}/{name}");
+    }
+    let (mut agent, mut conv) = (to.as_str(), String::new());
+    if let Some((a, c)) = to.rsplit_once('/')
+        && !list.iter().any(|c| c.name == to)
+    {
+        agent = a;
+        conv = normalize_name(c).map_err(|e| bad_name(&to, e))?;
+    }
+    let found: Vec<_> =
+        list.iter().filter(|c| c.inbox == agent || !agent.starts_with("c_") && c.name == agent).collect();
+    match found[..] {
+        [c] => Ok((c.clone(), conv)),
+        [] => Err(plain(format!("no agent {} among the owner's: see message_contacts", quote(agent)))),
+        _ => Err(plain(format!(
+            "{} agents are called {}: give an address from message_contacts",
+            found.len(),
+            quote(agent)
+        ))),
+    }
 }
 
 /// `ToolTodo`.
@@ -295,7 +357,8 @@ impl Machine {
         }
         let out = match path.as_str() {
             "/whoami" => self.tool_who_am_i(&session).await,
-            "/contacts" | "/send" => Err(plain("messages from sessions are not in this aided yet (工单 #320 M3.6)")),
+            "/contacts" => self.tool_contacts().await,
+            "/send" => self.tool_send(&session, &req).await,
             "/ignore/trace" => self.tool_ignore_trace(&session, &req),
             "/workspace/request" => self.tool_workspace_request(&session, &req).await,
             "/workspace/list" => self.workspace_list(&session).map(|l| l.iter().map(request_json).collect()),
@@ -315,9 +378,8 @@ impl Machine {
     /// `forgetSession`: drops what the machine keeps per session, once the
     /// session is archived or deleted (work order #40): its tools token
     /// (unarchived, it gets a new one), the chain it last took and the
-    /// messages its turn took, and its rooms' links. A managed workspace's
-    /// requests (M3.4) and its usage tokens (M4.x) are those batches' to
-    /// drop with it.
+    /// messages its turn took, its usage tokens, a managed workspace's
+    /// requests as read, and its rooms' links.
     pub(crate) fn forget_session(&self, id: &str) {
         {
             let mut t = self.tools();
@@ -326,6 +388,9 @@ impl Machine {
             }
         }
         self.chains.forget(id);
+        self.acc().session_usage_tokens.remove(id);
+        self.m4_2.burn_live.lock().unwrap().remove(id);
+        self.forget_requests(id);
         self.forget_room_links(id);
     }
 
@@ -388,6 +453,83 @@ impl Machine {
             allow_verify,
             spill_dir: spill.to_string_lossy().into_owned(),
         })
+    }
+
+    /// `toolContacts`.
+    async fn tool_contacts(&self) -> ToolResult {
+        let (list, mut woken) = self.agent_contacts().await?;
+        json(
+            list.into_iter()
+                .map(|c| ToolContact {
+                    woken: woken.remove(&c.inbox).unwrap_or_default(),
+                    name: c.name,
+                    address: c.inbox,
+                    kind: c.kind,
+                    takes_messages: c.takes_messages,
+                })
+                .collect::<Vec<_>>(),
+        )
+    }
+
+    /// `toolSend`: writes one of the owner's agents a message from the
+    /// session.
+    async fn tool_send(&self, session: &str, req: &ToolRequest) -> ToolResult {
+        if req.text.trim().is_empty() {
+            return Err(plain("the message is empty"));
+        }
+        let row = self.st.session(session).ok().flatten();
+        let mut to = req.to.trim().to_string();
+        if to.is_empty() {
+            // The agent that started the session, in its conversation.
+            let Some(r) = &row else { return Err(plain("no such session")) };
+            to = r.created_by.clone();
+            if !r.conversation.is_empty() {
+                to += &format!("/{}", r.conversation);
+            }
+        }
+        if to.starts_with("m_") || to.starts_with("s_") {
+            return Err(plain("sessions write to agents, not to other sessions"));
+        }
+        let (list, woken) = self.agent_contacts().await?;
+        let (c, conv) = agent_for(&to, &list, &woken)?;
+        let under = |s: &str| if conv.is_empty() { s.to_string() } else { format!("{s}/{conv}") };
+        let who = under(&c.name);
+        let mut m = Message {
+            message_id: format!("msg_{}", crate::sessions::new_ulid()),
+            from: MessageField::some(Address {
+                inbox: self.machine_id.clone(),
+                session: session.into(),
+                ..Default::default()
+            }),
+            to: MessageField::some(Address { inbox: c.inbox.clone(), session: conv.clone(), ..Default::default() }),
+            sent_at: MessageField::some(timestamp(SystemTime::now())),
+            in_reply_to: req.reply_to.clone(),
+            subject: req.subject.clone(),
+            text: req.text.clone(),
+            ..Default::default()
+        };
+        if let Some(r) = &row {
+            let from_key = format!("m:{}/{}", self.machine_id, r.agent);
+            let to_key = under(&format!("c:{}", c.inbox));
+            if !self.bot_direction_allowed(&from_key, &to_key) {
+                return Err(plain(format!(
+                    "direction_disabled: messaging from {from_key} to {to_key} is turned off by the owner"
+                )));
+            }
+        }
+        self.send_message(&mut m).await.map_err(|e| plain(e.to_string()))?;
+        let to = inbox_address(m.to.as_option());
+        let sent = MessageSent {
+            message_id: m.message_id.clone(),
+            to: to.clone(),
+            to_name: who.clone(),
+            text: m.text.clone(),
+            in_reply_to: m.in_reply_to.clone(),
+            ..Default::default()
+        };
+        self.sessions
+            .record(session, SessionEvent { kind: Some(Kind::MessageSent(Box::new(sent))), ..Default::default() });
+        json(ToolSent { message_id: m.message_id, to, name: who })
     }
 
     /// `workspaceRequest`, sent as `sendMessage` sends: the request is kept
@@ -481,3 +623,7 @@ impl Machine {
 
 /// The tools' state, in batch M3.7's slot.
 pub(crate) type ToolsState = Mutex<SessionTools>;
+
+#[cfg(test)]
+#[path = "sessiontools_tests.rs"]
+mod tests;

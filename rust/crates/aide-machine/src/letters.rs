@@ -501,14 +501,21 @@ impl Machine {
     /// `turnEnded`'s acknowledgement (chains.go): the messages from the post
     /// office a session's turn took are acknowledged handled.
     pub(crate) fn ack_handled(&self, session: &str, ids: Vec<String>) {
+        self.ack(ids, "handled", "acknowledging the messages a turn took", ("session", session.into()));
+    }
+
+    /// Tells the post office, when the machine is connected to it, what
+    /// became of the messages ids; a failure is logged as what.
+    pub(crate) fn ack(&self, ids: Vec<String>, outcome: &'static str, what: &'static str, of: (&'static str, String)) {
+        #[cfg(test)]
+        self.chains.acked.lock().unwrap().extend(ids.iter().map(|id| (id.clone(), outcome)));
         let Some(conn) = self.relay_conn() else { return };
         let Some(n) = self.sessions.machine() else { return };
-        let session = session.to_string();
         crate::sessions::go(async move {
             let Ok(ms) = Self::message_service(&conn).await else { return };
             let acks = ids
                 .into_iter()
-                .map(|id| MessageAck { message_id: id, outcome: "handled".into(), ..Default::default() })
+                .map(|id| MessageAck { message_id: id, outcome: outcome.into(), ..Default::default() })
                 .collect();
             let r = tokio::time::timeout(
                 Duration::from_secs(20),
@@ -520,7 +527,7 @@ impl Machine {
                 Ok(Err(e)) => go_text(&e),
                 Err(_) => "context deadline exceeded".into(),
             };
-            n.warn("acknowledging the messages a turn took", &[("session", session), ("err", err)]);
+            n.warn(what, &[of, ("err", err)]);
         });
     }
 

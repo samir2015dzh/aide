@@ -79,6 +79,7 @@ pub fn past(s: &Session, c: Option<&SessionCursor>) -> bool {
 mod tests {
     use super::*;
     use aide_proto::aide::session::v1::{Failure, SessionProgress, TurnUnfinished, UnfinishedReason};
+    use buffa::Enumeration as _;
 
     fn at(id: &str, secs: i64) -> Session {
         Session {
@@ -97,6 +98,50 @@ mod tests {
         let c = cursor_at(&list[1]);
         assert!(!past(&list[0], Some(&c)) && !past(&list[1], Some(&c)));
         assert!(past(&list[2], Some(&c)) && past(&list[3], Some(&c)) && past(&list[0], None));
+    }
+
+    /// TestInterruptionsAreUnsettled306: what the apps list as unfinished
+    /// work (the table they share with this) is on a list's first page; an
+    /// idle session they do not list is not there for it.
+    #[test]
+    fn interruptions_are_unsettled() {
+        let table: serde_json::Value =
+            serde_json::from_str(include_str!("../../../../internal/sessionstate/testdata/interruptions.json"))
+                .unwrap();
+        let cases = table["cases"].as_array().unwrap();
+        assert!(!cases.is_empty());
+        for c in cases {
+            let s = &c["session"];
+            let word = |v: &serde_json::Value| v.as_str().unwrap_or_default().to_string();
+            let mut got = Session {
+                interruption_dismissed: s["dismissed"].as_bool().unwrap_or_default(),
+                status: SessionStatus::from_proto_name(&format!("SESSION_STATUS_{}", word(&s["status"])))
+                    .unwrap()
+                    .into(),
+                ..Default::default()
+            };
+            if s["failure"].is_string() {
+                let kind = FailureKind::from_proto_name(&format!("FAILURE_KIND_{}", word(&s["failure"]))).unwrap();
+                got.progress = MessageField::some(SessionProgress {
+                    last_failure: MessageField::some(Failure { kind: kind.into(), ..Default::default() }),
+                    ..Default::default()
+                });
+            }
+            if let Some(kinds) = s["unfinished"].as_array() {
+                let reason = |k| UnfinishedReason {
+                    kind: UnfinishedKind::from_proto_name(&format!("KIND_{}", word(k))).unwrap().into(),
+                    ..Default::default()
+                };
+                let reasons = kinds.iter().map(reason).collect();
+                got.unfinished = MessageField::some(TurnUnfinished { reasons, ..Default::default() });
+            }
+            let name = &c["name"];
+            if !c["want"].is_null() {
+                assert!(unsettled(&got), "{name}: listed as unfinished, but not on the first page");
+            } else if got.status == SessionStatus::SESSION_STATUS_IDLE {
+                assert!(!unsettled(&got), "{name}: not listed, yet on the first page");
+            }
+        }
     }
 
     #[test]

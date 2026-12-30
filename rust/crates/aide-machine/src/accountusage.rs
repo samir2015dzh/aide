@@ -63,6 +63,22 @@ pub(crate) struct AccountTarget {
     pub(crate) name_only: bool,
 }
 
+fn read_gap(_acc: &Acc) -> Duration {
+    #[cfg(test)]
+    if let Some(d) = _acc.acct_gap {
+        return d;
+    }
+    ACCOUNT_READ_GAP
+}
+
+fn out_every(_acc: &Acc) -> Duration {
+    #[cfg(test)]
+    if let Some(d) = _acc.acct_out_every {
+        return d;
+    }
+    ACCOUNT_OUT_EVERY
+}
+
 /// `usageKeyOf`: where the last good reading of agent's account key is
 /// kept: the same place as while it is the active one.
 pub(crate) fn usage_key_of(agent: &str, key: &str) -> String {
@@ -187,7 +203,7 @@ impl Machine {
                     }
                     last = r.named;
                 } else if r.out {
-                    every = ACCOUNT_OUT_EVERY;
+                    every = out_every(acc);
                 }
                 if let Some(l) = last
                     && now.duration_since(l).unwrap_or_default() < every
@@ -228,8 +244,9 @@ impl Machine {
         let mut first = true;
         loop {
             if !first {
+                let gap = read_gap(&self.acc());
                 tokio::select! {
-                    _ = tokio::time::sleep(ACCOUNT_READ_GAP) => {}
+                    _ = tokio::time::sleep(gap) => {}
                     _ = self.link.stop.cancelled() => return,
                 }
             }

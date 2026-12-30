@@ -245,7 +245,6 @@ pub(super) struct DesktopEntry {
 /// index once Claude Code says it started it, if the app is there; why not
 /// is logged.
 pub(super) fn list_in_desktop(d: &DesktopEntry, log: &super::Log) {
-    use super::Level;
     let id = &d.id;
     let indexes = desktop_indexes(&d.dirs.home, &d.dirs.app_data, &d.dirs.local_app_data);
     let dir = match desktop_account_dir(&indexes) {
@@ -253,13 +252,14 @@ pub(super) fn list_in_desktop(d: &DesktopEntry, log: &super::Log) {
         Err(e) => {
             // No desktop app: nothing to say.
             let lvl = if indexes.iter().any(|i| Path::new(i).parent().is_some_and(|p| p.exists())) {
-                Level::Info
+                "INFO"
             } else {
-                Level::Debug
+                "DEBUG"
             };
             log(
                 lvl,
-                &format!("session not listed in the Claude desktop app claude_session={id} why={:?}", e.to_string()),
+                "session not listed in the Claude desktop app",
+                &[("claude_session", id.clone()), ("why", e.to_string())],
             );
             return;
         }
@@ -271,17 +271,14 @@ pub(super) fn list_in_desktop(d: &DesktopEntry, log: &super::Log) {
     let now_ms = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|t| t.as_millis() as i64).unwrap_or(0);
     match write_desktop_record(&dir, &new_desktop_record(id, &cwd, &d.title, now_ms)) {
         Err(e) => log(
-            Level::Warn,
-            &format!(
-                "could not list the session in the Claude desktop app claude_session={id} err={:?}",
-                e.to_string()
-            ),
+            "WARN",
+            "could not list the session in the Claude desktop app",
+            &[("claude_session", id.clone()), ("err", e.to_string())],
         ),
         Ok(path) => log(
-            Level::Info,
-            &format!(
-                "session listed in the Claude desktop app (shown after the app restarts; go on with it there only once Aide is done with it) claude_session={id} record={path}"
-            ),
+            "INFO",
+            "session listed in the Claude desktop app (shown after the app restarts; go on with it there only once Aide is done with it)",
+            &[("claude_session", id.clone()), ("record", path.to_string())],
         ),
     }
 }

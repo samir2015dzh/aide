@@ -246,6 +246,11 @@ pub(crate) async fn wait_for(what: &str, mut ok: impl FnMut() -> bool) {
 }
 
 impl Harness {
+    /// `agentRunning`: the session's agent process is still kept.
+    fn agent_running(&self, id: &str) -> bool {
+        self.s().live(id).unwrap().mu.lock().unwrap().sess.is_some()
+    }
+
     fn s(&self) -> &Sessions {
         &self.n.sessions
     }
@@ -1489,8 +1494,8 @@ async fn active_sessions_count_turns_in_progress() {
 /// TestRestartKeepsSessionsLater (工单 #285 ②): read back after a restart,
 /// a session is no earlier a state than the one the owner's devices held
 /// before it, events after its last stored row included; so what the
-/// owner then sees of it is taken by them. (sessionstate's verdicts come
-/// with its port; here what they rest on: the turns seen.)
+/// owner then sees of it is taken by them. (sessionstate is
+/// the clients'; here what its verdicts rest on: the turns seen.)
 #[tokio::test]
 async fn restart_keeps_sessions_later() {
     fn later_or_same(a: &Session, b: &Session) -> bool {
@@ -2155,3 +2160,42 @@ mod m31;
 // M2.6, the machine's side: pausedagents, hiddenagents, agentcategory, agentclient.
 #[path = "tests_m26m.rs"]
 mod m26m;
+
+// A message sent while the agent works.
+#[path = "steer_tests.rs"]
+mod steer_tests;
+
+// Sends and streams over a bad connection.
+#[path = "weaknet_tests.rs"]
+mod weaknet_tests;
+
+// What races a send, an archive or a start.
+#[path = "races_tests.rs"]
+mod races_tests;
+
+// What waits as aided restarts.
+#[path = "restarted_tests.rs"]
+mod restarted_tests;
+
+// DSH's own sessions, through a stand-in for its plugin.
+#[path = "dsh_tests.rs"]
+mod dsh_tests;
+pub(crate) use dsh_tests::{dsh_home_is, start_fake_bridge};
+
+// The quota's reset and what waits for it.
+#[path = "quota_tests.rs"]
+mod quota_tests;
+
+// What sessions run with: models, efforts, modes and defaults.
+#[path = "settings_tests.rs"]
+mod settings_tests;
+
+// Coding agents' accounts and their plan usage.
+#[cfg(unix)]
+#[path = "accounts_tests.rs"]
+mod accounts_tests;
+
+// Signing coding agents in from Aide, and their tests and updates.
+#[cfg(unix)]
+#[path = "logins_tests.rs"]
+mod logins_tests;

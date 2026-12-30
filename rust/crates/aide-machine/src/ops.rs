@@ -90,9 +90,19 @@ impl Machine {
         let (shell, args) = exec_shell(&req.command);
         let env = aide_proc::shellenv::environ();
         // RunCommandTo under a timeout: one that runs too long is ended,
-        // and says what it printed until then.
-        let (out, timed_out) =
-            aide_provider::run_command_until(&shell, &args, &dir, Some(&env), tokio::time::sleep(timeout)).await;
+        // and says what it printed until then; so is one whose caller left.
+        let left = std::sync::atomic::AtomicBool::new(false);
+        let until = async {
+            tokio::select! {
+                _ = tokio::time::sleep(timeout) => {}
+                _ = crate::call::caller_gone() => left.store(true, std::sync::atomic::Ordering::Relaxed),
+            }
+        };
+        let (out, timed_out) = aide_provider::run_command_until(&shell, &args, &dir, Some(&env), until).await;
+        if left.into_inner() {
+            end(&mut rec, ExecOutcome::EXEC_OUTCOME_FAILED, "the caller left before it ended; it was ended".into());
+            return Err(cerr(ErrorCode::Canceled, "context canceled"));
+        }
         let base = shell.trim_end_matches(".exe");
         let base = base.rsplit(['/', '\\']).next().unwrap_or(base).to_string();
         let mut res =
@@ -317,6 +327,22 @@ mod tests {
         assert_eq!((first.exit_code, first.client_label.as_str()), (3, "bot"));
         assert_eq!(log.records[5].outcome.as_known(), Some(ExecOutcome::EXEC_OUTCOME_REFUSED));
         assert_eq!(log.records[0].outcome.as_known(), Some(ExecOutcome::EXEC_OUTCOME_FAILED));
+    }
+
+    // A command whose caller left is ended, and the log says so.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn exec_ends_with_its_caller() {
+        let (dir, n) = test_machine();
+        let work = dir.path().to_string_lossy().into_owned();
+        let started = std::time::Instant::now();
+        let run = req("sleep 30", &work, 60);
+        let e = crate::call::cut_after(Duration::from_millis(200), n.exec(Some(&agent(true)), &run)).await.unwrap_err();
+        assert_eq!(e.code, ErrorCode::Canceled);
+        assert!(started.elapsed() < Duration::from_secs(10));
+        let log = n.exec_log().unwrap();
+        assert_eq!(log.records[0].outcome.as_known(), Some(ExecOutcome::EXEC_OUTCOME_FAILED));
+        assert_eq!(log.records[0].reason, "the caller left before it ended; it was ended");
     }
 
     // TestExecTimeout: a command that outlives its timeout is ended.

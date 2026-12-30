@@ -146,7 +146,7 @@ mod runningapp_windows;
 #[cfg(any(windows, test))]
 mod shim;
 mod winapps;
-pub use proc::{group_pids, startable};
+pub use proc::{group_pids, metrics, startable};
 pub use winapps::{
     WindowsApp, running_executables, store_package_named, windows_app_dirs, windows_program, windows_store_packages,
 };

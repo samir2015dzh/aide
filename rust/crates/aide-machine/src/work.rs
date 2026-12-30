@@ -228,3 +228,7 @@ impl Machine {
         tokio::task::spawn_blocking(move || st.count_work(&buckets, whole)).await.map_err(crate::plain)?
     }
 }
+
+#[cfg(test)]
+#[path = "work_tests.rs"]
+pub(crate) mod tests;

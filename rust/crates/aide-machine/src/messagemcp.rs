@@ -176,6 +176,15 @@ where
             "aided starts this for a session's coding agent: AIDE_TOOLS_SOCKET and AIDE_TOOLS_TOKEN are not set".into(),
         );
     }
+    serve_tools(sock, token, r, w).await
+}
+
+/// The tools of the session token names, asked through aided's socket sock.
+pub(crate) async fn serve_tools<R, W>(sock: String, token: String, r: R, w: W) -> Result<(), String>
+where
+    R: AsyncRead + Unpin,
+    W: AsyncWrite + Unpin,
+{
     let tools = Tools { sock, token };
     let who: WhoAmI = match tools.call("/whoami", ToolRequest::default()).await {
         Ok(v) => serde_json::from_value(v).unwrap_or_default(),

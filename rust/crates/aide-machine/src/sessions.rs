@@ -33,8 +33,8 @@
 //!   messages that waited (start_asked), the send of a turn's prompt,
 //!   which a caller that goes away does not cut short (Go's
 //!   `context.WithoutCancel`).
-//! - Go's `ctx` is the call's future: a call dropped (its client gone)
-//!   stops waiting where Go returns `ctx.Err()`.
+//! - Go's `ctx` is the call's (call.rs): a call whose client went away
+//!   goes on, and stops waiting where Go returns `ctx.Err()`.
 //! - The counts per status are atomics, as Go's.
 //!
 //! M1.5's part (turns stopped, archive, rollback's entry points, what the
@@ -63,6 +63,7 @@ use serde::{Deserialize, Serialize};
 use crate::audit::AuditRecord;
 use crate::machine::{Log, Machine};
 use crate::message::{Message, check_attachments, files_detail, new_message};
+use crate::metrics::M;
 use crate::sessionmeta::{SessionMeta, bytes_list, go_marshal, nullable};
 use crate::store::{SessionRow, Store, asked_key, fyi_key, start_notes_key, unsent_key};
 use crate::writer::{IdemKey, WriteOp, Writer, clone_row};
@@ -822,6 +823,21 @@ impl Sessions {
     /// Gives the sessions their machine, once it is shared.
     pub(crate) fn wire(&self, n: &Arc<Machine>) {
         let _ = self.machine.set(Arc::downgrade(n));
+        self.register_metrics();
+    }
+
+    /// `registerMetrics`: the live sessions of each status.
+    fn register_metrics(&self) {
+        for i in 1..self.counts.len() {
+            let st = EnumValue::from(i as i32);
+            if is_terminal(st) || st.as_known().is_none() {
+                continue;
+            }
+            let me = self.me.clone();
+            let name = format!("aide_machine_sessions{{status=\"{}\"}}", crate::expand::phase_of(st));
+            aide_base::metrics::DEFAULT
+                .gauge_fn(&name, move || me.upgrade().map_or(0, |s| s.counts[i].load(Ordering::SeqCst)));
+        }
     }
 
     pub(crate) fn machine(&self) -> Option<Arc<Machine>> {
@@ -1182,7 +1198,7 @@ impl Sessions {
             // One start of a key at a time (工单 #239 S-03): a retry that
             // comes while the first is being made waits, then finds its
             // session (or, when it failed, tries itself).
-            let held = self.hold_send(&format!("start\0{}\0{}", p.id(), req.idempotency_key)).await;
+            let held = self.hold_send(&format!("start\0{}\0{}", p.id(), req.idempotency_key)).await?;
             let id = self.st.idempotent(&p.id(), &req.idempotency_key)?;
             if !id.is_empty() {
                 let (l, r) = self.find(p, &id, false)?;
@@ -1502,7 +1518,10 @@ impl Sessions {
             key: req.idempotency_key.clone(),
             session_id: id.clone(),
         });
-        if let Err(e) = self.sync(WriteOp { idem, ..Default::default() }).await {
+        let commit = std::time::Instant::now();
+        let stored = self.sync(WriteOp { idem, ..Default::default() }).await;
+        M.start_commit.since(commit);
+        if let Err(e) = stored {
             // Never stored: forget it.
             self.mu.lock().unwrap().remove(&id);
             let st = l.mu.lock().unwrap().row.status;
@@ -1778,7 +1797,7 @@ impl Sessions {
         }
         let expanded = self.expand_prompt(p, text)?;
         let _held = if !client_msg_id.is_empty() {
-            let held = self.hold_send(&format!("{}\0{id}\0{client_msg_id}", p.id())).await;
+            let held = self.hold_send(&format!("{}\0{id}\0{client_msg_id}", p.id())).await?;
             // Before any file is saved: a resend leaves nothing behind.
             let dup = self.st.reserve_sent_message(&p.id(), id, client_msg_id, req.client_seq)?;
             if dup {
@@ -1862,9 +1881,9 @@ impl Sessions {
     /// `holdSend`: lets one send of a client_message_id (key) be delivered
     /// at a time: another with the same key waits until the first is done,
     /// and then finds it taken or, if it failed, tries itself. What it
-    /// returns lets the key go when dropped. A call dropped while it waits
-    /// stops waiting (Go's ctx).
-    pub(crate) async fn hold_send(&self, key: &str) -> HeldSend {
+    /// returns lets the key go when dropped. A caller that goes away while
+    /// it waits gets an error it may retry.
+    pub(crate) async fn hold_send(&self, key: &str) -> Result<HeldSend> {
         loop {
             let mut busy = {
                 let mut sending = self.sending.lock().unwrap();
@@ -1873,11 +1892,21 @@ impl Sessions {
                     None => {
                         let (tx, _) = tokio::sync::watch::channel(false);
                         sending.insert(key.to_string(), tx);
-                        return HeldSend { s: self.me.clone(), key: key.to_string() };
+                        return Ok(HeldSend { s: self.me.clone(), key: key.to_string() });
                     }
                 }
             };
-            let _ = busy.wait_for(|done| *done).await;
+            tokio::select! {
+                _ = busy.wait_for(|done| *done) => {}
+                _ = crate::call::caller_gone() => {
+                    return Err(reason(
+                        ErrorCode::Unavailable,
+                        "send_in_progress",
+                        "the same message is still being delivered; try again",
+                        &[],
+                    ));
+                }
+            }
         }
     }
 
@@ -1897,7 +1926,10 @@ impl Sessions {
                 Step::Done(d) => return (d.into(), Ok(())),
                 Step::Fail(e) => return (String::new(), Err(e)),
                 Step::Wait(mut wait) => {
-                    let _ = wait.wait_for(|done| *done).await;
+                    tokio::select! {
+                        _ = wait.wait_for(|done| *done) => {}
+                        _ = crate::call::caller_gone() => return (String::new(), Err(plain("context canceled"))),
+                    }
                 }
                 Step::Answer => {
                     if self.answer_with_text(l, &m.by, m.answer_text().to_string(), &m.client_ids).await {

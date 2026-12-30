@@ -18,7 +18,6 @@
 
 use serde::Deserialize;
 
-use super::Level;
 use super::session::{BgTask, Inner, State, lock};
 use crate::{Event, EventKind, Input};
 
@@ -181,10 +180,7 @@ impl Inner {
             "[Aide] Work you left running in the background ended: {what}. Go on with what was left to do after it; if nothing is, say so."
         );
         if let Err(e) = self.write_user(Input { text, ..Default::default() }).await {
-            (self.log)(
-                Level::Warn,
-                &format!("could not wake the session for its background work err={:?}", e.to_string()),
-            );
+            (self.log)("WARN", "could not wake the session for its background work", &[("err", e.to_string())]);
         }
     }
 }

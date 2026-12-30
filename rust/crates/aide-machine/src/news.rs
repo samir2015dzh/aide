@@ -27,15 +27,14 @@ use aide_proto::aide::session::v1::{
 };
 use buffa::Enumeration as _;
 use buffa::{EnumValue, MessageField};
-use connectrpc::client::ClientConfig;
 
+use crate::Machine;
 use crate::audit::AuditRecord;
 use crate::checks::timestamp;
 use crate::receipts277::{news_recipients, turn_unfinished, unfinished_text};
 use crate::sessionmeta::{GoTime, ReceiptMeta, ReceiptTo};
 use crate::sessions::NoticeSession;
 use crate::sessions::is_receipt;
-use crate::{Machine, go_text};
 
 /// `receiptPR`: a session's pull request, by its id.
 pub(crate) type ReceiptPr =
@@ -95,6 +94,8 @@ pub(crate) enum SendError {
     NoInbox(String),
     /// `errNotConnected`.
     NotConnected,
+    /// The relay could not be reached, or did not answer in time.
+    Unreached(String),
     /// `boundaryError`: the owner's information boundary keeps it out.
     Boundary(String),
     Other(String),
@@ -110,7 +111,7 @@ impl std::fmt::Display for SendError {
                 f,
                 "refused: boundary ({cat}): the owner's information boundary keeps this out of messages to this recipient"
             ),
-            SendError::Other(s) => f.write_str(s),
+            SendError::Unreached(s) | SendError::Other(s) => f.write_str(s),
         }
     }
 }
@@ -189,8 +190,8 @@ impl Machine {
 
     /// `messageService`: the relay's MessageService on conn.
     pub(crate) async fn message_service(conn: &RelayConn) -> std::result::Result<MessageService, SendError> {
-        let h = conn.control().await.map_err(other)?;
-        Ok(MessageServiceClient::new(h, ClientConfig::new("http://relay".parse().unwrap())))
+        let h = conn.control().await.map_err(|e| SendError::Unreached(e.to_string()))?;
+        Ok(MessageServiceClient::new(h, aide_peer::client_config("http://relay".parse().unwrap())))
     }
 
     /// `registerInbox`: tells the post office the machine's inbox key, each
@@ -281,9 +282,24 @@ impl Machine {
 
     /// The contacts as the post office has them now, kept.
     async fn fetch_contacts(&self, ms: &MessageService) -> std::result::Result<(), SendError> {
-        let res = ms.contacts(ContactsRequest::default()).await.map_err(|e| other(go_text(&e)))?.into_owned();
+        let res =
+            ms.contacts(ContactsRequest::default()).await.map_err(|e| crate::rooms::send_error_of(&e))?.into_owned();
         self.m3_6.contacts.lock().unwrap().keep(&res);
         Ok(())
+    }
+
+    /// `agentContacts`: the owner's agents as the post office has them now,
+    /// checked, and the names with a doorbell.
+    pub(crate) async fn agent_contacts(&self) -> crate::Result<(Vec<ContactInfo>, HashMap<String, Vec<String>>)> {
+        let Some(conn) = self.relay_conn() else {
+            return Err(crate::plain("this machine is not connected: messages wait until it is"));
+        };
+        let ms = Self::message_service(&conn).await.map_err(crate::plain)?;
+        self.fetch_contacts(&ms).await.map_err(crate::plain)?;
+        let trust = self.mu.lock().unwrap().trust.clone();
+        let b = self.m3_6.contacts.lock().unwrap();
+        let list = b.list.iter().filter_map(|c| trust.as_ref()?.verify_contact(c).ok());
+        Ok((list.filter(|i| i.kind != "machine").collect(), b.woken.clone()))
     }
 
     fn find_contact(&self, inbox: &str) -> Option<ContactInfo> {
@@ -391,19 +407,18 @@ impl Machine {
             ms.send(SendSealedRequest { message: MessageField::some(sm), ..Default::default() })
                 .await
                 .map(|_| ())
-                .map_err(|e| other(go_text(&e)))
+                .map_err(|e| crate::rooms::send_error_of(&e))
         };
         match tokio::time::timeout(Duration::from_secs(20), run).await {
             Ok(r) => r,
-            Err(_) => Err(other("context deadline exceeded")),
+            Err(_) => Err(SendError::Unreached("context deadline exceeded".into())),
         }
     }
 
     /// The rest of the notice hook (machine.go's `n.sessions.notice`): a
     /// receipt in its automation's run history (工单 #275, M3.5), the
     /// owner's notices (M3.5), the news for its agents (M3.6), and what a
-    /// session that talks for a room said (M3.1). Usage notes (M4.x) join
-    /// here as that batch comes.
+    /// session that talks for a room said (M3.1).
     pub(crate) fn notice(self: &Arc<Self>, ns: &NoticeSession, e: &SessionEvent, oc: Option<OutputCheck>) {
         if is_receipt(e) {
             self.automation_run_ended(ns, e);
@@ -413,6 +428,7 @@ impl Machine {
         crate::sessions::go(async move { n.session_news(&ns2, &e2, oc.as_ref()).await });
         self.room_turn(ns, e); // a session that talks for a room (rooms.rs)
         if let Some(Kind::TurnCompleted(tc)) = &e.kind {
+            self.turn_ended(&ns.id);
             // M4.2, M4.1: the usage read again after it, and the window it
             // starts (工单 #222).
             let mut tot = tc.usage.as_option().map_or(0, |u| u.input_tokens + u.output_tokens);

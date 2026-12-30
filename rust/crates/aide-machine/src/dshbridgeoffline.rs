@@ -39,9 +39,12 @@ const FRESH_INSTALL: Duration = Duration::from_secs(600);
 /// `desktopNames`: DSH Desktop's program's names.
 const DESKTOP_NAMES: &[&str] = &["DSH Desktop", "DeepSeek Harness"];
 
-/// A test's own DesktopStarted.
+// A test's own DesktopStarted.
 #[cfg(test)]
-pub(crate) static DESKTOP_STARTED: std::sync::Mutex<Option<(Option<SystemTime>, bool)>> = std::sync::Mutex::new(None);
+thread_local! {
+    pub(crate) static DESKTOP_STARTED: std::cell::Cell<Option<(Option<SystemTime>, bool)>> =
+        const { std::cell::Cell::new(None) };
+}
 
 /// `DesktopStarted`: when the DSH Desktop running now started (None: it
 /// does not run), and whether that can be told. One that runs aided names
@@ -49,7 +52,7 @@ pub(crate) static DESKTOP_STARTED: std::sync::Mutex<Option<(Option<SystemTime>, 
 /// computer's own DSH Desktop nor another test's.
 pub fn desktop_started() -> (Option<SystemTime>, bool) {
     #[cfg(test)]
-    if let Some(v) = *DESKTOP_STARTED.lock().unwrap() {
+    if let Some(v) = DESKTOP_STARTED.get() {
         return v;
     }
     match std::env::var("AIDE_DSH_DESKTOP_APP") {

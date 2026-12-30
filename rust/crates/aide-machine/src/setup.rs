@@ -49,7 +49,11 @@ fn home() -> Option<String> {
 /// only directory entries and the .git files that tell the branch and the
 /// last commit.
 pub(crate) fn find_repos(roots: &[String]) -> Vec<Repo> {
-    let Some(home) = home() else { return Vec::new() };
+    home().map(|h| find_repos_in(&h, roots)).unwrap_or_default()
+}
+
+/// `FindRepos` with home the home folder.
+pub(crate) fn find_repos_in(home: &str, roots: &[String]) -> Vec<Repo> {
     let mut repos = Vec::new();
     fn walk(home: &str, roots: &[String], dir: &Path, depth: usize, repos: &mut Vec<Repo>) {
         if repos.len() >= REPO_LIMIT {
@@ -78,7 +82,7 @@ pub(crate) fn find_repos(roots: &[String]) -> Vec<Repo> {
             }
         }
     }
-    walk(&home, roots, Path::new(&home), 1, &mut repos);
+    walk(home, roots, Path::new(home), 1, &mut repos);
     let key = |r: &Repo| aide_session::sessionlist::ts_key(&r.last_commit);
     repos.sort_by_key(|a| std::cmp::Reverse(key(a)));
     repos
@@ -119,7 +123,7 @@ pub(crate) fn list_folders(roots: &[String], path: &str, hidden: bool) -> Result
 }
 
 /// `ListFolders` with home the home folder.
-fn list_folders_in(home: &str, roots: &[String], path: &str, hidden: bool) -> Result<ListFoldersResponse> {
+pub(crate) fn list_folders_in(home: &str, roots: &[String], path: &str, hidden: bool) -> Result<ListFoldersResponse> {
     let home = home.to_string();
     let dir = if path.is_empty() && check_roots(roots, &home).is_err() && !roots[0].is_empty() {
         roots[0].clone()

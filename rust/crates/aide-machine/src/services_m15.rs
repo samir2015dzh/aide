@@ -89,12 +89,21 @@ fn principal(ctx: &RequestContext) -> Result<Principal> {
 }
 
 /// The handlers of a service's calls, each calling the Machine's method:
-/// `unary name(Req) -> Resp => method;`, `stream …`, `client …`.
+/// `unary name(Req) -> Resp => method;`, `stream …`, `client …`. A unary
+/// call goes on to its end though its caller goes away (call.rs); `cut …` is
+/// one that stops with its caller (an agent run only to answer it).
 macro_rules! dispatch {
     ($($kind:ident $name:ident($req:ty) -> $resp:ty => $fn:ident;)*) => {
         $( dispatch!(@one $kind $name $fn $req, $resp); )*
     };
     (@one unary $name:ident $fn:ident $req:ty, $resp:ty) => {
+        async fn $name(&self, ctx: RequestContext, req: ServiceRequest<'_, $req>) -> ServiceResult<$resp> {
+            let p = principal(&ctx)?;
+            let (n, req) = (self.0.clone(), req.to_owned_message());
+            Response::ok(crate::call::outlives(async move { n.$fn(p, req).await }).await?)
+        }
+    };
+    (@one cut $name:ident $fn:ident $req:ty, $resp:ty) => {
         async fn $name(&self, ctx: RequestContext, req: ServiceRequest<'_, $req>) -> ServiceResult<$resp> {
             let p = principal(&ctx)?;
             Response::ok(self.0.$fn(p, req.to_owned_message()).await?)
@@ -208,7 +217,7 @@ impl MachineAdminService for AdminSvc {
         unary list_folders(mv1::ListFoldersRequest) -> mv1::ListFoldersResponse => rpc_list_folders;
         unary start_agent_login(mv1::StartAgentLoginRequest) -> mv1::StartAgentLoginResponse => rpc_start_agent_login;
         unary change_agent_account(mv1::ChangeAgentAccountRequest) -> mv1::ChangeAgentAccountResponse => rpc_change_agent_account;
-        unary test_agent(mv1::TestAgentRequest) -> mv1::TestAgentResponse => rpc_test_agent;
+        cut test_agent(mv1::TestAgentRequest) -> mv1::TestAgentResponse => rpc_test_agent;
         unary list_exec_log(mv1::ListExecLogRequest) -> mv1::ListExecLogResponse => rpc_list_exec_log;
         unary list_dsh_sessions(mv1::ListDSHSessionsRequest) -> mv1::ListDSHSessionsResponse => rpc_list_dsh_sessions;
         unary read_dsh_session(mv1::ReadDSHSessionRequest) -> mv1::ReadDSHSessionResponse => rpc_read_dsh_session;
@@ -236,7 +245,7 @@ impl MachineAdminService for AdminSvc {
         unary list_custom_agents(mv1::ListCustomAgentsRequest) -> mv1::ListCustomAgentsResponse => rpc_list_custom_agents;
         unary save_custom_agent(mv1::SaveCustomAgentRequest) -> mv1::SaveCustomAgentResponse => rpc_save_custom_agent;
         unary remove_custom_agent(mv1::RemoveCustomAgentRequest) -> mv1::RemoveCustomAgentResponse => rpc_remove_custom_agent;
-        unary test_custom_agent(mv1::TestCustomAgentRequest) -> mv1::TestCustomAgentResponse => rpc_test_custom_agent;
+        cut test_custom_agent(mv1::TestCustomAgentRequest) -> mv1::TestCustomAgentResponse => rpc_test_custom_agent;
         unary list_acp_registry(mv1::ListACPRegistryRequest) -> mv1::ListACPRegistryResponse => rpc_list_acp_registry;
         unary install_acp_registry_agent(mv1::InstallACPRegistryAgentRequest) -> mv1::InstallACPRegistryAgentResponse => rpc_install_acp_registry_agent;
         unary update_agent(mv1::UpdateAgentRequest) -> mv1::UpdateAgentResponse => rpc_update_agent;
@@ -256,7 +265,7 @@ impl MachineAdminService for AdminSvc {
         unary list_cli_sessions(mv1::ListCLISessionsRequest) -> mv1::ListCLISessionsResponse => rpc_list_cli_sessions;
         unary import_cli_session(mv1::ImportCLISessionRequest) -> mv1::ImportCLISessionResponse => rpc_import_cli_session;
         unary list_machine_resources(mv1::ListMachineResourcesRequest) -> mv1::ListMachineResourcesResponse => rpc_list_machine_resources;
-        unary run_mini_assistant(mv1::RunMiniAssistantRequest) -> mv1::RunMiniAssistantResponse => rpc_run_mini_assistant;
+        cut run_mini_assistant(mv1::RunMiniAssistantRequest) -> mv1::RunMiniAssistantResponse => rpc_run_mini_assistant;
         client receive_continue(mv1::ContinueChunk) -> mv1::ReceiveContinueResponse => rpc_receive_continue;
     }
 }

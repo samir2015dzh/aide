@@ -1,7 +1,6 @@
 //! M2.6's machine side, its tests: pausedagents_test.go,
 //! hiddenagents_test.go, agentcategory_test.go and agentclient_test.go's
-//! say (what needs the fake ACP agent to run waits for its port). A child
-//! of M1.6's tests, whose harness it uses.
+//! say. A child of M1.6's tests, whose harness it uses.
 
 use aide_identity::pb::__buffa::oneof::admin_command::Command;
 use aide_identity::pb::{AdminCommand, SetAgentCategory, SetAgentClientName, SetAgentHidden, SetAgentPaused};
@@ -226,11 +225,10 @@ async fn agent_category() {
     assert!(set("nobody", "local").await.is_err(), "an agent the machine doesn't know was filed");
 }
 
-/// TestAgentClientName's say (工单 #187): the owner has Aide give
+/// What the owner says of Antigravity's client name (工单 #187): the owner has Aide give
 /// Antigravity another name for itself: its status says it, a restart
 /// keeps it, clearing it goes back to Aide's own; a name it does not take,
-/// or an agent that takes none, is refused. (That the agent is told the
-/// name, and checked again, needs the fake ACP agent: with its port.)
+/// or an agent that takes none, is refused.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn agent_client_name() {
     let agy = aide_provider::acp::Provider::new(
@@ -300,4 +298,47 @@ async fn project_auto_allow_and_permission() {
     assert_eq!(perm("demo", "").await.unwrap(), "project demo: DSH sessions start with DSH's own permission preset");
     assert!(perm("demo", "no-such-preset").await.is_err(), "a preset DSH does not offer was taken");
     assert_eq!(perm("nowhere", "").await.unwrap_err().code, ErrorCode::NotFound);
+}
+
+/// TestAgentClientName (工单 #187): Antigravity is told the name the owner
+/// gave Aide, checked again with it at once; cleared, Aide's own again.
+#[tokio::test]
+async fn agent_client_name_is_told() {
+    let state = tempfile::tempdir().unwrap();
+    let names = state.path().join("client-names");
+    let agent = aide_provider::acp::Agent {
+        name: "antigravity".into(),
+        command: "fakeacp".into(),
+        args: vec!["acp".into()],
+        env: vec![
+            format!("FAKE_ACP_STATE={}", state.path().display()),
+            format!("GEMINI_HOME={}/gemini", state.path().display()),
+            format!("FAKE_ACP_CLIENT_LOG={}", names.display()),
+        ],
+        ..Default::default()
+    };
+    let mut agy = aide_provider::acp::Provider::new(agent, "");
+    agy.binary = crate::customagents::tests::fake_acp();
+    let h = harness_with(Limits::default_limits(), vec![("antigravity", Arc::new(agy))]);
+    let n = &h.n;
+    let set = |name: &str| {
+        let c = SetAgentClientName { agent: "antigravity".into(), client_name: name.into(), ..Default::default() };
+        exec(n, Command::SetAgentClientName(Box::new(c)))
+    };
+    // The last name it was told.
+    let said = || {
+        let log = std::fs::read_to_string(&names).unwrap_or_default();
+        log.split_whitespace().last().unwrap_or_default().to_string()
+    };
+    let client_name = async || {
+        crate::wait_checked(n.check_agents(false, Duration::ZERO)).await;
+        status_of(n, "antigravity").client_name
+    };
+    assert_eq!((client_name().await, said()), (String::new(), "aide".to_string()), "before any say");
+    set("t3-code").await.unwrap();
+    wait_for("a check with the new name", || said() == "t3-code").await;
+    assert_eq!((&*client_name().await, &*said()), ("t3-code", "t3-code"));
+    set("").await.unwrap();
+    wait_for("a check with Aide's own name", || said() == "aide").await;
+    assert_eq!((&*client_name().await, &*said()), ("", "aide"), "once cleared");
 }

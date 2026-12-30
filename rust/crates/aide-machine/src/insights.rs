@@ -842,4 +842,63 @@ mod tests {
             assert!(in_.markdown.contains(want), "markdown lacks {want:?}:\n{}", in_.markdown);
         }
     }
+
+    /// TestReviewRollback: a rollback discards the latest turns of its
+    /// numbers, which come again; each question's wait stays with the turn
+    /// it was asked in.
+    #[test]
+    fn review_rollback() {
+        use aide_proto::aide::session::v1::RolledBack;
+        let t0 = SystemTime::UNIX_EPOCH + Duration::from_secs(1_795_251_600);
+        let at = |ms: u64| t0 + Duration::from_millis(ms);
+        let mut evs: Vec<SessionEvent> = Vec::new();
+        let mut add = |ms: u64, k: Kind| {
+            let (seq, ts) = (evs.len() as u64 + 1, MessageField::some(timestamp(at(ms))));
+            evs.push(SessionEvent { seq, ts, kind: Some(k), ..Default::default() });
+        };
+        let turn = |add: &mut dyn FnMut(u64, Kind), ms: u64, n: u32, q: &str, wait: u64| {
+            add(ms, Kind::TurnStarted(Box::new(TurnStarted { turn: n, ..Default::default() })));
+            if !q.is_empty() {
+                let question = Question {
+                    question_id: q.into(),
+                    turn: n,
+                    asked_at: MessageField::some(timestamp(at(ms + 100))),
+                    items: vec![QuestionItem { id: "i".into(), text: q.into(), ..Default::default() }],
+                    ..Default::default()
+                };
+                let asked = QuestionAsked { question: MessageField::some(question), ..Default::default() };
+                add(ms + 100, Kind::QuestionAsked(Box::new(asked)));
+                let resolved = QuestionResolved {
+                    question_id: q.into(),
+                    resolution: EnumValue::from(QuestionResolution::QUESTION_RESOLUTION_ANSWERED),
+                    ..Default::default()
+                };
+                add(ms + 100 + wait, Kind::QuestionResolved(Box::new(resolved)));
+            }
+            add(ms + 500 + wait, Kind::TurnCompleted(Box::new(TurnCompleted { turn: n, ..Default::default() })));
+        };
+        turn(&mut add, 0, 1, "", 0);
+        turn(&mut add, 1000, 2, "q1", 1000);
+        turn(&mut add, 3000, 3, "", 0);
+        add(4000, Kind::RolledBack(Box::new(RolledBack { turn: 1, last_turn: 3, ..Default::default() })));
+        turn(&mut add, 5000, 2, "q2", 2000);
+
+        let in_ = super::review_session("s_1", "", None, &evs, t0 + Duration::from_secs(3600));
+        assert!(
+            in_.turns.len() == 4 && in_.rollbacks == 1 && in_.discarded_turns == 2 && in_.question_wait_ms == 3000,
+            "totals: {in_:?}"
+        );
+        assert_eq!(in_.turns.iter().map(|t| t.rolled_back).collect::<Vec<_>>(), [false, true, true, false]);
+        assert_eq!((in_.turns[1].question_wait_ms, in_.turns[3].question_wait_ms), (1000, 2000), "waits by turn");
+        assert!(
+            in_.findings.iter().any(|f| f.code == "rolled_back")
+                && in_.suggested_prompt.contains("rolled back, not to take again"),
+            "findings {:?}, prompt:\n{}",
+            in_.findings,
+            in_.suggested_prompt
+        );
+        for want in ["| Rollbacks | 1 (2 turn(s) discarded) |", "| ok, rolled back |"] {
+            assert!(in_.markdown.contains(want), "markdown lacks {want:?}:\n{}", in_.markdown);
+        }
+    }
 }

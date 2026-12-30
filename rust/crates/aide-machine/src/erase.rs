@@ -150,16 +150,26 @@ pub fn remove_except(dir: &Path, keep: &[PathBuf]) -> std::io::Result<()> {
 
 // ---- herlegacy.go: Her's data, kept from before Aide dropped her ----
 
-const K_HER: &str = "her";
-const HER_MARK: &str = ".her-home";
+pub(crate) const K_HER: &str = "her";
+pub(crate) const HER_MARK: &str = ".her-home";
 
 fn user_home() -> String {
     if cfg!(windows) { std::env::var("USERPROFILE") } else { std::env::var("HOME") }.unwrap_or_default()
 }
 
+#[cfg(test)]
+thread_local! {
+    /// A test's $HER_HOME, on its thread alone.
+    pub(crate) static HER_HOME_FOR_TEST: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
 /// `herHome`: $HER_HOME as the login shell has it (relative to the home),
 /// else ~/.her.
 pub(crate) fn her_home() -> String {
+    #[cfg(test)]
+    if let Some(home) = HER_HOME_FOR_TEST.with_borrow(|h| h.clone()) {
+        return home;
+    }
     let home = user_home();
     for kv in aide_proc::shellenv::environ() {
         if let Some(v) = kv.strip_prefix("HER_HOME=") {
@@ -224,7 +234,7 @@ pub(crate) fn erase_her_home(n: &Machine) -> Result<()> {
             "her home {home} was not made by her and may hold other files: not erased; delete her files there yourself"
         )));
     }
-    #[cfg(target_os = "macos")]
+    #[cfg(all(target_os = "macos", not(test)))]
     if !aide_proc::shellenv::environ().iter().any(|kv| kv.starts_with("HER_CREDENTIAL_STORE=")) {
         for _ in 0..10000 {
             let st = std::process::Command::new("/usr/bin/security")

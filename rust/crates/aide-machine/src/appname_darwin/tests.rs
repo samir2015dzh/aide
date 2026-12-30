@@ -92,6 +92,7 @@ fn app_name_as_the_person_sees_it() {
     assert_eq!(app_name_for("/usr/local/bin/aided", &zh), "", "not an app");
 }
 
+/// TestLprojs.
 #[test]
 fn lprojs_best_first() {
     let got = lprojs(&["zh-Hans-CN".into(), "en".into()]);

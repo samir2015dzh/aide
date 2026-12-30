@@ -32,7 +32,7 @@ use crate::rooms::time_of;
 use crate::sessionmeta::GoTime;
 
 const K_QUOTA_WARMUP: &str = "agent_quota_warmup";
-const QUOTA_WARM_PROMPT: &str = "hi";
+pub(crate) const QUOTA_WARM_PROMPT: &str = "hi";
 const QUOTA_WARM_TIMEOUT: Duration = Duration::from_secs(90);
 const QUOTA_WARM_LATE: Duration = Duration::from_secs(10 * 60);
 const QUOTA_WARM_RETRY: Duration = Duration::from_secs(10 * 60);
@@ -163,7 +163,7 @@ pub(crate) type RunFn =
 #[derive(Default)]
 pub(crate) struct Qw {
     states: BTreeMap<String, QwState>,
-    running: HashSet<String>,
+    pub(crate) running: HashSet<String>,
     view: HashMap<String, QwView>,
     reread: HashMap<String, QwRereads>,
     last_turn: HashMap<String, SystemTime>,
@@ -871,7 +871,7 @@ impl Machine {
 
     /// `quotaWarmTurn`: the warm-up turn: the agent's own sign-in here, in
     /// a folder of its own that goes after, no tools, nothing kept.
-    async fn quota_warm_turn(&self, agent: &str, model: &str, effort: &str) -> QwResult {
+    pub(crate) async fn quota_warm_turn(&self, agent: &str, model: &str, effort: &str) -> QwResult {
         let start = std::time::Instant::now();
         let mut res = QwResult { model: model.into(), ..Default::default() };
         let done = |mut res: QwResult, err: Option<String>| {

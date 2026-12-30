@@ -10,12 +10,13 @@
 use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use aide_proto::aide::session::v1::{DiffStat, FailureKind};
 use connectrpc::ErrorCode;
 use tokio_util::sync::CancellationToken;
 
+use crate::metrics::M;
 use crate::sessions::{Live, Sessions};
 use crate::{Error, Result, cerr, plain};
 
@@ -131,10 +132,17 @@ impl From<GitErr> for Error {
 
 /// `gitSem`: bounds concurrent git processes: beyond the core count they
 /// only thrash the CPU and slow the daemon's own calls.
-static GIT_SEM: LazyLock<tokio::sync::Semaphore> = LazyLock::new(|| {
-    let n = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2);
-    tokio::sync::Semaphore::new(n.max(2))
-});
+static GIT_SEM: LazyLock<tokio::sync::Semaphore> = LazyLock::new(|| tokio::sync::Semaphore::new(git_slots()));
+
+fn git_slots() -> usize {
+    std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).max(2)
+}
+
+/// Every git process slot, taken until dropped (a test's own).
+#[cfg(test)]
+pub(crate) async fn all_git_slots() -> tokio::sync::SemaphorePermit<'static> {
+    GIT_SEM.acquire_many(git_slots() as u32).await.unwrap()
+}
 
 /// `gitBin`: git in its exec path, saving the wrapper some systems put on
 /// PATH; "git" when there is none.
@@ -177,12 +185,18 @@ fn os_environ() -> Vec<String> {
     std::env::vars_os().map(|(k, v)| format!("{}={}", k.to_string_lossy(), v.to_string_lossy())).collect()
 }
 
+/// More environment for a test's git (Go's tests set the process's).
+#[cfg(test)]
+pub(crate) static GIT_ENV_FOR_TEST: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
 /// `gitEnviron`: env, the context's, and git asking nobody anything nor
 /// taking optional locks (a status beside a running commit).
 fn git_environ(ctx: &Ctx, mut env: Vec<String>) -> Vec<String> {
     env.extend(ctx.env.iter().cloned());
     env.push("GIT_TERMINAL_PROMPT=0".into());
     env.push("GIT_OPTIONAL_LOCKS=0".into());
+    #[cfg(test)]
+    env.extend(GIT_ENV_FOR_TEST.lock().unwrap().iter().cloned());
     env
 }
 
@@ -199,18 +213,22 @@ async fn run_git(
     args: &[&str],
 ) -> (String, String, Option<(String, Option<i64>)>) {
     let env = git_environ(ctx, env);
+    let wait = Instant::now();
     // A wait its caller gave up on ends (工单 #239 R-L02).
     let permit = tokio::select! {
         p = GIT_SEM.acquire() => p.expect("the git semaphore is never closed"),
         why = ctx.done() => return (String::new(), String::new(), Some((why.to_string(), None))),
     };
+    M.git_wait.since(wait);
     let bin = git_bin();
     let full = full_args(args);
+    let start = Instant::now();
     let out = tokio::select! {
         o = aide_provider::run_command(&bin, &full, dir, Some(&env)) => o,
         why = ctx.done() => return (String::new(), String::new(), Some((why.to_string(), None))),
     };
     drop(permit);
+    crate::metrics::GIT.of(crate::metrics::git_command(args)).since(start);
     let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
     let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
     let err = out.result.err().map(|e| (e.to_string(), e.exit_code()));

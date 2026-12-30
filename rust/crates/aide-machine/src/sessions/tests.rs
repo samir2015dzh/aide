@@ -1,6 +1,6 @@
 //! sessions_test.go's tests that need no running turn (start, the queue,
 //! principals, what the store keeps of the messages waiting), with the fake
-//! provider. Those that run a turn come with M1.6's prepare.
+//! provider. Those that run a turn are in tests_m16.rs.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -321,14 +321,14 @@ async fn a_restart_requeues_a_turn_that_never_started() {
 async fn hold_send_lets_one_send_of_a_key_through_at_a_time() {
     let (_d, n) = harness();
     let s = n.sessions.clone();
-    let first = s.hold_send("k").await;
+    let first = s.hold_send("k").await.unwrap();
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
     let s2 = s.clone();
     let waiter = tokio::spawn(async move {
-        let _held = s2.hold_send("k").await;
+        let _held = s2.hold_send("k").await.unwrap();
         tx.send(()).unwrap();
     });
-    let other = s.hold_send("other").await; // another key does not wait
+    let other = s.hold_send("other").await.unwrap(); // another key does not wait
     drop(other);
     assert!(tokio::time::timeout(Duration::from_millis(100), rx.recv()).await.is_err(), "it waits");
     drop(first);
@@ -425,6 +425,9 @@ fn messages_are_kept_as_go_keeps_them() {
     assert_eq!(serde_json::from_slice::<StartNotes>(br#"{"fork_ref":"r1","notice":"told \u003cx\u003e"}"#).unwrap(), n);
 }
 
+/// TestUnavailableWindowsClaudeApp among them: the Claude app without the
+/// Claude Code it fetches says what to do on Windows, and that only the app
+/// is there on macOS.
 #[test]
 fn small_helpers() {
     let u = new_ulid();
@@ -438,7 +441,12 @@ fn small_helpers() {
     ));
     assert!(continuity_notice("x", true).contains("still in this directory"));
     let i = Info { problem: Problem::AppWithoutCli, detail: CLAUDE_WINDOWS_APP.into(), ..Default::default() };
-    assert!(unavailable("claude", &i).starts_with("claude is not on this machine yet"));
+    let why = unavailable("claude", &i);
+    assert!(why.starts_with("claude is not on this machine yet"), "{why}");
+    assert!(why.contains("open the Claude app's Code page once"), "{why}");
+    let i = Info { problem: Problem::AppWithoutCli, detail: "Claude.app".into(), ..Default::default() };
+    let why = unavailable("claude", &i);
+    assert!(why.contains("(only Claude.app is)"), "macOS: {why}");
     assert_eq!(unavailable("codex", &Info::default()), "codex is not installed on this machine");
     assert!(turn_busy(QUEUED.into()) && turn_busy(WAITING_INPUT.into()) && !turn_busy(IDLE.into()));
     assert!(is_terminal(ARCHIVED.into()) && !is_terminal(CRASHED.into()));
