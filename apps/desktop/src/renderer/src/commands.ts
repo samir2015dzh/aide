@@ -7,7 +7,8 @@ import { i18n } from "../../shared/i18n";
 import { local } from "./api";
 import { layoutOf, setCard, setSidebar } from "./layout";
 import { copySessionId, focusAnswer, interrupt } from "./session/actions";
-import { archive, grantLabel, listSections } from "./Sidebar";
+import { archive, listSections } from "./Sidebar";
+import { grantLabel } from "./names";
 import { useStore, useStored, type Store } from "./store";
 
 // The app menu's and the menu bar's commands (main/menu.ts, main/tray.ts,

@@ -13,7 +13,6 @@ import { agentOf, detect, fixes, formOf, formProblem, installs, lines, looksSecr
 import { Icon } from "./icons";
 import { needsUpdate } from "./skew";
 import { errorText, useNow, useStore } from "./store";
-import "./connectGuide.css";
 
 // The Connect guide (the first run's Connect step, and Settings › Connect):
 // a separate line for each coding agent the owner connects (DeepSeek

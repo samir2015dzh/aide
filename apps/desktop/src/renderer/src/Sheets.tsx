@@ -6,8 +6,8 @@ import { AutomationSheet } from "./sheets/Automation";
 import { AutomationRunsSheet } from "./sheets/AutomationRuns";
 import { ConfirmSheet } from "./sheets/Confirm";
 import { PersonaSheet } from "./sheets/Contacts";
-import { DeleteRoomSheet, NewRoomSheet } from "./bots/Rooms";
-import { ToastView } from "./MainWindow";
+import { DeleteRoomSheet, NewRoomSheet } from "./sheets/Rooms";
+import { ToastView } from "./ToastCard";
 import { EraseSheet } from "./sheets/Erase";
 import { ForkSheet } from "./sheets/Fork";
 import { NewGrantSheet } from "./sheets/NewGrant";
@@ -20,7 +20,6 @@ import { HooksSheet } from "./sheets/Hooks";
 import { ChatCommandsSheet, ForwardSheet, HandoffSheet, ScheduleSheet } from "./session/SessionExtras";
 import { useFocusTrap, useLeaving } from "./components";
 import { useStore, type Sheet } from "./store";
-import "./sheets/sheets.css";
 
 // Sheets over the window: connect an agent, start a session, add machine/project/device, scope, an agent's wake, confirm, erase everything, turning Her off. One at a time, in st.sheet (the app
 // menu's commands open them through commands.ts).

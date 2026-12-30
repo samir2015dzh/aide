@@ -25,7 +25,8 @@ import { followOutbox, loadNotes, markNotesSent, notesToSend, pendingNotesForMes
 import { Icon } from "../icons";
 import { HEAVY_ROWS, releaseAfterLeaving } from "../memory";
 import { keys } from "../platform";
-import { archive, grantLabel, machineName, unarchive } from "../Sidebar";
+import { archive, unarchive } from "../Sidebar";
+import { grantLabel, machineName } from "../names";
 import { ContinueBanner, ContinuedFrom } from "../ContinueOn";
 import { WritesTo } from "../MachineTag";
 import { ReadOnlyFoot, StopButton } from "../SessionHead";

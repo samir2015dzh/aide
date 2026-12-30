@@ -4,8 +4,7 @@ import { useTranslation } from "react-i18next";
 import { SessionLink, SessionStatus, type Session } from "@aide/proto/session";
 import {
   backgroundChip, backgroundWaiting, unfinishedChip, unfinishedLine, unfinishedShown, bucketTitle, clockText, elapsedSeconds, codingAgentShort, codingAgentTitle, createdDate, dateOf, displayTitle, interruptions, isActive, isArchivable, isFailed, listTime,
-  durationText, pendingUpdates, sessionSections, statusTitle, t as coreT, updatedDate, type SessionBucket, type SessionSection, type SessionView,
-} from "@aide/core";
+  durationText, pendingUpdates, sessionSections, t as coreT, updatedDate, type SessionBucket, type SessionSection, type SessionView } from "@aide/core";
 import { AgentLogo, DeviceFace } from "@aide/ui";
 import { i18n } from "../../shared/i18n";
 import { UpdateReminder } from "./update";
@@ -22,26 +21,7 @@ import { keys } from "./platform";
 import { errorText, useNow, useStore, useStored, type Store } from "./store";
 import { ConnectLink, menuKeys, StateText, useStateView } from "./components";
 import { SidebarRoster } from "./bots/Bots";
-
-export function grantLabel(st: Store, s: Session): string {
-  if (s.createdBy === "owner") return i18n.t("common:sidebar.you");
-  return st.clients.find((c) => c.clientId === s.createdBy)?.label ?? i18n.t("common:sidebar.disconnectedGrant");
-}
-
-/** Who sent work, in a row: the owner as "You", the others as their grants name them. */
-export function senderName(st: Store, clientId: string): string {
-  if (clientId === "owner") return i18n.t("common:sidebar.you");
-  return st.clients.find((c) => c.clientId === clientId)?.label ?? i18n.t("common:sidebar.disconnectedGrant");
-}
-
-/** A session's second line in lists: who sent the work to which coding agent, and the project. */
-export function senderLine(st: Store, s: Session): string {
-  return `${senderName(st, s.createdBy)} → ${codingAgentShort(s.agent)} · ${s.projectId}`;
-}
-
-export function machineName(st: Store, id: string): string {
-  return st.machines.find((m) => m.machineId === id)?.machineName ?? id;
-}
+import { machineName, senderName } from "./names";
 
 export function archive(st: Store, s: Session) {
   let kept = false; // the machine kept its worktree: it has changes no turn's snapshot has

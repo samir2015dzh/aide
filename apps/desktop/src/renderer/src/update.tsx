@@ -3,8 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Mark } from "@aide/ui";
 import { downloadPercent, newer, releaseNotesURL, type ReleaseNote, type Update, type UpdateInfo } from "../../shared/update";
 import { Icon } from "./icons";
-import { useNow } from "./store";
-import "./update.css";
+import { useNow } from "./clock";
 
 export function useUpdate(): UpdateInfo | undefined {
   const [info, setInfo] = useState<UpdateInfo>();

@@ -1,6 +1,5 @@
 import { useTranslation } from "react-i18next";
 import { Assistants, useConnect } from "../connect";
-import "../firstrun/firstrun.css";
 import { useStore } from "../store";
 
 /**

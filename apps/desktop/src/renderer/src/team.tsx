@@ -4,9 +4,8 @@ import type { Session } from "@aide/proto/session";
 import { displayTitle, listTime, pendingQuestion, quickChoice, updatedDate } from "@aide/core";
 import { local } from "./api";
 import { Icon } from "./icons";
-import { senderLine } from "./Sidebar";
+import { senderLine } from "./names";
 import { useNow, useStore } from "./store";
-import "./team.css";
 
 // The team (docs/her-team.md §4.2, §14.4): its state, a question answered in place where one click can, and what just
 // finished, for the overview. The old team panel and name-tag words were no longer shown anywhere, and went with

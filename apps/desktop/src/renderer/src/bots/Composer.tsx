@@ -6,7 +6,6 @@ import {
 import { PopMenu } from "../components";
 import { Icon } from "../icons";
 import { dropDraftFiles, readDraft, readDraftFiles, settleSent, writeDraft, writeDraftFiles } from "../session/drafts";
-import "./composer.css";
 
 // The box to write in (工单 #92, after Claude's input box; one for a session's page, a bot's page, a personal agent's
 // conversation and a room): a rounded box with the line to write in, + at its foot on the left for what goes with the

@@ -5,14 +5,13 @@ import type { Client, Machine } from "@aide/proto/local";
 import { AgentLoginState, type AgentStatus } from "@aide/proto/machine";
 import { agentName, AgentLogo } from "@aide/ui";
 import { agentEntry, agoText, clientCategory, codingAgentTitle, dateOf, grantsByCategory, machineConnections, rowPresence, type BotState, type ConnRow } from "@aide/core";
-import { Install } from "./dsh/DSHSessions";
+import { Install } from "./dsh/Install";
 import { local } from "./api";
 import { CopyButton, GrantAvatar } from "./components";
 import { Icon } from "./icons";
 import { presenceDot } from "./presence";
 import { accountKey, goneModel, reloginShown, reloginWaiting, signsInFromAide } from "./relogin";
 import { errorText, useNow, useStore } from "./store";
-import "./connections.css";
 
 // This machine's connections (工单 #49): what its coding agents are
 // connected to, in plain words, row by row, from @aide/core's one account

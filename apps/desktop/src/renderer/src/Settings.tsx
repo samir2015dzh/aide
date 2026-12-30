@@ -4,9 +4,10 @@ import { dateOf } from "@aide/core";
 import { type Tab } from "./ConnectGuide";
 import { lines } from "./connectGuideLogic";
 import { Icon } from "./icons";
-import { ToastView } from "./MainWindow";
+import { ToastView } from "./ToastCard";
 import { SheetHost } from "./Sheets";
 import { useNow, useStore } from "./store";
+import { World } from "./World";
 import { Account } from "./settings/Account";
 import { Automations } from "./settings/Automations";
 import { AskSheet, type Ask } from "./settings/common";
@@ -15,8 +16,6 @@ import { General } from "./settings/General";
 import { Grants } from "./settings/Grants";
 import { Machines } from "./settings/Machines";
 import { OpsLog } from "./settings/OpsLog";
-import "./settings/settings.css";
-import "./workspaces.css";
 
 const pages = [
   { id: "general", icon: "gear" },
@@ -47,6 +46,10 @@ const connectLine = (item: string): Tab | undefined => ([...lines, "assistants"]
  * machine's agent, back to the machine).
  */
 export function SettingsWindow() {
+  return <World><Settings /></World>;
+}
+
+function Settings() {
   const { t } = useTranslation("settings");
   const st = useStore();
   const now = useNow(60_000);

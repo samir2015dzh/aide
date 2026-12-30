@@ -56,6 +56,6 @@ export default defineConfig({
     // One React: @aide/ui's own node_modules may link another copy (the
     // aide-cloud workspace installs the package too).
     resolve: { dedupe: ["react", "react-dom"] },
-    build: { outDir: path.join(out, "renderer") },
+    build: { outDir: path.join(out, "renderer"), rollupOptions: { input: ["index", "window"].map((n) => path.join(import.meta.dirname, `src/renderer/${n}.html`)) } },
   },
 });

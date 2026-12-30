@@ -167,6 +167,12 @@ test("About and Help lead to updates and readable history", async () => {
   await expect(history.getByRole("heading", { name: "版本 0.1.0-rc7" })).toBeVisible();
   await expect(history.getByText("通过签名磁盘映像安装 Aide，可直接拖入「应用程序」。")).toBeVisible();
   await snap(history, "updates-history");
+  // A small window loads its own page, not the whole app.
+  const code = (p: Page) => p.evaluate(async () => {
+    const urls = [...document.querySelectorAll<HTMLElement>("script[src], link[rel=modulepreload]")].map((e) => e.getAttribute("src") ?? e.getAttribute("href")!);
+    return (await Promise.all(urls.map(async (u) => (await (await fetch(u)).text()).length))).reduce((a, b) => a + b, 0);
+  });
+  expect(await code(history)).toBeLessThan((await code(main)) / 2);
   await history.close();
   // The menu bar panel offers no check of its own while Aide is up to date.
   const panel = await openTray(app);

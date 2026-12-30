@@ -17,7 +17,6 @@ import { EventView, type SessionEvent } from "@aide/proto/session";
 import { local } from "../api";
 import { errorText, useNow, useStore } from "../store";
 import { withEarlier, withLater } from "../eventPages";
-import "../dsh/dsh.css";
 
 // The Claude Code sessions the Claude desktop app lists on the owner's machines, which Aide did not start
 // (docs/claude-sessions.md), listed on Claude Code's bot page (工单 #76, bots/OwnSessions.tsx) by title and

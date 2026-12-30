@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
-import type { Persona } from "@aide/proto/identity";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { MessageRoute, SessionStatus, type Session } from "@aide/proto/session";
@@ -7,32 +6,32 @@ import type { Machine } from "@aide/proto/local";
 import { RoomDeliveryState, RoomMode, type Room, type RoomMessage } from "@aide/proto/machine";
 import { oneShadowEach, RoomTimeline, SidebarRooms } from "./Rooms";
 import {
-  allBots, botConversations, changedParams, codingAgentTitle, currentConversation, displayTitle, hasPermissionPresets, isActive, listTime, modeChoice, modeLabel, modelEfforts, paramsChanged, paramsOf, projectTitle, queuedRoute, roster, sendMode, stateDetail, stuckWhy, updatedDate, whileReconnecting, withContext,
-  type Bot, type ConvParams, type Roster, withCatalogModels,
-} from "@aide/core";
-import { botLook, botMood, botSeed, botSessions, personaLook, reactMs, type BotMood } from "@aide/core/avatar";
+  allBots, botConversations, changedParams, codingAgentTitle, currentConversation, displayTitle, hasPermissionPresets, isActive, listTime, modeChoice, modeLabel, modelEfforts, paramsChanged, paramsOf, projectTitle, queuedRoute, sendMode, stateDetail, stuckWhy, updatedDate, withContext,
+  type Bot, type ConvParams, withCatalogModels } from "@aide/core";
+import { botLook, botSessions } from "@aide/core/avatar";
 import { AgySearchBox } from "../agy/AgySessions";
 import { projectsFor } from "../AgentList";
 import { local } from "../api";
 import { ClaudeLogin, claudeLoginWaiting, botDot } from "../Connections";
-import { Install } from "../dsh/DSHSessions";
-import { Face, grantApp, StateText, StatusDot, useLeaving } from "../components";
+import { Install } from "../dsh/Install";
+import { StateText, StatusDot, useLeaving } from "../components";
 import { Icon } from "../icons";
 import { AgentLogo } from "@aide/ui";
 import { effortMark, modelFace, modelOptions } from "../modelOptions";
 import { Picker, Segmented, type PickerOption } from "../Picker";
 import { SendWayChooser, useSendWay } from "../session/SendWay";
 import { LookSheet } from "../settings/LookSheet";
-import { blankPersona, lookFields, personasChanged } from "../sheets/Contacts";
+import { blankPersona, lookFields } from "../sheets/Contacts";
 import { errorText, useNow, useStore, type Sheet } from "../store";
 import { UserError } from "../errorWords";
 import { confirmDelete } from "../Sidebar";
 import { Composer, attachmentsOf, useAttachments, useComposerDraft, type ComposerState } from "./Composer";
+import { BotFace } from "./BotFace";
 import { ComposerTelemetry } from "./ComposerTelemetry";
+import { useRoster } from "./roster";
 import { OwnSession, OwnSessions } from "./OwnSessions";
 import { BotSettings } from "./AgentSettings";
 import { TaskItem, useTaskRows } from "../TaskItem";
-import "./bots.css";
 import { freshModels } from "../agents";
 
 // The roster (工单 #57, #63, BOTARK-REF 产品结构纲要): a bot is the unit the app is shown in, and the sidebar is bots
@@ -41,54 +40,6 @@ import { freshModels } from "../agents";
 // machine is said only through its bots' states, and is managed on the devices page (Settings › Machines). A click
 // opens the bot's page: its conversations in the middle with the box to write to it, its task board beside, and a
 // button to its settings, a page of their own (工单 #97).
-
-// The owner's contacts (docs/personas.md), read once for every bot page and the roster, again when one changes.
-let personaCache: Persona[] = [];
-let personaGen = 0;
-const personaSubs = new Set<() => void>();
-function loadPersonas() {
-  const g = personaGen;
-  local.listPersonas({}).then((r) => {
-    if (g !== personaGen) return;
-    personaCache = r.personas;
-    personaSubs.forEach((f) => f());
-  }, () => {});
-}
-
-/** Forgets cached personas (signing out, switching accounts). */
-export function clearPersonaCache() {
-  personaGen++;
-  personaCache = [];
-  personaSubs.forEach((f) => f());
-}
-
-export function usePersonas(): Persona[] {
-  const [, tick] = useState(0);
-  useEffect(() => {
-    const f = () => tick((x) => x + 1);
-    personaSubs.add(f);
-    if (personaSubs.size === 1) loadPersonas();
-    window.addEventListener(personasChanged, loadPersonas);
-    return () => (personaSubs.delete(f), window.removeEventListener(personasChanged, loadPersonas));
-  }, []);
-  return personaCache;
-}
-
-/** The roster as last worked out, and from what: every part of the window that shows it asks for the same one. */
-let known: { of: unknown[]; roster: Roster } | undefined;
-
-export function useRoster(): Roster {
-  const st = useStore();
-  const now = useNow(30_000);
-  const personas = usePersonas();
-  const of = [st.machines, st.clients, st.sessions, now, personas, st.reconnecting];
-  if (!known || of.some((x, i) => x !== known!.of[i])) {
-    const r = roster(st.machines, st.clients, st.sessions, now, personas);
-    // While the link to aided is being restored, every bot says so (工单 #87), not what it was last known as.
-    known = { of, roster: st.reconnecting ? whileReconnecting(r) : r };
-  }
-  return known.roster;
-}
 
 // Pinned bots (BotArk's tiles at the top of the sidebar): this computer's choice, kept with the window's own.
 const pinKey = "pinned-bots";
@@ -120,65 +71,6 @@ export function usePins(): [string[], (key: string, on: boolean) => void] {
     pinSubs.forEach((f) => f());
   };
   return [pins, pin];
-}
-
-/**
- * A bot's face (工单 #83): its Grok Bot character (BotArk's GrokBotMark), the same on every page — in the look the owner
- * gave it (its contact's, else its grant's), else its seed's; its app's logo on its corner where there is room. Only
- * its real state moves it (botMood: idle, at work by what it does, waiting on the owner, asleep when paused, a moment
- * of done or failed); away or unknown, it rests, faded. The dot on its corner (dot) is its state's colour. still: it
- * rests (where many show at once). edit: a click opens what changes its look (its contact, its grant's look, or a new
- * contact), and it follows the pointer: its own page.
- */
-export function BotFace({ b, size = 28, dot = false, still = false, edit = false }: { b: Bot; size?: number; dot?: boolean; still?: boolean; edit?: boolean }) {
-  const st = useStore();
-  const { t } = useTranslation("common");
-  const [look, setLook] = useState(false);
-  const mood = useMood(b);
-  const face = (
-    <span className="bav" style={{ width: size, height: size }} aria-hidden="true">
-      <Face seed={botSeed(b)} look={botLook(b)} mood={mood} size={size} app={size >= 34 ? b.agent || (b.client && grantApp(b.client)) : undefined} still={still} follow={edit} />
-      {dot && <i className={`dotc ${botDot(b)}`} />}
-    </span>
-  );
-  if (!edit) return face;
-  const p = b.personas[0];
-  const open = () => {
-    if (p) st.set({ sheet: { kind: "persona", draft: { ...blankPersona, ...p } } });
-    else if (b.key.startsWith("m:")) st.set({ sheet: { kind: "persona", draft: { ...blankPersona, ...lookFields(botLook(b)), machineId: b.machineId, agent: b.agent, name: b.name } } });
-    else setLook(true);
-  };
-  return (
-    <>
-      <button className="bav-edit" title={t("bots.faceEdit")} aria-label={t("bots.faceEdit")} onClick={open}>{face}</button>
-      {look && b.client && <LookSheet c={b.client} st={st} close={() => setLook(false)} />}
-    </>
-  );
-}
-
-/** A bot's face's state now; a moment of done or failed is read again once it is over. */
-function useMood(b: Bot): BotMood {
-  const st = useStore();
-  const [, tick] = useState(0);
-  const mood = botMood(b, st.sessions, Date.now());
-  const brief = mood.state === "finished" || mood.state === "failed";
-  useEffect(() => {
-    if (!brief) return;
-    const id = setTimeout(() => tick((x) => x + 1), reactMs);
-    return () => clearTimeout(id);
-  }, [brief]);
-  return mood;
-}
-
-/** A contact's face, on its bot's settings: its own look, its bot's state. */
-export function PersonaFace({ b, p, size }: { b: Bot; p: Persona; size: number }) {
-  const seed = botSeed(b);
-  const mood = useMood(b);
-  return (
-    <span className="bav" style={{ width: size, height: size }} aria-hidden="true">
-      <Face seed={seed} look={personaLook(p, seed)} mood={mood} size={size} />
-    </span>
-  );
 }
 
 /** Its state as a dot and a word, the same words as everywhere (工单 #56 / #135 P25). */

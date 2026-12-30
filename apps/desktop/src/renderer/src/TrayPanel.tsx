@@ -5,7 +5,6 @@ import { i18n } from "../../shared/i18n";
 import { Mark } from "@aide/ui";
 import { Icon } from "./icons";
 import { platform } from "./platform";
-import "./tray.css";
 
 /**
  * The menu bar panel (#tray): Aide and whether agents can reach this Mac,

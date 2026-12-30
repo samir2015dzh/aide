@@ -20,8 +20,7 @@ import { Icon } from "./icons";
 import { layoutOf, setSidebar, usePeekEnd } from "./layout";
 import { keys, ownKeys, platform } from "./platform";
 import { errorText, useStore, useStored } from "./store";
-import { ToastCard } from "./ToastCard";
-import "./workspaces.css";
+import { ToastView } from "./ToastCard";
 
 export function MainWindow() {
   const st = useStore();
@@ -181,17 +180,6 @@ export function AppMenuButton() {
       <Icon name="menu" />
     </button>
   );
-}
-
-/**
- * What an action says (st.show, st.run's failures). It shows where the action was (工单 #61, the owner's rule): in
- * the sheet open over the window when there is one, under its buttons (inSheet), else at the window's foot.
- */
-export function ToastView({ inSheet = false }: { inSheet?: boolean }) {
-  const st = useStore();
-  const { shown: toast, leaving } = useLeaving(st.toast);
-  if (!toast || (st.sheet !== null) !== inSheet) return null;
-  return <ToastCard toast={toast} leaving={leaving} className={inSheet ? "in-sheet" : ""} />;
 }
 
 /** In-place background service restart control inside the reconnecting banner (工单 #120). */

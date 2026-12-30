@@ -8,7 +8,7 @@ import { i18n } from "../../../shared/i18n";
 import { useBurns } from "./burns";
 import { opensActivityMonitor, problemBody, problemsOf, problemTitle, severe } from "../health";
 import { Icon } from "../icons";
-import { senderLine } from "../Sidebar";
+import { senderLine } from "../names";
 import { useSessions, useStore, type Store } from "../store";
 import { QuickAnswer } from "../team";
 import { problemText, unwell } from "../doorbells";

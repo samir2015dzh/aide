@@ -11,7 +11,8 @@ import { eachOf } from "../bulk";
 import { LEAVE_MS } from "../components";
 import { Icon } from "../icons";
 import { Check } from "../Picker";
-import { archive, grantLabel, machineName } from "../Sidebar";
+import { archive } from "../Sidebar";
+import { grantLabel, machineName } from "../names";
 import { errorText, reasonText, useSessions, useStore, type Store } from "../store";
 
 /** How many show before 查看全部. */

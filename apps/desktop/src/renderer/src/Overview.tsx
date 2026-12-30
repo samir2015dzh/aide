@@ -11,7 +11,6 @@ import { dayText, Usage, useUsage } from "./overview/Usage";
 import { Working } from "./overview/Working";
 import { useNow, useSessions, useStore } from "./store";
 import { FinishedRow } from "./team";
-import "./overview/overview.css";
 
 // The overview: what needs the owner beyond the session list, the link map of grants, machines and projects, what runs now, and a year of usage.
 // On a machine only, the same for this Mac: nothing waits on it, and the map is its own.

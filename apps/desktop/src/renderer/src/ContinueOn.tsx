@@ -7,7 +7,7 @@ import { local } from "./api";
 import { cancellable, stageLine, stepped, whyNot, type Move } from "./continueView";
 import { menuKeys } from "./components";
 import { Icon } from "./icons";
-import { machineName } from "./Sidebar";
+import { machineName } from "./names";
 import { errorText, useStore, type Store } from "./store";
 import { i18n } from "../../shared/i18n";
 

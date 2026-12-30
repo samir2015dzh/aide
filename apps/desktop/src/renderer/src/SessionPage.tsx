@@ -21,8 +21,6 @@ import { Inspector } from "./session/Inspector";
 import { NextPendingButton } from "./session/NextPending";
 import { latestMessage, MiniAssistantPopover, QuotaBadge, restartSessionEngine, SessionTodos } from "./session/SessionExtras";
 import { SessionList } from "./session/SessionList";
-import "./session/markdown/markdown.css";
-import "./session/session.css";
 
 // A session: its conversation, the bottom control area while a turn is
 // live, and beside it the sessions to switch to (工单 #90); its settings

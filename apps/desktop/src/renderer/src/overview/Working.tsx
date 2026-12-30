@@ -7,7 +7,8 @@ import { Mark, type GrantLook } from "@aide/ui";
 import { i18n } from "../../../shared/i18n";
 import { GrantFaceAt, StatusDot } from "../components";
 import { Icon } from "../icons";
-import { grantLabel, machineName, sessionMenu } from "../Sidebar";
+import { sessionMenu } from "../Sidebar";
+import { grantLabel, machineName } from "../names";
 import { useNow, useSessions, useStore, type Store } from "../store";
 import { liveOnMap, sessionKeys } from "./Map";
 

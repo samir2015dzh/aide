@@ -7,7 +7,7 @@ import { i18n } from "../../../shared/i18n";
 import { local } from "../api";
 import { Icon } from "../icons";
 import { Segmented } from "../Picker";
-import { machineName } from "../Sidebar";
+import { machineName } from "../names";
 import { useStore, type Store } from "../store";
 import { ErrorLine, Working, useAction } from "./common";
 

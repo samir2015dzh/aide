@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useLeaving } from "./components";
 import { Icon } from "./icons";
 import { useStore, type Toast } from "./store";
 import { toastLook } from "./toast";
@@ -39,4 +40,15 @@ export function ToastCard({ toast, leaving, className = "" }: { toast: Toast; le
       </button>
     </div>
   );
+}
+
+/**
+ * What an action says (st.show, st.run's failures). It shows where the action was (工单 #61, the owner's rule): in
+ * the sheet open over the window when there is one, under its buttons (inSheet), else at the window's foot.
+ */
+export function ToastView({ inSheet = false }: { inSheet?: boolean }) {
+  const st = useStore();
+  const { shown: toast, leaving } = useLeaving(st.toast);
+  if (!toast || (st.sheet !== null) !== inSheet) return null;
+  return <ToastCard toast={toast} leaving={leaving} className={inSheet ? "in-sheet" : ""} />;
 }

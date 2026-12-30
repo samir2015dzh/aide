@@ -1,7 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { useStore } from "./store";
 import { machineTag, manyMachines } from "./machineScope";
-import "./machinetag.css";
 
 /**
  * A session's machine where its title is (the owner's rule, 2026-11-21): with more than one machine, which

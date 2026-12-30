@@ -13,7 +13,7 @@ import { Icon } from "../icons";
 import { Check, ClockField, Picker, Segmented, Stepper, clockValid } from "../Picker";
 import { SRow, Switch } from "../settings/common";
 import { ErrorLine, useAction } from "../sheets/common";
-import { machineName } from "../Sidebar";
+import { machineName } from "../names";
 import { shortUsageGroup } from "../composerTelemetry";
 import { usageWindow } from "../plainWords";
 import { errorText, useNow, useStore, type Sheet, type Store } from "../store";

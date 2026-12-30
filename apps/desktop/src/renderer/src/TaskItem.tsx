@@ -4,8 +4,6 @@ import { agoText, codingAgentShort, livenessOf, sessionStateOf, stateLine } from
 import { AgentLogo } from "@aide/ui";
 import { useNow, useStore } from "./store";
 import { taskRows, toneOf, type TaskRow } from "./tasks";
-import "./dsh/dsh.css";
-import "./tasks.css";
 
 /**
  * The work handed out (工单 #27), as each bot's task board (工单 #97, #102) reads it, so it says of a task what every

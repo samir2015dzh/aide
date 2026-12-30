@@ -30,7 +30,6 @@ import {
   type NoteSide,
 } from "../diffNotes";
 import { desktopOutbox, useSessionOutbox } from "./outbox";
-import "./changes.css";
 
 /** base..head: the snapshot the pages are of; a page of another is not joined to them. */
 type Loaded = { text: string; files: DiffFile[]; truncated: boolean; next: bigint; stat?: DiffStat; base: string; head: string; repo: string; others: string[] };
