@@ -27,8 +27,15 @@ class World {
   relay: Relay;
   dir = mkdtempSync(join(tmpdir(), "owner-ts-world-"));
   running = new Map<string, ChildProcess>();
+  /** Closed at the end: one that still follows the relay keeps a failed test from ending. */
+  owners: Owner[] = [];
   constructor(relay: Relay) {
     this.relay = relay;
+  }
+  owner(p: Platform): Owner {
+    const o = new Owner(p);
+    this.owners.push(o);
+    return o;
   }
   aided(name: string, ...args: string[]): string {
     const env = { ...process.env, AIDE_FAKE_PROVIDERS: "1", AIDE_ACCOUNT: ACCOUNT, AIDE_PASSWORD: PASSWORD };
@@ -61,6 +68,7 @@ class World {
     await ended;
   }
   async close(): Promise<void> {
+    for (const o of this.owners) o.close();
     for (const name of [...this.running.keys()]) await this.stop(name);
     this.relay.stop();
     rmSync(this.dir, { recursive: true, force: true });
@@ -133,7 +141,7 @@ test("the owner role against a real relay and machines", { timeout: 180000 }, as
   try {
     const { url, setupCode } = world.relay;
     const p = new NodePlatform();
-    const o = new Owner(p);
+    const o = world.owner(p);
     await o.start();
     assert.equal(o.getStatus().initialized, false);
 
@@ -225,7 +233,7 @@ test("the owner role against a real relay and machines", { timeout: 180000 }, as
     console.log("first owner done after", Date.now() - began, "ms; events", events.length);
     o.close();
     // Started again from what was kept: set up, the machine listed, connected.
-    const again = new Owner(p);
+    const again = world.owner(p);
     await again.start();
     const st = again.getStatus();
     assert.equal(st.initialized, true);
@@ -234,8 +242,6 @@ test("the owner role against a real relay and machines", { timeout: 180000 }, as
     const w2 = again.watch((r) => screen2.apply(r));
     await screen2.until("alpha listed again", () => screen2.machines.has(alpha) && screen2.status?.relayConnected, 30000);
     w2.cancel();
-    again.close();
-    o.close();
     console.log("owner flow took", Date.now() - began, "ms");
   } finally {
     await world.close();
