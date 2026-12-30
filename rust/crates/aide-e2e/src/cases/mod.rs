@@ -1,5 +1,7 @@
 //! The tests, a file for each subject. build.rs makes the table of them.
 
+pub mod agentcli;
+pub mod agentcontrol_284;
 pub mod aidedstatus;
 pub mod android_receipts277;
 pub mod applogin;
@@ -7,6 +9,7 @@ pub mod auth;
 pub mod batche;
 #[cfg(unix)]
 pub mod batchj_login;
+pub mod chaos;
 #[cfg(unix)]
 pub mod deadlink;
 pub mod dsh_mesh;
@@ -38,6 +41,9 @@ pub mod replica;
 pub mod repo;
 pub mod restart_queued;
 pub mod revoke;
+pub mod scenario;
 pub mod sessionlist;
 pub mod steererror;
 pub mod weaknet;
+#[cfg(unix)]
+pub mod work;
