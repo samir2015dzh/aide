@@ -13,6 +13,7 @@ import { Markdown } from "../session/Markdown";
 import { Picker, Segmented } from "../Picker";
 import { newestRead } from "../reads";
 import { errorText, useNow, useStore, type Store } from "../store";
+import { useSendKey } from "../sendKey";
 import { machineName } from "../names";
 import { deliveryWords } from "./Bots";
 import { BotFace } from "./BotFace";
@@ -389,7 +390,7 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
   const [state, setState] = useState<ComposerState>({ kind: "idle" });
   // Pause, Resume and Reveal while their request is out: pressed once, the buttons wait (工单 #291 #39).
   const [acting, setActing] = useState<"" | "pause" | "resume" | "reveal">("");
-  const [key, setKey] = useState(() => crypto.randomUUID());
+  const sendKey = useSendKey();
   const resendKeys = useRef(new Map<string, string>());
   const mutVersion = useRef(0);
   const activeTarget = useRef({ machineId, roomId });
@@ -521,15 +522,15 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
     const body = override?.text ?? text;
     if (shadow || !body.trim() || state.kind === "sending") return;
     setState({ kind: "sending" });
-    const idem = override ? (overrideKey ?? crypto.randomUUID()) : key;
     const named = override?.mentions ?? mentions;
+    const idem = override ? (overrideKey ?? crypto.randomUUID()) : sendKey.of(body, named);
     mutVersion.current++;
     try {
       const m = await local.postRoomMessage({ machineId, roomId, text: body, mentions: named, idempotencyKey: idem, lightChat: light });
       mutVersion.current++;
       setMsgs((x) => [...x.filter((y) => y.messageId !== m.messageId), m]);
       // Only what went: words and names added while it went stay (工单 #297 #15).
-      if (!override) (settleText(`room:${roomId}`, body), setMentions((cur) => cur.filter((x) => !named.includes(x))), setKey(crypto.randomUUID()));
+      if (!override) (settleText(`room:${roomId}`, body), setMentions((cur) => cur.filter((x) => !named.includes(x))), sendKey.taken());
       setState({ kind: "idle" });
       read();
     } catch (err) {

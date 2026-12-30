@@ -40,6 +40,7 @@ import { CacheStatusSlot, ComposerTelemetry } from "../bots/ComposerTelemetry";
 import { effortMark, modelFace, modelOptions } from "../modelOptions";
 import { Picker, type PickerOption } from "../Picker";
 import { errorText, useNow, useStore } from "../store";
+import { useSendKey } from "../sendKey";
 import { SessionParams, sessionCommands } from "./compose";
 import { ChatCommandsBar, useChatCommands } from "./SessionExtras";
 import { confirmFork, confirmRollback, interrupt } from "./actions";
@@ -1856,7 +1857,7 @@ function MessageBoxView({ s, events, onHeight }: { s: Session; events: SessionEv
   useEffect(() => setNewMode(null), [s.sessionId, s.mode]);
   const [autoAllow, setAutoAllow] = useState(s.acpAutoAllow || "off");
   useEffect(() => setAutoAllow(s.acpAutoAllow || "off"), [s.sessionId, s.acpAutoAllow]);
-  const [key, setKey] = useState(() => crypto.randomUUID());
+  const sendKey = useSendKey();
 
   const efforts = modelEfforts(a, model);
   const hasModes = (a?.modes.length ?? 0) > 0;
@@ -1976,7 +1977,7 @@ function MessageBoxView({ s, events, onHeight }: { s: Session; events: SessionEv
           await local.startSession({
             machineId: s.machineId,
             session: {
-              idempotencyKey: key,
+              idempotencyKey: sendKey.of(finalText, model, effort, effectiveMode, autoAllow, sentFiles.map((d) => d.id)),
               agent: s.agent,
               projectId: s.projectId,
               prompt: finalText,
@@ -1988,7 +1989,7 @@ function MessageBoxView({ s, events, onHeight }: { s: Session; events: SessionEv
             },
           })
         ).session;
-        setKey(crypto.randomUUID());
+        sendKey.taken();
         if (to) {
           try {
             localStorage.setItem(`bot-conv:m:${s.machineId}/${s.agent}`, to.sessionId); // the bot page goes on in it (Bots.tsx convKey)

@@ -23,6 +23,7 @@ import { SendWayChooser, useSendWay } from "../session/SendWay";
 import { LookSheet } from "../settings/LookSheet";
 import { blankPersona, lookFields } from "../sheets/Contacts";
 import { errorText, useNow, useStore, type Sheet } from "../store";
+import { useSendKey } from "../sendKey";
 import { UserError } from "../errorWords";
 import { confirmDelete } from "../Sidebar";
 import { Composer, attachmentsOf, useAttachments, useComposerDraft, type ComposerState } from "./Composer";
@@ -494,7 +495,7 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
   // Kept per conversation while the owner looks elsewhere, as on its own page (工单 #291 #7).
   const draftKey = current ? `session:${current.sessionId}` : `bot:${b.key}:new`;
   const [text, setText, settleText] = useComposerDraft(draftKey);
-  const [key, setKey] = useState(() => crypto.randomUUID());
+  const sendKey = useSendKey();
   const [state, setState] = useState<ComposerState>({ kind: "idle" });
   const attach = useAttachments(draftKey);
   const [showArchived, setShowArchived] = useState(false);
@@ -531,6 +532,7 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
       let to: Session | undefined;
       if (current && !fresh && !opts.withContextOf) {
         if (current.status === SessionStatus.ARCHIVED) await local.unarchiveSession({ sessionId: current.sessionId }); // rule 6
+        const key = sendKey.of(body, sentFiles.map((d) => d.id));
         to = (await local.sendMessage({ sessionId: current.sessionId, text: body, attachments, clientMessageId: key, mode: sendMode(sendWay?.way) })).session;
         const route = queuedRoute(to, key); // waiting for the next turn is said so, not as sent (工单 #302)
         const done = route === MessageRoute.QUEUED ? "composer.queuedIn" : route === MessageRoute.STEER_FAILED ? "composer.steerFailedIn" : "composer.sentIn";
@@ -539,7 +541,7 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
         const prompt = opts.withContextOf ? withContext(opts.withContextOf, displayTitle(opts.withContextOf), body) : body;
         const res = await local.startSession({
           machineId: m.machineId,
-          session: { idempotencyKey: key, agent: b.agent, projectId: params.projectId, prompt, model: params.model, effort: params.effort, mode: params.mode, attachments },
+          session: { idempotencyKey: sendKey.of(prompt, params, sentFiles.map((d) => d.id)), agent: b.agent, projectId: params.projectId, prompt, model: params.model, effort: params.effort, mode: params.mode, attachments },
         });
         to = res.session;
         if (to) choose(to.sessionId);
@@ -549,7 +551,7 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
       // Only what this send took, from its own conversation: words and files added while it went stay (工单 #297 #14 #15).
       settleText(from, text);
       attach.clear(sentFiles.map((d) => d.id), from);
-      setKey(crypto.randomUUID());
+      sendKey.taken();
     } catch (err) {
       setState({ kind: "error", text: errorText(err), retry: () => void send(opts) });
     }
@@ -913,7 +915,7 @@ function DirectChat({ b }: { b: Bot }) {
   const [light, setLight] = useState(false);
   const [creating, setCreating] = useState(false);
   const [state, setState] = useState<ComposerState>({ kind: "idle" });
-  const [key, setKey] = useState(() => crypto.randomUUID());
+  const sendKey = useSendKey();
   const now = useNow(30_000);
   const clientId = b.client!.clientId;
   // All direct conversations for this bot (newest first) so old rooms stay reviewable (工单 #123).
@@ -1028,7 +1030,7 @@ function DirectChat({ b }: { b: Bot }) {
       setMsgs([]);
       setReadFor(created.roomId); // new: empty, nothing to read
       // No setText(""): the draft still keyed to the room left would be wiped; the new room's starts empty (工单 #291 #7).
-      setKey(crypto.randomUUID());
+      sendKey.taken();
       setError("");
     } catch (err) {
       setError(errorText(err));
@@ -1053,13 +1055,13 @@ function DirectChat({ b }: { b: Bot }) {
     setState({ kind: "sending" });
     mutVersion.current++;
     try {
-      const m = await local.postRoomMessage({ machineId: room.hostMachineId, roomId: room.roomId, text, idempotencyKey: key, lightChat: light });
+      const m = await local.postRoomMessage({ machineId: room.hostMachineId, roomId: room.roomId, text, idempotencyKey: sendKey.of(text, room.roomId), lightChat: light });
       mutVersion.current++;
       setPut((p) => Object.fromEntries(Object.entries(p).filter(([id]) => id !== room.roomId))); // written in, it is back (the host unarchives it, 工单 #202)
       // Into its own conversation only: another one opened while it went shows its own (工单 #297 #7).
       if (activeRoomId.current === room.roomId) setMsgs((x) => [...x.filter((y) => y.messageId !== m.messageId), m]);
       settleText(`room:${room.roomId}`, text);
-      setKey(crypto.randomUUID());
+      sendKey.taken();
       setState({ kind: "idle" });
     } catch (err) {
       setState({ kind: "error", text: errorText(err), retry: () => void send() });

@@ -16,6 +16,7 @@ import type { ClaudeSessionEntry } from "@aide/proto/local";
 import { EventView, type SessionEvent } from "@aide/proto/session";
 import { local } from "../api";
 import { errorText, useNow, useStore } from "../store";
+import { useSendKey } from "../sendKey";
 import { withEarlier, withLater } from "../eventPages";
 
 // The Claude Code sessions the Claude desktop app lists on the owner's machines, which Aide did not start
@@ -267,7 +268,7 @@ function ContinueInAide({ entry }: { entry: ClaudeSessionEntry }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ text: string; folder?: string }>();
-  const [key, setKey] = useState(() => crypto.randomUUID());
+  const sendKey = useSendKey();
   // Opened from the read-only line: where to write, at once.
   const ref = useRef<HTMLElement>(null);
   useEffect(() => ref.current?.querySelector<HTMLElement>("textarea")?.focus(), []);
@@ -282,9 +283,9 @@ function ContinueInAide({ entry }: { entry: ClaudeSessionEntry }) {
         const taken = new Set(st.projects.filter((p) => p.machineId === entry.machineId).map((p) => p.projectId));
         projectId = (await local.addProject({ machineId: entry.machineId, projectId: projectIdFromFolder(baseName(addFolder), taken), path: addFolder, agents: ["claude"] })).projectId;
       }
-      const res = await local.continueClaudeSession({ machineId: entry.machineId, sessionId: s.sessionId, prompt: text, idempotencyKey: key, projectId });
+      const res = await local.continueClaudeSession({ machineId: entry.machineId, sessionId: s.sessionId, prompt: text, idempotencyKey: sendKey.of(text), projectId });
       setText("");
-      setKey(crypto.randomUUID());
+      sendKey.taken();
       if (res.session) st.set({ selection: { kind: "session", id: res.session.sessionId } });
     } catch (e) {
       const r = e instanceof ConnectError ? e.findDetails(ErrorReasonSchema)[0] : undefined;
