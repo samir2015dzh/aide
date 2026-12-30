@@ -54,6 +54,7 @@ struct DirectChatView: View {
     let mailable: Bool
     @State private var room: Room?
     @State private var messages: [RoomMessage] = []
+    @State private var end = FollowEnd()
     @State private var text = ""
     @State private var sendKey = SendKey()
     @State private var light = false
@@ -65,15 +66,8 @@ struct DirectChatView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 10) {
-                        ForEach(messages) { m in bubble(m).id(m.messageId) }
-                        Color.clear.frame(height: 1).id("end")
-                    }
-                    .padding(16)
-                }
-                .onChange(of: messages.count) { _ in withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
+            ConversationScroll(end: end, rows: messages) {
+                ForEach(messages) { m in bubble(m).id(m.messageId) }
             }
             if let failure {
                 Label(failure, systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(Fluent.danger).padding(.horizontal, 16).padding(.top, 6)
@@ -187,6 +181,7 @@ struct DirectChatView: View {
         switch await model.post(room, text: body, light: light, idempotencyKey: sendKey.of(body)) {
         case let .success(m):
             mutVersion += 1
+            end.resume()
             messages = messages.filter { $0.messageId != m.messageId } + [m]
             text = ""
             sendKey.taken()
@@ -209,6 +204,7 @@ struct DirectChatView: View {
         case let .success(again):
             resendKeys.removeValue(forKey: m.messageId)
             mutVersion += 1
+            end.resume()
             messages = messages.filter { $0.messageId != again.messageId } + [again]
             failure = nil
         case let .failure(f): failure = f.text

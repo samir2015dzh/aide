@@ -6,6 +6,7 @@ struct SessionView: View {
     @EnvironmentObject var model: AppModel
     let sessionId: String
     @State private var timeline = Timeline()
+    @State private var end = FollowEnd()
     @State private var text = ""
     @State private var sendKey = SendKey()
     @State private var sending = false
@@ -21,21 +22,14 @@ struct SessionView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 10) {
-                        ForEach(timeline.items) { item in row(item).id(item.id) }
-                        if let q = timeline.question, let qid = q.questionId {
-                            QuestionCard(question: q) { answers, decline in
-                                failure = await model.answer(sessionId, qid, answers, decline: decline)
-                            }
-                            .id(qid)
-                        }
-                        Color.clear.frame(height: 1).id("end")
+            ConversationScroll(end: end, rows: timeline.items) {
+                ForEach(timeline.items) { item in row(item).id(item.id) }
+                if let q = timeline.question, let qid = q.questionId {
+                    QuestionCard(question: q) { answers, decline in
+                        failure = await model.answer(sessionId, qid, answers, decline: decline)
                     }
-                    .padding(16)
+                    .id(qid)
                 }
-                .onChange(of: timeline.items.count) { _ in withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
             }
             if let failure {
                 Label(failure, systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(Fluent.danger)
@@ -122,6 +116,7 @@ struct SessionView: View {
                     guard !body.isEmpty && !sending else { return }
                     Task {
                         sending = true
+                        end.resume()
                         failure = await model.send(sessionId, body, id: sendKey.of(body))
                         if failure == nil { text = ""; sendKey.taken() }
                         sending = false

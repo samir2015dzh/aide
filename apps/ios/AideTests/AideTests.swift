@@ -228,6 +228,36 @@ final class TimelineTests: XCTestCase {
     }
 }
 
+/// A conversation is kept at its end while the reader is there, and only then (as the Android app's FollowEndTest).
+final class FollowEndTests: XCTestCase {
+    func testLeftWhereTheReaderScrolledBack() {
+        let end = FollowEnd()
+        end.moved(top: 0, below: -300) // a few rows
+        end.moved(top: 0, below: 900) // many come at once: to the end with them
+        XCTAssertTrue(end.on)
+        end.moved(top: -884, below: 16)
+        end.moved(top: -884, below: 60) // a reply grows
+        XCTAssertTrue(end.on)
+        end.moved(top: -928, below: 16)
+        end.moved(top: -700, below: 244) // scrolled back
+        XCTAssertFalse(end.on)
+        end.moved(top: -700, below: 400) // it grows on
+        end.moved(top: -800, below: 300) // on the way down, not there yet
+        XCTAssertFalse(end.on)
+        end.moved(top: -1084, below: 16)
+        XCTAssertTrue(end.on)
+    }
+
+    func testOwnMessageGoesToTheEnd() {
+        let end = FollowEnd()
+        end.moved(top: -500, below: 16)
+        end.moved(top: -100, below: 416)
+        XCTAssertFalse(end.on)
+        end.resume()
+        XCTAssertTrue(end.on)
+    }
+}
+
 /// The Bot page (P2 batch 4): who is a personal agent, a delivery in words (never a raw reason, 工单 #235), and which
 /// of the owner's messages can be sent again or taken back (工单 #233).
 final class BotTests: XCTestCase {
