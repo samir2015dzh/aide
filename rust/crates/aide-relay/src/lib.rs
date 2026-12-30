@@ -37,5 +37,5 @@ mod tests;
 pub use aide_peer::ws;
 
 pub use frame::{read_frame, write_frame};
-pub use http::SUBPROTOCOL;
+pub use http::{SUBPROTOCOL, accept};
 pub use server::{Config, Server, admit_message};

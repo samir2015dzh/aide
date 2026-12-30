@@ -30,7 +30,7 @@ Aide's programs: the relay (`aide-relay`), the machine and owner program (`aided
 | `crates/aide-proc` | starting programs: spawning, a new terminal's PATH and environment, the open-file limit |
 | `crates/aide-base` | what all of them share: the data folders and their locks, environment variables, the names from before the rename, addresses, URLs and quoting |
 | **Tests** | |
-| `crates/aide-e2e` | the end-to-end tests: real programs, scripted agents; one file a subject in `src/cases` |
+| `crates/aide-e2e` | the end-to-end tests: real programs, scripted agents; one file a subject in `src/cases`; `src/bench` is `aide-bench`, the load test ([docs/perf.md](../docs/perf.md)) |
 | `crates/aide-fakes` | the scripted agents they run (`fakeacp`, `fakeclaude`, `fakecodex`), and the kept answers' helper (`golden`) |
 
 ## Building

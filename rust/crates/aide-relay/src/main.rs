@@ -340,7 +340,7 @@ fn acme(domain: &str, dir: &Path) -> Result<Tls, String> {
 async fn accept_tls(srv: &Arc<Server>, ln: TcpListener, tls: Tls) {
     let tls = Arc::new(tls);
     loop {
-        let Ok((tcp, remote)) = ln.accept().await else {
+        let Ok((tcp, remote)) = aide_relay::accept(&ln).await else {
             tokio::time::sleep(Duration::from_millis(50)).await;
             continue;
         };

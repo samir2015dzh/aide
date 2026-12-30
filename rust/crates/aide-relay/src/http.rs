@@ -13,7 +13,7 @@ use http::{HeaderMap, HeaderValue, Method, Request, Response, StatusCode, header
 use http_body_util::Full;
 use hyper::body::Incoming;
 use hyper_util::rt::{TokioIo, TokioTimer};
-use tokio::net::TcpListener;
+use tokio::net::{TcpListener, TcpStream};
 use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::handshake::derive_accept_key;
 use tokio_tungstenite::tungstenite::protocol::{Role as WsRole, WebSocketConfig};
@@ -25,6 +25,15 @@ use crate::ws::{MAX_MESSAGE, WsIo};
 pub const SUBPROTOCOL: &str = "aide.v1";
 
 type Resp = Response<Full<Bytes>>;
+
+/// The next connection. What is written to it goes out at once: most of it
+/// is small and answers something, and held back for a full packet it would
+/// wait for the peer's delayed acknowledgement, 40 ms a time.
+pub async fn accept(ln: &TcpListener) -> std::io::Result<(TcpStream, SocketAddr)> {
+    let (conn, remote) = ln.accept().await?;
+    let _ = conn.set_nodelay(true);
+    Ok((conn, remote))
+}
 
 fn text(status: StatusCode, body: &str) -> Resp {
     // http.Error's response.
@@ -223,7 +232,7 @@ impl Server {
     pub async fn serve(self: Arc<Self>, ln: TcpListener) {
         loop {
             let (conn, remote) = tokio::select! {
-                r = ln.accept() => match r {
+                r = accept(&ln) => match r {
                     Ok(c) => c,
                     Err(_) => { tokio::time::sleep(Duration::from_millis(50)).await; continue }
                 },
@@ -247,5 +256,20 @@ impl Server {
             .serve_connection(TokioIo::new(conn), svc)
             .with_upgrades()
             .await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn small_writes_are_not_held_back() {
+        let ln = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let at = ln.local_addr().unwrap();
+        let (dialed, taken) = tokio::join!(TcpStream::connect(at), accept(&ln));
+        let (dialed, (taken, remote)) = (dialed.unwrap(), taken.unwrap());
+        assert!(taken.nodelay().unwrap());
+        assert_eq!(remote, dialed.local_addr().unwrap());
     }
 }
