@@ -1475,7 +1475,11 @@ impl Owner {
         if !sessions.is_empty() || !deleted.is_empty() {
             broadcast_locked(&mut st, s, LocalWatch { sessions, deleted_session_ids: deleted, ..Default::default() });
         }
-        kick_locked(&st);
+        // The screens are told of its sessions by that: they look again only
+        // for the rest (a busy machine has ten such messages a second).
+        if m.reset || m.status.is_set() || !m.projects.is_empty() || !m.removed_project_ids.is_empty() {
+            kick_locked(&st);
+        }
     }
 
     /// `followSessions` follows a machine without MachineService.Watch: its
@@ -1845,6 +1849,35 @@ mod tests {
         assert_eq!(got[0].label, "after the write");
         got[0].label = "changed by a caller".into();
         assert_eq!(listed(&p).0[0].label, "after the write", "a caller changed the replica");
+    }
+
+    /// A machine's session changes go to the screens as they are; only a
+    /// change of what else they show of it makes them look at everything.
+    #[tokio::test]
+    async fn only_more_than_sessions_kicks_the_screens() {
+        let dir = tempfile::tempdir().unwrap();
+        let o = Owner::open_profile(crate::owner::Config::new(dir.path())).unwrap();
+        let (mut kick, _screen) = o.rep.screen();
+        let (s, feed) = (test_sources(&o, SrcData::default()), Feed::default());
+        let generation = feed.generation;
+        o.rep.mu.lock().unwrap().data_mut(&s).unwrap().feeds.insert("m_1".into(), feed);
+        let (mut changes, _watcher) = o.rep_add();
+        let _ = kick.try_recv();
+        let one = || vec![at("s", 1, 1_000_000, SessionStatus::SESSION_STATUS_RUNNING)];
+        for (name, m, looks) in [
+            ("a session", WatchResponse { sessions: one(), ..Default::default() }, false),
+            ("a session gone", WatchResponse { deleted_session_ids: vec!["s".into()], ..Default::default() }, false),
+            ("its state", WatchResponse { status: MessageField::some(Default::default()), ..Default::default() }, true),
+            ("a project", WatchResponse { projects: vec![Default::default()], ..Default::default() }, true),
+            ("a project gone", WatchResponse { removed_project_ids: vec!["p".into()], ..Default::default() }, true),
+            ("everything", WatchResponse { reset: true, sessions: one(), ..Default::default() }, true),
+        ] {
+            let told = !m.sessions.is_empty() || !m.deleted_session_ids.is_empty();
+            o.machine_changed(&s, "m_1", generation, m);
+            assert_eq!(kick.try_recv().is_ok(), looks, "{name}: do the screens look again?");
+            assert_eq!(changes.try_recv().is_ok(), told, "{name}: are the screens told of the session?");
+        }
+        o.close();
     }
 
     #[test]
