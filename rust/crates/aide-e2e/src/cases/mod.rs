@@ -52,8 +52,17 @@ pub mod customagent;
 pub mod deadlink;
 pub mod deepseekparity;
 pub mod direct_202;
+pub mod dsh_bridge;
+pub mod dsh_bridge283;
 pub mod dsh_mesh;
+pub mod dsh_offline307;
+pub mod dsh_sessions;
+pub mod dsh_sidebar;
+pub mod dsh_tidy_317;
 pub mod dshmodels;
+pub mod dshnative;
+#[cfg(target_os = "linux")]
+pub mod dshnative_linux;
 pub mod dshpresets;
 pub mod erase;
 pub mod evilrelay;
