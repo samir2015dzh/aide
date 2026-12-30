@@ -7,8 +7,9 @@
 use std::collections::{BTreeMap, HashMap};
 
 use serde::{Deserialize, Deserializer};
+use serde_json::value::RawValue;
 
-use super::{Entry, clean_price, is_empty_entry, merge_entry, normalize_caps};
+use super::{Entries, Entry, capability_set, clean_price, is_empty_entry, merge_entry};
 use crate::gojson::nd;
 
 /// `family`: the first-party publishers of a model family in each source.
@@ -132,35 +133,39 @@ pub(crate) struct ModelsDevProvider {
     pub models: BTreeMap<String, ModelsDevModel>,
 }
 
-/// `decodeModelsDev`: the providers, in key order.
-pub(crate) fn decode_models_dev(data: &[u8]) -> Result<BTreeMap<String, ModelsDevProvider>, String> {
-    let p: Option<BTreeMap<String, ModelsDevProvider>> = serde_json::from_slice(data).map_err(|e| e.to_string())?;
-    Ok(p.unwrap_or_default())
+/// `decodeModelsDev`: f takes each provider, in key order: one is in memory
+/// at a time, for all of them take several times their text.
+pub(crate) fn decode_models_dev(data: &[u8], mut f: impl FnMut(&str, ModelsDevProvider)) -> Result<(), String> {
+    let all: Option<BTreeMap<String, &RawValue>> = serde_json::from_slice(data).map_err(|e| e.to_string())?;
+    for (k, p) in all.unwrap_or_default() {
+        f(&k, serde_json::from_str(p.get()).map_err(|e| e.to_string())?);
+    }
+    Ok(())
 }
 
 impl ModelsDevModel {
     fn entry(&self, id: &str) -> Entry {
         let mut caps = Vec::new();
         if self.attachment {
-            caps.push("attachments".to_string());
+            caps.push("attachments");
         }
         if self.reasoning {
-            caps.push("reasoning".into());
+            caps.push("reasoning");
         }
         if self.structured {
-            caps.push("structured_output".into());
+            caps.push("structured_output");
         }
         if self.tool_call {
-            caps.push("tools".into());
+            caps.push("tools");
         }
         if self.modalities.input.iter().any(|m| m.eq_ignore_ascii_case("image")) {
-            caps.push("vision".into());
+            caps.push("vision");
         }
         Entry {
             id: id.to_string(),
             context_window: self.limit.context,
             max_output_tokens: self.limit.output,
-            capabilities: normalize_caps(caps),
+            capabilities: capability_set(caps),
             input_cost_per_million: clean_price(self.cost.input),
             output_cost_per_million: clean_price(self.cost.output),
         }
@@ -176,17 +181,16 @@ impl ModelsDevModel {
 /// ("kimi-k2") is taken whole from the model's first-party provider only:
 /// the publisher its family names or, for families not listed, models.dev's
 /// canonical_model_id. With no first-party listing there is no bare id.
-pub fn parse_models_dev(data: &[u8]) -> Result<HashMap<String, Entry>, String> {
+pub fn parse_models_dev(data: &[u8]) -> Result<Entries, String> {
     struct Listing {
         provider: String,
         key: String,
         entry: Entry,
     }
-    let providers = decode_models_dev(data)?;
-    let mut out: HashMap<String, Entry> = HashMap::new();
+    let mut out = Entries::new();
     let mut listings: BTreeMap<String, Vec<Listing>> = BTreeMap::new();
     let mut canonical: HashMap<String, Vec<String>> = HashMap::new();
-    for (pk, p) in &providers {
+    decode_models_dev(data, |pk, p| {
         let pk = pk.trim().to_lowercase();
         for (mk, m) in &p.models {
             let mut id = m.id.trim();
@@ -209,7 +213,10 @@ pub fn parse_models_dev(data: &[u8]) -> Result<HashMap<String, Entry>, String> {
                 let scoped = if key.starts_with(&format!("{pk}/")) { key.clone() } else { format!("{pk}/{key}") };
                 out.entry(scoped.clone()).or_insert_with(|| Entry { id: scoped, ..e.clone() });
             }
-            listings.entry(bare.clone()).or_default().push(Listing { provider: pk.clone(), key, entry: e });
+            // A family's publisher alone gives the bare id its entry.
+            if family_of(&bare).is_none_or(|f| f.models_dev.contains(&pk.as_str())) {
+                listings.entry(bare.clone()).or_default().push(Listing { provider: pk.clone(), key, entry: e });
+            }
             let canon = m.canonical.trim().to_lowercase();
             if let Some((owner, _)) = canon.split_once('/')
                 && !owner.is_empty()
@@ -220,7 +227,7 @@ pub fn parse_models_dev(data: &[u8]) -> Result<HashMap<String, Entry>, String> {
                 }
             }
         }
-    }
+    })?;
     for (bare, ls) in listings {
         let owners: Vec<String> = match family_of(&bare) {
             Some(f) => f.models_dev.iter().map(|s| s.to_string()).collect(),
@@ -303,17 +310,16 @@ struct LitellmItem {
 /// litellm_provider: its unprefixed key first, then a first-party prefixed
 /// one such as "deepseek/deepseek-chat". An unprefixed key someone else
 /// serves is kept under that provider's prefix instead.
-pub fn parse_litellm(data: &[u8]) -> Result<HashMap<String, Entry>, String> {
+pub fn parse_litellm(data: &[u8]) -> Result<Entries, String> {
     struct Candidate {
         prefixed: bool,
         rank: usize,
         entry: Entry,
     }
-    let raw: Option<BTreeMap<String, Box<serde_json::value::RawValue>>> =
-        serde_json::from_slice(data).map_err(|e| e.to_string())?;
+    let raw: Option<BTreeMap<String, &RawValue>> = serde_json::from_slice(data).map_err(|e| e.to_string())?;
     let raw = raw.unwrap_or_default();
     let mut first_party: BTreeMap<String, Candidate> = BTreeMap::new();
-    let mut out: HashMap<String, Entry> = HashMap::new();
+    let mut out = Entries::new();
     for (k, v) in &raw {
         if k == "sample_spec" {
             continue;
@@ -333,22 +339,22 @@ pub fn parse_litellm(data: &[u8]) -> Result<HashMap<String, Entry>, String> {
         }
         let mut caps = Vec::new();
         if item.supports_reasoning {
-            caps.push("reasoning".to_string());
+            caps.push("reasoning");
         }
         if item.supports_response_schema {
-            caps.push("structured_output".into());
+            caps.push("structured_output");
         }
         if item.supports_function_calling {
-            caps.push("tools".into());
+            caps.push("tools");
         }
         if item.supports_vision {
-            caps.push("vision".into());
+            caps.push("vision");
         }
         let mut e = Entry {
             id: k.clone(),
             context_window: ctx,
             max_output_tokens: max_out,
-            capabilities: normalize_caps(caps),
+            capabilities: capability_set(caps),
             input_cost_per_million: clean_price(item.input_cost_per_token * 1_000_000.0),
             output_cost_per_million: clean_price(item.output_cost_per_token * 1_000_000.0),
         };

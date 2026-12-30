@@ -39,9 +39,8 @@ pub fn build_snapshot(
     let ll = parse_litellm(litellm)?;
     let merged = merge_sources(Default::default(), md, ll);
 
-    let providers = decode_models_dev(models_dev)?;
     let mut want = BTreeSet::new();
-    for (pk, p) in &providers {
+    decode_models_dev(models_dev, |pk, p| {
         let pk = pk.trim().to_lowercase();
         for (mk, m) in &p.models {
             let mut id = m.id.trim();
@@ -63,7 +62,7 @@ pub fn build_snapshot(
             }
             want.insert(bare.to_string());
         }
-    }
+    })?;
     let mut missing = Vec::new();
     for id in SNAPSHOT_EXTRA_IDS {
         if merged.contains_key(*id) {

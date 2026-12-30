@@ -5,13 +5,16 @@
 //! enriches: local agent discovery decides which models exist, and unknown
 //! or custom models are never made up or fuzzy-matched.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
+use std::io::Write as _;
+use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 use jiff::Timestamp;
-use serde::Deserialize;
+use serde::de::{MapAccess, Visitor};
+use serde::{Deserialize, Deserializer};
 
 use crate::gojson;
 
@@ -47,6 +50,20 @@ const MAX_BODY_BYTES: usize = 32 << 20;
 /// (examples/model_catalog_gen.rs), never written by hand.
 pub(crate) static EMBEDDED_SNAPSHOT: &[u8] = include_bytes!("../data/model-catalog.json");
 
+/// What a model may be able to do, sorted.
+const CAPABILITIES: [&str; 5] = ["attachments", "reasoning", "structured_output", "tools", "vision"];
+
+/// The set of CAPABILITIES named: a bit each.
+pub(crate) fn capability_set<'a>(names: impl IntoIterator<Item = &'a str>) -> u8 {
+    let bit = |n: &str| CAPABILITIES.iter().position(|c| c.eq_ignore_ascii_case(n.trim()));
+    names.into_iter().filter_map(bit).fold(0, |set, i| set | 1 << i)
+}
+
+fn de_capabilities<'de, D: Deserializer<'de>>(d: D) -> Result<u8, D::Error> {
+    let names = Option::<Vec<String>>::deserialize(d)?.unwrap_or_default();
+    Ok(capability_set(names.iter().map(String::as_str)))
+}
+
 /// Normalized metadata for one model id.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default)]
@@ -57,8 +74,9 @@ pub struct Entry {
     pub context_window: u32,
     #[serde(deserialize_with = "gojson::nd")]
     pub max_output_tokens: u32,
-    #[serde(deserialize_with = "gojson::nd")]
-    pub capabilities: Vec<String>,
+    /// See `capability_names`.
+    #[serde(deserialize_with = "de_capabilities")]
+    pub(crate) capabilities: u8,
     #[serde(deserialize_with = "gojson::nd")]
     pub input_cost_per_million: f64,
     #[serde(deserialize_with = "gojson::nd")]
@@ -66,6 +84,12 @@ pub struct Entry {
 }
 
 impl Entry {
+    /// Capability tags, sorted.
+    pub fn capability_names(&self) -> Vec<String> {
+        let has = |i: &usize| self.capabilities & 1 << i != 0;
+        (0..CAPABILITIES.len()).filter(has).map(|i| CAPABILITIES[i].to_string()).collect()
+    }
+
     /// The entry as Go's `json.Marshal` writes it (empty fields left out).
     pub(crate) fn to_json(&self) -> String {
         let mut s = format!("{{\"id\":{}", gojson::string(&self.id));
@@ -75,8 +99,8 @@ impl Entry {
         if self.max_output_tokens != 0 {
             s.push_str(&format!(",\"max_output_tokens\":{}", self.max_output_tokens));
         }
-        if !self.capabilities.is_empty() {
-            let caps: Vec<String> = self.capabilities.iter().map(|c| gojson::string(c)).collect();
+        if self.capabilities != 0 {
+            let caps: Vec<String> = self.capability_names().iter().map(|c| gojson::string(c)).collect();
             s.push_str(&format!(",\"capabilities\":[{}]", caps.join(",")));
         }
         if self.input_cost_per_million != 0.0 {
@@ -87,6 +111,111 @@ impl Entry {
         }
         s.push('}');
         s
+    }
+}
+
+/// Entries by key, as the sources are read and merged.
+pub(crate) type Entries = BTreeMap<String, Entry>;
+
+/// The entries as the catalog keeps them. There are thousands, of which a
+/// few are looked up: they take two allocations, not a few each.
+#[derive(Default)]
+pub(crate) struct Table {
+    /// The keys and ids, one after another.
+    text: String,
+    /// In the order of their keys, once sorted.
+    rows: Vec<Row>,
+}
+
+/// An Entry, with where its key and id are in the text.
+struct Row {
+    key: Range<usize>,
+    id: Range<usize>,
+    capabilities: u8,
+    context_window: u32,
+    max_output_tokens: u32,
+    input_cost_per_million: f64,
+    output_cost_per_million: f64,
+}
+
+impl Table {
+    fn add_text(&mut self, s: &str) -> Range<usize> {
+        let start = self.text.len();
+        self.text.push_str(s);
+        start..self.text.len()
+    }
+
+    /// Adds e under key; `sort` follows the last.
+    fn push(&mut self, key: &str, e: &Entry) {
+        let lower = key.trim().to_lowercase();
+        if lower.is_empty() {
+            return;
+        }
+        let id = if e.id.is_empty() { key } else { &e.id };
+        let key = self.add_text(&lower);
+        let id = if id == lower { key.clone() } else { self.add_text(id) };
+        self.rows.push(Row {
+            key,
+            id,
+            capabilities: e.capabilities,
+            context_window: e.context_window,
+            max_output_tokens: e.max_output_tokens,
+            input_cost_per_million: clean_price(e.input_cost_per_million),
+            output_cost_per_million: clean_price(e.output_cost_per_million),
+        });
+    }
+
+    fn sort(mut self) -> Table {
+        self.rows.sort_by(|a, b| self.text[a.key.clone()].cmp(&self.text[b.key.clone()]));
+        self.text.shrink_to_fit();
+        self.rows.shrink_to_fit();
+        self
+    }
+
+    pub(crate) fn get(&self, key: &str) -> Option<Entry> {
+        let i = self.rows.binary_search_by(|r| self.text[r.key.clone()].cmp(key)).ok()?;
+        Some(self.entry(&self.rows[i]))
+    }
+
+    fn entry(&self, r: &Row) -> Entry {
+        Entry {
+            id: self.text[r.id.clone()].to_string(),
+            context_window: r.context_window,
+            max_output_tokens: r.max_output_tokens,
+            capabilities: r.capabilities,
+            input_cost_per_million: r.input_cost_per_million,
+            output_cost_per_million: r.output_cost_per_million,
+        }
+    }
+
+    /// Each key and its entry, in order.
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (&str, Entry)> {
+        self.rows.iter().map(|r| (&self.text[r.key.clone()], self.entry(r)))
+    }
+
+    fn entries(&self) -> Entries {
+        self.iter().map(|(k, e)| (k.to_string(), e)).collect()
+    }
+}
+
+/// Reads a JSON object of entries, keeping none of its strings.
+impl<'de> Deserialize<'de> for Table {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Table, D::Error> {
+        struct Read;
+        impl<'de> Visitor<'de> for Read {
+            type Value = Table;
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("a map of models")
+            }
+            fn visit_map<A: MapAccess<'de>>(self, mut m: A) -> Result<Table, A::Error> {
+                let mut t = Table::default();
+                while let Some((k, e)) = m.next_entry::<String, Entry>()? {
+                    t.push(&k, &e);
+                }
+                Ok(t.sort())
+            }
+        }
+        d.deserialize_map(Read)
     }
 }
 
@@ -127,7 +256,7 @@ pub struct Options {
 const CACHE_VERSION: i64 = 2;
 
 /// `persistedCatalog`: a snapshot or cache file.
-#[derive(Debug, Default, Deserialize)]
+#[derive(Default, Deserialize)]
 #[serde(default)]
 pub(crate) struct Persisted {
     #[serde(deserialize_with = "gojson::nd")]
@@ -137,38 +266,20 @@ pub(crate) struct Persisted {
     #[serde(deserialize_with = "gojson::de_time")]
     pub synced_at: Option<Timestamp>,
     #[serde(deserialize_with = "gojson::nd")]
-    pub models: HashMap<String, Entry>,
+    pub models: Table,
 }
 
 impl Persisted {
     pub(crate) fn decode(data: &[u8]) -> Result<Persisted, String> {
         serde_json::from_slice(data).map_err(|e| e.to_string())
     }
-
-    /// As Go's `json.Marshal` writes it: map keys sorted.
-    fn to_json(&self) -> String {
-        let mut s = String::from("{");
-        if self.version != 0 {
-            s.push_str(&format!("\"version\":{},", self.version));
-        }
-        s.push_str(&format!(
-            "\"source\":{},\"synced_at\":{},\"models\":{{",
-            gojson::string(&self.source),
-            gojson::time(self.synced_at)
-        ));
-        let sorted: BTreeMap<_, _> = self.models.iter().collect();
-        let items: Vec<String> = sorted.iter().map(|(k, v)| format!("{}:{}", gojson::string(k), v.to_json())).collect();
-        s.push_str(&items.join(","));
-        s.push_str("}}");
-        s
-    }
 }
 
 /// An upstream catalog's parser.
-type Parser = fn(&[u8]) -> Result<HashMap<String, Entry>, String>;
+type Parser = fn(&[u8]) -> Result<Entries, String>;
 
 struct State {
-    entries: HashMap<String, Entry>,
+    entries: Table,
     status: Status,
 }
 
@@ -207,15 +318,15 @@ impl Catalog {
         if retry_interval > sync_interval {
             retry_interval = sync_interval;
         }
-        let mut st = State { entries: HashMap::new(), status: Status::default() };
+        let mut st = State { entries: Table::default(), status: Status::default() };
         // Cold start: the snapshot first, so offline hosts work at once.
         if let Ok(snap) = Persisted::decode(EMBEDDED_SNAPSHOT)
-            && !snap.models.is_empty()
+            && !snap.models.rows.is_empty()
         {
-            st.entries = normalize_map(snap.models);
+            st.entries = snap.models;
             st.status = Status {
                 source: SOURCE_SNAPSHOT.into(),
-                model_count: st.entries.len(),
+                model_count: st.entries.rows.len(),
                 synced_at: snap.synced_at,
                 ..Status::default()
             };
@@ -224,12 +335,12 @@ impl Catalog {
             && let Ok(raw) = std::fs::read(p)
             && let Ok(cached) = Persisted::decode(&raw)
             && cached.version == CACHE_VERSION
-            && !cached.models.is_empty()
+            && !cached.models.rows.is_empty()
         {
-            st.entries = normalize_map(cached.models);
+            st.entries = cached.models;
             st.status = Status {
                 source: SOURCE_CACHE.into(),
-                model_count: st.entries.len(),
+                model_count: st.entries.rows.len(),
                 synced_at: cached.synced_at,
                 ..Status::default()
             };
@@ -265,13 +376,13 @@ impl Catalog {
                 continue;
             }
             if let Some(e) = st.entries.get(&k) {
-                return Some(e.clone());
+                return Some(e);
             }
             if let Some(i) = k.rfind('/')
                 && i + 1 < k.len()
                 && let Some(e) = st.entries.get(&k[i + 1..])
             {
-                return Some(e.clone());
+                return Some(e);
             }
         }
         None
@@ -338,14 +449,14 @@ impl Catalog {
             Ok(m) => m,
             Err(e) => {
                 errs.push(format!("models.dev: {e}"));
-                HashMap::new()
+                Entries::new()
             }
         };
         let ll = match self.fetch_source(&self.litellm_url, parse_litellm).await {
             Ok(m) => m,
             Err(e) => {
                 errs.push(format!("litellm: {e}"));
-                HashMap::new()
+                Entries::new()
             }
         };
         if md.is_empty() && ll.is_empty() {
@@ -372,34 +483,37 @@ impl Catalog {
             (snapshot_entries(), Some(attempt_at))
         } else {
             let st = self.state.read().unwrap();
-            (st.entries.clone(), st.status.synced_at)
+            (st.entries.entries(), st.status.synced_at)
         };
-        let merged = merge_sources(base, md, ll);
+        let mut merged = Table::default();
+        for (k, e) in merge_sources(base, md, ll) {
+            merged.push(&k, &e);
+        }
+        let merged = merged.sort();
         if partial.is_empty() {
-            (self.log)("INFO", "model catalog synced", &[("models", merged.len().to_string())]);
+            (self.log)("INFO", "model catalog synced", &[("models", merged.rows.len().to_string())]);
         } else {
             (self.log)(
                 "WARN",
                 "model catalog sync completed with partial source error",
-                &[("models", merged.len().to_string()), ("err", partial.clone())],
+                &[("models", merged.rows.len().to_string()), ("err", partial.clone())],
             );
+        }
+        if let Some(p) = &self.cache_path
+            && let Err(e) = write_cache(p, synced_at, &merged)
+        {
+            (self.log)("WARN", "model catalog cache write failed", &[("err", e)]);
         }
         {
             let mut st = self.state.write().unwrap();
-            st.entries = merged.clone();
             st.status = Status {
                 source: SOURCE_SYNCED.into(),
-                model_count: merged.len(),
+                model_count: merged.rows.len(),
                 synced_at,
                 last_attempt_at: Some(attempt_at),
                 last_error: partial.clone(),
             };
-        }
-        if let Some(p) = &self.cache_path {
-            let file = Persisted { version: CACHE_VERSION, source: SOURCE_SYNCED.into(), synced_at, models: merged };
-            if let Err(e) = write_cache(p, &file) {
-                (self.log)("WARN", "model catalog cache write failed", &[("err", e)]);
-            }
+            st.entries = merged;
         }
         if let Some(f) = &self.on_update {
             f();
@@ -412,12 +526,14 @@ impl Catalog {
 
     /// `fetchSource`: one upstream catalog, parsed. An unset URL disables
     /// the source; one that parses to no entries is a failure.
-    async fn fetch_source(&self, url: &str, parse: Parser) -> Result<HashMap<String, Entry>, String> {
+    async fn fetch_source(&self, url: &str, parse: Parser) -> Result<Entries, String> {
         if url.is_empty() {
-            return Ok(HashMap::new());
+            return Ok(Entries::new());
         }
         let body = fetch(url).await?;
-        let parsed = parse(&body).map_err(|e| format!("parse: {e}"))?;
+        // Megabytes of JSON.
+        let parsed = tokio::task::spawn_blocking(move || parse(&body)).await.map_err(|e| e.to_string())?;
+        let parsed = parsed.map_err(|e| format!("parse: {e}"))?;
         if parsed.is_empty() {
             return Err("no entries".into());
         }
@@ -447,7 +563,8 @@ pub async fn fetch(url: &str) -> Result<Vec<u8>, String> {
 }
 
 /// `writeCache`: written whole beside the cache, then renamed over it.
-fn write_cache(path: &std::path::Path, p: &Persisted) -> Result<(), String> {
+/// As Go's `json.Marshal` writes it: map keys sorted.
+fn write_cache(path: &std::path::Path, synced_at: Option<Timestamp>, entries: &Table) -> Result<(), String> {
     let dir = path.parent().unwrap_or(std::path::Path::new("."));
     mkdir_private(dir).map_err(|e| e.to_string())?;
     let base = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
@@ -456,8 +573,17 @@ fn write_cache(path: &std::path::Path, p: &Persisted) -> Result<(), String> {
         .suffix(".tmp")
         .tempfile_in(dir)
         .map_err(|e| e.to_string())?;
-    use std::io::Write;
-    f.write_all(p.to_json().as_bytes()).map_err(|e| e.to_string())?;
+    let mut write = || {
+        let mut w = std::io::BufWriter::new(&mut f);
+        let (source, at) = (gojson::string(SOURCE_SYNCED), gojson::time(synced_at));
+        write!(w, "{{\"version\":{CACHE_VERSION},\"source\":{source},\"synced_at\":{at},\"models\":{{")?;
+        for (i, (k, e)) in entries.iter().enumerate() {
+            write!(w, "{}{}:{}", if i > 0 { "," } else { "" }, gojson::string(k), e.to_json())?;
+        }
+        w.write_all(b"}}")?;
+        w.flush()
+    };
+    write().map_err(|e| e.to_string())?;
     f.persist(path).map_err(|e| e.error.to_string())?;
     Ok(())
 }
@@ -472,17 +598,13 @@ pub(crate) fn mkdir_private(dir: &std::path::Path) -> std::io::Result<()> {
 }
 
 /// The snapshot's entries.
-fn snapshot_entries() -> HashMap<String, Entry> {
-    Persisted::decode(EMBEDDED_SNAPSHOT).map(|s| normalize_map(s.models)).unwrap_or_default()
+fn snapshot_entries() -> Entries {
+    Persisted::decode(EMBEDDED_SNAPSHOT).map(|s| s.models.entries()).unwrap_or_default()
 }
 
 /// `mergeSources`: models.dev's and then LiteLLM's entries over base. Sync
 /// and the snapshot's generator both use it, so they agree field by field.
-pub(crate) fn merge_sources(
-    mut base: HashMap<String, Entry>,
-    models_dev: HashMap<String, Entry>,
-    litellm: HashMap<String, Entry>,
-) -> HashMap<String, Entry> {
+pub(crate) fn merge_sources(mut base: Entries, models_dev: Entries, litellm: Entries) -> Entries {
     for src in [models_dev, litellm] {
         for (k, v) in src {
             let cur = base.remove(&k).unwrap_or_default();
@@ -490,24 +612,6 @@ pub(crate) fn merge_sources(
         }
     }
     base
-}
-
-fn normalize_map(input: HashMap<String, Entry>) -> HashMap<String, Entry> {
-    let mut out = HashMap::with_capacity(input.len());
-    for (k, mut v) in input {
-        let nk = k.trim().to_lowercase();
-        if nk.is_empty() {
-            continue;
-        }
-        if v.id.is_empty() {
-            v.id = k;
-        }
-        v.capabilities = normalize_caps(std::mem::take(&mut v.capabilities));
-        v.input_cost_per_million = clean_price(v.input_cost_per_million);
-        v.output_cost_per_million = clean_price(v.output_cost_per_million);
-        out.insert(nk, v);
-    }
-    out
 }
 
 pub(crate) fn merge_entry(base: Entry, next: Entry) -> Entry {
@@ -527,25 +631,7 @@ pub(crate) fn merge_entry(base: Entry, next: Entry) -> Entry {
     if next.output_cost_per_million > 0.0 {
         out.output_cost_per_million = next.output_cost_per_million;
     }
-    if !next.capabilities.is_empty() {
-        let mut caps = std::mem::take(&mut out.capabilities);
-        caps.extend(next.capabilities);
-        out.capabilities = normalize_caps(caps);
-    }
-    out
-}
-
-/// Lower case, trimmed, without duplicates, sorted.
-pub(crate) fn normalize_caps(input: Vec<String>) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    for s in input {
-        let s = s.trim().to_lowercase();
-        if s.is_empty() || out.contains(&s) {
-            continue;
-        }
-        out.push(s);
-    }
-    out.sort();
+    out.capabilities |= next.capabilities;
     out
 }
 
@@ -559,7 +645,7 @@ pub(crate) fn clean_price(v: f64) -> f64 {
 pub(crate) fn is_empty_entry(e: &Entry) -> bool {
     e.context_window == 0
         && e.max_output_tokens == 0
-        && e.capabilities.is_empty()
+        && e.capabilities == 0
         && e.input_cost_per_million == 0.0
         && e.output_cost_per_million == 0.0
 }
