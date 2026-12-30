@@ -78,6 +78,7 @@ pub mod latency;
 pub mod lifecycle;
 #[cfg(unix)]
 pub mod link;
+pub mod linux_servers;
 pub mod local;
 pub mod localonly;
 #[cfg(unix)]
@@ -116,6 +117,7 @@ pub mod quotawarm278;
 pub mod ratelimit;
 pub mod receipts277;
 pub mod relay239;
+pub mod relay_image;
 #[cfg(unix)]
 pub mod relaylimits309;
 pub mod relayonly;
@@ -149,8 +151,11 @@ pub mod title;
 pub mod titles292;
 pub mod unfinished_306;
 pub mod unseen_285;
+pub mod updates;
 pub mod upgrade;
 pub mod weaknet;
+#[cfg(windows)]
+pub mod windows_install;
 #[cfg(unix)]
 pub mod work;
 pub mod workspace_requests;
