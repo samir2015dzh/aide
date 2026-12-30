@@ -643,11 +643,12 @@ async fn continue_waits_for_the_turn() {
 
     let src = a.start("say 1").await;
     a.wait(&src, IDLE).await;
-    a.send(&src, "sleep 30s\nsay never").await;
+    a.send(&src, "sleep 120s\nsay never").await;
     a.wait(&src, RUNNING_S).await;
     let start = std::time::Instant::now();
     move_session(&a, &b, &src, "c_interrupt", true, no_tamper).await.1.unwrap();
-    assert!(start.elapsed() < Duration::from_secs(15), "waited instead of interrupting");
+    // Not close to either: git alone takes many seconds on a busy Windows.
+    assert!(start.elapsed() < Duration::from_secs(60), "waited instead of interrupting");
 }
 
 /// TestNormalizeOrigin.
