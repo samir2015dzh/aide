@@ -1,359 +1,165 @@
-//! aide-peer against the Go relay and a Go machine (testdata/world): it
-//! dials as an agent with credentials the relay issued, reaches the relay's
-//! control services and the machine through an end-to-end tunnel, and gets
-//! the relay's refusals as Go's client does. As a machine, it takes the
-//! tunnels a Go agent opens through the Go relay, end to end, and serves
-//! HTTP/2 in them.
+//! aide-peer on a relay: it dials as an agent with credentials the relay
+//! issued, reaches the relay's control services and the machines through
+//! end-to-end tunnels, and gets the relay's refusals. As a machine, it takes
+//! the tunnels an agent opens through the relay, end to end, and serves
+//! HTTP/2 in them. What Go wrote and said (its certificate, a refusal's
+//! bytes, a probe's errors) was recorded from it.
 
-use std::io::{BufRead, BufReader, Write};
-use std::path::PathBuf;
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use aide_identity::pb::{Credentials, RootChain, Signed};
-use aide_identity::{SoftwareKey, Trust};
+use aide_cli::public::{log_in_to, public_client};
+use aide_identity::pb::{Credentials, MachineCert, credentials::Subject};
+use aide_identity::{Signer as _, SoftwareKey, Trust, client_id, machine_id, marshal_public_key, unverified};
+use aide_peer::e2e::client_handshake;
 use aide_peer::{Client, Connector, Dialer, Error, RelayConn};
-use aide_proto::aide::machine::v1::{GetInfoRequest, ListProjectsRequest};
-use aide_proto::aide::relay::v1::{ListMachinesRequest, Role, StreamHeader, StreamKind};
-use base64::Engine as _;
-use buffa::{Message, MessageField};
+use aide_proto::aide::relay::v1::{
+    ClientControlServiceClient, JoinKind, Joiner, ListMachinesRequest, MachineEntry, Role, SetUpRequest, StreamHeader,
+    StreamKind,
+};
+use buffa::MessageField;
+use tokio::io::AsyncReadExt as _;
 
-struct World {
-    child: Child,
-    stdin: Option<ChildStdin>,
-    stdout: BufReader<ChildStdout>,
-    url: String,
-    owner_id: String,
-    machine_id: String,
+/// Who dials the relay: a key and the credentials the relay issued for it.
+#[derive(Clone)]
+struct End {
+    id: String,
     key: SoftwareKey,
-    grant: Signed,
-    chain: RootChain,
-    /// A second machine of the owner's, logged in, for the Rust end.
-    rust_machine_id: String,
-    rust_machine_key: SoftwareKey,
-    rust_machine_creds: Credentials,
+    creds: Credentials,
 }
 
-impl World {
-    /// One command to the Go side, and its answer.
-    fn ask(&mut self, c: serde_json::Value) -> serde_json::Value {
-        tokio::task::block_in_place(|| {
-            writeln!(self.stdin.as_mut().unwrap(), "{c}").unwrap();
-            let mut line = String::new();
-            self.stdout.read_line(&mut line).unwrap();
-            serde_json::from_str(&line).unwrap_or_else(|e| panic!("world said {line:?}: {e}"))
-        })
-    }
-}
-
-impl Drop for World {
-    /// Its stdin closed, the Go side ends and removes its directory; killed
-    /// only if it has not within 10 s.
-    fn drop(&mut self) {
-        drop(self.stdin.take());
-        for _ in 0..200 {
-            if let Ok(Some(_)) = self.child.try_wait() {
-                return;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(50));
-        }
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
-}
-
-fn world() -> World {
-    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let bin = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("aide-peer-world");
-    let st = Command::new("go")
-        .current_dir(&repo)
-        .args(["build", "-o"])
-        .arg(&bin)
-        .arg("./rust/crates/aide-peer/tests/testdata/world")
-        .status()
-        .expect("go is needed for these tests");
-    assert!(st.success(), "go build of the test world failed");
-    let mut child = Command::new(&bin).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().expect("the test world");
-    let mut stdout = BufReader::new(child.stdout.take().unwrap());
-    let stdin = child.stdin.take().unwrap();
-    let mut line = String::new();
-    stdout.read_line(&mut line).unwrap();
-    let v: serde_json::Value = serde_json::from_str(&line).unwrap_or_else(|e| panic!("world said {line:?}: {e}"));
-    let s = |k: &str| v[k].as_str().unwrap().to_string();
-    let b = |k: &str| base64::engine::general_purpose::STANDARD.decode(s(k)).unwrap();
-    World {
-        url: s("url"),
-        owner_id: s("ownerId"),
-        machine_id: s("machineId"),
-        key: SoftwareKey::from_pkcs8_der(&b("key")).unwrap(),
-        grant: Signed::decode_from_slice(&b("grant")).unwrap(),
-        chain: RootChain::decode_from_slice(&b("rootChain")).unwrap(),
-        rust_machine_id: s("rustMachineId"),
-        rust_machine_key: SoftwareKey::from_pkcs8_der(&b("rustMachineKey")).unwrap(),
-        rust_machine_creds: Credentials::decode_from_slice(&b("rustMachineCreds")).unwrap(),
-        child,
-        stdin: Some(stdin),
-        stdout,
-    }
-}
-
-fn creds(w: &World) -> Credentials {
-    use aide_identity::pb::__buffa::oneof::credentials::Subject;
-    Credentials {
-        subject: Some(Subject::Grant(Box::new(w.grant.clone()))),
-        root_chain: MessageField::some(w.chain.clone()),
-        ..Default::default()
-    }
-}
-
-fn dialer(w: &World, key: SoftwareKey) -> Dialer {
-    let c = creds(w);
-    Dialer {
-        relay_url: w.url.clone(),
-        role: Role::ROLE_CLIENT,
-        key,
-        credentials: Arc::new(move || c.clone()),
-        connector: Connector::Network,
-        pipeline: false,
-        local: None,
-        link: None,
-    }
-}
-
-fn trust(w: &World) -> Arc<Trust> {
-    let t = Trust::new(w.owner_id.clone());
-    t.accept_root_chain(&w.chain).unwrap();
-    Arc::new(t)
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn relay_and_machine() {
-    let w = world();
-    let c = Client::connect(dialer(&w, w.key.clone()), trust(&w)).await.unwrap();
-
-    // The relay's control services.
-    let ctl = aide_proto::aide::relay::v1::ClientControlServiceClient::new(
-        c.control().await.unwrap(),
-        connectrpc::client::ClientConfig::new("http://relay".parse().unwrap()),
-    );
-    let ms = ctl.list_machines(ListMachinesRequest::default()).await.unwrap().into_owned();
-    // The Go machine online, and the second one (the Rust end's) logged in
-    // but not connected.
-    assert_eq!(ms.machines.len(), 2, "{ms:?}");
-    assert_eq!(ms.machines.iter().filter(|m| m.online).map(|m| m.name.as_str()).collect::<Vec<_>>(), ["m1"]);
-
-    // The machine, end to end: twice, the second on the kept tunnel.
-    let m = c.machine(&w.machine_id, Duration::from_secs(20)).await.unwrap();
-    assert_eq!(m.name, "m1");
-    let info = m.info().get_info(GetInfoRequest::default()).await.unwrap().into_owned();
-    assert_eq!(info.machine_id, w.machine_id);
-    let again = c.machine(&w.machine_id, Duration::from_secs(5)).await.unwrap();
-    let ps = again.info().list_projects(ListProjectsRequest::default()).await.unwrap().into_owned();
-    assert!(ps.projects.iter().any(|p| p.project_id == "demo"), "{ps:?}");
-
-    // Concurrent calls on several machines, one that is not there.
-    let errs = c
-        .fan_out(&[w.machine_id.clone(), "m_nosuchmachine0000000000000".into()], |m| async move {
-            m.info().get_info(GetInfoRequest::default()).await.map(|_| ()).map_err(|e| Error::other(e.to_string()))
-        })
-        .await;
-    assert_eq!(errs.len(), 1, "{errs:?}");
-    // The Go relay closes a tunnel to a machine it does not have (it sends
-    // a refusal only when it is busy): the handshake reads EOF, as Go's does.
-    let e = errs.values().next().unwrap().to_string();
-    assert_eq!(e, "connect to m_nosuchmachine0000000000000: e2e handshake: EOF");
-
-    // The relay connection lost: the next call dials again.
-    c.drop_conn();
-    tokio::time::sleep(Duration::from_millis(100)).await;
-    let m = c.machine(&w.machine_id, Duration::from_secs(20)).await.unwrap();
-    m.info().get_info(GetInfoRequest::default()).await.unwrap();
-    c.close();
-    assert!(c.machine(&w.machine_id, Duration::from_secs(1)).await.is_err());
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn refused_admission() {
-    let w = world();
-    // Another key than the grant's: the relay refuses it.
-    let err = Client::connect(dialer(&w, SoftwareKey::generate()), trust(&w)).await.err().expect("refused");
-    assert!(err.is_admission(), "{err:?}");
-    assert!(err.to_string().starts_with("relay refused admission: "), "{err}");
-
-    // Pipelined: the dial returns, and the first call has the refusal.
-    let mut d = dialer(&w, SoftwareKey::generate());
-    d.pipeline = true;
-    let c = Client::connect(d, trust(&w)).await.unwrap();
-    let err = c.machine(&w.machine_id, Duration::from_secs(10)).await.err().expect("refused");
-    assert!(err.is_admission(), "{err:?}");
-    // Refused, it does not dial again.
-    let err = c.relay(Duration::from_secs(5)).await.err().expect("refused");
-    assert!(err.is_admission(), "{err:?}");
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn wrong_owner_machine() {
-    let w = world();
-    // A trust anchored on another owner: the machine's credentials fail.
-    let other = SoftwareKey::generate();
-    let t = Arc::new(Trust::new(aide_identity::owner_id(&aide_identity::marshal_public_key(
-        &aide_identity::Signer::public(&other),
-    ))));
-    let c = Client::connect(dialer(&w, w.key.clone()), t).await.unwrap();
-    let err = c.machine(&w.machine_id, Duration::from_secs(20)).await.err().expect("refused");
-    let msg = err.to_string();
-    assert!(msg.starts_with(&format!("connect to {}: e2e handshake: ", w.machine_id)), "{msg}");
-}
-
-/// The Rust machine end: dialed in as the owner's second machine, it takes
-/// the tunnels the relay opens, runs the server's handshake and serves
-/// HTTP/2 in them. Who it turns away, and the handshakes that failed, are
-/// the test's to set and see.
-struct RustMachine {
-    conn: RelayConn,
+/// A relay of an owner's with an agent and two machines logged in: m1,
+/// connected, and m2, which is not.
+struct World {
+    url: String,
+    trust: Arc<Trust>,
+    agent: End,
+    m1: End,
+    m2: End,
+    /// Whom m1 turns away, and the handshakes that failed at it.
     turn_away: Arc<Mutex<Option<String>>>,
     failed: Arc<Mutex<Vec<String>>>,
+    _dir: tempfile::TempDir,
 }
 
-async fn rust_machine(w: &World) -> RustMachine {
-    let creds = w.rust_machine_creds.clone();
-    let c = creds.clone();
-    let d = Dialer {
+const LONG: Duration = Duration::from_secs(20);
+const SHORT: Duration = Duration::from_secs(5);
+
+fn joiner(kind: JoinKind, key: &SoftwareKey, label: &str) -> Joiner {
+    let public_key = marshal_public_key(&key.public());
+    Joiner { kind: kind.into(), public_key, label: label.into(), ..Default::default() }
+}
+
+async fn world() -> World {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = aide_relay::Config { data_dir: dir.path().into(), ..Default::default() };
+    let relay = aide_relay::Server::open(cfg).unwrap();
+    let ln = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", ln.local_addr().unwrap());
+    tokio::spawn(relay.clone().serve(ln));
+    let public = public_client(&Connector::Network, &url);
+    let (account, password) = ("owner", "correct horse battery");
+    let set_up = SetUpRequest {
+        setup_code: relay.setup_code().unwrap(),
+        account: account.into(),
+        password: password.into(),
+        joiner: MessageField::some(joiner(JoinKind::JOIN_KIND_DEVICE, &SoftwareKey::generate(), "pc")),
+        ..Default::default()
+    };
+    let owner = public.set_up(set_up).await.unwrap().into_owned();
+    let trust = Trust::new(owner.owner_id.clone());
+    trust.accept_root_chain(owner.root_chain.as_option().unwrap()).unwrap();
+
+    let log_in = async |kind, label| {
+        let key = SoftwareKey::generate();
+        let j = joiner(kind, &key, label);
+        let res = log_in_to(&public, account, password, &j).await.unwrap();
+        let signed = Box::new(res.credential.into_option().unwrap());
+        let (id, subject) = match kind {
+            JoinKind::JOIN_KIND_AGENT => (client_id(&j.public_key), Subject::Grant(signed)),
+            _ => (machine_id(&j.public_key), Subject::MachineCert(signed)),
+        };
+        let (subject, machine_name) = (Some(subject), res.machine_name);
+        End { id, key, creds: Credentials { root_chain: res.root_chain, subject, machine_name, ..Default::default() } }
+    };
+    let w = World {
+        url: url.clone(),
+        trust: Arc::new(trust),
+        agent: log_in(JoinKind::JOIN_KIND_AGENT, "rust test").await,
+        m1: log_in(JoinKind::JOIN_KIND_MACHINE, "m1").await,
+        m2: log_in(JoinKind::JOIN_KIND_MACHINE, "m2").await,
+        turn_away: Arc::default(),
+        failed: Arc::default(),
+        _dir: dir,
+    };
+    let conn = dialer(&w, Role::ROLE_MACHINE, &w.m1).dial().await.unwrap();
+    tokio::spawn(take_tunnels(conn, w.m1.clone(), w.trust.clone(), w.turn_away.clone(), w.failed.clone()));
+    w
+}
+
+fn dialer(w: &World, role: Role, end: &End) -> Dialer {
+    let creds = end.creds.clone();
+    Dialer {
         relay_url: w.url.clone(),
-        role: Role::ROLE_MACHINE,
-        key: w.rust_machine_key.clone(),
-        credentials: Arc::new(move || c.clone()),
+        role,
+        key: end.key.clone(),
+        credentials: Arc::new(move || creds.clone()),
         connector: Connector::Network,
         pipeline: false,
         local: None,
         link: None,
-    };
-    let conn = d.dial().await.unwrap();
-    let m = RustMachine { conn: conn.clone(), turn_away: Arc::default(), failed: Arc::default() };
-    let (key, trust) = (w.rust_machine_key.clone(), trust(w));
-    let (turn_away, failed) = (m.turn_away.clone(), m.failed.clone());
-    tokio::spawn(async move {
-        while let Ok((st, h)) = conn.accept_stream().await {
-            if h.kind.as_known() != Some(StreamKind::STREAM_KIND_TUNNEL) {
-                continue;
+    }
+}
+
+fn agent(w: &World) -> Dialer {
+    dialer(w, Role::ROLE_CLIENT, &w.agent)
+}
+
+/// The agent with a key its grant is not for.
+fn impostor(w: &World) -> Dialer {
+    Dialer { key: SoftwareKey::generate(), ..agent(w) }
+}
+
+/// The machine end: takes the tunnels the relay opens.
+async fn take_tunnels(
+    conn: RelayConn,
+    me: End,
+    trust: Arc<Trust>,
+    turn_away: Arc<Mutex<Option<String>>>,
+    failed: Arc<Mutex<Vec<String>>>,
+) {
+    while let Ok((st, h)) = conn.accept_stream().await {
+        if h.kind.as_known() != Some(StreamKind::STREAM_KIND_TUNNEL) {
+            continue;
+        }
+        let (me, trust, away, failed) = (me.clone(), trust.clone(), turn_away.clone(), failed.clone());
+        tokio::spawn(async move {
+            if let Err(e) = serve_machine_end(st, me, trust, away).await {
+                failed.lock().unwrap().push(e.to_string());
             }
-            let (key, creds, trust, failed) = (key.clone(), creds.clone(), trust.clone(), failed.clone());
-            let away = turn_away.clone();
-            let accept: aide_peer::e2e::Accept =
-                Arc::new(move |s: &aide_identity::Subject| match &*away.lock().unwrap() {
-                    Some(id) if *id == s.id => Err(Error::other(format!("{} may not connect", s.id))),
-                    _ => Ok(()),
-                });
-            tokio::spawn(async move {
-                match aide_peer::e2e::server_handshake(st, &key, &creds, &trust, accept, Duration::from_secs(15)).await
-                {
-                    Err(e) => failed.lock().unwrap().push(e.to_string()),
-                    Ok((tls, who)) => {
-                        let svc = hyper::service::service_fn(move |r: http::Request<hyper::body::Incoming>| {
-                            let body = format!("{} {}", who.id, r.uri().path());
-                            async move {
-                                Ok::<_, std::convert::Infallible>(http::Response::new(http_body_util::Full::new(
-                                    bytes::Bytes::from(body),
-                                )))
-                            }
-                        });
-                        aide_peer::h2::serve_h2(tls, svc).await;
-                    }
-                }
-            });
-        }
-    });
-    m
+        });
+    }
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn go_agent_to_rust_machine() {
-    let mut w = world();
-    let m = rust_machine(&w).await;
-    let agent = aide_identity::client_id(&aide_identity::marshal_public_key(&aide_identity::Signer::public(&w.key)));
-    let id = w.rust_machine_id.clone();
-    let tunnel = |path: &str| serde_json::json!({"op": "tunnel", "machineId": id, "path": path});
-
-    // A Go agent, through the Go relay, end to end: twice.
-    let r = w.ask(tunnel("/hello"));
-    assert_eq!((r["status"].as_i64(), r["err"].as_str()), (Some(200), Some("")), "{r}");
-    assert_eq!(r["body"], format!("{agent} /hello"));
-    let r = w.ask(tunnel("/again"));
-    assert_eq!(r["body"], format!("{agent} /again"), "{r}");
-
-    // Turned away: Go hears bad_certificate, as from a Go machine (TLS 1.3:
-    // once its handshake is done, on its request); the machine has why.
-    *m.turn_away.lock().unwrap() = Some(agent.clone());
-    let r = w.ask(tunnel("/no"));
-    assert!(r["err"].as_str().unwrap().ends_with("remote error: tls: bad certificate"), "{r}");
-    // The alert goes out before the machine's handshake returns.
-    for _ in 0..100 {
-        if !m.failed.lock().unwrap().is_empty() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-    let failed = m.failed.lock().unwrap().clone();
-    assert_eq!(failed, vec![format!("e2e handshake: {agent} may not connect")]);
-    m.conn.close();
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn refusals_and_probes_as_go() {
-    let mut w = world();
-    // transport.Refuse's bytes, to an opener that takes a refusal, and none
-    // to one that does not.
-    let (reason, msg) = ("relay_busy", "the server has 128 connections open for this device");
-    let go = w.ask(serde_json::json!({"op": "refuse", "reason": reason, "message": msg}));
-    let go = base64::engine::general_purpose::STANDARD.decode(go["bytes"].as_str().unwrap()).unwrap();
-    for takes in [true, false] {
-        let (mut a, mut b) = tokio::io::duplex(4096);
-        let h = StreamHeader { takes_refusal: takes, ..Default::default() };
-        aide_peer::limits::refuse(&mut a, &h, reason, msg).await;
-        drop(a);
-        let mut got = Vec::new();
-        tokio::io::AsyncReadExt::read_to_end(&mut b, &mut got).await.unwrap();
-        assert_eq!(got, if takes { go.clone() } else { vec![] });
-    }
-    // The first byte of a refusal is 0, which no TLS record starts with.
-    assert_eq!(go[0], 0);
-
-    // Probe: the relay's challenge; a server without the endpoint; nothing
-    // listening. The errors are Go's.
-    let probe = |url: String| async move {
-        aide_peer::relayconn::probe(&url, &Connector::Network, Duration::from_secs(5))
-            .await
-            .err()
-            .map(|e| e.to_string())
-    };
-    assert_eq!(probe(w.url.clone()).await, None);
-    let dead = {
-        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        format!("http://{}", l.local_addr().unwrap())
-    };
-    for url in [format!("{}/nowhere", w.url), "ftp://relay.example".into()] {
-        let go = w.ask(serde_json::json!({"op": "probe", "url": url}));
-        assert_eq!(probe(url.clone()).await.unwrap_or_default(), go["err"].as_str().unwrap(), "{url}");
-    }
-    let go = w.ask(serde_json::json!({"op": "probe", "url": dead}));
-    let rust = probe(dead.clone()).await.unwrap();
-    assert!(go["err"].as_str().unwrap().contains("connection refused"), "{go}");
-    assert!(rust.contains("onnection refused"), "{rust}");
-}
-
-/// Serves the machine end in io: the server's handshake as the Rust
-/// machine, then HTTP/2 answering "who path".
-async fn serve_machine_end<IO>(io: IO, key: SoftwareKey, creds: Credentials, trust: Arc<Trust>)
+/// Serves the machine end in io: the server's handshake, then HTTP/2
+/// answering "who path".
+async fn serve_machine_end<IO>(
+    io: IO,
+    me: End,
+    trust: Arc<Trust>,
+    turn_away: Arc<Mutex<Option<String>>>,
+) -> Result<(), Error>
 where
     IO: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
 {
-    let accept: aide_peer::e2e::Accept = Arc::new(|_: &aide_identity::Subject| Ok(()));
-    if let Ok((tls, who)) =
-        aide_peer::e2e::server_handshake(io, &key, &creds, &trust, accept, Duration::from_secs(15)).await
-    {
-        aide_peer::h2::serve_h2(tls, hyper::service::service_fn(echo_who(who.id))).await;
-    }
+    let accept: aide_peer::e2e::Accept = Arc::new(move |s| match &*turn_away.lock().unwrap() {
+        Some(id) if *id == s.id => Err(Error::other(format!("{} may not connect", s.id))),
+        _ => Ok(()),
+    });
+    let (tls, who) = aide_peer::e2e::server_handshake(io, &me.key, &me.creds, &trust, accept, LONG).await?;
+    aide_peer::h2::serve_h2(tls, hyper::service::service_fn(echo_who(who.id))).await;
+    Ok(())
 }
 
 type Reply = Result<http::Response<http_body_util::Full<bytes::Bytes>>, std::convert::Infallible>;
@@ -368,6 +174,162 @@ fn echo_who(
     }
 }
 
+/// What a machine answers at path.
+async fn get(m: &aide_peer::Machine, path: &str) -> Result<String, Error> {
+    let (status, body) = m.http().get(path).await.map_err(|e| Error::other(e.to_string()))?;
+    assert_eq!(status.as_u16(), 200);
+    Ok(String::from_utf8(body.to_vec()).unwrap())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn relay_and_machine() {
+    let w = world().await;
+    let c = Client::connect(agent(&w), w.trust.clone()).await.unwrap();
+
+    // The relay's control services.
+    let relay = aide_peer::client_config("http://relay".parse().unwrap());
+    let ctl = ClientControlServiceClient::new(c.control().await.unwrap(), relay);
+    let ms = ctl.list_machines(ListMachinesRequest::default()).await.unwrap().into_owned();
+    assert_eq!(ms.machines.len(), 2, "{ms:?}");
+    let id = |m: &MachineEntry| unverified::<MachineCert>(&m.machine_cert).unwrap().machine_id;
+    assert_eq!(ms.machines.iter().filter(|m| m.online).map(id).collect::<Vec<_>>(), [w.m1.id.as_str()]);
+
+    // The machine, end to end: twice, the second on the kept tunnel.
+    let m = c.machine(&w.m1.id, LONG).await.unwrap();
+    assert_eq!(m.name, "m1");
+    assert_eq!(get(&m, "/hello").await.unwrap(), format!("{} /hello", w.agent.id));
+    let again = c.machine(&w.m1.id, SHORT).await.unwrap();
+    assert!(again.http().same(m.http()), "another tunnel to the same machine");
+
+    // Concurrent calls on several machines, one that is not there: the relay
+    // closes its tunnel (it sends a refusal only when it is busy), and the
+    // handshake reads EOF, with Go's words.
+    let nobody = "m_nosuchmachine0000000000000";
+    let errs = c.fan_out(&[w.m1.id.clone(), nobody.into()], |m| async move { get(&m, "/fan").await.map(|_| ()) }).await;
+    let errs: Vec<String> = errs.values().map(|e| e.to_string()).collect();
+    assert_eq!(errs, [format!("connect to {nobody}: e2e handshake: EOF")]);
+
+    // The relay connection lost: the next call dials again.
+    c.drop_conn();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let m = c.machine(&w.m1.id, LONG).await.unwrap();
+    get(&m, "/again").await.unwrap();
+    c.close();
+    assert!(c.machine(&w.m1.id, Duration::from_secs(1)).await.is_err());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn refused_admission() {
+    let w = world().await;
+    // Another key than the grant's: the relay refuses it.
+    let err = Client::connect(impostor(&w), w.trust.clone()).await.err().expect("refused");
+    assert!(err.is_admission(), "{err:?}");
+    assert!(err.to_string().starts_with("relay refused admission: "), "{err}");
+
+    // Pipelined: the dial returns, and the first call has the refusal.
+    let d = Dialer { pipeline: true, ..impostor(&w) };
+    let c = Client::connect(d, w.trust.clone()).await.unwrap();
+    let err = c.machine(&w.m1.id, LONG).await.err().expect("refused");
+    assert!(err.is_admission(), "{err:?}");
+    // Refused, it does not dial again.
+    let err = c.relay(SHORT).await.err().expect("refused");
+    assert!(err.is_admission(), "{err:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn who_may_not_connect() {
+    let w = world().await;
+    // Turned away: the agent hears bad_certificate, as from a Go machine
+    // (TLS 1.3: once its handshake is done, as it reads); the machine has
+    // why. The alert goes out before the machine's handshake returns.
+    *w.turn_away.lock().unwrap() = Some(w.agent.id.clone());
+    let conn = agent(&w).dial().await.unwrap();
+    let raw = conn.open_tunnel(&w.m1.id).await.unwrap();
+    let (key, creds) = (&w.agent.key, &w.agent.creds);
+    let (mut tls, _) = client_handshake(raw, key, creds, &w.trust, &w.m1.id, LONG).await.unwrap();
+    let heard = tls.read_u8().await.unwrap_err();
+    assert_eq!(heard.to_string(), "received fatal alert: BadCertificate");
+    for _ in 0..100 {
+        if !w.failed.lock().unwrap().is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(*w.failed.lock().unwrap(), [format!("e2e handshake: {} may not connect", w.agent.id)]);
+    *w.turn_away.lock().unwrap() = None;
+
+    // A trust anchored on another owner: the machine's credentials fail.
+    let other = SoftwareKey::generate();
+    let t = Arc::new(Trust::new(aide_identity::owner_id(&marshal_public_key(&other.public()))));
+    let c = Client::connect(agent(&w), t).await.unwrap();
+    let msg = c.machine(&w.m1.id, LONG).await.err().expect("refused").to_string();
+    assert!(msg.starts_with(&format!("connect to {}: e2e handshake: ", w.m1.id)), "{msg}");
+}
+
+/// The certificate a Go peer presents (one of identity.TLSCertificate's) is
+/// read for what it carries, and ours is made as Go's.
+#[test]
+fn certificate_as_go() {
+    use aide_peer::tlscert::{peer_credentials, tls_certificate};
+    let go = include_bytes!("golden/go-cert.der")[..].into();
+    let creds = Credentials {
+        machine_name: "m1".into(),
+        root_chain: MessageField::some(Default::default()),
+        ..Default::default()
+    };
+    let (key, carries) = peer_credentials(std::slice::from_ref(&go)).unwrap();
+    assert_eq!((machine_id(&marshal_public_key(&key)).as_str(), &carries), ("m_lhsw2fgmz3e36ajn753sylei", &creds));
+
+    let (ours, _) = tls_certificate(&SoftwareKey::generate(), &creds).unwrap();
+    let says = |der: &[u8]| {
+        let (_, c) = x509_parser::parse_x509_certificate(der).unwrap();
+        let mut exts: Vec<_> =
+            c.extensions().iter().map(|e| (e.oid.to_string(), e.critical, e.value.to_vec())).collect();
+        exts.sort();
+        (c.version(), c.subject().to_string(), c.signature_algorithm.algorithm.to_string(), exts)
+    };
+    assert_eq!(says(&ours), says(&go));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn refusals_and_probes_as_go() {
+    // The bytes of Go's transport.Refuse, to an opener that takes a refusal,
+    // and none to one that does not. The first is 0, which no TLS record
+    // starts with.
+    let (reason, msg) = ("relay_busy", "the server has 128 connections open for this device");
+    let go = [b"\0\0\0\x41\x0a\x0a", reason.as_bytes(), b"\x12\x33", msg.as_bytes()].concat();
+    for takes in [true, false] {
+        let (mut a, mut b) = tokio::io::duplex(4096);
+        let h = StreamHeader { takes_refusal: takes, ..Default::default() };
+        aide_peer::limits::refuse(&mut a, &h, reason, msg).await;
+        drop(a);
+        let mut got = Vec::new();
+        b.read_to_end(&mut got).await.unwrap();
+        assert_eq!(got, if takes { go.clone() } else { vec![] });
+    }
+
+    // Probe: the relay's challenge; a server without the endpoint; nothing
+    // listening. The errors are Go's.
+    let w = world().await;
+    let dead = {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        format!("http://{}", l.local_addr().unwrap())
+    };
+    for (url, want) in [
+        (w.url.clone(), ""),
+        (
+            format!("{}/nowhere", w.url),
+            "failed to WebSocket dial: expected handshake response status code 101 but got 404",
+        ),
+        ("ftp://relay.example".into(), r#"relay url must be http(s): "ftp://relay.example""#),
+        (dead, "onnection refused"),
+    ] {
+        let got = aide_peer::relayconn::probe(&url, &Connector::Network, SHORT).await;
+        let got = got.err().map(|e| e.to_string()).unwrap_or_default();
+        assert!(if want.starts_with('o') { got.contains(want) } else { got == want }, "{url}: {got}");
+    }
+}
+
 /// Go's TestLocalMachineNotHere, and a machine that is here: a client
 /// first looks for a machine on this computer (Dialer.local), and reaches
 /// one that is over its local socket, end to end, without the relay; one
@@ -375,19 +337,19 @@ fn echo_who(
 /// connection dials only then.
 #[tokio::test(flavor = "multi_thread")]
 async fn machine_on_this_computer() {
-    let w = world();
-    let dir = std::env::temp_dir().join(format!("aide-peer-local-{}", std::process::id()));
-    let sock = dir.join("run").join("local.sock");
+    let w = world().await;
+    let dir = tempfile::tempdir().unwrap();
+    let sock = dir.path().join("run").join("local.sock");
     let ln = aide_local::listen(&sock).unwrap();
-    let (key, creds, t) = (w.rust_machine_key.clone(), w.rust_machine_creds.clone(), trust(&w));
+    let (m2, t) = (w.m2.clone(), w.trust.clone());
     tokio::spawn(async move {
         while let Ok(c) = ln.accept().await {
-            tokio::spawn(serve_machine_end(c, key.clone(), creds.clone(), t.clone()));
+            tokio::spawn(serve_machine_end(c, m2.clone(), t.clone(), Arc::default()));
         }
     });
     let asked = Arc::new(Mutex::new(Vec::<String>::new()));
-    let mut d = dialer(&w, w.key.clone());
-    let (here, a, p) = (w.rust_machine_id.clone(), asked.clone(), sock.clone());
+    let mut d = agent(&w);
+    let (here, a, p) = (w.m2.id.clone(), asked.clone(), sock.clone());
     d.local = Some(Arc::new(move |id: &str| {
         a.lock().unwrap().push(id.to_string());
         let (ok, p) = (id == here, p.clone());
@@ -398,23 +360,20 @@ async fn machine_on_this_computer() {
             aide_local::dial(&p).await.map(|c| Box::new(c) as aide_peer::BoxIo)
         })
     }));
-    let c = Client::detached(d, trust(&w));
+    let c = Client::detached(d, w.trust.clone());
     assert!(c.ping(Duration::from_secs(1)).await.is_err(), "a detached client answered a ping");
 
-    let m = c.machine(&w.rust_machine_id, Duration::from_secs(10)).await.unwrap();
-    assert_eq!(m.name, w.rust_machine_creds.machine_name);
-    let agent = aide_identity::client_id(&aide_identity::marshal_public_key(&aide_identity::Signer::public(&w.key)));
-    let (status, body) = m.http().get("/hello").await.unwrap();
-    assert_eq!((status.as_u16(), &body[..]), (200, format!("{agent} /hello").as_bytes()));
+    let m = c.machine(&w.m2.id, LONG).await.unwrap();
+    assert_eq!(m.name, "m2");
+    assert_eq!(get(&m, "/hello").await.unwrap(), format!("{} /hello", w.agent.id));
     assert!(c.conn().is_none(), "the relay was dialed for a machine on this computer");
 
-    // The Go machine is not here: through the relay, dialed now.
-    let m = c.machine(&w.machine_id, Duration::from_secs(20)).await.unwrap();
+    // m1 is not here: through the relay, dialed now.
+    let m = c.machine(&w.m1.id, LONG).await.unwrap();
     assert_eq!(m.name, "m1");
-    assert_eq!(*asked.lock().unwrap(), [w.rust_machine_id.clone(), w.machine_id.clone()]);
-    c.ping(Duration::from_secs(5)).await.unwrap();
+    assert_eq!(*asked.lock().unwrap(), [w.m2.id.clone(), w.m1.id.clone()]);
+    c.ping(SHORT).await.unwrap();
     c.close();
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Go's TestLink: a client with a link reaches the relay's control services
@@ -423,14 +382,14 @@ async fn machine_on_this_computer() {
 /// client connects by itself, as one without.
 #[tokio::test(flavor = "multi_thread")]
 async fn link() {
-    let w = world();
+    let w = world().await;
     let asked = Arc::new(Mutex::new(Vec::<String>::new()));
-    let fails = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let mut d = dialer(&w, w.key.clone());
+    let fails = Arc::new(AtomicBool::new(false));
+    let mut d = agent(&w);
     let (a, f) = (asked.clone(), fails.clone());
     d.link = Some(Arc::new(move |id: &str| {
         a.lock().unwrap().push(id.to_string());
-        let (fail, id) = (f.load(std::sync::atomic::Ordering::SeqCst), id.to_string());
+        let (fail, id) = (f.load(Ordering::SeqCst), id.to_string());
         Box::pin(async move {
             if fail {
                 return Err(std::io::Error::from(std::io::ErrorKind::BrokenPipe));
@@ -441,28 +400,28 @@ async fn link() {
             Ok((Box::new(command_side) as aide_peer::BoxIo, "box".to_string()))
         })
     }));
-    let c = Client::connect(d, trust(&w)).await.unwrap();
+    let c = Client::connect(d, w.trust.clone()).await.unwrap();
     let ctl = c.control().await.unwrap();
     assert!(c.linked());
     let (_, body) = ctl.get("/whoami").await.unwrap();
     assert_eq!(&body[..], b"the relay, through the link /whoami");
-    let m = c.machine("m_1", Duration::from_secs(5)).await.unwrap();
+    let m = c.machine("m_1", SHORT).await.unwrap();
     assert_eq!(m.name, "box");
     let (_, body) = m.http().get("/models/list").await.unwrap();
     assert_eq!(&body[..], b"m_1 /models/list");
-    let again = c.machine("m_1", Duration::from_secs(5)).await.unwrap();
+    let again = c.machine("m_1", SHORT).await.unwrap();
     assert!(again.http().same(m.http()), "the machine was reached anew");
     c.control().await.unwrap();
     assert_eq!(*asked.lock().unwrap(), ["", "m_1"], "the link: once for the relay and once for the machine");
     assert!(c.conn().is_none(), "a client with a link has a connection of its own");
 
     // The link fails: the client connects to the relay itself.
-    fails.store(true, std::sync::atomic::Ordering::SeqCst);
-    assert!(c.machine("m_2", Duration::from_secs(5)).await.is_err(), "reached a machine nobody has");
+    fails.store(true, Ordering::SeqCst);
+    assert!(c.machine("m_2", SHORT).await.is_err(), "reached a machine nobody has");
     assert!(!c.linked(), "still linked after the link failed");
     c.control().await.unwrap();
-    c.ping(Duration::from_secs(5)).await.unwrap();
-    let kept = c.machine("m_1", Duration::from_secs(5)).await.unwrap();
+    c.ping(SHORT).await.unwrap();
+    let kept = c.machine("m_1", SHORT).await.unwrap();
     assert!(kept.http().same(m.http()), "the machine reached through the link was dropped");
     c.close();
 }

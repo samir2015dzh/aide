@@ -40,4 +40,8 @@ libc = "0.2"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Globalization", "Win32_System_Console", "Win32_System_Threading"] }
 
 [dev-dependencies]
+aide-fakes = { path = "../aide-fakes" }
+aide-machine = { path = "../aide-machine" }
+aide-provider = { path = "../aide-provider", features = ["fake"] }
+aide-relay = { path = "../aide-relay" }
 tempfile = "3"

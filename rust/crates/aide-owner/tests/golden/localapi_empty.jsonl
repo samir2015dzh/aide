@@ -1,0 +1,3 @@
+{"case":{"body":{},"method":"GetStatus","token":""},"is":{"body":"{\"code\":\"unauthenticated\",\"message\":\"missing or wrong token\"}","status":401,"type":"application/json"}}
+{"case":{"body":{},"method":"GetStatus","token":"nope"},"is":{"body":"{\"code\":\"unauthenticated\",\"message\":\"missing or wrong token\"}","status":401,"type":"application/json"}}
+{"case":{"body":{},"method":"GetDiagnostics"},"is":{"body":"{\"text\":\"this device  not set up, owner \\nits machine  none: it shares no coding agents\\n\"}","status":200,"type":"application/json"}}

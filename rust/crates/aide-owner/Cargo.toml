@@ -44,5 +44,9 @@ libc = "0.2"
 
 [dev-dependencies]
 aide-fakes = { path = "../aide-fakes" }
+aide-machine = { path = "../aide-machine" }
+aide-provider = { path = "../aide-provider", features = ["fake"] }
 aide-relay = { path = "../aide-relay" }
+aide-yamux = { path = "../aide-yamux" }
 tempfile = "3.27.0"
+tokio-tungstenite = "0.30.0"
