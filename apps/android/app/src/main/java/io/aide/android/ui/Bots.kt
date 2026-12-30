@@ -620,8 +620,8 @@ private fun ConversationComposer(model: AppModel, c: Conversation, b: Bot, m: Ma
         t("Message ${b.name}", "给 ${b.name} 发消息"), c.state,
         enabled = b.state.usable != Usable.NO && projects.isNotEmpty() && (stuck == null || stuck == Stuck.ARCHIVED),
         why = why,
-        way = sendWay?.let { { SendWayChooser(b.name, it) } },
-        sendLabel = sendWay?.label,
+        way = sendWay,
+        agent = b.name,
         plus = listOf(PlusItem(t("New conversation", "开启新对话"), cur != null) { c.chosen = "new"; model.chooseConversation(b.key, "new") }),
         attach = attach,
         images = a?.capabilities?.images ?: true,
@@ -630,18 +630,20 @@ private fun ConversationComposer(model: AppModel, c: Conversation, b: Bot, m: Ma
             SlashCommand("plan", t("Plan only: no changes until you say so", "只做计划：你点头前不改任何东西")) { text = "!plan " },
             SlashCommand("implement", t("Implement it, run the tests, and sum up", "直接实现，跑测试，最后小结")) { text = "!implement " },
         ) + (if (cur != null) listOf(SlashCommand("new", t("Start a new conversation", "开启新对话")) { c.chosen = "new"; model.chooseConversation(b.key, "new") }) else emptyList()),
-        // The same four as the desktop's, in its order, each an icon with a sheet of its choices (工单 #140 P11, #203).
+        // The same four as the desktop's, in its order (工单 #140 P11, #203): where, then what it runs with.
         chips = {
             if (projects.isNotEmpty()) ProjectControl(
                 (if (cur == null) listOf(ParamOption("", defaultProject?.let { t("Default · ${it.title()}", "默认 · ${it.title()}") } ?: t("No default workspace: pick one", "未设默认工作区：请选一个"), sub = defaultProject?.path.orEmpty())) else emptyList()) +
                     projects.map { ParamOption(it.projectId, it.title(), sub = it.path) },
                 p.projectId,
             ) { c.params = p.copy(projectId = it) }
-            // Another model keeps the effort where it takes it (the desktop's), else its default.
-            ModelControl(b.agent, a, p.model, world.sessions.values.any { it.machineId == m.machineId && it.agent == b.agent }) { c.params = p.copy(model = it, effort = effortFor(a, it, p.effort)) }
-            // The model left at its default takes its default model's efforts (工单 #180 C), not none.
-            EffortControl(b.agent, modelEfforts(a, p.model), p.effort, effortWhy) { c.params = p.copy(effort = it) }
-            ModeControl(b.agent, modeTitle, p.mode, modeOptions, caution) { c.params = p.copy(mode = it) }
+            ParamPill(listOf(
+                // Another model keeps the effort where it takes it (the desktop's), else its default.
+                modelParam(b.agent, a, p.model, world.sessions.values.any { it.machineId == m.machineId && it.agent == b.agent }) { c.params = p.copy(model = it, effort = effortFor(a, it, p.effort)) },
+                // The model left at its default takes its default model's efforts (工单 #180 C), not none.
+                effortParam(b.agent, modelEfforts(a, p.model), p.effort, effortWhy) { c.params = p.copy(effort = it) },
+                modeParam(b.agent, modeTitle, p.mode, modeOptions, caution) { c.params = p.copy(mode = it) },
+            ))
         },
         telemetry = {
             ComposerTelemetryBar(agent = a, modelId = p.model, session = if (fresh) null else cur, model = model, machineId = m.machineId)

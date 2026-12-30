@@ -1,10 +1,8 @@
 package io.aide.android.ui
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,10 +10,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
@@ -23,14 +19,13 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -40,17 +35,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.aide.android.api.AgentMode
 import io.aide.android.api.ApiError
 import io.aide.android.api.DSHBridge
@@ -73,6 +59,7 @@ import io.aide.android.model.bridgeView
 import io.aide.android.model.durationText
 import io.aide.android.model.effortLabel
 import io.aide.android.model.instantOrNull
+import io.aide.android.model.manyMachines
 import io.aide.android.model.modeLabel
 import io.aide.android.model.modelMaker
 import io.aide.android.model.modelTag
@@ -348,24 +335,27 @@ fun DSHSessionPage(model: AppModel, entry: DSHSessionEntry, back: () -> Unit) {
                     entry.machineId,
                 )
             }
-            SessionContextStrip(session.cwd, if (takeover) t("Taken over", "接管中") else t("Read only", "只读"), if (takeover) Tone.Live else Tone.Quiet)
+            // Taken over, its tag is the way out of it; taking over is the page's bottom button.
+            if (takeover) SessionContextStrip(session.cwd, t("Taken over", "接管中"), Tone.Live, if (entry.lost) emptyList() else listOf(
+                MenuEntry(t("Stop Taking Over", "停止接管"), sub = t("Read only again; the session in DSH is unaffected", "回到只读，DSH 里的会话不受影响")) { scope.launch { setOn(false) } },
+            )) else SessionContextStrip(session.cwd, t("Read only", "只读"))
         }
     }, bottomBar = {
-        // Always there (the owner's ruling, 2026-11-21): read only until taken over, the switch in it, beside sending.
+        // Always there (the owner's ruling, 2026-11-21): the button to take it over, then the message box.
         // Lost: nothing can be sent to it, nor its switch changed, until its machine is back.
         if (!entry.lost) Column(
             Modifier.windowInsetsPadding(
                 androidx.compose.foundation.layout.WindowInsets.navigationBars.union(androidx.compose.foundation.layout.WindowInsets.ime),
             ),
         ) {
-            DSHComposer(
+            CompositionLocalProvider(LocalScrolling provides list.isScrollInProgress) { DSHComposer(
                 model = model,
                 entry = liveEntry,
                 bridge = knownBridge,
                 running = running,
                 takeover = takeover,
                 switchError = switchError,
-                setTakeover = { on -> if (on) asking = true else scope.launch { setOn(false) } },
+                takeOver = { asking = true },
                 sent = { m ->
                     if (m != null) justSent = m.copy(after = events.lastOrNull()?.seq ?: 0)
                     // Stopped by a plugin before 0.10.0, DSH also dropped what waited: it never comes.
@@ -374,7 +364,7 @@ fun DSHSessionPage(model: AppModel, entry: DSHSessionEntry, back: () -> Unit) {
                     scope.launch { follows(); delay(1500); follows() }
                 },
                 failed = ::readBridge,
-            )
+            ) }
         }
     }) { pad ->
         Box(Modifier.fillMaxSize().padding(pad)) {
@@ -448,7 +438,7 @@ private fun DSHComposer(
     running: Boolean,
     takeover: Boolean,
     switchError: String?,
-    setTakeover: (Boolean) -> Unit,
+    takeOver: () -> Unit,
     /** The message that went; null: the turn was stopped. */
     sent: (DSHJustSent?) -> Unit,
     failed: suspend () -> Unit,
@@ -529,11 +519,6 @@ private fun DSHComposer(
                 text = ""
                 attach.clear()
                 reqId = ""
-                if (act == acts.get()) note = when {
-                    went.steered -> t("Steered in: DSH sees it at its next step.", "已插话：DSH 走到下一步就会看到。")
-                    running -> t("Queued: DSH takes it up when this turn ends.", "已排队：这一轮结束后 DSH 接着处理。")
-                    else -> t("Sent.", "已发送。")
-                }
                 sent(went)
             } catch (e: ApiError) {
                 if (e.code != "deadline_exceeded") reqId = ""
@@ -566,18 +551,13 @@ private fun DSHComposer(
         note != null -> ComposerState.Done(note!!)
         else -> ComposerState.Idle
     }
+    if (!takeover) return TakeOverButton(switchError, takeOver)
     val placeholder = when {
-        !takeover -> t("Turn on Take Over to send this session messages", "开启接管后可向此会话发送消息")
         running && way == null -> t("A turn is running: this waits for the next turn", "会话正在运行：这条消息会排到这一轮之后")
+        manyMachines(world.machines.size) -> world.machineName(entry.machineId).let { t("Message the session on $it", "给 $it 上的会话发消息") }
         else -> t("Message this session", "给这个会话发消息")
     }
 
-    // While a turn runs, the same run bar as every session page, 打断 in it once taken over (统一稿 B).
-    if (running) RunBar(
-        if (takeover && way == null) t("Running · new messages wait for this turn", "运行中 · 新消息排在这一轮之后") else t("Running", "运行中"),
-        if (takeover) ::interrupt else null,
-        enabled = problem == null,
-    )
     // Not there, or not coming up (工单 #307): why, then installing it, here, and how that goes.
     val plugin = if (problem != null) bridgeRow(bridge, null).takeIf { it.install || it.installSession.isNotEmpty() } else null
     val m = world.machines.firstOrNull { it.machineId == entry.machineId }
@@ -598,37 +578,42 @@ private fun DSHComposer(
         onSend = ::send,
         placeholder = placeholder,
         state = composerState,
-        enabled = takeover && !busy,
+        enabled = !busy,
         canSend = problem == null,
         why = problem?.takeIf { plugin == null || m == null }?.let { ComposerWhy(it, warn = true) }
             ?: outdated?.let { ComposerWhy(it, warn = true, action = t("Have DSH install it", "让 DSH 装好它") to { scope.launch { model.installDSHBridge(entry.machineId) }; Unit }) },
         chips = {
-            // The switch, beside sending: off, the box above can't be written in.
-            TakeoverChip(checked = takeover, onCheckedChange = setTakeover)
-            if (takeover && modelChoices.isNotEmpty()) {
-                DSHModelControl(modelChoices, currentModelChoice, options?.currentModel?.effort.orEmpty(), modelKey) {
-                    modelKey = it
-                    effort = dshEffortFor(if (it.isEmpty()) currentModelChoice else modelChoices.firstOrNull { c -> c.key == it }, effort)
-                }
-                EffortControl(DSH_AGENT, chosenModel?.efforts.orEmpty(), effort, t("This model has no reasoning effort to choose: DSH runs it as it is.", "这个模型没有可选的推理强度：DSH 按它本身的设置跑。")) { effort = it }
-            }
-            if (takeover && permOptions.isNotEmpty()) {
-                ModeControl(
-                    agent = DSH_AGENT,
-                    label = t("Permission", "权限"),
-                    value = permission,
-                    options = permOptions,
-                    caution = activePerm == "danger-full-access",
-                ) { permission = it }
-            }
+            ParamPill(
+                (if (modelChoices.isEmpty()) emptyList() else listOf(
+                    dshModelParam(modelChoices, currentModelChoice, options?.currentModel?.effort.orEmpty(), modelKey) {
+                        modelKey = it
+                        effort = dshEffortFor(if (it.isEmpty()) currentModelChoice else modelChoices.firstOrNull { c -> c.key == it }, effort)
+                    },
+                    effortParam(DSH_AGENT, chosenModel?.efforts.orEmpty(), effort, t("This model has no reasoning effort to choose: DSH runs it as it is.", "这个模型没有可选的推理强度：DSH 按它本身的设置跑。")) { effort = it },
+                )) + if (permOptions.isEmpty()) emptyList() else listOf(
+                    modeParam(DSH_AGENT, t("Permission", "权限"), permission, permOptions, caution = activePerm == "danger-full-access") { permission = it },
+                ),
+            )
         },
-        telemetry = {
-            WritesTo(world, entry.machineId, style = MaterialTheme.typography.labelSmall)
-        },
-        attach = attach.takeIf { takeover },
-        way = way?.let { { SendWayChooser("DSH", SendWayChoice(it.ways, it.way) { w -> reqId = ""; it.choose(w) }) } },
-        sendLabel = way?.label,
+        attach = attach,
+        way = way?.let { SendWayChoice(it.ways, it.way) { w -> reqId = ""; it.choose(w) } },
+        agent = "DSH",
+        running = running,
+        interrupt = if (running) ::interrupt else null,
+        canInterrupt = problem == null,
     )
+}
+
+/** All there is to do with a session not taken over: take it over. error: why its switch did not change. */
+@Composable
+private fun TakeOverButton(error: String?, takeOver: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        FilledButton(takeOver, Modifier.fillMaxWidth(), large = true) { Text(t("Take Over This Session", "接管这个会话")) }
+        Text(
+            error ?: t("Then you can send it messages and stop its turn from here", "接管后可以从手机发消息、打断"),
+            style = MaterialTheme.typography.labelMedium, color = if (error != null) Warning else MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+        )
+    }
 }
 
 /** What must be updated before files can go with a message to a DSH session (工单 #315; the desktop's dshFilesNeed). */
@@ -647,74 +632,17 @@ private fun brings(b: DSHBridge, minor: Int): DSHFilesNeed {
     return if (v[0] > 0 || (v.getOrNull(1) ?: 0) >= minor) DSHFilesNeed.PLUGIN else DSHFilesNeed.MACHINE
 }
 
-/** Compact Fluent takeover switch pill inside the composer toolbar, sized to match ParamButton. */
-@Composable
-private fun TakeoverChip(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    val pos by animateFloatAsState(if (checked) 1f else 0f, tween(Motion.Short, easing = Motion.EaseOut), label = "takeover")
-    val pillBg = if (checked) aide.accentSubtle else aide.fill
-    val pillFg = if (checked) aide.blueOnSubtle else MaterialTheme.colorScheme.onSurfaceVariant
-    val trackBg = lerp(Color.Transparent, aide.accent, pos)
-    val trackBorder = lerp(aide.controlStrong, aide.accent, pos)
-    val knobColor = lerp(aide.controlStrong, Color.White, pos)
-    Row(
-        Modifier.heightIn(min = 30.dp).clip(RoundedCornerShape(Radius.Md)).background(pillBg)
-            .toggleable(
-                value = checked,
-                interactionSource = remember { MutableInteractionSource() },
-                indication = Highlight(aide.pressed),
-                role = Role.Switch,
-                onValueChange = onCheckedChange,
-            )
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Box(
-            Modifier.size(26.dp, 15.dp).clip(CircleShape)
-                .background(trackBg).border(1.dp, trackBorder, CircleShape),
-        ) {
-            Box(
-                Modifier.offset { IntOffset((3.dp + 11.dp * pos).roundToPx(), 3.dp.roundToPx()) }
-                    .size(9.dp).background(knobColor, CircleShape),
-            )
-        }
-        Text(
-            t("Take over", "接管"),
-            style = IosType.Caption,
-            fontWeight = FontWeight.Medium,
-            color = pillFg,
-            maxLines = 1,
-            softWrap = false,
-        )
-    }
-}
-
-/** Compact model selector for DSH takeover, matching ParamControls' ModelControl look & bottom sheet: one row a model (工单 #226). */
-@Composable
-private fun DSHModelControl(
-    choices: List<DSHModelChoice>,
-    current: DSHModelChoice?,
-    currentEffort: String,
-    value: String,
-    onChange: (String) -> Unit,
-) {
-    var open by remember { mutableStateOf(false) }
+/** The model of a session of DSH's own, as [modelParam] has an agent's: one row a model (工单 #226). */
+private fun dshModelParam(choices: List<DSHModelChoice>, current: DSHModelChoice?, currentEffort: String, value: String, onChange: (String) -> Unit): Param {
     val picked = if (value.isEmpty()) current else choices.firstOrNull { it.key == value }
     // What the session runs, its effort said beside it: a state, not a row of the list (工单 #226).
     val runs = current?.let { c -> listOf(c.label, if (currentEffort.isEmpty()) "" else effortLabel(currentEffort)).filter { it.isNotEmpty() }.joinToString(" · ") }
     val defTitle = runs?.let { t("Current · $it", "当前 · $it") } ?: t("Current model", "跟随当前")
-    val shown = if (value.isEmpty()) defTitle else picked?.label ?: defTitle
-    val tag = picked?.tag.orEmpty().ifEmpty { t("Current", "当前") }
-    ParamButton(
-        described = t("Model: $shown. Tap to change", "模型：$shown，点按可更换"),
-        tuned = value.isNotEmpty(),
-        onClick = { open = true },
+    return Param(
+        t("Model", "模型"), if (value.isEmpty()) defTitle else picked?.label ?: defTitle, value,
+        listOf(ParamOption("", defTitle, current?.sub.orEmpty())) + choices.map { ParamOption(it.key, it.label, it.sub) }, pick = onChange,
     ) {
         AppFace(picked?.maker ?: DSH_AGENT, 16)
-        Mark(tag)
+        Mark(picked?.tag.orEmpty().ifEmpty { t("Current", "当前") })
     }
-    if (!open) return
-    val options = listOf(ParamOption("", defTitle, current?.sub.orEmpty())) +
-        choices.map { ParamOption(it.key, it.label, it.sub) }
-    ParamSheet(t("Model", "模型"), value, options, emptyList(), onChange) { open = false }
 }

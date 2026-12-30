@@ -450,16 +450,19 @@ fun Composer(
     why: ComposerWhy? = null,
     plus: List<PlusItem> = emptyList(),
     chips: (@Composable () -> Unit)? = null,
-    actions: (@Composable () -> Unit)? = null,
     telemetry: (@Composable () -> Unit)? = null,
     attach: Attachments? = null,
     /** Whether the agent takes images (AgentCapabilities.images): one that does not gets each as a file, said under the box before it is sent (工单 #240). */
     images: Boolean = true,
     commands: List<SlashCommand> = emptyList(),
     mentions: (@Composable () -> Unit)? = null,
-    /** While a turn runs: into it, or the next one (SendWay.kt, 工单 #302); the send button's words then. */
-    way: (@Composable () -> Unit)? = null,
-    sendLabel: String? = null,
+    /** While a turn runs: into it, or the next one (SendWay.kt, 工单 #302), on the send button; agent: who gets it, in the menu's words. */
+    way: SendWayChoice? = null,
+    agent: String = "",
+    /** A turn runs: a light along the box's top. interrupt: what stops it, a red square by the send button. */
+    running: Boolean = false,
+    interrupt: (() -> Unit)? = null,
+    canInterrupt: Boolean = true,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -500,6 +503,15 @@ fun Composer(
             tryLaunch(t("No recorder on this phone answers Aide: pick a recording under Audio instead", "这台手机的录音程序不接受调用：可以先录好，再从「音频」里选")) { record.launch(Intent(MediaStore.Audio.Media.RECORD_SOUND_ACTION)) }
         },
     ).map { p -> if (attach.blocked.isEmpty()) p else PlusItem(p.label) { attach.refuse(attach.blocked) } }) + plus
+    // The system's speech input (RecognizerIntent): what was said goes into the line.
+    val dictate = {
+        tryLaunch(t("This phone has no speech input to call: the keyboard's own voice key works too", "这台手机没有可调用的语音输入：也可以用输入法自带的语音键")) {
+            listen.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM))
+        }
+    }
+    val written = value.isNotBlank() || files.isNotEmpty()
+    // Once something is written the line is the send button's: the microphone waits under +, where there is one.
+    val micUnderPlus = written && items.isNotEmpty()
     Column(Modifier.fillMaxWidth().imePadding().padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         why?.let { w ->
             Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -510,7 +522,6 @@ fun Composer(
                 }
             }
         }
-        way?.invoke()
         // The commands what is typed names, over the box.
         if (shown.isNotEmpty()) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.Xl)).background(aide.menu).border(1.dp, aide.cardEdge, RoundedCornerShape(Radius.Xl))) {
@@ -533,6 +544,7 @@ fun Composer(
         Column(
             Modifier.fillMaxWidth().clip(boxShape).background(aide.card)
                 .border(if (focused && enabled) 1.5.dp else 1.dp, borderColor, boxShape)
+                .sweepBar(aide.accent, running, top = true)
                 .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 7.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -578,7 +590,7 @@ fun Composer(
                     var open by remember { mutableStateOf(false) }
                     Box {
                         RoundButton(enabled = enabled, filled = false, onClick = { open = true }) { Icon(AideIcons.Plus, t("More", "更多"), Modifier.size(20.dp)) }
-                        IosMenu(open, { open = false }, items.map { p -> MenuEntry(p.label, p.enabled) { open = false; p.run() } })
+                        IosMenu(open, { open = false }, (if (micUnderPlus) items + PlusItem(t("Dictate", "语音输入"), run = dictate) else items).map { p -> MenuEntry(p.label, p.enabled) { open = false; p.run() } })
                     }
                 }
                 Box(Modifier.weight(1f)) {
@@ -590,16 +602,15 @@ fun Composer(
                         ) { it() }
                     }
                 }
-                actions?.invoke()
-                // The system's speech input (RecognizerIntent): what was said goes into the line.
-                RoundButton(enabled = enabled, filled = false, onClick = {
-                    tryLaunch(t("This phone has no speech input to call: the keyboard's own voice key works too", "这台手机没有可调用的语音输入：也可以用输入法自带的语音键")) {
-                        listen.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM))
+                if (!micUnderPlus) RoundButton(enabled = enabled, filled = false, onClick = dictate) { Icon(MicIcon, t("Dictate", "语音输入"), Modifier.size(19.dp)) }
+                if (interrupt != null) InterruptButton(canInterrupt, emptied = !written, interrupt)
+                // Nothing written while a turn runs: only the way to stop it, in the send button's place.
+                if (interrupt == null || written || sending) {
+                    if (way != null) WaySendButton(agent, way, can, sending, onSend)
+                    else RoundButton(enabled = can, filled = true, onClick = onSend) {
+                        if (sending) ActivityIndicator(size = 17.dp, color = Color.White)
+                        else Icon(AideIcons.Send, t("Send", "发送"), Modifier.size(21.dp))
                     }
-                }) { Icon(MicIcon, t("Dictate", "语音输入"), Modifier.size(19.dp)) }
-                RoundButton(enabled = can, filled = true, onClick = onSend) {
-                    if (sending) ActivityIndicator(size = 17.dp, color = Color.White)
-                    else Icon(AideIcons.Send, sendLabel ?: t("Send", "发送"), Modifier.size(21.dp))
                 }
             }
         }
@@ -699,6 +710,23 @@ private fun RoundButton(enabled: Boolean, filled: Boolean, onClick: () -> Unit, 
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides fg) { content() }
     }
 }
+
+/**
+ * Stops the turn that runs. It takes the send button's place as the box empties (emptied), so a second tap meant for
+ * sending is let pass for a moment.
+ */
+@Composable
+private fun InterruptButton(enabled: Boolean, emptied: Boolean, interrupt: () -> Unit) {
+    val since = remember(emptied) { if (emptied) System.nanoTime() else 0L }
+    Box(
+        Modifier.pressableArea(Modifier.size(32.dp).clip(CircleShape).background(if (enabled) aide.redSubtle else aide.fill), enabled) {
+            if (since == 0L || System.nanoTime() - since > SECOND_TAP_NS) interrupt()
+        },
+        contentAlignment = Alignment.Center,
+    ) { Icon(AideIcons.Stop, t("Interrupt", "打断"), Modifier.size(18.dp), tint = if (enabled) aide.redText else aide.disabled) }
+}
+
+private const val SECOND_TAP_NS = 700_000_000L
 
 /**
  * Borderless ghost micro-button selector in the composer bar (Scheme 1).

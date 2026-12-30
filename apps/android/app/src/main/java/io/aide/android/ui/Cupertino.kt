@@ -299,7 +299,7 @@ fun RoundCheck(on: Boolean) {
 
 /** One choice of a list: 48dp touch row, 3dp blue left indicator when picked, checkmark on the right. */
 @Composable
-fun CheckRow(text: String, checked: Boolean, sub: String? = null, onClick: () -> Unit) {
+fun CheckRow(text: String, checked: Boolean, sub: String? = null, color: Color = Color.Unspecified, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp)
             .then(if (checked) Modifier.background(aide.accentSubtle) else Modifier)
@@ -308,7 +308,7 @@ fun CheckRow(text: String, checked: Boolean, sub: String? = null, onClick: () ->
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(text, style = IosType.Body)
+            Text(text, style = IosType.Body, color = color)
             sub?.takeIf { it.isNotEmpty() }?.let { Text(it, style = IosType.Footnote, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         if (checked) Icon(CheckMark, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
@@ -604,8 +604,8 @@ fun IosAlert(onDismissRequest: () -> Unit, title: String, actions: List<AlertAct
     }
 }
 
-/** One item of a menu. */
-data class MenuEntry(val text: String, val enabled: Boolean = true, val checked: Boolean = false, val destructive: Boolean = false, val onClick: () -> Unit)
+/** One item of a menu; sub: what it does, under it. */
+data class MenuEntry(val text: String, val enabled: Boolean = true, val checked: Boolean = false, val destructive: Boolean = false, val sub: String = "", val onClick: () -> Unit)
 
 /** Under the anchor, its leading edge on the anchor's (kept on screen), or over it when there is no room under. */
 private class UnderAnchor(private val gap: Int, private val margin: Int) : PopupPositionProvider {
@@ -658,11 +658,14 @@ fun IosMenu(expanded: Boolean, onDismissRequest: () -> Unit, entries: List<MenuE
                         Box(Modifier.width(3.dp).height(18.dp).clip(CircleShape).background(if (e.checked) aide.accent else Color.Transparent))
                         Spacer(Modifier.width(9.dp))
                         if (ticks) Box(Modifier.width(22.dp)) { if (e.checked) Icon(CheckMark, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.primary) }
-                        Text(e.text, style = IosType.Subheadline, color = when {
-                            !e.enabled -> aide.disabled
-                            e.destructive -> aide.redText
-                            else -> MaterialTheme.colorScheme.onSurface
-                        })
+                        Column {
+                            Text(e.text, style = IosType.Subheadline, color = when {
+                                !e.enabled -> aide.disabled
+                                e.destructive -> aide.redText
+                                else -> MaterialTheme.colorScheme.onSurface
+                            })
+                            if (e.sub.isNotEmpty()) Text(e.sub, style = IosType.Footnote, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
             }

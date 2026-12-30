@@ -14,9 +14,11 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -144,7 +146,7 @@ class ComposerControlsTest {
     private fun control(described: String) = rule.onNodeWithContentDescription(described, substring = true)
     private fun count(text: String) = rule.onAllNodesWithText(text).fetchSemanticsNodes().size
     private fun tap(text: String) {
-        rule.onNodeWithText(text).performClick()
+        rule.onNodeWithText(text).performScrollTo().performClick()
         rule.waitForIdle()
     }
 
@@ -156,9 +158,9 @@ class ComposerControlsTest {
         bot()
         control("推理强度：默认强度").assertIsDisplayed().performClick()
         rule.waitForIdle()
-        for (word in listOf("推理强度", "默认强度", "低", "中", "高")) assertTrue("「$word」in the sheet", count(word) > 0)
+        for (word in listOf("推理强度", "默认", "低", "中", "高")) assertTrue("「$word」in the sheet", count(word) > 0)
         tap("高")
-        assertEquals("the sheet closes once chosen", 0, count("默认强度"))
+        assertEquals("the sheet closes once chosen", 0, count("默认"))
         control("推理强度：高").assertIsDisplayed()
 
         rule.onNode(hasSetTextAction()).performTextReplacement("跑一下")
@@ -218,14 +220,14 @@ class ComposerControlsTest {
         control("权限：默认 · 工作区内修改").assertIsDisplayed()
     }
 
-    // B: at 360dp the four controls, the microphone and the send button share one line under the box, none pushed off,
-    // and the box keeps the line's width.
+    // B: at 360dp the project, what it runs with, the microphone and the send button share one line under the box, none
+    // pushed off, and the box keeps the line's width.
     @Test fun oneLineOnANarrowPhone() {
         bot()
         control("推理强度：默认强度").performClick()
         rule.waitForIdle()
         tap("高")
-        val controls = listOf("项目：", "模型：", "推理强度：", "权限：").map { control(it).assertIsDisplayed().getUnclippedBoundsInRoot() }
+        val controls = listOf("项目：", "模型：").map { control(it).assertIsDisplayed().getUnclippedBoundsInRoot() }
         val mic = rule.onNodeWithContentDescription("语音输入").getUnclippedBoundsInRoot()
         val send = rule.onNodeWithContentDescription("发送").getUnclippedBoundsInRoot()
         assertTrue("in order, apart", controls.zipWithNext().all { (x, y) -> x.right <= y.left })
@@ -234,6 +236,18 @@ class ComposerControlsTest {
         assertTrue("one line", (controls + mic + send).all { it.top < send.bottom && it.bottom > send.top })
         val field = rule.onNode(hasSetTextAction()).getUnclippedBoundsInRoot()
         assertTrue("the box keeps its width: ${field.right - field.left}", field.right - field.left >= 280.dp)
+    }
+
+    // 所有者 2026-12-30: with something written the microphone waits under +, so the line has only what is needed then.
+    @Test fun theMicrophoneGoesUnderPlusOnceSomethingIsWritten() {
+        bot()
+        rule.onNodeWithContentDescription("语音输入").assertIsDisplayed()
+        rule.onNode(hasSetTextAction()).performTextReplacement("跑一下")
+        rule.waitForIdle()
+        assertEquals(0, rule.onAllNodesWithContentDescription("语音输入").fetchSemanticsNodes().size)
+        rule.onAllNodesWithContentDescription("更多").onLast().performClick()
+        rule.waitForIdle()
+        assertEquals(1, count("语音输入"))
     }
 
     // #218: SessionPage renders interactive Model, Effort, and Mode controls; Antigravity changes Mode in-place via SetSessionMode.

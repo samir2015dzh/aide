@@ -6,14 +6,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.assertIsNotSelected
-import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -65,6 +64,7 @@ open class SteerUiTest {
     private val server = MockWebServer()
     private var events: List<String> = emptyList()
     private val sent: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    @Volatile private var interrupts = 0
     /** Set, the first SendMessage is answered only once it is let go: the next message is sent while it is on its way. */
     @Volatile private var firstReply: CountDownLatch? = null
     private lateinit var model: AppModel
@@ -81,6 +81,7 @@ open class SteerUiTest {
                     env(2, "{}")
                     return MockResponse().setBody(b).setHeader("Content-Type", "application/connect+json")
                 }
+                if (path.endsWith("/InterruptSession")) interrupts++
                 if (path.endsWith("/SendMessage")) {
                     sent += request.body.readUtf8()
                     if (sent.size == 1) firstReply?.await(10, TimeUnit.SECONDS)
@@ -122,11 +123,14 @@ open class SteerUiTest {
     private fun count(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().size
     private fun shown(text: String) = assertEquals(text, true, count(text) > 0)
     private fun hidden(text: String) = assertEquals(text, 0, count(text))
-    private fun way(label: String) = rule.onNode(isSelectable() and hasText(label))
-    private fun send(text: String, button: String) {
-        rule.onNode(hasSetTextAction()).performTextInput(text)
-        rule.onNodeWithContentDescription(button).performClick()
+    private fun described(text: String) = rule.onAllNodesWithContentDescription(text, substring = true).fetchSemanticsNodes().size
+    private fun type(text: String) = rule.onNode(hasSetTextAction()).performTextInput(text)
+    /** The send button's word says way; tapped, both ways with what each means. */
+    private fun ways(way: String) {
+        rule.onNodeWithContentDescription("这条消息怎么送：$way").performClick()
+        rule.waitForIdle()
     }
+    private fun send(button: String) = rule.onNodeWithContentDescription(button).performClick()
 
     /**
      * Until what was sent reached the server (工单 #311). The outbox (AppModel.scope, on Dispatchers.Main) takes up a
@@ -141,35 +145,55 @@ open class SteerUiTest {
     @Test fun steeredUnlessTheOwnerPicksTheQueueAndSentAsPicked() {
         firstReply = CountDownLatch(1)
         page("running", waitFor = "开工了")
-        way("插话").assertIsSelected()
-        shown("插进正在跑的这一轮，Claude Code 走到下一步就会看到")
-        shown("打断")
+        // Nothing written: only the way to stop the turn, in the send button's place.
+        rule.onNodeWithContentDescription("打断").assertExists()
+        assertEquals("no way to choose, nothing to send", 0, described("这条消息怎么送") + described("发送"))
+        shot("302-android-1-running")
+        type("按钮用深蓝")
+        rule.onNodeWithContentDescription("打断").assertExists()
+        hidden("插进正在跑的这一轮")
         shot("302-android-1-steer")
-        send("按钮用深蓝", "插话发送")
+        send("插话发送")
         sentUntil(1)
 
-        way("排队").performClick()
-        way("排队").assertIsSelected()
-        way("插话").assertIsNotSelected()
+        type("移动端也改")
+        ways("插话")
+        shown("插进正在跑的这一轮，Claude Code 走到下一步就会看到")
         shown("等这一轮跑完，作为下一轮发出")
-        send("移动端也改", "排队发送")
+        shot("302-android-1-ways")
+        rule.onNodeWithText("排队").performClick()
+        rule.waitForIdle()
+        hidden("等这一轮跑完")
+        send("排队发送")
         // The steer not answered yet: the queued one waits behind it (the outbox keeps their order), then goes.
         rule.waitForIdle()
         assertEquals(listOf("按钮用深蓝" to OutboxStatus.SENDING, "移动端也改" to OutboxStatus.PENDING), model.outbox.value.items.map { it.text to it.status })
         assertEquals("the queued message waits for the steer's reply", 1, sent.size)
         firstReply!!.countDown()
         sentUntil(2)
-        way("排队").assertIsSelected() // for the turn
+        type("还有封面")
+        rule.onNodeWithContentDescription("这条消息怎么送：排队").assertExists() // for the turn
         assertTrue(sent[0], "按钮用深蓝" in sent[0] && "\"mode\":\"SEND_MODE_STEER\"" in sent[0])
         assertTrue(sent[1], "移动端也改" in sent[1] && "\"mode\":\"SEND_MODE_QUEUE\"" in sent[1])
+    }
+
+    @Test fun theSecondTapOfSendingStopsNothing() {
+        page("running", waitFor = "开工了")
+        type("按钮用深蓝")
+        send("插话发送")
+        // The box empties at once, and the red square is where the arrow was.
+        rule.waitUntil(5_000) { described("插话发送") == 0 }
+        send("打断")
+        sentUntil(1)
+        assertEquals("not stopped by the tap after sending", 0, interrupts)
+        rule.waitUntilMain(5_000) { send("打断"); interrupts > 0 }
     }
 
     @Test fun whatWaitsIsAtTheEndAndWhatWasSteeredSaysSo() {
         page("queued", waitFor = "say 收到，按钮用深蓝")
         shown("say 移动端也改好了")
         shown("排队中 · 下一轮发出")
-        assertEquals("插话 over each message steered in, and in the choice", 3, count("插话") - count("插话发送"))
-        way("排队").performClick()
+        assertEquals("插话 over each message steered in", 2, count("插话"))
         shot("302-android-2-queue")
     }
 
@@ -177,7 +201,7 @@ open class SteerUiTest {
         page("done", waitFor = "say 移动端也改好了")
         shown("排队后发出")
         hidden("排队中")
-        assertEquals("idle: nothing to choose", 0, rule.onAllNodesWithContentDescription("这条消息怎么送").fetchSemanticsNodes().size)
+        assertEquals("idle: nothing to choose", 0, rule.onAllNodesWithContentDescription("这条消息怎么送", substring = true).fetchSemanticsNodes().size)
         rule.onNodeWithContentDescription("发送").assertExists()
         shot("302-android-3-done")
     }
@@ -195,25 +219,31 @@ open class SteerUiTest {
 
     @Test fun anAgentThatTakesNothingMidTurnSaysWhy() {
         page("cannot", waitFor = "say 目录也更新")
-        way("插话").assertIsNotEnabled()
-        way("排队").assertIsSelected()
+        type("还有封面")
+        ways("排队")
+        rule.onNode(hasClickAction() and hasText("插话")).assertIsNotEnabled()
         shown("Gemini CLI 不能在一轮中途收消息，这条会排到下一轮")
         shot("302-android-5-cannot-steer")
-        send("还有封面", "排队发送")
+        rule.onNode(hasClickAction() and hasText("排队")).performClick()
+        rule.waitForIdle()
+        send("排队发送")
         sentUntil(1)
         assertTrue(sent[0], "\"mode\":\"SEND_MODE_QUEUE\"" in sent[0])
     }
 
     @Test fun anotherAgentsTurnSaysWhy() {
         page("running", waitFor = "开工了") { it.copy(steer = SteerSupport.OTHERS_TURN) }
-        way("插话").assertIsNotEnabled()
+        type("还有封面")
+        ways("排队")
+        rule.onNode(hasClickAction() and hasText("插话")).assertIsNotEnabled()
         shown("这一轮是别的 Agent 发起的，这条会排到下一轮")
     }
 
     @Test fun anOlderMachinesSessionHasNoChoice() {
         page("running", waitFor = "开工了") { it.copy(steer = "") }
-        hidden("排队")
-        send("按钮用深蓝", "发送")
+        type("按钮用深蓝")
+        assertEquals("no choice", 0, described("这条消息怎么送"))
+        send("发送")
         sentUntil(1)
         assertTrue(sent[0], "mode" !in sent[0])
     }

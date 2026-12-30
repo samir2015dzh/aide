@@ -136,8 +136,8 @@ fun PulseDot(color: Color, size: Dp = 8.dp, modifier: Modifier = Modifier, pulsi
     )
 }
 
-/** A light band sweeping across while something runs: drawn over the content, along its bottom [thickness]. */
-fun Modifier.sweepBar(color: Color, running: Boolean, thickness: Dp = 2.dp): Modifier = composed {
+/** A light band sweeping across while something runs: drawn over the content, along its bottom [thickness], or its top. */
+fun Modifier.sweepBar(color: Color, running: Boolean, thickness: Dp = 2.dp, top: Boolean = false): Modifier = composed {
     val still = reducedMotion() || LocalScrolling.current || !running
     if (!running) return@composed this
     val sweep: State<Float> = if (still) StillSweep else {
@@ -148,10 +148,11 @@ fun Modifier.sweepBar(color: Color, running: Boolean, thickness: Dp = 2.dp): Mod
         drawContent()
         val t = sweep.value
         val h = thickness.toPx()
-        drawRect(color.copy(alpha = 0.12f), Offset(0f, size.height - h), Size(size.width, h))
+        val y = if (top) 0f else size.height - h
+        drawRect(color.copy(alpha = 0.12f), Offset(0f, y), Size(size.width, h))
         drawRect(
             Brush.horizontalGradient(listOf(color.copy(alpha = 0f), color, color.copy(alpha = 0f)), startX = size.width * t, endX = size.width * (t + 0.35f)),
-            Offset(size.width * t, size.height - h), Size(size.width * 0.35f, h),
+            Offset(size.width * t, y), Size(size.width * 0.35f, h),
         )
     }
 }

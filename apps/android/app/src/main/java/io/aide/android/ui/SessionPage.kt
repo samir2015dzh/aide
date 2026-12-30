@@ -372,6 +372,8 @@ fun SessionPage(
             if (s != null) {
                 val q = s.progress?.pendingQuestion
                 val sendWay = rememberSendWay(s)
+                // A session the owner started takes the owner's messages, here, as on the desktop.
+                val writes = q == null && s.createdBy == "owner" && s.status != SessionStatus.ARCHIVED
                 Column(
                     Modifier.windowInsetsPadding(
                         androidx.compose.foundation.layout.WindowInsets.navigationBars.union(androidx.compose.foundation.layout.WindowInsets.ime),
@@ -379,7 +381,7 @@ fun SessionPage(
                 ) {
                     when {
                         q != null -> QuestionPanel(model, s, q)
-                        isLive(s) -> CompositionLocalProvider(LocalScrolling provides list.isScrollInProgress) { RunBar(statusLine(s, world), { scope.launch { model.interrupt(s) } }) }
+                        isLive(s) && !writes -> CompositionLocalProvider(LocalScrolling provides list.isScrollInProgress) { RunBar(statusLine(s, world), { scope.launch { model.interrupt(s) } }) }
                         // Archived with its worktree kept (Session.workspace_kept): said here, as on the desktop.
                         s.status == SessionStatus.ARCHIVED && s.workspaceKept && s.continuedToSessionId.isEmpty() -> Column(Modifier.background(aide.bar)) {
                             Hairline()
@@ -394,8 +396,7 @@ fun SessionPage(
                     if (s.agent == "antigravity" && s.status != SessionStatus.ARCHIVED) {
                         AntigravityCacheBar(model, s)
                     }
-                    // A session the owner started takes the owner's messages, here, as on the desktop.
-                    if (q == null && s.createdBy == "owner" && s.status != SessionStatus.ARCHIVED) SessionComposer(model, s, open, sendWay, feedTel, lastSeq = { feed.lastSeq })
+                    if (writes) CompositionLocalProvider(LocalScrolling provides list.isScrollInProgress) { SessionComposer(model, s, open, sendWay, feedTel, lastSeq = { feed.lastSeq }) }
                 }
             }
         },
@@ -951,50 +952,45 @@ private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit,
             SlashCommand("archive", t("Archive this session", "归档这个会话")) { scope.launch { model.archive(s, true)?.let { state = ComposerState.Failed(it) } } },
         ),
         why = why,
-        way = sendWay?.let { { SendWayChooser(agentTitle(s.agent), it) } },
-        sendLabel = sendWay?.label,
+        way = sendWay,
+        agent = agentTitle(s.agent),
+        running = isLive(s),
+        interrupt = if (isLive(s)) ({ scope.launch { model.interrupt(s) } }) else null,
         chips = {
-            if (canPickModel || efforts.isNotEmpty() || modeOptions.isNotEmpty()) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (canPickModel) {
-                        ModelControl(s.agent, a, chosenModel, ranHere = true) {
-                            if (switchInPlace && it.isNotEmpty() && chosenModel == runsModel && chosenEffort == runsEffort) {
-                                if (it != runsModel) setInPlace(it, effortFor(a, it, chosenEffort), t("Model is now $it: the next turn runs on it, in this session", "模型已改为 $it：下一轮起按它跑，仍在本会话"))
-                            } else {
-                                chosenModel = it
-                                chosenEffort = effortFor(a, it, chosenEffort)
-                            }
-                        }
+            if (!canPickModel) Text(sessionParams(s), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (canPickModel || efforts.isNotEmpty() || modeOptions.isNotEmpty()) ParamPill(listOfNotNull(
+                if (canPickModel) modelParam(s.agent, a, chosenModel, ranHere = true) {
+                    if (switchInPlace && it.isNotEmpty() && chosenModel == runsModel && chosenEffort == runsEffort) {
+                        if (it != runsModel) setInPlace(it, effortFor(a, it, chosenEffort), t("Model is now $it: the next turn runs on it, in this session", "模型已改为 $it：下一轮起按它跑，仍在本会话"))
                     } else {
-                        Text(sessionParams(s), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        chosenModel = it
+                        chosenEffort = effortFor(a, it, chosenEffort)
                     }
-                    EffortControl(s.agent, efforts, chosenEffort, effortWhy) {
-                        if (switchInPlace && it.isNotEmpty() && chosenModel == runsModel && chosenEffort == runsEffort) {
-                            if (it != runsEffort) setInPlace("", it, t("Reasoning effort is now ${effortLabel(it)}: the next turn runs with it, in this session", "推理强度已改为 ${effortLabel(it)}：下一轮起按它跑，仍在本会话"))
-                        } else {
-                            chosenEffort = it
-                        }
+                } else null,
+                effortParam(s.agent, efforts, chosenEffort, effortWhy) {
+                    if (switchInPlace && it.isNotEmpty() && chosenModel == runsModel && chosenEffort == runsEffort) {
+                        if (it != runsEffort) setInPlace("", it, t("Reasoning effort is now ${effortLabel(it)}: the next turn runs with it, in this session", "推理强度已改为 ${effortLabel(it)}：下一轮起按它跑，仍在本会话"))
+                    } else {
+                        chosenEffort = it
                     }
-                    if (modeOptions.isNotEmpty()) {
-                        ModeControl(s.agent, modeTitle, chosenMode, modeOptions, caution) { nextMode ->
-                            val prevMode = chosenMode
-                            chosenMode = nextMode
-                            if (canLiveMode && chosenModel == runsModel && chosenEffort == runsEffort && nextMode.isNotEmpty() && nextMode != s.mode) {
-                                scope.launch {
-                                    val label = modeOptions.firstOrNull { it.value == nextMode }?.label ?: nextMode
-                                    val err = model.setMode(s, nextMode)
-                                    if (err != null) {
-                                        if (chosenMode == nextMode) chosenMode = prevMode
-                                        model.say(err)
-                                    } else {
-                                        model.say(t("Mode is now $label", "权限档已改为 $label"))
-                                    }
-                                }
+                },
+                if (modeOptions.isNotEmpty()) modeParam(s.agent, modeTitle, chosenMode, modeOptions, caution) { nextMode ->
+                    val prevMode = chosenMode
+                    chosenMode = nextMode
+                    if (canLiveMode && chosenModel == runsModel && chosenEffort == runsEffort && nextMode.isNotEmpty() && nextMode != s.mode) {
+                        scope.launch {
+                            val label = modeOptions.firstOrNull { it.value == nextMode }?.label ?: nextMode
+                            val err = model.setMode(s, nextMode)
+                            if (err != null) {
+                                if (chosenMode == nextMode) chosenMode = prevMode
+                                model.say(err)
+                            } else {
+                                model.say(t("Mode is now $label", "权限档已改为 $label"))
                             }
                         }
                     }
-                }
-            } else Text(sessionParams(s), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else null,
+            ))
         },
         telemetry = {
             ComposerTelemetryBar(agent = a, modelId = chosenModel, session = if (other) null else s, feedTelemetry = if (other) null else feedTel, model = model, machineId = s.machineId)

@@ -2,13 +2,17 @@ package io.aide.android.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -16,12 +20,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.aide.android.api.MessageRoute
 import io.aide.android.api.QueuedMessage
@@ -50,28 +59,39 @@ fun rememberSendWay(s: Session?): SendWayChoice? {
 }
 
 /**
- * Over the message box while a turn runs: into that turn (插话) or the next one (排队), and what that means, in a
- * sentence. An agent that takes nothing mid-turn has the first greyed, and the sentence says why. Stopping the turn is
- * the red button over it, not a way to send.
+ * The send button while a turn runs: how this message goes, in a word, and the arrow that sends it so. The word opens
+ * both ways with what each means; an agent that takes nothing mid-turn has the first greyed, saying why.
  */
 @Composable
-fun SendWayChooser(agent: String, c: SendWayChoice) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        val label = t("How this message goes", "这条消息怎么送")
-        Segmented(
-            listOf(SendWay.STEER to t("Steer", "插话"), SendWay.QUEUE to t("Queue", "排队")), c.way,
-            Modifier.width(fontScaled(136.dp)).semantics { contentDescription = label },
-            disabled = SendWay.STEER.takeIf { c.ways != SendWays.STEER }, onSelect = c.choose,
-        )
-        Text(
-            when {
-                c.ways == SendWays.AGENT_CANNOT -> t("$agent can't take a message mid-turn: this one waits for the next turn", "$agent 不能在一轮中途收消息，这条会排到下一轮")
-                c.ways == SendWays.OTHERS_TURN -> t("Another agent asked for this turn: your message waits for the next one", "这一轮是别的 Agent 发起的，这条会排到下一轮")
-                c.way == SendWay.STEER -> t("Goes into the running turn: $agent sees it at its next step", "插进正在跑的这一轮，$agent 走到下一步就会看到")
-                else -> t("Waits for this turn to end, then goes as the next one", "等这一轮跑完，作为下一轮发出")
-            },
-            Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+internal fun WaySendButton(agent: String, c: SendWayChoice, can: Boolean, sending: Boolean, send: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val word = if (c.way == SendWay.STEER) t("Steer", "插话") else t("Queue", "排队")
+    val fg = if (can) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(Modifier.height(32.dp).clip(CircleShape).background(if (can) aide.accent else aide.fill), verticalAlignment = Alignment.CenterVertically) {
+        Box {
+            val label = t("How this message goes: $word", "这条消息怎么送：$word")
+            Row(
+                Modifier.fillMaxHeight().semantics(mergeDescendants = true) { contentDescription = label }.pressable { open = true }.padding(start = 12.dp, end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(word, Modifier.clearAndSetSemantics {}, style = IosType.Subheadline, fontWeight = FontWeight.SemiBold, color = fg, maxLines = 1, softWrap = false)
+                Icon(AideIcons.ChevronDown, null, Modifier.size(14.dp), tint = fg)
+            }
+            val steers = c.ways == SendWays.STEER
+            fun pick(w: SendWay) { open = false; c.choose(w) }
+            IosMenu(open, { open = false }, listOf(
+                MenuEntry(t("Steer", "插话"), enabled = steers, checked = c.way == SendWay.STEER, sub = when (c.ways) {
+                    SendWays.AGENT_CANNOT -> t("$agent can't take a message mid-turn: this one waits for the next turn", "$agent 不能在一轮中途收消息，这条会排到下一轮")
+                    SendWays.OTHERS_TURN -> t("Another agent asked for this turn: your message waits for the next one", "这一轮是别的 Agent 发起的，这条会排到下一轮")
+                    else -> t("Goes into the running turn: $agent sees it at its next step", "插进正在跑的这一轮，$agent 走到下一步就会看到")
+                }) { pick(SendWay.STEER) },
+                MenuEntry(t("Queue", "排队"), checked = c.way == SendWay.QUEUE, sub = t("Waits for this turn to end, then goes as the next one", "等这一轮跑完，作为下一轮发出")) { pick(SendWay.QUEUE) },
+            ))
+        }
+        Box(Modifier.width(1.dp).height(20.dp).background(fg.copy(alpha = 0.35f)))
+        Box(Modifier.fillMaxHeight().width(38.dp).then(if (can) Modifier.pressable(send) else Modifier), contentAlignment = Alignment.Center) {
+            if (sending) ActivityIndicator(size = 17.dp, color = fg) else Icon(AideIcons.Send, c.label, Modifier.size(20.dp), tint = fg)
+        }
     }
 }
 
