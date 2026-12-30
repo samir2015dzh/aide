@@ -10,8 +10,8 @@
 //! §4.3), so nothing samples the process table there.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct ProcInfo {
@@ -20,9 +20,47 @@ pub(crate) struct ProcInfo {
     pub(crate) start: i64,
 }
 
+/// One reading of the process table: when each process started, and the
+/// children of each.
+#[derive(Default)]
+struct Table {
+    start: HashMap<i32, i64>,
+    children: HashMap<i32, Vec<i32>>,
+}
+
+impl Table {
+    fn add(&mut self, p: ProcInfo) {
+        self.start.insert(p.pid, p.start);
+        self.children.entry(p.ppid).or_default().push(p.pid);
+    }
+}
+
+/// The last reading, and when it began.
+static TABLE: Mutex<Option<(Instant, Arc<Table>)>> = Mutex::new(None);
+
+/// The process table as it is now. Reading it costs a few system calls a
+/// process on Linux, and many agents end at once: whoever waited for
+/// another's reading that began after they asked has that one.
+fn table() -> Arc<Table> {
+    let asked = Instant::now();
+    let mut last = lock(&TABLE);
+    match &*last {
+        Some((began, t)) if *began >= asked => t.clone(),
+        _ => {
+            let began = Instant::now();
+            let mut t = Table::default();
+            list_procs().into_iter().for_each(|p| t.add(p));
+            let t = Arc::new(t);
+            *last = Some((began, t.clone()));
+            t
+        }
+    }
+}
+
 /// `tracked`: an agent and the descendants seen of it (pid → start).
 pub(crate) struct Tracked {
-    root: Mutex<ProcInfo>,
+    pid: i32,
+    start: i64,
     known: Mutex<HashMap<i32, i64>>,
 }
 
@@ -36,19 +74,13 @@ static TRACKER: Mutex<Tracker> = Mutex::new(Tracker { roots: Vec::new(), running
 /// `trackEvery`.
 pub(crate) const TRACK_EVERY: Duration = Duration::from_secs(1);
 
-fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|p| p.into_inner())
 }
 
 /// `track`: starts remembering pid's descendants.
 pub(crate) fn track(pid: i32) -> Arc<Tracked> {
-    let mut root = ProcInfo { pid, ..Default::default() };
-    for p in list_procs() {
-        if p.pid == pid {
-            root = p;
-        }
-    }
-    let t = Arc::new(Tracked { root: Mutex::new(root), known: Mutex::new(HashMap::new()) });
+    let t = Arc::new(Tracked { pid, start: proc_info(pid).map_or(0, |p| p.start), known: Mutex::default() });
     if !cfg!(any(target_os = "linux", target_os = "macos")) || pid <= 0 {
         return t; // no process table here (Windows: the job holds them)
     }
@@ -72,63 +104,38 @@ fn track_loop() {
             }
             tr.roots.clone()
         };
-        let procs = list_procs();
+        let now = table();
         for t in ts {
-            t.update(&procs);
+            drop(t.update(&now));
         }
     }
 }
 
 impl Tracked {
     /// `update`: adds the current descendants of the root and of every
-    /// known descendant that is still the same process.
-    fn update(&self, procs: &[ProcInfo]) {
-        let mut children: HashMap<i32, Vec<ProcInfo>> = HashMap::new();
-        let mut alive: HashMap<i32, i64> = HashMap::new();
-        for p in procs {
-            children.entry(p.ppid).or_default().push(*p);
-            alive.insert(p.pid, p.start);
-        }
-        let root = *lock(&self.root);
+    /// known descendant that is still the same process, and forgets the
+    /// others: what it returns are the descendants alive in now.
+    fn update(&self, now: &Table) -> MutexGuard<'_, HashMap<i32, i64>> {
         let mut known = lock(&self.known);
-        let mut queue = vec![root.pid];
-        known.retain(|pid, st| {
-            if alive.get(pid) == Some(st) {
-                queue.push(*pid);
-                true
-            } else {
-                false
-            }
-        });
-        let mut i = 0;
-        while i < queue.len() {
-            let pid = queue[i];
-            i += 1;
-            for c in children.get(&pid).map(Vec::as_slice).unwrap_or(&[]) {
-                if c.pid == root.pid {
-                    continue;
-                }
-                if !known.contains_key(&c.pid) && c.start >= root.start {
-                    known.insert(c.pid, c.start);
-                    queue.push(c.pid);
+        known.retain(|pid, start| now.start.get(pid) == Some(start));
+        let mut queue: Vec<i32> = known.keys().copied().chain([self.pid]).collect();
+        while let Some(pid) = queue.pop() {
+            for c in now.children.get(&pid).into_iter().flatten() {
+                let start = now.start[c];
+                if *c != self.pid && start >= self.start && known.insert(*c, start).is_none() {
+                    queue.push(*c);
                 }
             }
         }
+        known
     }
 
     /// `running`: the arguments of the descendants alive now, the newest
     /// first.
     pub(crate) fn running(&self) -> Vec<Vec<String>> {
-        let procs = list_procs();
-        self.update(&procs);
-        let alive: HashMap<i32, i64> = procs.iter().map(|p| (p.pid, p.start)).collect();
-        let mut live: Vec<ProcInfo> = lock(&self.known)
-            .iter()
-            .filter(|(pid, st)| alive.get(pid) == Some(st))
-            .map(|(pid, st)| ProcInfo { pid: *pid, ppid: 0, start: *st })
-            .collect();
-        live.sort_by(|a, b| b.start.cmp(&a.start).then(b.pid.cmp(&a.pid)));
-        live.into_iter().map(|p| proc_args(p.pid)).filter(|a| !a.is_empty()).collect()
+        let mut live: Vec<(i64, i32)> = self.update(&table()).iter().map(|(pid, start)| (*start, *pid)).collect();
+        live.sort_unstable_by(|a, b| b.cmp(a));
+        live.into_iter().map(|(_, pid)| proc_args(pid)).filter(|a| !a.is_empty()).collect()
     }
 
     /// `stop`: kills every remembered descendant still alive and stops
@@ -138,15 +145,7 @@ impl Tracked {
         let mut killed = 0;
         for _ in 0..3 {
             // catch processes forked meanwhile
-            let procs = list_procs();
-            self.update(&procs);
-            let alive: HashMap<i32, i64> = procs.iter().map(|p| (p.pid, p.start)).collect();
-            let mut n = 0;
-            for (pid, st) in lock(&self.known).iter() {
-                if alive.get(pid) == Some(st) && kill(*pid) {
-                    n += 1;
-                }
-            }
+            let n = self.update(&table()).keys().filter(|pid| kill(**pid)).count();
             killed += n;
             if n == 0 {
                 break;
@@ -176,7 +175,7 @@ pub fn proc_start(pid: i32) -> i64 {
     if pid <= 1 {
         return 0;
     }
-    list_procs().into_iter().find(|p| p.pid == pid).map_or(0, |p| p.start)
+    proc_info(pid).map_or(0, |p| p.start)
 }
 
 /// `KillTree`: kills a process group left by a previous daemon and every
@@ -190,21 +189,18 @@ pub fn kill_tree(pgid: i32, start: i64) {
     if pgid <= 1 {
         return;
     }
-    let procs = list_procs();
-    let leader = procs.iter().find(|p| p.pid == pgid).copied();
+    let now = table();
+    let leader = now.start.get(&pgid).copied();
     // SAFETY: kill(2) with signal 0 only checks.
     let leader_gone =
         || unsafe { libc::kill(pgid, 0) } != 0 && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH);
     match leader {
-        Some(l) if start == 0 || l.start != start => return,
+        Some(l) if start == 0 || l != start => return,
         None if !leader_gone() => return,
         _ => {}
     }
-    let t = Arc::new(Tracked {
-        root: Mutex::new(leader.unwrap_or(ProcInfo { pid: pgid, ..Default::default() })),
-        known: Mutex::new(HashMap::new()),
-    });
-    t.update(&procs);
+    let t = Arc::new(Tracked { pid: pgid, start: leader.unwrap_or(0), known: Mutex::default() });
+    drop(t.update(&now));
     crate::proc::kill_group(pgid);
     t.stop();
 }
@@ -234,41 +230,43 @@ pub(crate) fn proc_args(_pid: i32) -> Vec<String> {
     Vec::new()
 }
 
-/// `listProcs`: this user's processes (/proc/<pid>/stat: ppid is field 4,
-/// the start time field 22, counted after the command).
+/// `listProcs`: this user's processes.
 #[cfg(target_os = "linux")]
 pub(crate) fn list_procs() -> Vec<ProcInfo> {
-    use std::os::unix::fs::MetadataExt;
     let Ok(ents) = std::fs::read_dir("/proc") else { return Vec::new() };
+    ents.flatten().filter_map(|e| proc_info(e.file_name().to_str()?.parse().ok()?)).collect()
+}
+
+/// pid, when it is a process of this user (/proc/<pid>/stat: ppid is field
+/// 4, the start time field 22, counted after the command, which can be any
+/// bytes).
+#[cfg(target_os = "linux")]
+fn proc_info(pid: i32) -> Option<ProcInfo> {
+    use std::io::Read;
+    use std::os::unix::fs::MetadataExt;
+    let dir = format!("/proc/{pid}");
     // SAFETY: getuid(2) cannot fail.
-    let uid = unsafe { libc::getuid() };
-    let mut ps = Vec::new();
-    for e in ents.flatten() {
-        let name = e.file_name();
-        let Some(pid) = name.to_str().and_then(|n| n.parse::<i32>().ok()) else { continue };
-        match std::fs::metadata(e.path()) {
-            Ok(m) if m.uid() == uid => {}
-            _ => continue,
-        }
-        let Ok(s) = std::fs::read_to_string(e.path().join("stat")) else { continue };
-        let Some(i) = s.rfind(')') else { continue };
-        let f: Vec<&str> = s[i + 1..].split_whitespace().collect(); // f[0] is field 3 (state)
-        if f.len() < 20 {
-            continue;
-        }
-        let ppid = f[1].parse().unwrap_or(0);
-        let start = f[19].parse().unwrap_or(0);
-        ps.push(ProcInfo { pid, ppid, start });
+    if std::fs::metadata(&dir).ok()?.uid() != unsafe { libc::getuid() } {
+        return None;
     }
-    ps
+    let mut buf = [0; 1024]; // about 50 numbers and a short name, in one read
+    let n = std::fs::File::open(dir + "/stat").ok()?.read(&mut buf).ok()?;
+    let after = buf[..n].iter().rposition(|&c| c == b')')? + 1;
+    let mut fields = std::str::from_utf8(&buf[after..n]).ok()?.split_ascii_whitespace().skip(1); // the state
+    Some(ProcInfo { pid, ppid: fields.next()?.parse().ok()?, start: fields.nth(17)?.parse().ok()? })
 }
 
 #[cfg(target_os = "macos")]
-pub(crate) use crate::proctable_darwin::list_procs;
+pub(crate) use crate::proctable_darwin::{list_procs, proc_info};
 
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
 pub(crate) fn list_procs() -> Vec<ProcInfo> {
     Vec::new()
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+fn proc_info(_pid: i32) -> Option<ProcInfo> {
+    None
 }
 
 impl ProcInfo {
@@ -293,5 +291,81 @@ impl ProcInfo {
     #[cfg_attr(windows, allow(dead_code))] // Windows' running apps read their own
     pub(crate) fn start_time(&self) -> Option<std::time::SystemTime> {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A process table of (pid, ppid, start).
+    fn now(procs: &[(i32, i32, i64)]) -> Table {
+        let mut t = Table::default();
+        for (pid, ppid, start) in procs {
+            t.add(ProcInfo { pid: *pid, ppid: *ppid, start: *start });
+        }
+        t
+    }
+
+    fn update(t: &Tracked, procs: &[(i32, i32, i64)]) -> Vec<i32> {
+        let mut pids: Vec<i32> = t.update(&now(procs)).keys().copied().collect();
+        pids.sort_unstable();
+        pids
+    }
+
+    /// Descendants are remembered at any depth, and after they moved to
+    /// init; a number that another process has since is not theirs, nor is
+    /// a child older than the agent.
+    #[test]
+    fn descendants_remembered() {
+        let t = Tracked { pid: 10, start: 100, known: Mutex::default() };
+        assert_eq!(update(&t, &[(1, 0, 1), (10, 1, 100), (11, 10, 101), (12, 11, 102), (13, 1, 99)]), [11, 12]);
+        // 11 is gone; 12, init's now, has a child of its own.
+        assert_eq!(update(&t, &[(1, 0, 1), (10, 1, 100), (12, 1, 102), (14, 12, 103), (15, 10, 50)]), [12, 14]);
+        // Another process is 12.
+        assert_eq!(update(&t, &[(1, 0, 1), (12, 1, 200), (14, 1, 103), (16, 12, 201)]), [14]);
+        assert_eq!(update(&t, &[(1, 0, 1)]), [0; 0]);
+    }
+
+    /// A process whose name ends inside a character (the kernel keeps 15
+    /// bytes of it), or has spaces and brackets, is in the table.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn any_name_is_read() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["x睡睡睡睡睡", "a) S 1 (b"] {
+            let bin = dir.path().join(name);
+            std::fs::copy("/bin/sleep", &bin).unwrap();
+            let mut c = std::process::Command::new(&bin).arg("60").spawn().unwrap();
+            let p = proc_info(c.id() as i32);
+            let listed = list_procs();
+            let _ = c.kill();
+            let _ = c.wait();
+            let p = p.unwrap_or_else(|| panic!("{name}: not read"));
+            assert_eq!(p.ppid, std::process::id() as i32, "{name}");
+            assert!(p.start > 0 && listed.contains(&p), "{name}: {p:?} not listed");
+        }
+    }
+
+    /// Whoever asks gets a reading that began after they did, though many
+    /// share it.
+    #[cfg(unix)]
+    #[test]
+    fn a_reading_is_never_older_than_the_question() {
+        std::thread::scope(|s| {
+            for _ in 0..8 {
+                s.spawn(|| {
+                    for _ in 0..5 {
+                        let mut c = std::process::Command::new("/bin/sleep").arg("60").spawn().unwrap();
+                        let pid = c.id() as i32;
+                        let there = table().start.contains_key(&pid);
+                        let _ = c.kill();
+                        let _ = c.wait();
+                        assert!(there, "a process started before the question is missing");
+                        assert!(!table().start.contains_key(&pid), "a process gone before the question is there");
+                    }
+                });
+            }
+        });
     }
 }
