@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { QueryWorkResponse } from "@aide/proto/local";
-import { codingAgentShort, codingAgentTitle, dateOf, dayKey, language, silentBurnsOf, tokensText, usageGroups, usageParts, usageRequest, usageYear,
+import { codingAgentShort, codingAgentTitle, dayKey, language, tokensText, usageGroups, usageParts, usageRequest, usageYear,
   type UsageCell, type UsageGroup, type UsagePart } from "@aide/core";
 import { AgentLogo } from "@aide/ui";
 import { i18n } from "../../../shared/i18n";

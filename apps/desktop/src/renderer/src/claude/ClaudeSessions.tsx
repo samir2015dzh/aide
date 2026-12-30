@@ -125,7 +125,6 @@ export function ClaudeTranscript({ entry, line, onBack }: { entry: ClaudeSession
   const rows = useMemo(() => readRows(items).filter((r) => claudeDraws.has(r.kind) && turnShows(r)), [items]);
   // At the end it follows what comes in; read above, it stays, and the way back counts what came (工单 #241).
   const follow = useFollowEnd(scrollRef, useMemo(() => followRows(items), [items]));
-  const atEnd = follow.atEnd;
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el) return;

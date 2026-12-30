@@ -135,11 +135,6 @@ export async function rememberSent(files: { name?: string; mediaType: string; da
   }
 }
 
-/** The thumbnail of a picture this window sent, or "". */
-export function sentPicture(sha: string): string {
-  return kept.get(sha)?.url ?? "";
-}
-
 /**
  * What a picture's read came to (工单 #291 #22): the picture; "gone", the machine keeps no such file (for good, so
  * not asked again); "unreadable", it could not be asked now (offline, a timeout): asked again on retryPictures.

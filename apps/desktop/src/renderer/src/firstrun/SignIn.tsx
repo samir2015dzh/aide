@@ -590,12 +590,3 @@ function TroubleSheet({ trouble, close }: { trouble: Trouble; close: () => void 
     </>
   );
 }
-
-function Problem({ text }: { text: string }) {
-  return (
-    <span className="ob-err" role="alert">
-      <Icon name="warn" />
-      {text}
-    </span>
-  );
-}

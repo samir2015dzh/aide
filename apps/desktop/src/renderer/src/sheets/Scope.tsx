@@ -25,12 +25,6 @@ function readyAgents(st: Store): string[] {
   return sortAgents(ready);
 }
 
-/** A new agent's scope: every project on this Mac, and every coding agent, including ones installed later. */
-export function newScope(st: Store): ScopeChoice {
-  const here = st.projects.filter((p) => p.machineId === st.status?.localMachineId).map(key);
-  return { ...defaultScope(), allProjects: st.projects.length === 0, projects: new Set(here) };
-}
-
 function projectsText(st: Store, s: ScopeChoice): string {
   if (s.allProjects) return i18n.t("sheets:scope.allProjects");
   const picked = st.projects.filter((p) => s.projects.has(key(p)));

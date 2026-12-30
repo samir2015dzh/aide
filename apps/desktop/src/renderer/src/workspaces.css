@@ -172,45 +172,6 @@
   flex: none;
 }
 
-.mini-pop {
-  position: fixed;
-  z-index: 60;
-  background: var(--surface-dialog);
-  border: 1px solid var(--sep);
-  border-radius: 10px;
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22);
-  padding: 8px 10px;
-  max-width: 380px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.cmd-chips {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-  padding: 4px 0 6px;
-}
-
-.cmd-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11.5px;
-  padding: 3px 9px;
-  border-radius: 999px;
-  border: 1px solid var(--sep);
-  background: var(--win2);
-  color: inherit;
-  cursor: pointer;
-}
-
-.cmd-chip:hover {
-  border-color: var(--accent);
-}
-
 /* Session Extras (#255, #256, #258, #263, #265, #266, #268). Their dialogs are the app's sheets (#270, Sheets.tsx). */
 
 /* Pickers in the extras' sheets: a set width, as settings' (#270). */

@@ -1,8 +1,5 @@
 /* DeepSeek Harness's own sessions (DSHSessions.tsx). */
 .dsh{display:flex;flex:1;height:100%;min-height:0}
-.dsh-list{width:320px;flex:none;border-right:1px solid var(--sep);overflow-y:auto;padding:var(--sp-2)}
-.dsh-list h1{font-size:15px;font-weight:var(--font-weight-semibold);margin:var(--sp-2) var(--sp-2) 2px}
-.dsh-list .dsh-note{font-size:12px;color:var(--l2);margin:0 var(--sp-2) var(--sp-2)}
 .dsh-row{display:flex;gap:8px;align-items:flex-start;width:100%;text-align:left;padding:8px;border-radius:var(--r-md);background:none;border:0;color:inherit;cursor:default}
 .dsh-row:hover{background:var(--fill)}
 .dsh-row.sel{background:var(--sel)}
@@ -40,15 +37,8 @@
 .dsh-msg.tool pre.err{color:var(--red-t)}
 .dsh-msg.end{font-size:12px;color:var(--l2)}
 .dsh-msg.end.err{color:var(--red-t)}
-.dsh-local-off{margin:0 var(--sp-2) var(--sp-3);padding:var(--sp-3);border:1px solid var(--sep);border-radius:var(--r-lg);font-size:12px;color:var(--l2)}
-.dsh-local-off p{margin:0 0 var(--sp-2)}
 .dsh-empty{color:var(--l2);padding:var(--sp-4)}
 .dsh-empty p{margin:0 0 var(--sp-2)}
-.dsh-home{font-size:12px;overflow-wrap:anywhere}
-.dsh-toggle{font-size:12px;margin:var(--sp-2)}
-
-.dsh-head-row{display:flex;align-items:center;gap:var(--sp-3)}
-.dsh-head-row h2{flex:1;min-width:0}
 
 /* Pinned header bar, scrollable Markdown conversation column, and docked Composer for DSH sessions. */
 .conv-head.dsh-head{flex:none;flex-wrap:nowrap;gap:10px;margin-bottom:0}

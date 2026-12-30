@@ -1,4 +1,4 @@
-import { SessionLink, SessionStatus, type Session } from "@aide/proto/session";
+import { SessionStatus, type Session } from "@aide/proto/session";
 import { codingAgentShort, codingAgentTitle, isActive, isFailed, livenessOf, sessionStateOf, stateLine, statusTitle, type StateView } from "@aide/core";
 import { useNow, useStore } from "./store";
 import { AgentLogo, AgentTile, kindNamed, type GrantLook, type PersonalAgentKind } from "@aide/ui";
@@ -42,11 +42,6 @@ export function useStateView(s: Session, interval = 1000): StateView {
 /** A session's state in a line, both parts: "Running · quiet 12 min", "Lost · last known Running · 7 min ago". */
 export function StateText({ s }: { s: Session }) {
   return <>{stateLine(useStateView(s))}</>;
-}
-
-/** Whether the line says more than the status alone: stalled, or its machine not live. */
-export function linkShown(v: StateView): boolean {
-  return v.link !== SessionLink.LIVE && v.link !== SessionLink.UNSPECIFIED;
 }
 
 /** The session's state as a small dot: orange waits on you, red failed, blue runs, green completed, hollow archived, grey unknown. */

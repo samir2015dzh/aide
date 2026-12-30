@@ -30,14 +30,3 @@ export function WritesTo({ machineId }: { machineId: string }) {
     </p>
   );
 }
-
-/** A group's header in a list of sessions by machine. */
-export function MachineGroupHead({ name, local, count }: { name: string; local: boolean; count: number }) {
-  const { t } = useTranslation("common");
-  return (
-    <div className="mgrp" role="heading" aria-level={3}>
-      <span className={`mtag ${local ? "here" : ""}`}>{local ? t("machineTag.here", { name }) : name}</span>
-      <span className="mgrp-n">{count}</span>
-    </div>
-  );
-}

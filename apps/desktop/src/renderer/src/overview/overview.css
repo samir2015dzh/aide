@@ -163,7 +163,6 @@
 .lm-node .lm-ic{color:var(--l2);display:flex;flex:none;padding:0 2px}
 .lm-node.p{gap:7px}
 .lm-node.p .lm-ic{padding:0}
-.lm-node .av{font-size:12px;flex:none}
 .lm-agents{display:inline-flex;align-items:center;gap:4px;width:fit-content;padding:1.5px 5px;border-radius:6px;background:var(--lm-tray)}
 .lm-agents:empty{display:none}
 .lm-agents .out{opacity:.35}
@@ -252,7 +251,6 @@ button.lm-node.more:hover{color:var(--accent-t)}
 .wc-foot b{font-weight:500;color:var(--l1);flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .wc-foot .arrow{color:var(--l3);margin:0 2px;flex:none}
 .wc-by{display:inline-flex;align-items:center;gap:5px;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
-.wc-by .av{flex:none}
 .wc-at{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .wc-foot .hit{color:var(--accent-t);font-weight:600}
 .wcond{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 4px 0 9px;border-radius:999px;background:var(--accent-bg);color:var(--accent-t);font-size:12px;font-weight:500}

@@ -100,8 +100,6 @@ const paths: Record<string, string> = {
   // A kitten's head: a sub-agent of Her's.
 };
 
-export type IconName = keyof typeof paths;
-
 export function Icon({ name, className = "" }: { name: string; className?: string }) {
   return <svg className={`ic ${className}`} viewBox="0 0 16 16" aria-hidden="true" dangerouslySetInnerHTML={{ __html: paths[name] ?? "" }} />;
 }

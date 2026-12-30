@@ -117,11 +117,6 @@ export function sessionStateOf(s: Session, m: MachineLiveness, limits: StateLimi
   return v;
 }
 
-/** What is shown is current: the session may be acted on. */
-export function isLiveLink(l: SessionLink): boolean {
-  return l === SessionLink.LIVE || l === SessionLink.STALLED;
-}
-
 export function stateTitle(st: SessionState): string {
   switch (st) {
     case SessionState.QUEUED:
