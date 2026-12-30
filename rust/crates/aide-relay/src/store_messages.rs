@@ -8,6 +8,7 @@ use std::collections::HashMap;
 
 use aide_identity::pb::Signed;
 use aide_proto::aide::relay::v1::BotDirections;
+use aide_sqlite::Cached as _;
 use buffa::{Message as _, MessageField};
 use rusqlite::{OptionalExtension, params};
 
@@ -60,7 +61,7 @@ fn decode_signed(b: &[u8]) -> Result<Signed> {
 impl Store {
     pub(crate) fn put_message(&self, m: &Message) -> Result<()> {
         let db = self.db.lock().unwrap();
-        db.execute(
+        db.execute_cached(
             "INSERT INTO messages (id, inbox, sealed, state, state_at, received_at, expires_at, ring, sender, room) VALUES (?, ?, ?, 'waiting', ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO NOTHING",
             params![m.id, m.inbox, m.sealed, m.received_at, m.received_at, m.expires_at, m.ring, m.sender, m.room],
@@ -72,7 +73,7 @@ ON CONFLICT(id) DO NOTHING",
     pub(crate) fn waiting_messages(&self, inbox: &str) -> Result<Vec<Message>> {
         let out = {
             let db = self.db.lock().unwrap();
-            let mut st = db.prepare(
+            let mut st = db.prepare_cached(
                 "SELECT id, sealed, received_at, expires_at, ring, room, COALESCE(sender, '') FROM messages WHERE inbox = ? AND sealed IS NOT NULL ORDER BY received_at, id",
             )?;
             let rows = st.query_map([inbox], |r| {
@@ -98,7 +99,7 @@ ON CONFLICT(id) DO NOTHING",
     pub(crate) fn waiting_size(&self, inbox: &str) -> Result<(usize, usize)> {
         let (n, size): (i64, i64) = {
             let db = self.db.lock().unwrap();
-            db.query_row(
+            db.query_row_cached(
                 "SELECT COUNT(*), COALESCE(SUM(length(sealed)), 0) FROM messages WHERE inbox = ? AND sealed IS NOT NULL",
                 [inbox],
                 |r| Ok((r.get(0)?, r.get(1)?)),
@@ -122,7 +123,7 @@ ON CONFLICT(id) DO NOTHING",
             "UPDATE messages SET state = ?, state_at = ?, sealed = NULL WHERE id = ? AND inbox = ? AND (sealed IS NOT NULL OR state IN ('handed', 'held'))"
         };
         for id in ids {
-            tx.execute(q, params![state, at, id, inbox])?;
+            tx.execute_cached(q, params![state, at, id, inbox])?;
         }
         tx.commit()?;
         Ok(())
@@ -135,9 +136,11 @@ ON CONFLICT(id) DO NOTHING",
         let mut out = HashMap::new();
         for id in ids {
             let st = db
-                .query_row("SELECT state, state_at, COALESCE(sender, '') FROM messages WHERE id = ?", [id], |r| {
-                    Ok(MessageState { state: r.get(0)?, at: r.get(1)?, sender: r.get(2)? })
-                })
+                .query_row_cached(
+                    "SELECT state, state_at, COALESCE(sender, '') FROM messages WHERE id = ?",
+                    [id],
+                    |r| Ok(MessageState { state: r.get(0)?, at: r.get(1)?, sender: r.get(2)? }),
+                )
                 .optional()?;
             if let Some(st) = st {
                 out.insert(id.clone(), st);
@@ -162,18 +165,18 @@ ON CONFLICT(id) DO NOTHING",
     /// card.
     pub(crate) fn drop_inbox(&self, inbox: &str, now_ns: i64) -> Result<()> {
         let db = self.db.lock().unwrap();
-        db.execute(
+        db.execute_cached(
             "UPDATE messages SET state = 'expired', state_at = ?, sealed = NULL WHERE inbox = ? AND sealed IS NOT NULL",
             params![now_ns, inbox],
         )?;
-        db.execute("DELETE FROM inbox_registrations WHERE inbox = ?", [inbox])?;
-        db.execute("DELETE FROM contact_cards WHERE client_id = ?", [inbox])?;
+        db.execute_cached("DELETE FROM inbox_registrations WHERE inbox = ?", [inbox])?;
+        db.execute_cached("DELETE FROM contact_cards WHERE client_id = ?", [inbox])?;
         Ok(())
     }
 
     pub(crate) fn put_registration(&self, inbox: &str, reg: &Signed) -> Result<()> {
         let db = self.db.lock().unwrap();
-        db.execute(
+        db.execute_cached(
             "INSERT INTO inbox_registrations (inbox, registration, updated_at) VALUES (?, ?, ?)
 ON CONFLICT(inbox) DO UPDATE SET registration = excluded.registration, updated_at = excluded.updated_at",
             params![inbox, reg.encode_to_vec(), now()],
@@ -184,7 +187,7 @@ ON CONFLICT(inbox) DO UPDATE SET registration = excluded.registration, updated_a
     /// The inboxes' signed registrations, by inbox.
     pub fn registrations(&self) -> Result<HashMap<String, Signed>> {
         let db = self.db.lock().unwrap();
-        let mut st = db.prepare("SELECT inbox, registration FROM inbox_registrations")?;
+        let mut st = db.prepare_cached("SELECT inbox, registration FROM inbox_registrations")?;
         let rows = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Vec<u8>>(1)?)))?;
         let mut out = HashMap::new();
         for row in rows {
@@ -197,7 +200,7 @@ ON CONFLICT(inbox) DO UPDATE SET registration = excluded.registration, updated_a
     /// Keeps an agent's card with the cert of the device that signed it.
     pub(crate) fn put_card(&self, client_id: &str, card: &Signed, device_cert: &Signed) -> Result<()> {
         let db = self.db.lock().unwrap();
-        db.execute(
+        db.execute_cached(
             "INSERT INTO contact_cards (client_id, card, device_cert, updated_at) VALUES (?, ?, ?, ?)
 ON CONFLICT(client_id) DO UPDATE SET card = excluded.card, device_cert = excluded.device_cert, updated_at = excluded.updated_at",
             params![client_id, card.encode_to_vec(), device_cert.encode_to_vec(), now()],
@@ -208,7 +211,7 @@ ON CONFLICT(client_id) DO UPDATE SET card = excluded.card, device_cert = exclude
     /// The agents' contact cards, by client id.
     pub fn cards(&self) -> Result<HashMap<String, StoredCard>> {
         let db = self.db.lock().unwrap();
-        let mut st = db.prepare("SELECT client_id, card, device_cert FROM contact_cards")?;
+        let mut st = db.prepare_cached("SELECT client_id, card, device_cert FROM contact_cards")?;
         let rows =
             st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Vec<u8>>(1)?, r.get::<_, Vec<u8>>(2)?)))?;
         let mut out = HashMap::new();
@@ -224,7 +227,7 @@ ON CONFLICT(client_id) DO UPDATE SET card = excluded.card, device_cert = exclude
     pub(crate) fn put_boundary(&self, b: &StoredCard) -> Result<()> {
         let db = self.db.lock().unwrap();
         let dc = b.device_cert.clone().unwrap_or_default();
-        db.execute(
+        db.execute_cached(
             "INSERT INTO boundary_policy (id, policy, device_cert, updated_at) VALUES (1, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET policy = excluded.policy, device_cert = excluded.device_cert, updated_at = excluded.updated_at",
             params![b.card.encode_to_vec(), dc.encode_to_vec(), now()],
@@ -235,7 +238,7 @@ ON CONFLICT(id) DO UPDATE SET policy = excluded.policy, device_cert = excluded.d
     pub(crate) fn boundary(&self) -> Result<Option<StoredCard>> {
         let row: Option<(Vec<u8>, Vec<u8>)> = {
             let db = self.db.lock().unwrap();
-            db.query_row("SELECT policy, device_cert FROM boundary_policy WHERE id = 1", [], |r| {
+            db.query_row_cached("SELECT policy, device_cert FROM boundary_policy WHERE id = 1", [], |r| {
                 Ok((r.get(0)?, r.get(1)?))
             })
             .optional()?
