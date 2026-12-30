@@ -58,6 +58,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -309,6 +310,32 @@ internal tailrec fun Context.findActivity(): android.app.Activity? = when (this)
  * meanwhile kept; words changed otherwise (a part sent deleted) left as they are.
  */
 fun afterSend(now: String, sent: String): String = if (now.startsWith(sent)) now.removePrefix(sent).trimStart() else now
+
+/**
+ * The id a message or a task goes out with: the same one while it is tried again, so that what did arrive, its answer
+ * lost on the way, is not taken twice (the machine tells by it). Something else written is something new: under the old
+ * id it would be taken for what had arrived, and lost.
+ */
+class SendKey(private var key: String = "", private var written: List<String> = emptyList()) {
+    fun of(vararg what: String): String {
+        if (key.isEmpty() || written != what.asList()) {
+            key = UUID.randomUUID().toString()
+            written = what.asList()
+        }
+        return key
+    }
+
+    /** It was taken: the same words next time are a new message. */
+    fun taken() { key = "" }
+
+    companion object {
+        val Saver = listSaver<SendKey, String>({ listOf(it.key) + it.written }, { SendKey(it.first(), it.drop(1)) })
+    }
+}
+
+/** A composer's SendKey, kept as its words are. */
+@Composable
+fun rememberSendKey(vararg inputs: Any?): SendKey = rememberSaveable(*inputs, saver = SendKey.Saver) { SendKey() }
 
 /** What the phone knows of a picked file before reading it. */
 private fun metaOf(cr: ContentResolver, uri: Uri): PendingFile {

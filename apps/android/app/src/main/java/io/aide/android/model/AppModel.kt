@@ -1517,9 +1517,6 @@ class AppModel(private val context: Context) {
         null
     }
 
-    /** Keeps a contact; returns it as kept, or null (said). */
-    suspend fun savePersona(p: Persona): Persona? = report { api!!.savePersona(p) }?.also { loadPersonas() }
-
     /** Forgets a contact; its sessions stay. */
     suspend fun deletePersona(p: Persona): Boolean = report {
         api!!.deletePersona(p.personaId)

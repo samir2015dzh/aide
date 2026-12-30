@@ -194,7 +194,6 @@ import io.aide.android.model.usesPermissionPresets
 import io.aide.android.model.withCatalogModels
 import java.time.Instant
 import java.util.Locale
-import java.util.UUID
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -874,7 +873,7 @@ private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit,
     var chosenModel by remember(s.sessionId, runsModel) { mutableStateOf(runsModel) }
     var chosenEffort by remember(s.sessionId, runsEffort) { mutableStateOf(runsEffort) }
     var chosenMode by remember(s.sessionId, runsMode) { mutableStateOf(runsMode) }
-    var key by remember(s.sessionId) { mutableStateOf(UUID.randomUUID().toString()) }
+    val sendKey = rememberSendKey(s.sessionId)
 
     val canLiveMode = (a?.capabilities?.selectMode ?: (s.agent != DSH_AGENT)) && s.agent != DSH_AGENT
     // An ACP agent that switches models within a session takes a model or effort in place, in this conversation (工单
@@ -907,9 +906,11 @@ private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit,
         val sent = text
         scope.launch {
             if (other) {
-                model.converse(s.machineId, s.agent, null, ConvParams(s.projectId, chosenModel, chosenEffort, chosenMode), sent, key, attach.wire()).fold({ n ->
+                val p = ConvParams(s.projectId, chosenModel, chosenEffort, chosenMode)
+                val key = sendKey.of(sent, p.toString(), *attach.files.map { it.id }.toTypedArray())
+                model.converse(s.machineId, s.agent, null, p, sent, key, attach.wire()).fold({ n ->
                     model.chooseConversation("m:${s.machineId}/${s.agent}", n.sessionId)
-                    text = afterSend(text, sent); attach.clear(); key = UUID.randomUUID().toString(); state = ComposerState.Idle
+                    text = afterSend(text, sent); attach.clear(); sendKey.taken(); state = ComposerState.Idle
                     model.say(t("Started follow-on session with new parameters", "已按新参数开启接续会话"))
                     open(n.sessionId)
                 }, { e -> state = ComposerState.Failed(humanError(e)) { send() } })
