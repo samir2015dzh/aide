@@ -1,17 +1,43 @@
 //! The tests, a file for each subject. build.rs makes the table of them.
 
+pub mod aidedstatus;
 pub mod android_receipts277;
 pub mod applogin;
 pub mod auth;
 pub mod batche;
 #[cfg(unix)]
 pub mod batchj_login;
+#[cfg(unix)]
+pub mod deadlink;
 pub mod dsh_mesh;
+pub mod erase;
+pub mod lifecycle;
+#[cfg(unix)]
+pub mod link;
+pub mod local;
+pub mod localonly;
+pub mod machine_exec;
+pub mod machinenames;
+pub mod machineonly;
+#[cfg(target_os = "linux")]
+pub mod memguard_linux;
+#[cfg(unix)]
+pub mod offline_unix;
+pub mod owner239;
+pub mod ownersession;
+pub mod profiles;
+pub mod relay239;
+#[cfg(unix)]
+pub mod relaylimits309;
+pub mod relayonly;
+pub mod reliability;
 #[cfg(unix)]
 pub mod relogin;
+pub mod remotesetup;
 pub mod replica;
 pub mod repo;
 pub mod restart_queued;
 pub mod revoke;
 pub mod sessionlist;
 pub mod steererror;
+pub mod weaknet;
