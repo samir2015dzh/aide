@@ -19,23 +19,38 @@ path = "src/main.rs"
 test = false
 
 [dependencies]
+aide-agy = { path = "../aide-agy" }
 aide-base = { path = "../aide-base" }
 aide-cli = { path = "../aide-cli" }
+aide-identity = { path = "../aide-identity" }
 aide-local = { path = "../aide-local" }
+aide-machine = { path = "../aide-machine" }
 aide-peer = { path = "../aide-peer" }
+aide-proc = { path = "../aide-proc" }
+aide-provider = { path = "../aide-provider" }
 aide-proto = { path = "../aide-proto" }
 aide-session = { path = "../aide-session" }
+aide-update = { path = "../aide-update" }
 base64 = "0.22"
+buffa.workspace = true
 buffa-types.workspace = true
 connectrpc = { workspace = true, features = ["client"] }
+flate2 = "1"
 getrandom = "0.3"
+hmac = "0.12"
 http = "1"
+jiff = { version = "0.2", default-features = false, features = ["std"] }
+p256 = { version = "0.14", features = ["ecdsa", "pem", "pkcs8", "std"] }
+png = "0.18"
 regex = "1"
+ruzstd = "0.9.1"
 serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.10"
+tar = { version = "0.4", default-features = false }
 tempfile = "3"
 tokio = { version = "1", features = ["full"] }
+zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

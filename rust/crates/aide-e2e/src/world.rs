@@ -30,8 +30,14 @@ pub struct Setup {
     /// The environment of the owner's aided, and its further arguments.
     pub env: Vec<String>,
     pub args: Vec<String>,
+    /// The relay's further arguments.
+    pub relay_args: Vec<String>,
+    /// No agent logs in.
+    pub no_agent: bool,
     /// The agent's scope, when not what logging in gives.
     pub grant: Option<lv1::GrantSpec>,
+    /// This computer's address the relay listens at, when not 127.0.0.1.
+    pub host: Option<String>,
     /// How far the relay is from everyone.
     pub one_way: Duration,
 }
@@ -95,6 +101,13 @@ impl OwnerMac {
         OwnerMac::new(t, &["AIDE_FAKE_PROVIDERS=1"])
     }
 
+    /// One whose aided has env and whose agent may use these coding agents.
+    #[track_caller]
+    pub fn for_agents<E: AsRef<str>>(t: &T, env: &[E], agents: &[&str]) -> OwnerMac {
+        let grant = Some(lv1::GrantSpec { agents: strings(agents), ..Default::default() });
+        OwnerMac::with(t, Setup { env: strings(env), grant, ..Setup::default() })
+    }
+
     #[track_caller]
     pub fn with(t: &T, how: Setup) -> OwnerMac {
         let bin = how.bin.unwrap_or_else(|| bin_dir(t));
@@ -134,6 +147,7 @@ impl OwnerMac {
         };
 
         let relay_data = join(&[&w.tmp, "relay"]);
+        let host = how.host.as_deref().unwrap_or("127.0.0.1");
         // free_port's port is free when it answers, not when the relay takes
         // it: another test can in between. Nothing knows the relay's address
         // yet, so it starts again on another.
@@ -141,9 +155,10 @@ impl OwnerMac {
         let port = loop {
             let port = free_port(t);
             w.relay_debug = format!("127.0.0.1:{}", free_port(t));
-            let listen = format!("127.0.0.1:{port}");
+            let listen = format!("{host}:{port}");
             *w.relay_args.lock().unwrap() =
                 strings(&["serve", "--data-dir", &relay_data, "--listen", &listen, "--debug-addr", &w.relay_debug]);
+            w.relay_args.lock().unwrap().extend_from_slice(&how.relay_args);
             if w.run_relay() {
                 break port;
             }
@@ -157,9 +172,9 @@ impl OwnerMac {
 
         w.start_owner();
         w.connect_app();
-        w.server = format!("http://127.0.0.1:{port}");
+        w.server = format!("http://{host}:{port}");
         if !how.one_way.is_zero() {
-            w.server = format!("http://{}", delay_proxy(t, &format!("127.0.0.1:{port}"), how.one_way));
+            w.server = format!("http://{}", delay_proxy(t, &format!("{host}:{port}"), how.one_way));
         }
         let setup = w.app().setup(lv1::SetupRequest {
             relay_url: w.server.clone(),
@@ -180,7 +195,9 @@ impl OwnerMac {
         w.repo = git_repo(t, &[("README.md", "# demo\n")]);
         w.repo_head = git(t, &w.repo, &["rev-parse", "HEAD"]);
         w.add_project(&w.machine_id, "demo", &w.repo);
-        w.login_agent(&w.cli_env, "bot", how.grant);
+        if !how.no_agent {
+            w.login_agent(&w.cli_env, "bot", how.grant);
+        }
         w
     }
 
@@ -207,6 +224,12 @@ impl OwnerMac {
     /// Has p's output told when the test fails.
     pub fn log(&self, p: &Arc<Proc>) {
         self.logs.lock().unwrap().push(p.clone());
+    }
+
+    /// The programs whose output is told when the test fails, in the order
+    /// they started.
+    pub fn logged(&self) -> Vec<Arc<Proc>> {
+        self.logs.lock().unwrap().clone()
     }
 
     /// The machines the app lists; none while it can't.

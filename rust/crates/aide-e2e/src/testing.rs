@@ -312,7 +312,7 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Options, String> {
         let value = value.or_else(|| args.next()).ok_or(format!("{a} needs a value"))?;
         match flag.as_str() {
             "run" => o.run = value.split('/').map(re).collect::<Result<_, _>>()?,
-            "skip" => o.skip = Some(re(&value)?),
+            "skip" => o.skip = if value.is_empty() { None } else { Some(re(&value)?) },
             "list" => o.list = Some(re(&value)?),
             "timeout" => {
                 o.timeout = aide_cli::godur::parse(&value)

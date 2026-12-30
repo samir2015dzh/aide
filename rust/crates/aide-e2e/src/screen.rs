@@ -9,7 +9,7 @@ use connectrpc::ConnectError;
 
 use crate::local::{Local, NoMessage};
 use crate::testing::{OrFatal, T};
-use crate::util::secs;
+use crate::util::millis;
 
 /// What a screen holds, applied as the apps apply it.
 #[derive(Default)]
@@ -36,6 +36,7 @@ pub struct Shown {
 }
 
 /// A screen of the app. Dropped, it stops following.
+#[derive(Default)]
 pub struct Screen {
     shown: Arc<Mutex<Shown>>,
     on: Arc<()>,
@@ -45,7 +46,7 @@ impl Screen {
     /// A screen following app's Watch.
     #[track_caller]
     pub fn watch(t: &T, app: &Local) -> Screen {
-        let s = Screen { shown: Arc::default(), on: Arc::new(()) };
+        let s = Screen::default();
         s.follow(t, app);
         s
     }
@@ -53,11 +54,26 @@ impl Screen {
     /// Follows app's Watch: again after a stream's end, or another's.
     #[track_caller]
     pub fn follow(&self, t: &T, app: &Local) {
+        self.follow_while(t, app, &self.on);
+    }
+
+    /// The same until the answer is dropped: the app is in front.
+    #[must_use]
+    #[track_caller]
+    pub fn in_front(&self, t: &T, app: &Local) -> Arc<()> {
+        let on = Arc::new(());
+        self.follow_while(t, app, &on);
+        on
+    }
+
+    #[track_caller]
+    fn follow_while(&self, t: &T, app: &Local, on: &Arc<()>) {
         let stream = app.watch(Default::default()).or_fatal(t, "watch");
-        let (shown, on) = (self.shown.clone(), Arc::downgrade(&self.on));
+        let (shown, on) = (self.shown.clone(), Arc::downgrade(on));
         std::thread::spawn(move || {
             while on.strong_count() > 0 {
-                match stream.next(secs(1)) {
+                match stream.next(millis(20)) {
+                    Ok(_) if on.strong_count() == 0 => return,
                     Ok(m) => shown.lock().unwrap().apply(m),
                     Err(NoMessage::Timeout) => {}
                     Err(NoMessage::End(e)) => {
