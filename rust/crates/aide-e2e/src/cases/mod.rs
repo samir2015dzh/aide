@@ -3,7 +3,13 @@
 pub mod agentcli;
 pub mod agentcontrol_284;
 pub mod aidedstatus;
+#[cfg(unix)]
+pub mod android;
+pub mod android_autoresume293;
+pub mod android_background276;
+pub mod android_effort;
 pub mod android_receipts277;
+pub mod android_rollback310;
 pub mod applogin;
 pub mod auth;
 pub mod batche;
