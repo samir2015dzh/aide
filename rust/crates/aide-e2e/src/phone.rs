@@ -30,6 +30,7 @@ impl Phone {
     /// names another build of it.
     #[track_caller]
     pub fn start(t: &T, bin: &str, dir: &str) -> Phone {
+        t.unix_only("the phone's core is a Unix program");
         let core = std::env::var("AIDE_E2E_MOBILE_CORE").ok().filter(|p| !p.is_empty());
         let core = core.unwrap_or_else(|| program(bin, "aide-mobile-core"));
         let talk = talk(t, "mobile core", &mut command(NO_ENV, &core, &[dir]));
