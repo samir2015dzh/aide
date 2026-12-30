@@ -14,6 +14,8 @@ pub mod chaos;
 pub mod deadlink;
 pub mod dsh_mesh;
 pub mod erase;
+pub mod evilrelay;
+pub mod latency;
 pub mod lifecycle;
 #[cfg(unix)]
 pub mod link;
@@ -27,13 +29,20 @@ pub mod machineonly;
 #[cfg(target_os = "linux")]
 pub mod memguard_linux;
 #[cfg(unix)]
+pub mod mobile;
+pub mod nocap;
+#[cfg(unix)]
 pub mod offline_unix;
+pub mod output;
+pub mod outputs;
 pub mod owner239;
 pub mod ownersession;
 pub mod profiles;
 pub mod projectagents;
 pub mod projectmerge298;
 pub mod projectname;
+pub mod push;
+pub mod push_281;
 pub mod relay239;
 #[cfg(unix)]
 pub mod relaylimits309;
@@ -46,9 +55,16 @@ pub mod replica;
 pub mod repo;
 pub mod restart_queued;
 pub mod revoke;
+pub mod rollback;
 pub mod scenario;
 pub mod sessionlist;
+pub mod slowstart;
+pub mod stall;
 pub mod steererror;
+#[cfg(unix)]
+pub mod stuckwrite;
+pub mod survey;
+pub mod upgrade;
 pub mod weaknet;
 #[cfg(unix)]
 pub mod work;
