@@ -296,7 +296,7 @@ jobs:
           AWS_LC_SYS_PREBUILT_NASM: 1
       # And what else reads a path, starts a program or tells the time by
       # Windows' rules.
-      - run: cargo test --locked --no-fail-fast --lib --features aide-provider/acp,aide-provider/claude,aide-provider/codex -p aide-provider -p aide-agy -p aide-cli -p aide-catalog -p aide-session -p aide-update
+      - run: cargo test --locked --no-fail-fast --lib --features aide-provider/acp,aide-provider/claude,aide-provider/codex -p aide-provider -p aide-agy -p aide-cli -p aide-catalog -p aide-session -p aide-update -p aide-machine -p aide-owner
         env:
           AWS_LC_SYS_PREBUILT_NASM: 1
   # The end-to-end tests in containers: the relay's image

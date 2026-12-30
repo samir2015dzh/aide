@@ -10,7 +10,9 @@
 > authorization (§0, §2.1, §3.1, §7); approval of a new client or machine
 > in the app; the claim code (now the setup code, `aide-relay setup-code`).
 > Credentials are verified, and sessions are end-to-end encrypted, as
-> before. The rest of this page is the P1 design as it was.
+> before. §12's layout and dependencies are those of the Go code, which
+> [`rust/`](../rust/README.md) replaced in v0.2.42. The rest of this page
+> is the P1 design as it was.
 
 > Version: v2.2 (2026-10-16)
 > Status: P1 (personal edition MVP) finalized; P2 is a directional plan
@@ -917,7 +919,7 @@ See [aided.md](aided.md).
 | A machine is compromised | It only has its own machine key and cannot issue any credential; it can be removed on its own |
 | Other local processes accessing the local API | socket 0600 + uid check; processes of the same user (e.g. coding agents on the owner's Mac) are trusted except with the root key: operations that add permissions need a root key signature, confirmed with Touch ID on the signer's panel |
 | Tampered release channel | The install script and binaries are fetched only from GitHub Releases; binaries have minisign signatures, with the public key built into the script and the app; the app is notarized |
-| Dependency supply chain | Pinned go.sum; CI runs `govulncheck`; release packages have minisign signatures; the app is notarized |
+| Dependency supply chain | Pinned Cargo.lock and pnpm-lock.yaml; CI checks both for known vulnerabilities daily; release packages have minisign signatures; the app is notarized |
 
 **P1 residual risks (stated honestly in the README and in the app's grant explanation)**:
 - **A grant means full trust; the agent can do anything on this machine that you can do yourself**: read `~/.ssh` and all kinds of credentials, access the network, modify any file, push code. If the calling agent reads a malicious web page or email and gets prompt-injected, the consequences are the same. What Aide does guarantee: only agents you have granted can start sessions, only within the grant's scope (machines, projects, coding agents, validity period); every tool call has an audit record; and you can narrow or revoke the grant at any time.
