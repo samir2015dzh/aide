@@ -110,7 +110,8 @@ fn multi_language_and_ignore() {
 #[test]
 fn directories_errors_and_limits() {
     let work = tempfile::tempdir().unwrap();
-    let w = work.path();
+    // The errors name the real path: on Windows no short name (RUNNER~1).
+    let w = &aide_base::paths::real(work.path()).unwrap();
     write(w, "pkg/b.go", "package b\nfunc B() {}\n");
     write(w, "pkg/a.go", "package a\nfunc A() {\n}\n");
     write(w, "pkg/node_modules/x.js", "function x() {}\n");
