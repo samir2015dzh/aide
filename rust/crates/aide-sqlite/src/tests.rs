@@ -231,3 +231,23 @@ fn il09_restart_checkpoint_lets_the_writer_in() {
     assert!(r.is_ok() && waited <= Duration::from_secs(3), "write during the checkpoint: {r:?} after {waited:?}");
     ck.close();
 }
+
+// A cached statement left before its last row holds no snapshot: readers
+// keep such statements for as long as they are open, and the WAL could never
+// start again.
+#[test]
+fn cached_statements_hold_no_snapshot() {
+    let dir = TempDir::new("cached");
+    let path = dir.0.join("db.sqlite");
+    let db = open(&path, &["CREATE TABLE t (v INTEGER)"]).unwrap();
+    for v in 0..3 {
+        db.execute_cached("INSERT INTO t(v) VALUES(?)", [v]).unwrap();
+    }
+    let r = open_reader(&path).unwrap();
+    for _ in 0..2 {
+        assert_eq!(r.query_row_cached("SELECT v FROM t ORDER BY v", [], |r| r.get::<_, i64>(0)).unwrap(), 0);
+    }
+    db.execute_cached("INSERT INTO t(v) VALUES(?)", [3]).unwrap();
+    let busy: i64 = db.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| r.get(0)).unwrap();
+    assert_eq!(busy, 0, "the reader holds the WAL");
+}

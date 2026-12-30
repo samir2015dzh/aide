@@ -15,6 +15,7 @@ use aide_proto::aide::identity::v1::{AgentSpeed, Workspace};
 use aide_proto::aide::session::v1::{
     QueuedMessage, SessionEvent, SessionProgress, SessionSeen, SessionStatus, SteerSupport,
 };
+use aide_sqlite::Cached as _;
 use aide_sqlite::rusqlite::{self, Connection, OptionalExtension, ToSql, params};
 use buffa::{EnumValue, Message};
 
@@ -400,12 +401,12 @@ impl Store {
     }
 
     pub fn get(&self, key: &str) -> Result<Option<Vec<u8>>> {
-        self.read(|db| db.query_row("SELECT value FROM kv WHERE key=?", [key], |r| bytes(r, 0)).optional())
+        self.read(|db| db.query_row_cached("SELECT value FROM kv WHERE key=?", [key], |r| bytes(r, 0)).optional())
     }
 
     pub fn set(&self, key: &str, v: &[u8]) -> Result<()> {
         self.with_db(|db| {
-            db.execute(
+            db.execute_cached(
                 "INSERT INTO kv(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                 params![key, v],
             )
@@ -415,19 +416,19 @@ impl Store {
 
     /// `Delete`: removes key (none is no error).
     pub fn delete(&self, key: &str) -> Result<()> {
-        self.with_db(|db| db.execute("DELETE FROM kv WHERE key=?", [key]).map(|_| ()))
+        self.with_db(|db| db.execute_cached("DELETE FROM kv WHERE key=?", [key]).map(|_| ()))
     }
 
     /// `deleteIf`: removes key while it still holds v, so a value set
     /// meanwhile stays.
     pub(crate) fn delete_if(&self, key: &str, v: &[u8]) -> Result<()> {
-        self.with_db(|db| db.execute("DELETE FROM kv WHERE key=? AND value=?", params![key, v]).map(|_| ()))
+        self.with_db(|db| db.execute_cached("DELETE FROM kv WHERE key=? AND value=?", params![key, v]).map(|_| ()))
     }
 
     /// `WithPrefix`: every key that starts with prefix, and its value.
     pub fn with_prefix(&self, prefix: &str) -> Result<HashMap<String, Vec<u8>>> {
         self.read(|db| {
-            let mut q = db.prepare("SELECT key, value FROM kv WHERE substr(key, 1, length(?)) = ?")?;
+            let mut q = db.prepare_cached("SELECT key, value FROM kv WHERE substr(key, 1, length(?)) = ?")?;
             let rows = q.query_map([prefix, prefix], |r| Ok((r.get::<_, String>(0)?, bytes(r, 1)?)))?;
             rows.collect()
         })
@@ -446,7 +447,7 @@ impl Store {
 
     pub fn projects(&self) -> Result<Vec<Project>> {
         self.read(|db| {
-            let mut q = db.prepare(
+            let mut q = db.prepare_cached(
                 "SELECT project_id, path, default_base_ref, workspace, description, agents, name, dsh_preset, created_at FROM projects ORDER BY project_id",
             )?;
             let rows = q.query_map([], |r| {
@@ -470,7 +471,7 @@ impl Store {
     /// Go's is not.)
     pub fn project(&self, id: &str) -> Result<Option<Project>> {
         self.read(|db| {
-            db.query_row(
+            db.query_row_cached(
                 "SELECT project_id, path, default_base_ref, workspace, description, agents, name, dsh_preset FROM projects WHERE project_id=?",
                 [id],
                 |r| {
@@ -536,7 +537,7 @@ impl Store {
     /// `Session`: None when there is none.
     pub fn session(&self, id: &str) -> Result<Option<SessionRow>> {
         self.read(|db| {
-            db.query_row(&format!("SELECT {SESSION_COLS} FROM sessions WHERE session_id=?"), [id], scan_session)
+            db.query_row_cached(&format!("SELECT {SESSION_COLS} FROM sessions WHERE session_id=?"), [id], scan_session)
                 .optional()
         })
     }
@@ -586,12 +587,12 @@ impl Store {
     pub fn delete_session(&self, r: &SessionRow) -> Result<()> {
         self.with_db(|db| {
             let tx = db.transaction()?;
-            tx.execute(
+            tx.execute_cached(
                 "INSERT OR REPLACE INTO deleted_sessions(session_id, project_id, agent, created_by, grant_id, deleted_at) VALUES(?,?,?,?,?,?)",
                 params![r.id, r.project_id, r.agent, r.created_by, r.grant_id, now_unix()],
             )?;
             for table in ["sessions", "session_events", "turns", "idempotency", "tool_outputs", "sent_messages"] {
-                tx.execute(&format!("DELETE FROM {table} WHERE session_id=?"), [&r.id])?;
+                tx.execute_cached(&format!("DELETE FROM {table} WHERE session_id=?"), [&r.id])?;
             }
             for key in [
                 insights_key(&r.id),
@@ -601,7 +602,7 @@ impl Store {
                 fyi_key(&r.id),
                 start_notes_key(&r.id),
             ] {
-                tx.execute("DELETE FROM kv WHERE key=?", [key])?;
+                tx.execute_cached("DELETE FROM kv WHERE key=?", [key])?;
             }
             tx.commit()
         })
@@ -679,7 +680,7 @@ impl Store {
     pub fn each_session(&self, where_: &str, args: &[&dyn ToSql], mut f: impl FnMut(SessionRow) -> bool) -> Result<()> {
         let q = format!("SELECT {SESSION_COLS} FROM sessions WHERE {where_}");
         self.read(|db| {
-            let mut s = db.prepare(&q)?;
+            let mut s = db.prepare_cached(&q)?;
             let mut rows = s.query(args)?;
             while let Some(r) = rows.next()? {
                 if !f(scan_session(r)?) {
@@ -705,7 +706,7 @@ impl Store {
             let mut rows: Vec<&SessionRow> = Vec::new();
             {
                 let mut ins = tx
-                    .prepare("INSERT OR REPLACE INTO session_events(session_id, seq, payload) VALUES(?,?,?)")
+                    .prepare_cached("INSERT OR REPLACE INTO session_events(session_id, seq, payload) VALUES(?,?,?)")
                     .map_err(sql)?;
                 for op in ops {
                     if let Some(m) = &op.merge {
@@ -716,18 +717,21 @@ impl Store {
                         wt.tick(op.work_tick)?;
                     }
                     if let Some(t) = &op.turn {
-                        tx.execute(
+                        tx.execute_cached(
                             "INSERT OR REPLACE INTO turns(session_id, turn, commit_sha) VALUES(?,?,?)",
                             params![t.session_id, t.turn, t.commit],
                         )
                         .map_err(sql)?;
                     }
                     if let Some(t) = &op.drop_turns {
-                        tx.execute("DELETE FROM turns WHERE session_id=? AND turn>?", params![t.session_id, t.turn])
-                            .map_err(sql)?;
+                        tx.execute_cached(
+                            "DELETE FROM turns WHERE session_id=? AND turn>?",
+                            params![t.session_id, t.turn],
+                        )
+                        .map_err(sql)?;
                     }
                     if let Some(k) = &op.idem {
-                        tx.execute(
+                        tx.execute_cached(
                             "INSERT OR REPLACE INTO idempotency(client_id,key,session_id,created_at) VALUES(?,?,?,?)",
                             params![k.client_id, k.key, k.session_id, now],
                         )
@@ -767,7 +771,7 @@ impl Store {
     /// `AppendEvent`.
     pub fn append_event(&self, session_id: &str, e: &SessionEvent) -> Result<()> {
         self.with_db(|db| {
-            db.execute(
+            db.execute_cached(
                 "INSERT INTO session_events(session_id, seq, payload) VALUES(?,?,?)",
                 params![session_id, e.seq as i64, e.encode_to_vec()],
             )
@@ -778,8 +782,9 @@ impl Store {
     /// `Events`: up to limit events after after_seq, in order.
     pub fn events(&self, session_id: &str, after_seq: u64, limit: i64) -> Result<Vec<SessionEvent>> {
         let payloads = self.read(|db| {
-            let mut q =
-                db.prepare("SELECT payload FROM session_events WHERE session_id=? AND seq>? ORDER BY seq LIMIT ?")?;
+            let mut q = db.prepare_cached(
+                "SELECT payload FROM session_events WHERE session_id=? AND seq>? ORDER BY seq LIMIT ?",
+            )?;
             let rows = q.query_map(params![session_id, after_seq as i64, limit], |r| bytes(r, 0))?;
             rows.collect::<rusqlite::Result<Vec<_>>>()
         })?;
@@ -798,7 +803,7 @@ impl Store {
     ) -> Result<(Vec<SessionEvent>, bool, bool)> {
         let exists = |cond: &str, seq: u64| -> Result<bool> {
             self.read(|db| {
-                db.query_row(
+                db.query_row_cached(
                     &format!("SELECT 1 FROM session_events WHERE session_id=? AND {cond} LIMIT 1"),
                     params![session_id, seq as i64],
                     |_| Ok(()),
@@ -818,8 +823,9 @@ impl Store {
         }
         let upper = if before_seq == 0 { i64::MAX } else { before_seq as i64 };
         let payloads = self.read(|db| {
-            let mut q = db
-                .prepare("SELECT payload FROM session_events WHERE session_id=? AND seq<? ORDER BY seq DESC LIMIT ?")?;
+            let mut q = db.prepare_cached(
+                "SELECT payload FROM session_events WHERE session_id=? AND seq<? ORDER BY seq DESC LIMIT ?",
+            )?;
             let rows = q.query_map(params![session_id, upper, limit + 1], |r| bytes(r, 0))?;
             rows.collect::<rusqlite::Result<Vec<_>>>()
         })?;
@@ -836,7 +842,7 @@ impl Store {
     /// `MaxSeq`.
     pub fn max_seq(&self, session_id: &str) -> Result<u64> {
         self.read(|db| {
-            db.query_row("SELECT max(seq) FROM session_events WHERE session_id=?", [session_id], |r| {
+            db.query_row_cached("SELECT max(seq) FROM session_events WHERE session_id=?", [session_id], |r| {
                 r.get::<_, Option<i64>>(0)
             })
         })
@@ -846,9 +852,11 @@ impl Store {
     /// `TurnCommit`: "" when none is recorded.
     pub fn turn_commit(&self, session_id: &str, turn: u32) -> Result<String> {
         self.read(|db| {
-            db.query_row("SELECT commit_sha FROM turns WHERE session_id=? AND turn=?", params![session_id, turn], |r| {
-                r.get::<_, String>(0)
-            })
+            db.query_row_cached(
+                "SELECT commit_sha FROM turns WHERE session_id=? AND turn=?",
+                params![session_id, turn],
+                |r| r.get::<_, String>(0),
+            )
             .optional()
         })
         .map(Option::unwrap_or_default)
@@ -859,7 +867,7 @@ impl Store {
     pub fn turn_commits(&self, session_id: &str) -> Result<Vec<String>> {
         self.read(|db| {
             let mut q =
-                db.prepare("SELECT commit_sha FROM turns WHERE session_id=? AND commit_sha<>'' ORDER BY turn")?;
+                db.prepare_cached("SELECT commit_sha FROM turns WHERE session_id=? AND commit_sha<>'' ORDER BY turn")?;
             let rows = q.query_map([session_id], |r| r.get::<_, String>(0))?;
             rows.collect()
         })
@@ -869,7 +877,7 @@ impl Store {
     /// "" when none.
     pub fn idempotent(&self, client_id: &str, key: &str) -> Result<String> {
         self.read(|db| {
-            db.query_row(
+            db.query_row_cached(
                 "SELECT session_id FROM idempotency WHERE client_id=? AND key=? AND created_at>?",
                 params![client_id, key, now_unix() - 24 * 3600],
                 |r| r.get::<_, String>(0),
@@ -893,7 +901,7 @@ impl Store {
             return Ok(false);
         }
         self.with_db(|db| {
-            db.execute(
+            db.execute_cached(
                 "INSERT OR IGNORE INTO sent_messages(client_id, session_id, client_message_id, client_seq, created_at) VALUES(?,?,?,?,?)",
                 params![client_id, session_id, client_msg_id, client_seq as i64, now_unix()],
             )
@@ -908,7 +916,7 @@ impl Store {
             return;
         }
         let _ = self.with_db(|db| {
-            db.execute(
+            db.execute_cached(
                 "DELETE FROM sent_messages WHERE client_id=? AND session_id=? AND client_message_id=?",
                 [client_id, session_id, client_msg_id],
             )
@@ -918,12 +926,12 @@ impl Store {
     /// `SeeGrantVersion`: records v and returns the highest version seen.
     pub fn see_grant_version(&self, grant_id: &str, v: u64) -> Result<u64> {
         self.with_db(|db| {
-            db.execute(
+            db.execute_cached(
                 "INSERT INTO grants_seen(grant_id,version) VALUES(?,?)
 		ON CONFLICT(grant_id) DO UPDATE SET version=max(version, excluded.version)",
                 params![grant_id, v as i64],
             )?;
-            db.query_row("SELECT version FROM grants_seen WHERE grant_id=?", [grant_id], |r| r.get::<_, i64>(0))
+            db.query_row_cached("SELECT version FROM grants_seen WHERE grant_id=?", [grant_id], |r| r.get::<_, i64>(0))
                 .map(|n| n as u64)
         })
     }
@@ -933,7 +941,7 @@ impl Store {
     /// it whole).
     pub fn tool_output(&self, session_id: &str, call_id: &str) -> Result<Option<(u64, Box<dyn Read + Send>)>> {
         let row = self.read(|db| {
-            db.query_row(
+            db.query_row_cached(
                 "SELECT size, data FROM tool_outputs WHERE session_id=? AND call_id=?",
                 [session_id, call_id],
                 |r| Ok((r.get::<_, i64>(0)?, bytes(r, 1)?)),
@@ -952,7 +960,7 @@ impl Store {
         self.with_db(|db| {
             let tx = db.transaction()?;
             for e in evs {
-                tx.execute(
+                tx.execute_cached(
                     "INSERT OR REPLACE INTO session_events(session_id, seq, payload) VALUES(?,?,?)",
                     params![id, e.seq as i64, e.encode_to_vec()],
                 )?;
@@ -969,7 +977,7 @@ impl Store {
     /// `CountEvents`: how many events the session has up to seq.
     pub fn count_events(&self, id: &str, up_to: u64) -> Result<u64> {
         self.read(|db| {
-            db.query_row(
+            db.query_row_cached(
                 "SELECT COUNT(*) FROM session_events WHERE session_id=? AND seq<=?",
                 params![id, up_to as i64],
                 |r| r.get::<_, i64>(0),
@@ -997,7 +1005,7 @@ impl Store {
             return Ok(String::new());
         }
         self.read(|db| {
-            db.query_row(
+            db.query_row_cached(
                 "SELECT to_id FROM project_merges WHERE from_id=? AND NOT EXISTS (SELECT 1 FROM projects WHERE project_id=?)",
                 [id, id],
                 |r| r.get::<_, String>(0),
@@ -1010,7 +1018,7 @@ impl Store {
     /// `MergedProjects`: for each project, the ids of those merged into it.
     pub fn merged_projects(&self) -> Result<HashMap<String, Vec<String>>> {
         let pairs = self.read(|db| {
-            let mut q = db.prepare("SELECT from_id, to_id FROM project_merges ORDER BY merged_at, from_id")?;
+            let mut q = db.prepare_cached("SELECT from_id, to_id FROM project_merges ORDER BY merged_at, from_id")?;
             let rows = q.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
             rows.collect::<rusqlite::Result<Vec<_>>>()
         })?;
@@ -1092,7 +1100,7 @@ fn put_tool_output(tx: &Connection, session_id: &str, call_id: &str, output: &st
     let mut z = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
     let _ = z.write_all(output.as_bytes());
     let data = z.finish().unwrap_or_default();
-    tx.execute(
+    tx.execute_cached(
         "INSERT OR REPLACE INTO tool_outputs(session_id, call_id, size, data) VALUES(?,?,?,?)",
         params![session_id, call_id, output.len() as i64, data],
     )
@@ -1302,7 +1310,7 @@ pub(crate) const SESSION_COLS: &str = "session_id, project_id, agent, status, cr
 /// owner saw.
 pub(crate) fn put_session(db: &Connection, r: &SessionRow) -> rusqlite::Result<()> {
     let updated = if r.seen_only { r.updated_at } else { SystemTime::now() };
-    db.execute(
+    db.execute_cached(
         &format!(
             "INSERT INTO sessions({SESSION_COLS}) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(session_id) DO UPDATE SET status=excluded.status, model=excluded.model, provider_ref=excluded.provider_ref,
