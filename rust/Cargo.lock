@@ -189,6 +189,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "aide-e2e"
+version = "0.0.0"
+dependencies = [
+ "aide-base",
+ "aide-cli",
+ "aide-local",
+ "aide-peer",
+ "aide-proto",
+ "aide-session",
+ "buffa-types",
+ "connectrpc",
+ "libc",
+ "regex",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "aide-fakes"
 version = "0.0.0"
 dependencies = [

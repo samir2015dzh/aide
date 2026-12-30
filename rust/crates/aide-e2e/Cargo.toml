@@ -1,0 +1,37 @@
+[package]
+name = "aide-e2e"
+description = "Aide's end-to-end tests (工单 #320 S4): the programs aide-relay, aided and aide, started as people start them, with scripted agents"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[lib]
+doctest = false
+
+# The tests: `cargo run -p aide-e2e -- -run '^TestSessionList$'`. Not cargo's
+# own test harness, for `cargo test` must not start them: they take an hour.
+[[bin]]
+name = "aide-e2e"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+aide-base = { path = "../aide-base" }
+aide-cli = { path = "../aide-cli" }
+aide-local = { path = "../aide-local" }
+aide-peer = { path = "../aide-peer" }
+aide-proto = { path = "../aide-proto" }
+aide-session = { path = "../aide-session" }
+buffa-types.workspace = true
+connectrpc = { workspace = true, features = ["client"] }
+regex = "1"
+serde.workspace = true
+serde_json.workspace = true
+tempfile = "3"
+tokio = { version = "1", features = ["full"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
