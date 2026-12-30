@@ -3,34 +3,17 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "electron-vite";
 import type { Plugin } from "vite";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import path from "node:path";
 
 // AIDE_DESKTOP_OUT builds somewhere other than out/ (tests building side by side).
 const out = process.env.AIDE_DESKTOP_OUT || path.join(import.meta.dirname, "out");
 
-// pdf.js's data files, served at pdfjs/ beside the page: character maps for Chinese, Japanese
-// and Korean fonts, the standard fonts a PDF may not embed, and its image decoders.
-const pdfjsDir = path.dirname(createRequire(import.meta.url).resolve("pdfjs-dist/package.json"));
-const pdfjsData = ["cmaps", "standard_fonts", "wasm"];
-function pdfjsAssets(): Plugin {
-  return {
-    name: "aide-pdfjs-assets",
-    configureServer(server) {
-      server.middlewares.use("/pdfjs", (req, res, next) => {
-        const rel = decodeURIComponent((req.url ?? "").split("?")[0]).replace(/^\/+/, "");
-        const file = path.normalize(path.join(pdfjsDir, rel));
-        if (!pdfjsData.some((d) => file.startsWith(path.join(pdfjsDir, d) + path.sep)) || !fs.existsSync(file)) return next();
-        fs.createReadStream(file).pipe(res);
-      });
-    },
-    generateBundle() {
-      for (const dir of pdfjsData)
-        for (const name of fs.readdirSync(path.join(pdfjsDir, dir)))
-          this.emitFile({ type: "asset", fileName: `pdfjs/${dir}/${name}`, source: fs.readFileSync(path.join(pdfjsDir, dir, name)) });
-    },
-  };
-}
+// KaTeX's style sheet names each font in three formats; Chromium takes the first, WOFF2, so the others are not shipped.
+const katexWoff2: Plugin = {
+  name: "aide-katex-woff2",
+  enforce: "pre",
+  transform: (css, id) => (id.endsWith("katex.min.css") ? css.replace(/,url\([^)]*\) format\("(?:woff|truetype)"\)/g, "") : undefined),
+};
 
 export default defineConfig({
   main: {
@@ -50,7 +33,7 @@ export default defineConfig({
     build: { outDir: path.join(out, "preload"), rollupOptions: { output: { format: "cjs", entryFileNames: "[name].cjs" } } },
   },
   renderer: {
-    plugins: [react(), tailwindcss(), pdfjsAssets()],
+    plugins: [react(), tailwindcss(), katexWoff2],
     // The code highlighter's worker loads each language when first shown: an ES module worker, which can split.
     worker: { format: "es" },
     // One React: @aide/ui's own node_modules may link another copy (the
