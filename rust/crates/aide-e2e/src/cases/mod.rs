@@ -15,12 +15,15 @@ pub mod auth;
 pub mod batche;
 #[cfg(unix)]
 pub mod batchj_login;
+pub mod chains;
 pub mod chaos;
 #[cfg(unix)]
 pub mod deadlink;
 pub mod dsh_mesh;
 pub mod erase;
 pub mod evilrelay;
+pub mod hooks_281;
+pub mod hooks_297;
 pub mod latency;
 pub mod lifecycle;
 #[cfg(unix)]
@@ -32,8 +35,12 @@ pub mod longsession308;
 pub mod machine_exec;
 pub mod machinenames;
 pub mod machineonly;
+pub mod mcp;
+pub mod mcp_attach;
+pub mod mcp_descriptions;
 #[cfg(target_os = "linux")]
 pub mod memguard_linux;
+pub mod messages;
 #[cfg(unix)]
 pub mod mobile;
 pub mod nocap;
@@ -43,12 +50,14 @@ pub mod output;
 pub mod outputs;
 pub mod owner239;
 pub mod ownersession;
+pub mod pinned_295;
 pub mod profiles;
 pub mod projectagents;
 pub mod projectmerge298;
 pub mod projectname;
 pub mod push;
 pub mod push_281;
+pub mod receipts277;
 pub mod relay239;
 #[cfg(unix)]
 pub mod relaylimits309;
@@ -62,10 +71,13 @@ pub mod repo;
 pub mod restart_queued;
 pub mod revoke;
 pub mod rollback;
+pub mod rooms_159;
+pub mod rooms_239;
 pub mod scenario;
 pub mod sessionlist;
 pub mod slowstart;
 pub mod stall;
+pub mod steer302;
 pub mod steererror;
 #[cfg(unix)]
 pub mod stuckwrite;
