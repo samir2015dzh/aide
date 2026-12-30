@@ -235,7 +235,13 @@ struct RoomOutDisk {
     msg: Option<serde_json::Value>,
 }
 
-/// `writeFile`: written whole, or not at all.
+/// The files write_file synced, and with how many bytes.
+#[cfg(test)]
+pub(crate) static SYNCED: std::sync::Mutex<Vec<(PathBuf, u64)>> = std::sync::Mutex::new(Vec::new());
+
+/// `writeFile`: written whole, or not at all: on disk before it is renamed
+/// into place, as after a power loss the rename may be there and the data
+/// not.
 pub(crate) fn write_file(path: &Path, raw: &[u8]) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
@@ -250,7 +256,11 @@ pub(crate) fn write_file(path: &Path, raw: &[u8]) -> std::io::Result<()> {
     o.write(true).create(true).truncate(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
-    std::io::Write::write_all(&mut o.open(&tmp)?, raw)?;
+    let mut f = o.open(&tmp)?;
+    std::io::Write::write_all(&mut f, raw)?;
+    f.sync_all()?;
+    #[cfg(test)]
+    SYNCED.lock().unwrap().push((path.into(), f.metadata()?.len()));
     std::fs::rename(&tmp, path)
 }
 

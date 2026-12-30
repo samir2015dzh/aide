@@ -209,6 +209,16 @@ impl Table {
     }
 }
 
+/// A room's file is on disk, whole, before it is renamed into place.
+#[test]
+fn a_room_file_is_synced() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("rooms/room_x.json");
+    crate::rooms::write_file(&path, b"words").unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), b"words");
+    assert!(crate::rooms::SYNCED.lock().unwrap().contains(&(path, 5)));
+}
+
 /// The post office is asked of a letter at each look while it is young, then
 /// once a minute, and at each look again once a new one waits.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
