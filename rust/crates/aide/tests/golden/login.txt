@@ -1,0 +1,24 @@
+$ aide agent login antigravity
+Antigravity ACP signed in. Aide can now start its sessions.
+[stderr]
+Follow the Antigravity sign-in link below. Press Ctrl+C to cancel.
+[exit 0]
+
+$ aide agent login antigravity -ojson
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "agent": "antigravity",
+  "authenticated": true
+}
+[stderr]
+Follow the Antigravity sign-in link below. Press Ctrl+C to cancel.
+[exit 0]
+
+$ aide agent login antigravity --method nope --lang zh
+[stderr]
+按下面的 Antigravity 登录链接操作。按 Ctrl+C 取消。
+错误：authentication method "nope" not offered (available: other, oauth-personal)
+[exit 1]
+

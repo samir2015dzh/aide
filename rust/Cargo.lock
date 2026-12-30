@@ -64,6 +64,7 @@ version = "0.1.0"
 dependencies = [
  "aide-base",
  "aide-cli",
+ "aide-fakes",
  "aide-provider",
  "aide-update",
  "futures-util",
@@ -75,6 +76,7 @@ name = "aide-agy"
 version = "0.0.0"
 dependencies = [
  "aide-base",
+ "aide-fakes",
  "aide-proc",
  "aide-proto",
  "aide-provider",
@@ -91,10 +93,12 @@ dependencies = [
 name = "aide-base"
 version = "0.0.0"
 dependencies = [
+ "aide-fakes",
  "base64 0.22.1",
  "libc",
  "serde_json",
  "sha2 0.10.9",
+ "tempfile",
  "windows-sys 0.61.2",
 ]
 
@@ -129,10 +133,14 @@ name = "aide-cli"
 version = "0.1.0"
 dependencies = [
  "aide-base",
+ "aide-fakes",
  "aide-identity",
  "aide-local",
+ "aide-machine",
  "aide-peer",
  "aide-proto",
+ "aide-provider",
+ "aide-relay",
  "base64 0.22.1",
  "buffa",
  "buffa-types",
@@ -192,24 +200,39 @@ dependencies = [
 name = "aide-e2e"
 version = "0.0.0"
 dependencies = [
+ "aide-agy",
  "aide-base",
  "aide-cli",
+ "aide-identity",
  "aide-local",
+ "aide-machine",
  "aide-peer",
+ "aide-proc",
  "aide-proto",
+ "aide-provider",
  "aide-session",
+ "aide-update",
  "base64 0.22.1",
+ "buffa",
  "buffa-types",
  "connectrpc",
+ "flate2",
  "getrandom 0.3.4",
+ "hmac 0.12.1",
  "http",
+ "jiff",
  "libc",
+ "p256",
+ "png",
  "regex",
+ "ruzstd",
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "tar",
  "tempfile",
  "tokio",
+ "zip",
 ]
 
 [[package]]
@@ -230,6 +253,7 @@ name = "aide-identity"
 version = "0.0.0"
 dependencies = [
  "aide-base",
+ "aide-fakes",
  "aide-proto",
  "base64 0.22.1",
  "buffa",
@@ -242,6 +266,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "tempfile",
  "thiserror",
  "unicode-normalization",
 ]
@@ -251,10 +276,7 @@ name = "aide-local"
 version = "0.0.0"
 dependencies = [
  "aide-base",
- "bytes",
- "http-body-util",
- "hyper",
- "hyper-util",
+ "aide-fakes",
  "libc",
  "serde_json",
  "tokio",
@@ -270,6 +292,7 @@ dependencies = [
  "aide-base",
  "aide-catalog",
  "aide-cli",
+ "aide-fakes",
  "aide-identity",
  "aide-local",
  "aide-peer",
@@ -314,6 +337,7 @@ dependencies = [
  "aes-gcm",
  "aide-base",
  "aide-cli",
+ "aide-fakes",
  "aide-identity",
  "aide-net",
  "aide-peer",
@@ -323,6 +347,7 @@ dependencies = [
  "buffa",
  "buffa-types",
  "bytes",
+ "flate2",
  "hmac 0.12.1",
  "http",
  "http-body",
@@ -373,14 +398,18 @@ version = "0.1.0"
 dependencies = [
  "aide-base",
  "aide-cli",
+ "aide-fakes",
  "aide-identity",
  "aide-local",
+ "aide-machine",
  "aide-peer",
  "aide-proto",
+ "aide-provider",
  "aide-relay",
  "aide-session",
  "aide-sqlite",
  "aide-sys",
+ "aide-yamux",
  "base64 0.22.1",
  "buffa",
  "buffa-types",
@@ -402,6 +431,7 @@ dependencies = [
  "sha2 0.10.9",
  "tempfile",
  "tokio",
+ "tokio-tungstenite",
  "tokio-util",
  "tower-service",
 ]
@@ -411,10 +441,12 @@ name = "aide-peer"
 version = "0.1.0"
 dependencies = [
  "aide-base",
+ "aide-cli",
  "aide-identity",
  "aide-local",
  "aide-net",
  "aide-proto",
+ "aide-relay",
  "aide-yamux",
  "base64 0.22.1",
  "buffa",
@@ -431,6 +463,7 @@ dependencies = [
  "rustls",
  "serde_json",
  "socket2",
+ "tempfile",
  "time",
  "tokio",
  "tokio-rustls",
@@ -443,9 +476,11 @@ name = "aide-proc"
 version = "0.0.0"
 dependencies = [
  "aide-base",
+ "aide-fakes",
  "libc",
  "serde",
  "serde_json",
+ "tempfile",
  "tokio",
  "windows-sys 0.61.2",
 ]
@@ -468,6 +503,7 @@ version = "0.0.0"
 dependencies = [
  "aes-gcm",
  "aide-base",
+ "aide-fakes",
  "aide-net",
  "aide-proc",
  "aide-proto",
@@ -500,10 +536,14 @@ version = "0.1.0"
 dependencies = [
  "aes-gcm",
  "aide-base",
+ "aide-cli",
+ "aide-fakes",
  "aide-identity",
+ "aide-machine",
  "aide-mcpgw",
  "aide-peer",
  "aide-proto",
+ "aide-provider",
  "aide-sqlite",
  "aide-yamux",
  "argon2",
@@ -513,6 +553,7 @@ dependencies = [
  "bytes",
  "clap",
  "connectrpc",
+ "flate2",
  "futures-util",
  "http",
  "http-body",
@@ -565,6 +606,7 @@ name = "aide-sys"
 version = "0.0.0"
 dependencies = [
  "aide-base",
+ "aide-fakes",
  "libc",
  "serde_json",
  "windows-sys 0.61.2",
@@ -598,8 +640,9 @@ dependencies = [
 name = "aide-yamux"
 version = "0.1.0"
 dependencies = [
+ "aide-fakes",
  "bytes",
- "sha2 0.10.9",
+ "serde_json",
  "tokio",
  "tokio-util",
 ]

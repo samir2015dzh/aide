@@ -1,0 +1,2352 @@
+# Usage first: nothing is asked of a machine.
+$ ["session","start"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "usage",
+    "message": "give --project to work in a project, or --repo to work in a GitHub repository",
+    "hint": "",
+    "retryable": false
+  }
+}
+
+$ ["session","start","--project=a","--repo=b"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "usage",
+    "message": "give --project or --repo, not both",
+    "hint": "",
+    "retryable": false
+  }
+}
+
+$ ["session","start","--project=a","--machine=m1"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "usage",
+    "message": "--branch and --machine go with --repo (in a project, --base names the branch)",
+    "hint": "",
+    "retryable": false
+  }
+}
+
+$ ["session","start","--repo=o/r","--base=main"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "usage",
+    "message": "with --repo, name the branch with --branch",
+    "hint": "",
+    "retryable": false
+  }
+}
+
+$ ["session","start","--project=m1/demo"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "usage",
+    "message": "give the prompt with --prompt, or --prompt-file (- reads stdin), or attach --file",
+    "hint": "",
+    "retryable": false
+  }
+}
+
+$ ["session","start","--project=nosuch","--prompt=x"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "not_found",
+    "message": "no project \"nosuch\"",
+    "hint": "see `aide project list`",
+    "retryable": false
+  }
+}
+
+$ ["session","start","--project=m9/demo","--prompt=x"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "not_found",
+    "message": "no machine \"m9\"",
+    "hint": "see `aide project list`",
+    "retryable": false
+  }
+}
+
+$ ["session","start","--project=m1/nosuch","--prompt=x"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "not_found",
+    "message": "project \"nosuch\" does not exist on this machine",
+    "hint": "see `aide project list`",
+    "retryable": false
+  }
+}
+
+$ ["session","get","dsh_abcdefgh_x"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "not_found",
+    "message": "no session \"dsh_abcdefgh_x\" on the machines this client can reach",
+    "hint": "see `aide session list`",
+    "retryable": false
+  }
+}
+
+$ ["session","interrupt","dsh_abcdefgh_x"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "invalid_state",
+    "message": "dsh_abcdefgh_x is a DeepSeek Harness session Aide did not start: agents read it, and send it messages only once the owner took it over; it can't be interrupted, archived or taken over from here",
+    "hint": "read it with `aide session get dsh_abcdefgh_x` and `aide session events dsh_abcdefgh_x`; taken over, `aide message send --to dsh_abcdefgh_x`; for work of your own, `aide session start`",
+    "retryable": false
+  }
+}
+
+$ ["session","get","s_nosuchmach_1"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "not_found",
+    "message": "no session \"<s#1>\" on the machines this client can reach",
+    "hint": "see `aide session list`",
+    "retryable": false
+  }
+}
+
+$ ["session","list","--status=bogus"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "usage",
+    "message": "unknown status \"bogus\"",
+    "hint": "",
+    "retryable": false
+  }
+}
+
+$ ["session","list"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "sessions": [],
+  "lost_sessions": [],
+  "offline": []
+}
+
+# s1: a turn that says something.
+$ ["session","start","--project=m1/demo","--prompt=say hello","--wait"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "session": {
+    "session_id": "<s#2>",
+    "title": "say hello",
+    "project": "m1/demo",
+    "machine": "m1",
+    "machine_id": "<m#1>",
+    "project_id": "demo",
+    "agent": "claude",
+    "agent_session_id": "<agent_session_id>",
+    "mode": "",
+    "model": "",
+    "effort": "",
+    "requested": {
+      "model": "",
+      "effort": "",
+      "mode": ""
+    },
+    "workspace": "in_place",
+    "branch": "",
+    "repo": "",
+    "repo_branch": "",
+    "status": "idle",
+    "turns": 1,
+    "current_tool": "",
+    "last_message": "",
+    "result": "hello",
+    "question": null,
+    "last_failure": null,
+    "diff_stat": {
+      "files_changed": 0,
+      "insertions": 0,
+      "deletions": 0
+    },
+    "usage": {
+      "input_tokens": 10,
+      "output_tokens": 5,
+      "cost_usd": 0
+    },
+    "last_event_seq": 8,
+    "created_by": "<c#1>",
+    "created_at": "<time>",
+    "updated_at": "<time>",
+    "state": "done_unseen",
+    "link": "live",
+    "state_text": "done unseen",
+    "stale": false,
+    "machine_online": true,
+    "read_at": "<time>",
+    "heartbeat_at": "<time>",
+    "heartbeat_age_seconds": 0,
+    "last_event_at": "<time>",
+    "last_event_age_seconds": 0,
+    "stalled_seconds": 0
+  }
+}
+
+$ ["session","get","--","{s1}"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "session": {
+    "session_id": "<s#2>",
+    "title": "say hello",
+    "project": "m1/demo",
+    "machine": "m1",
+    "machine_id": "<m#1>",
+    "project_id": "demo",
+    "agent": "claude",
+    "agent_session_id": "<agent_session_id>",
+    "mode": "",
+    "model": "",
+    "effort": "",
+    "requested": {
+      "model": "",
+      "effort": "",
+      "mode": ""
+    },
+    "workspace": "in_place",
+    "branch": "",
+    "repo": "",
+    "repo_branch": "",
+    "status": "idle",
+    "turns": 1,
+    "current_tool": "",
+    "last_message": "",
+    "result": "hello",
+    "question": null,
+    "last_failure": null,
+    "diff_stat": {
+      "files_changed": 0,
+      "insertions": 0,
+      "deletions": 0
+    },
+    "usage": {
+      "input_tokens": 10,
+      "output_tokens": 5,
+      "cost_usd": 0
+    },
+    "last_event_seq": 8,
+    "created_by": "<c#1>",
+    "created_at": "<time>",
+    "updated_at": "<time>",
+    "state": "done_unseen",
+    "link": "live",
+    "state_text": "done unseen",
+    "stale": false,
+    "machine_online": true,
+    "read_at": "<time>",
+    "heartbeat_at": "<time>",
+    "heartbeat_age_seconds": 0,
+    "last_event_at": "<time>",
+    "last_event_age_seconds": 0,
+    "stalled_seconds": 0
+  }
+}
+
+$ ["session","events","--","{s1}"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "events": [
+    {
+      "seq": 1,
+      "ts": "<time>",
+      "turn": 0,
+      "type": "status",
+      "status": "queued",
+      "reason": ""
+    },
+    {
+      "seq": 2,
+      "ts": "<time>",
+      "turn": 0,
+      "type": "status",
+      "status": "preparing",
+      "reason": ""
+    },
+    {
+      "seq": 3,
+      "ts": "<time>",
+      "turn": 1,
+      "type": "status",
+      "status": "running",
+      "reason": ""
+    },
+    {
+      "seq": 4,
+      "ts": "<time>",
+      "turn": 1,
+      "type": "turn_started",
+      "asker": "<c#1>",
+      "woken": false,
+      "woken_by": ""
+    },
+    {
+      "seq": 5,
+      "ts": "<time>",
+      "turn": 1,
+      "type": "user_message",
+      "text": "say hello",
+      "attachments": [],
+      "from": "<c#1>",
+      "from_name": "rust test"
+    },
+    {
+      "seq": 6,
+      "ts": "<time>",
+      "turn": 1,
+      "type": "agent_message",
+      "text": "hello"
+    },
+    {
+      "seq": 7,
+      "ts": "<time>",
+      "turn": 1,
+      "type": "turn_completed",
+      "result": "hello",
+      "is_error": false,
+      "failure": null,
+      "diff_stat": {
+        "files_changed": 0,
+        "insertions": 0,
+        "deletions": 0
+      },
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5,
+        "cost_usd": 0
+      },
+      "commit": ""
+    },
+    {
+      "seq": 8,
+      "ts": "<time>",
+      "turn": 1,
+      "type": "status",
+      "status": "idle",
+      "reason": ""
+    }
+  ],
+  "page": {
+    "first_seq": 1,
+    "last_seq": 8,
+    "has_more_before": false,
+    "has_more_after": false
+  }
+}
+
+$ ["session","events","--limit=2","--","{s1}"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "events": [
+    {
+      "seq": 7,
+      "ts": "<time>",
+      "turn": 1,
+      "type": "turn_completed",
+      "result": "hello",
+      "is_error": false,
+      "failure": null,
+      "diff_stat": {
+        "files_changed": 0,
+        "insertions": 0,
+        "deletions": 0
+      },
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5,
+        "cost_usd": 0
+      },
+      "commit": ""
+    },
+    {
+      "seq": 8,
+      "ts": "<time>",
+      "turn": 1,
+      "type": "status",
+      "status": "idle",
+      "reason": ""
+    }
+  ],
+  "page": {
+    "first_seq": 7,
+    "last_seq": 8,
+    "has_more_before": true,
+    "has_more_after": false
+  }
+}
+
+$ ["session","events","--after=2","--","{s1}"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "events": [
+    {
+      "seq": 3,
+      "ts": "<time>",
+      "turn": 1,
+      "type": "status",
+      "status": "running",
+      "reason": ""
+    },
+    {
+      "seq": 4,
+      "ts": "<time>",
+      "turn": 1,
+      "type": "turn_started",
+      "asker": "<c#1>",
+      "woken": false,
+      "woken_by": ""
+    },
+    {
+      "seq": 5,
+      "ts": "<time>",
+      "turn": 1,
+      "type": "user_message",
+      "text": "say hello",
+      "attachments": [],
+      "from": "<c#1>",
+      "from_name": "rust test"
+    },
+    {
+      "seq": 6,
+      "ts": "<time>",
+      "turn": 1,
+      "type": "agent_message",
+      "text": "hello"
+    },
+    {
+      "seq": 7,
+      "ts": "<time>",
+      "turn": 1,
+      "type": "turn_completed",
+      "result": "hello",
+      "is_error": false,
+      "failure": null,
+      "diff_stat": {
+        "files_changed": 0,
+        "insertions": 0,
+        "deletions": 0
+      },
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5,
+        "cost_usd": 0
+      },
+      "commit": ""
+    },
+    {
+      "seq": 8,
+      "ts": "<time>",
+      "turn": 1,
+      "type": "status",
+      "status": "idle",
+      "reason": ""
+    }
+  ],
+  "page": {
+    "first_seq": 3,
+    "last_seq": 8,
+    "has_more_before": true,
+    "has_more_after": false
+  }
+}
+
+$ ["session","events","--before=3","--","{s1}"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "events": [
+    {
+      "seq": 1,
+      "ts": "<time>",
+      "turn": 0,
+      "type": "status",
+      "status": "queued",
+      "reason": ""
+    },
+    {
+      "seq": 2,
+      "ts": "<time>",
+      "turn": 0,
+      "type": "status",
+      "status": "preparing",
+      "reason": ""
+    }
+  ],
+  "page": {
+    "first_seq": 1,
+    "last_seq": 2,
+    "has_more_before": false,
+    "has_more_after": true
+  }
+}
+
+$ ["session","events","--after=1","--before=2","--","{s1}"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "usage",
+    "message": "give --after or --before, not both",
+    "hint": "",
+    "retryable": false
+  }
+}
+
+$ ["session","wait","--","{s1}"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "session": {
+    "session_id": "<s#2>",
+    "title": "say hello",
+    "project": "m1/demo",
+    "machine": "m1",
+    "machine_id": "<m#1>",
+    "project_id": "demo",
+    "agent": "claude",
+    "agent_session_id": "<agent_session_id>",
+    "mode": "",
+    "model": "",
+    "effort": "",
+    "requested": {
+      "model": "",
+      "effort": "",
+      "mode": ""
+    },
+    "workspace": "in_place",
+    "branch": "",
+    "repo": "",
+    "repo_branch": "",
+    "status": "idle",
+    "turns": 1,
+    "current_tool": "",
+    "last_message": "",
+    "result": "hello",
+    "question": null,
+    "last_failure": null,
+    "diff_stat": {
+      "files_changed": 0,
+      "insertions": 0,
+      "deletions": 0
+    },
+    "usage": {
+      "input_tokens": 10,
+      "output_tokens": 5,
+      "cost_usd": 0
+    },
+    "last_event_seq": 8,
+    "created_by": "<c#1>",
+    "created_at": "<time>",
+    "updated_at": "<time>",
+    "state": "done_unseen",
+    "link": "live",
+    "state_text": "done unseen",
+    "stale": false,
+    "machine_online": true,
+    "read_at": "<time>",
+    "heartbeat_at": "<time>",
+    "heartbeat_age_seconds": 0,
+    "last_event_at": "<time>",
+    "last_event_age_seconds": 0,
+    "stalled_seconds": 0
+  }
+}
+
+$ ["session","list"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "sessions": [
+    {
+      "session_id": "<s#2>",
+      "title": "say hello",
+      "project": "m1/demo",
+      "machine": "m1",
+      "machine_id": "<m#1>",
+      "project_id": "demo",
+      "agent": "claude",
+      "agent_session_id": "<agent_session_id>",
+      "mode": "",
+      "model": "",
+      "effort": "",
+      "requested": {
+        "model": "",
+        "effort": "",
+        "mode": ""
+      },
+      "workspace": "in_place",
+      "branch": "",
+      "repo": "",
+      "repo_branch": "",
+      "status": "idle",
+      "turns": 1,
+      "current_tool": "",
+      "last_message": "",
+      "result": "hello",
+      "question": null,
+      "last_failure": null,
+      "diff_stat": {
+        "files_changed": 0,
+        "insertions": 0,
+        "deletions": 0
+      },
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5,
+        "cost_usd": 0
+      },
+      "last_event_seq": 8,
+      "created_by": "<c#1>",
+      "created_at": "<time>",
+      "updated_at": "<time>",
+      "state": "done_unseen",
+      "link": "live",
+      "state_text": "done unseen",
+      "stale": false,
+      "machine_online": true,
+      "read_at": "<time>",
+      "heartbeat_at": "<time>",
+      "heartbeat_age_seconds": 0,
+      "last_event_at": "<time>",
+      "last_event_age_seconds": 0,
+      "stalled_seconds": 0
+    }
+  ],
+  "lost_sessions": [],
+  "offline": []
+}
+
+$ ["session","list","--status=idle"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "sessions": [
+    {
+      "session_id": "<s#2>",
+      "title": "say hello",
+      "project": "m1/demo",
+      "machine": "m1",
+      "machine_id": "<m#1>",
+      "project_id": "demo",
+      "agent": "claude",
+      "agent_session_id": "<agent_session_id>",
+      "mode": "",
+      "model": "",
+      "effort": "",
+      "requested": {
+        "model": "",
+        "effort": "",
+        "mode": ""
+      },
+      "workspace": "in_place",
+      "branch": "",
+      "repo": "",
+      "repo_branch": "",
+      "status": "idle",
+      "turns": 1,
+      "current_tool": "",
+      "last_message": "",
+      "result": "hello",
+      "question": null,
+      "last_failure": null,
+      "diff_stat": {
+        "files_changed": 0,
+        "insertions": 0,
+        "deletions": 0
+      },
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5,
+        "cost_usd": 0
+      },
+      "last_event_seq": 8,
+      "created_by": "<c#1>",
+      "created_at": "<time>",
+      "updated_at": "<time>",
+      "state": "done_unseen",
+      "link": "live",
+      "state_text": "done unseen",
+      "stale": false,
+      "machine_online": true,
+      "read_at": "<time>",
+      "heartbeat_at": "<time>",
+      "heartbeat_age_seconds": 0,
+      "last_event_at": "<time>",
+      "last_event_age_seconds": 0,
+      "stalled_seconds": 0
+    }
+  ],
+  "lost_sessions": [],
+  "offline": []
+}
+
+$ ["session","list","--status=running"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "sessions": [],
+  "lost_sessions": [],
+  "offline": []
+}
+
+$ ["session","list","--machine=m1","--since=1h"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "sessions": [
+    {
+      "session_id": "<s#2>",
+      "title": "say hello",
+      "project": "m1/demo",
+      "machine": "m1",
+      "machine_id": "<m#1>",
+      "project_id": "demo",
+      "agent": "claude",
+      "agent_session_id": "<agent_session_id>",
+      "mode": "",
+      "model": "",
+      "effort": "",
+      "requested": {
+        "model": "",
+        "effort": "",
+        "mode": ""
+      },
+      "workspace": "in_place",
+      "branch": "",
+      "repo": "",
+      "repo_branch": "",
+      "status": "idle",
+      "turns": 1,
+      "current_tool": "",
+      "last_message": "",
+      "result": "hello",
+      "question": null,
+      "last_failure": null,
+      "diff_stat": {
+        "files_changed": 0,
+        "insertions": 0,
+        "deletions": 0
+      },
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5,
+        "cost_usd": 0
+      },
+      "last_event_seq": 8,
+      "created_by": "<c#1>",
+      "created_at": "<time>",
+      "updated_at": "<time>",
+      "state": "done_unseen",
+      "link": "live",
+      "state_text": "done unseen",
+      "stale": false,
+      "machine_online": true,
+      "read_at": "<time>",
+      "heartbeat_at": "<time>",
+      "heartbeat_age_seconds": 0,
+      "last_event_at": "<time>",
+      "last_event_age_seconds": 0,
+      "stalled_seconds": 0
+    }
+  ],
+  "lost_sessions": [],
+  "offline": []
+}
+
+$ ["session","list","--native"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "sessions": [
+    {
+      "session_id": "<s#2>",
+      "title": "say hello",
+      "project": "m1/demo",
+      "machine": "m1",
+      "machine_id": "<m#1>",
+      "project_id": "demo",
+      "agent": "claude",
+      "agent_session_id": "<agent_session_id>",
+      "mode": "",
+      "model": "",
+      "effort": "",
+      "requested": {
+        "model": "",
+        "effort": "",
+        "mode": ""
+      },
+      "workspace": "in_place",
+      "branch": "",
+      "repo": "",
+      "repo_branch": "",
+      "status": "idle",
+      "turns": 1,
+      "current_tool": "",
+      "last_message": "",
+      "result": "hello",
+      "question": null,
+      "last_failure": null,
+      "diff_stat": {
+        "files_changed": 0,
+        "insertions": 0,
+        "deletions": 0
+      },
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5,
+        "cost_usd": 0
+      },
+      "last_event_seq": 8,
+      "created_by": "<c#1>",
+      "created_at": "<time>",
+      "updated_at": "<time>",
+      "state": "done_unseen",
+      "link": "live",
+      "state_text": "done unseen",
+      "stale": false,
+      "machine_online": true,
+      "read_at": "<time>",
+      "heartbeat_at": "<time>",
+      "heartbeat_age_seconds": 0,
+      "last_event_at": "<time>",
+      "last_event_age_seconds": 0,
+      "stalled_seconds": 0
+    }
+  ],
+  "native_sessions": [],
+  "lost_sessions": [],
+  "offline": []
+}
+
+$ ["session","diff","--","{s1}"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "invalid_state",
+    "message": "session <s#2> works in place in its project directory, so it has no diff of its own; the changes are in the directory (ask the agent, e.g. for `git status`)",
+    "hint": "",
+    "retryable": false
+  }
+}
+
+$ ["session","diff","--stat","--","{s1}"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "invalid_state",
+    "message": "session <s#2> works in place in its project directory, so it has no diff of its own; the changes are in the directory (ask the agent, e.g. for `git status`)",
+    "hint": "",
+    "retryable": false
+  }
+}
+
+$ ["session","insights","--","{s1}"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "insights": {
+    "session_id": "<s#2>",
+    "last_event_seq": 8,
+    "generated_at": "<time>",
+    "turns": [
+      {
+        "turn": 1,
+        "started_at": "<time>",
+        "ended_at": "<time>",
+        "duration_ms": 0,
+        "question_wait_ms": 0,
+        "tool_calls": 0,
+        "tool_errors": 0,
+        "auto_retries": 0,
+        "failure": "",
+        "diff_stat": {
+          "files_changed": 0,
+          "insertions": 0,
+          "deletions": 0
+        },
+        "usage": {
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "cost_usd": 0
+        },
+        "rolled_back": false
+      }
+    ],
+    "busy_ms": 0,
+    "question_wait_ms": 0,
+    "failed_turns": 0,
+    "failures": [],
+    "auto_retries": 0,
+    "retried_turns": 0,
+    "stalls": 0,
+    "interrupts": 0,
+    "rollbacks": 0,
+    "discarded_turns": 0,
+    "questions": [],
+    "tools": [],
+    "diff_stat": {
+      "files_changed": 0,
+      "insertions": 0,
+      "deletions": 0
+    },
+    "usage": {
+      "input_tokens": 10,
+      "output_tokens": 5,
+      "cost_usd": 0
+    },
+    "findings": [],
+    "suggested_prompt": "say hello",
+    "markdown": "<markdown>"
+  }
+}
+
+$ ["session","push","--","{s1}"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "invalid_state",
+    "message": "session <s#2> works in its project's folder: it has no branch of its own to push",
+    "hint": "",
+    "retryable": false
+  }
+}
+
+$ ["session","rollback","--","{s1}"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "usage",
+    "message": "required flag(s) \"turn\" not set",
+    "hint": "",
+    "retryable": false
+  }
+}
+
+$ ["session","rollback","--turn=0","--","{s1}"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "usage",
+    "message": "rolling back to turn 0 discards every message and change after it (turns 1 to 1), for the agent too",
+    "hint": "add --yes to roll back",
+    "retryable": false
+  }
+}
+
+$ ["session","fork","--turn=0","--","{s1}"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "usage",
+    "message": "give the message with --message, or --message-file (- reads stdin), or attach --file",
+    "hint": "",
+    "retryable": false
+  }
+}
+
+$ ["session","fork","--turn=0","--message=again","--","{s1}"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "invalid_state",
+    "message": "session <s#2> works in place, in the project's own directory: Aide takes no per-turn snapshots there, so it cannot be forked",
+    "hint": "",
+    "retryable": false
+  }
+}
+
+$ ["session","answer","--choose=1","--","{s1}"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "invalid_state",
+    "message": "session <s#2> is not waiting for an answer (it is idle)",
+    "hint": "",
+    "retryable": false
+  }
+}
+
+# s2: a question.
+$ ["session","start","--project=demo","--prompt=ask Pick|Which one?|red,blue"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null
+}
+
+$ ["session","wait","--","{s2}"]
+exit 8
+{
+  "ok": false,
+  "exit_code": 8,
+  "error": {
+    "kind": "needs_input",
+    "message": "session <s#3> is waiting for an answer",
+    "hint": "`aide session answer <s#3> --choose <option>` or `--text <answer>` (or reply with `aide session send`)",
+    "retryable": false
+  },
+  "session": {
+    "session_id": "<s#3>",
+    "title": "ask Pick|Which one?|red,blue",
+    "project": "m1/demo",
+    "machine": "m1",
+    "machine_id": "<m#1>",
+    "project_id": "demo",
+    "agent": "claude",
+    "agent_session_id": "<agent_session_id>",
+    "mode": "",
+    "model": "",
+    "effort": "",
+    "requested": {
+      "model": "",
+      "effort": "",
+      "mode": ""
+    },
+    "workspace": "in_place",
+    "branch": "",
+    "repo": "",
+    "repo_branch": "",
+    "status": "waiting_input",
+    "turns": 0,
+    "current_tool": "",
+    "last_message": "",
+    "result": "",
+    "question": {
+      "question_id": "q_1_1",
+      "turn": 1,
+      "items": [
+        {
+          "id": "q1",
+          "header": "Pick",
+          "text": "Which one?",
+          "options": [
+            {
+              "label": "red",
+              "description": ""
+            },
+            {
+              "label": "blue",
+              "description": ""
+            }
+          ],
+          "multi_select": false,
+          "allow_other": true,
+          "secret": false
+        }
+      ],
+      "asked_at": "<time>",
+      "expires_at": "<time>"
+    },
+    "last_failure": null,
+    "diff_stat": {
+      "files_changed": 0,
+      "insertions": 0,
+      "deletions": 0
+    },
+    "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0
+    },
+    "last_event_seq": 7,
+    "created_by": "<c#1>",
+    "created_at": "<time>",
+    "updated_at": "<time>",
+    "state": "waiting_input",
+    "link": "live",
+    "state_text": "waiting input",
+    "stale": false,
+    "machine_online": true,
+    "read_at": "<time>",
+    "heartbeat_at": "<time>",
+    "heartbeat_age_seconds": 0,
+    "last_event_at": "<time>",
+    "last_event_age_seconds": 0,
+    "stalled_seconds": 0
+  }
+}
+
+$ ["session","answer","--choose=purple","--","{s2}"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "usage",
+    "message": "no option \"purple\" (options: 1. red, 2. blue)",
+    "hint": "",
+    "retryable": false
+  }
+}
+
+$ ["session","answer","--item=x=1","--","{s2}"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "usage",
+    "message": "the question has no item \"x\"",
+    "hint": "",
+    "retryable": false
+  }
+}
+
+$ ["session","answer","--","{s2}"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "usage",
+    "message": "give an answer with --choose or --text (or --decline)",
+    "hint": "",
+    "retryable": false
+  }
+}
+
+$ ["session","answer","--choose=2","--wait","--","{s2}"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "session": {
+    "session_id": "<s#3>",
+    "title": "ask Pick|Which one?|red,blue",
+    "project": "m1/demo",
+    "machine": "m1",
+    "machine_id": "<m#1>",
+    "project_id": "demo",
+    "agent": "claude",
+    "agent_session_id": "<agent_session_id>",
+    "mode": "",
+    "model": "",
+    "effort": "",
+    "requested": {
+      "model": "",
+      "effort": "",
+      "mode": ""
+    },
+    "workspace": "in_place",
+    "branch": "",
+    "repo": "",
+    "repo_branch": "",
+    "status": "idle",
+    "turns": 1,
+    "current_tool": "",
+    "last_message": "",
+    "result": "answer: blue",
+    "question": null,
+    "last_failure": null,
+    "diff_stat": {
+      "files_changed": 0,
+      "insertions": 0,
+      "deletions": 0
+    },
+    "usage": {
+      "input_tokens": 10,
+      "output_tokens": 5,
+      "cost_usd": 0
+    },
+    "last_event_seq": 12,
+    "created_by": "<c#1>",
+    "created_at": "<time>",
+    "updated_at": "<time>",
+    "state": "done_unseen",
+    "link": "live",
+    "state_text": "done unseen",
+    "stale": false,
+    "machine_online": true,
+    "read_at": "<time>",
+    "heartbeat_at": "<time>",
+    "heartbeat_age_seconds": 0,
+    "last_event_at": "<time>",
+    "last_event_age_seconds": 0,
+    "stalled_seconds": 0
+  }
+}
+
+# s3: a turn that fails.
+$ ["session","start","--project=m1/demo","--prompt=fail boom","--wait"]
+exit 5
+{
+  "ok": false,
+  "exit_code": 5,
+  "error": {
+    "kind": "unknown",
+    "message": "session <s#4>: unknown: boom",
+    "hint": "",
+    "retryable": false
+  },
+  "session": {
+    "session_id": "<s#4>",
+    "title": "fail boom",
+    "project": "m1/demo",
+    "machine": "m1",
+    "machine_id": "<m#1>",
+    "project_id": "demo",
+    "agent": "claude",
+    "agent_session_id": "<agent_session_id>",
+    "mode": "",
+    "model": "",
+    "effort": "",
+    "requested": {
+      "model": "",
+      "effort": "",
+      "mode": ""
+    },
+    "workspace": "in_place",
+    "branch": "",
+    "repo": "",
+    "repo_branch": "",
+    "status": "idle",
+    "turns": 1,
+    "current_tool": "",
+    "last_message": "",
+    "result": "boom",
+    "question": null,
+    "last_failure": {
+      "kind": "unknown",
+      "message": "boom",
+      "hint": "",
+      "retryable": false,
+      "retry_after_seconds": 0
+    },
+    "diff_stat": {
+      "files_changed": 0,
+      "insertions": 0,
+      "deletions": 0
+    },
+    "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0
+    },
+    "last_event_seq": 7,
+    "created_by": "<c#1>",
+    "created_at": "<time>",
+    "updated_at": "<time>",
+    "state": "failed",
+    "link": "live",
+    "state_text": "failed",
+    "stale": false,
+    "machine_online": true,
+    "read_at": "<time>",
+    "heartbeat_at": "<time>",
+    "heartbeat_age_seconds": 0,
+    "last_event_at": "<time>",
+    "last_event_age_seconds": 0,
+    "stalled_seconds": 0
+  }
+}
+
+$ ["session","wait","--","{s3}"]
+exit 5
+{
+  "ok": false,
+  "exit_code": 5,
+  "error": {
+    "kind": "unknown",
+    "message": "session <s#4>: unknown: boom",
+    "hint": "",
+    "retryable": false
+  },
+  "session": {
+    "session_id": "<s#4>",
+    "title": "fail boom",
+    "project": "m1/demo",
+    "machine": "m1",
+    "machine_id": "<m#1>",
+    "project_id": "demo",
+    "agent": "claude",
+    "agent_session_id": "<agent_session_id>",
+    "mode": "",
+    "model": "",
+    "effort": "",
+    "requested": {
+      "model": "",
+      "effort": "",
+      "mode": ""
+    },
+    "workspace": "in_place",
+    "branch": "",
+    "repo": "",
+    "repo_branch": "",
+    "status": "idle",
+    "turns": 1,
+    "current_tool": "",
+    "last_message": "",
+    "result": "boom",
+    "question": null,
+    "last_failure": {
+      "kind": "unknown",
+      "message": "boom",
+      "hint": "",
+      "retryable": false,
+      "retry_after_seconds": 0
+    },
+    "diff_stat": {
+      "files_changed": 0,
+      "insertions": 0,
+      "deletions": 0
+    },
+    "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0
+    },
+    "last_event_seq": 7,
+    "created_by": "<c#1>",
+    "created_at": "<time>",
+    "updated_at": "<time>",
+    "state": "failed",
+    "link": "live",
+    "state_text": "failed",
+    "stale": false,
+    "machine_online": true,
+    "read_at": "<time>",
+    "heartbeat_at": "<time>",
+    "heartbeat_age_seconds": 0,
+    "last_event_at": "<time>",
+    "last_event_age_seconds": 0,
+    "stalled_seconds": 0
+  }
+}
+
+# s4: a wait that runs out, then an interrupt.
+$ ["session","start","--project=m1/demo","--prompt=sleep 30s","--wait","--timeout=2s"]
+exit 6
+{
+  "ok": false,
+  "exit_code": 6,
+  "error": {
+    "kind": "wait_timeout",
+    "message": "stopped waiting for session <s#5>; its turn goes on",
+    "hint": "check it with `aide session get <s#5>`",
+    "retryable": false
+  },
+  "session": {
+    "session_id": "<s#5>",
+    "title": "sleep 30s",
+    "project": "m1/demo",
+    "machine": "m1",
+    "machine_id": "<m#1>",
+    "project_id": "demo",
+    "agent": "claude",
+    "agent_session_id": "<agent_session_id>",
+    "mode": "",
+    "model": "",
+    "effort": "",
+    "requested": {
+      "model": "",
+      "effort": "",
+      "mode": ""
+    },
+    "workspace": "in_place",
+    "branch": "",
+    "repo": "",
+    "repo_branch": "",
+    "status": "running",
+    "turns": 0,
+    "current_tool": "",
+    "last_message": "",
+    "result": "",
+    "question": null,
+    "last_failure": null,
+    "diff_stat": {
+      "files_changed": 0,
+      "insertions": 0,
+      "deletions": 0
+    },
+    "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0
+    },
+    "last_event_seq": 5,
+    "created_by": "<c#1>",
+    "created_at": "<time>",
+    "updated_at": "<time>",
+    "state": "running",
+    "link": "live",
+    "state_text": "running",
+    "stale": false,
+    "machine_online": true,
+    "read_at": "<time>",
+    "heartbeat_at": "<time>",
+    "heartbeat_age_seconds": 0,
+    "last_event_at": "<time>",
+    "last_event_age_seconds": 0,
+    "stalled_seconds": 0
+  }
+}
+
+$ ["session","interrupt","--","{s4}"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "session": {
+    "session_id": "<s#5>",
+    "title": "sleep 30s",
+    "project": "m1/demo",
+    "machine": "m1",
+    "machine_id": "<m#1>",
+    "project_id": "demo",
+    "agent": "claude",
+    "agent_session_id": "<agent_session_id>",
+    "mode": "",
+    "model": "",
+    "effort": "",
+    "requested": {
+      "model": "",
+      "effort": "",
+      "mode": ""
+    },
+    "workspace": "in_place",
+    "branch": "",
+    "repo": "",
+    "repo_branch": "",
+    "current_tool": "",
+    "question": null,
+    "diff_stat": {
+      "files_changed": 0,
+      "insertions": 0,
+      "deletions": 0
+    },
+    "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0
+    },
+    "created_by": "<c#1>",
+    "created_at": "<time>",
+    "updated_at": "<time>",
+    "link": "live",
+    "stale": false,
+    "machine_online": true,
+    "read_at": "<time>",
+    "heartbeat_at": "<time>",
+    "heartbeat_age_seconds": 0,
+    "last_event_at": "<time>",
+    "last_event_age_seconds": 0,
+    "stalled_seconds": 0
+  }
+}
+
+$ ["session","wait","--timeout=20s","--","{s4}"]
+exit 5
+{
+  "ok": false,
+  "exit_code": 5,
+  "error": {
+    "kind": "interrupted",
+    "message": "session <s#5>: interrupted: interrupted by <c#1>",
+    "hint": "the turn was stopped on purpose; send a message to go on in this session",
+    "retryable": false
+  },
+  "session": {
+    "session_id": "<s#5>",
+    "title": "sleep 30s",
+    "project": "m1/demo",
+    "machine": "m1",
+    "machine_id": "<m#1>",
+    "project_id": "demo",
+    "agent": "claude",
+    "agent_session_id": "<agent_session_id>",
+    "mode": "",
+    "model": "",
+    "effort": "",
+    "requested": {
+      "model": "",
+      "effort": "",
+      "mode": ""
+    },
+    "workspace": "in_place",
+    "branch": "",
+    "repo": "",
+    "repo_branch": "",
+    "status": "idle",
+    "turns": 1,
+    "current_tool": "",
+    "last_message": "",
+    "result": "interrupted by <c#1>",
+    "question": null,
+    "last_failure": {
+      "kind": "interrupted",
+      "message": "interrupted by <c#1>",
+      "hint": "the turn was stopped on purpose; send a message to go on in this session",
+      "retryable": false,
+      "retry_after_seconds": 0
+    },
+    "diff_stat": {
+      "files_changed": 0,
+      "insertions": 0,
+      "deletions": 0
+    },
+    "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0
+    },
+    "last_event_seq": 7,
+    "created_by": "<c#1>",
+    "created_at": "<time>",
+    "updated_at": "<time>",
+    "state": "interrupted",
+    "link": "live",
+    "state_text": "interrupted",
+    "stale": false,
+    "machine_online": true,
+    "read_at": "<time>",
+    "heartbeat_at": "<time>",
+    "heartbeat_age_seconds": 0,
+    "last_event_at": "<time>",
+    "last_event_age_seconds": 0,
+    "stalled_seconds": 0
+  }
+}
+
+# s5: worktree work, its diff, a rollback and a fork (s6).
+$ ["session","start","--project=m1/wt","--prompt=write a.txt one","--wait","--title=five"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "session": {
+    "session_id": "<s#6>",
+    "title": "five",
+    "project": "m1/wt",
+    "machine": "m1",
+    "machine_id": "<m#1>",
+    "project_id": "wt",
+    "agent": "claude",
+    "agent_session_id": "<agent_session_id>",
+    "mode": "",
+    "model": "",
+    "effort": "",
+    "requested": {
+      "model": "",
+      "effort": "",
+      "mode": ""
+    },
+    "workspace": "worktree",
+    "branch": "aide/<s#6>",
+    "repo": "",
+    "repo_branch": "",
+    "status": "idle",
+    "turns": 1,
+    "current_tool": "",
+    "last_message": "",
+    "result": "",
+    "question": null,
+    "last_failure": null,
+    "diff_stat": {
+      "files_changed": 1,
+      "insertions": 1,
+      "deletions": 0
+    },
+    "usage": {
+      "input_tokens": 10,
+      "output_tokens": 5,
+      "cost_usd": 0
+    },
+    "last_event_seq": 9,
+    "created_by": "<c#1>",
+    "created_at": "<time>",
+    "updated_at": "<time>",
+    "state": "done_unseen",
+    "link": "live",
+    "state_text": "done unseen",
+    "stale": false,
+    "machine_online": true,
+    "read_at": "<time>",
+    "heartbeat_at": "<time>",
+    "heartbeat_age_seconds": 0,
+    "last_event_at": "<time>",
+    "last_event_age_seconds": 0,
+    "stalled_seconds": 0
+  }
+}
+
+$ ["session","diff","--","{s5}"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "diff": {
+    "base_commit": "<base_commit>",
+    "head_commit": "<head_commit>",
+    "stat": {
+      "files_changed": 1,
+      "insertions": 1,
+      "deletions": 0
+    },
+    "patch": "diff --git a/a.txt b/a.txt\nnew file mode 100644\nindex 0000000..5626abf\n--- /dev/null\n+++ b/a.txt\n@@ -0,0 +1 @@\n+one\n"
+  }
+}
+
+$ ["session","diff","--stat","--","{s5}"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "diff": {
+    "base_commit": "<base_commit>",
+    "head_commit": "<head_commit>",
+    "stat": {
+      "files_changed": 1,
+      "insertions": 1,
+      "deletions": 0
+    },
+    "patch": ""
+  }
+}
+
+$ ["session","diff","--turn=1","--","{s5}"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "diff": {
+    "base_commit": "<base_commit>",
+    "head_commit": "<head_commit>",
+    "stat": {
+      "files_changed": 1,
+      "insertions": 1,
+      "deletions": 0
+    },
+    "patch": "diff --git a/a.txt b/a.txt\nnew file mode 100644\nindex 0000000..5626abf\n--- /dev/null\n+++ b/a.txt\n@@ -0,0 +1 @@\n+one\n"
+  }
+}
+
+$ ["session","insights","--","{s5}"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "insights": {
+    "session_id": "<s#6>",
+    "last_event_seq": 9,
+    "generated_at": "<time>",
+    "turns": [
+      {
+        "turn": 1,
+        "started_at": "<time>",
+        "ended_at": "<time>",
+        "duration_ms": 0,
+        "question_wait_ms": 0,
+        "tool_calls": 1,
+        "tool_errors": 0,
+        "auto_retries": 0,
+        "failure": "",
+        "diff_stat": {
+          "files_changed": 1,
+          "insertions": 1,
+          "deletions": 0
+        },
+        "usage": {
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "cost_usd": 0
+        },
+        "rolled_back": false
+      }
+    ],
+    "busy_ms": 0,
+    "question_wait_ms": 0,
+    "failed_turns": 0,
+    "failures": [],
+    "auto_retries": 0,
+    "retried_turns": 0,
+    "stalls": 0,
+    "interrupts": 0,
+    "rollbacks": 0,
+    "discarded_turns": 0,
+    "questions": [],
+    "tools": [
+      {
+        "kind": "edit",
+        "calls": 1,
+        "errors": 0
+      }
+    ],
+    "diff_stat": {
+      "files_changed": 1,
+      "insertions": 1,
+      "deletions": 0
+    },
+    "usage": {
+      "input_tokens": 10,
+      "output_tokens": 5,
+      "cost_usd": 0
+    },
+    "findings": [],
+    "suggested_prompt": "write a.txt one",
+    "markdown": "<markdown>"
+  }
+}
+
+$ ["session","push","--","{s5}"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "invalid_state",
+    "message": "project \"wt\" has no remote origin to push to",
+    "hint": "",
+    "retryable": false
+  }
+}
+
+$ ["session","fork","--turn=1","--message=say forked","--title=six","--","{s5}"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null
+}
+
+$ ["session","wait","--timeout=20s","--","{s6}"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "session": {
+    "session_id": "<s#7>",
+    "title": "six",
+    "project": "m1/wt",
+    "machine": "m1",
+    "machine_id": "<m#1>",
+    "project_id": "wt",
+    "agent": "claude",
+    "agent_session_id": "<agent_session_id>",
+    "mode": "",
+    "model": "",
+    "effort": "",
+    "requested": {
+      "model": "",
+      "effort": "",
+      "mode": ""
+    },
+    "workspace": "worktree",
+    "branch": "aide/<s#7>",
+    "repo": "",
+    "repo_branch": "",
+    "status": "idle",
+    "turns": 1,
+    "current_tool": "",
+    "last_message": "",
+    "result": "forked",
+    "question": null,
+    "last_failure": null,
+    "diff_stat": {
+      "files_changed": 0,
+      "insertions": 0,
+      "deletions": 0
+    },
+    "usage": {
+      "input_tokens": 10,
+      "output_tokens": 5,
+      "cost_usd": 0
+    },
+    "last_event_seq": 8,
+    "created_by": "<c#1>",
+    "created_at": "<time>",
+    "updated_at": "<time>",
+    "state": "done_unseen",
+    "link": "live",
+    "state_text": "done unseen",
+    "stale": false,
+    "machine_online": true,
+    "read_at": "<time>",
+    "heartbeat_at": "<time>",
+    "heartbeat_age_seconds": 0,
+    "last_event_at": "<time>",
+    "last_event_age_seconds": 0,
+    "stalled_seconds": 0
+  }
+}
+
+$ ["session","rollback","--turn=0","--","{s5}"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "usage",
+    "message": "rolling back to turn 0 discards every message and change after it (turns 1 to 1), for the agent too",
+    "hint": "add --yes to roll back",
+    "retryable": false
+  }
+}
+
+$ ["session","rollback","--turn=0","--yes","--","{s5}"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "session": {
+    "session_id": "<s#6>",
+    "title": "five",
+    "project": "m1/wt",
+    "machine": "m1",
+    "machine_id": "<m#1>",
+    "project_id": "wt",
+    "agent": "claude",
+    "agent_session_id": "",
+    "mode": "",
+    "model": "",
+    "effort": "",
+    "requested": {
+      "model": "",
+      "effort": "",
+      "mode": ""
+    },
+    "workspace": "worktree",
+    "branch": "aide/<s#6>",
+    "repo": "",
+    "repo_branch": "",
+    "status": "idle",
+    "turns": 0,
+    "current_tool": "",
+    "last_message": "",
+    "result": "",
+    "question": null,
+    "last_failure": null,
+    "diff_stat": {
+      "files_changed": 0,
+      "insertions": 0,
+      "deletions": 0
+    },
+    "usage": {
+      "input_tokens": 10,
+      "output_tokens": 5,
+      "cost_usd": 0
+    },
+    "last_event_seq": 10,
+    "created_by": "<c#1>",
+    "created_at": "<time>",
+    "updated_at": "<time>",
+    "state": "done",
+    "link": "live",
+    "state_text": "done",
+    "stale": false,
+    "machine_online": true,
+    "read_at": "<time>",
+    "heartbeat_at": "<time>",
+    "heartbeat_age_seconds": 0,
+    "last_event_at": "<time>",
+    "last_event_age_seconds": 0,
+    "stalled_seconds": 0
+  }
+}
+
+$ ["session","diff","--","{s5}"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "diff": {
+    "base_commit": "<base_commit>",
+    "head_commit": "<head_commit>",
+    "stat": {
+      "files_changed": 0,
+      "insertions": 0,
+      "deletions": 0
+    },
+    "patch": ""
+  }
+}
+
+$ ["session","events","--","{s5}"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "events": [
+    {
+      "seq": 1,
+      "ts": "<time>",
+      "turn": 0,
+      "type": "status",
+      "status": "queued",
+      "reason": ""
+    },
+    {
+      "seq": 2,
+      "ts": "<time>",
+      "turn": 0,
+      "type": "status",
+      "status": "preparing",
+      "reason": ""
+    },
+    {
+      "seq": 3,
+      "ts": "<time>",
+      "turn": 1,
+      "type": "status",
+      "status": "running",
+      "reason": ""
+    },
+    {
+      "seq": 4,
+      "ts": "<time>",
+      "turn": 1,
+      "type": "turn_started",
+      "asker": "<c#1>",
+      "woken": false,
+      "woken_by": ""
+    },
+    {
+      "seq": 5,
+      "ts": "<time>",
+      "turn": 1,
+      "type": "user_message",
+      "text": "write a.txt one",
+      "attachments": [],
+      "from": "<c#1>",
+      "from_name": "rust test"
+    },
+    {
+      "seq": 6,
+      "ts": "<time>",
+      "turn": 1,
+      "type": "tool_call",
+      "call_id": "call-b",
+      "kind": "edit",
+      "name": "Write",
+      "summary": "a.txt",
+      "decision": "allow",
+      "reason": ""
+    },
+    {
+      "seq": 7,
+      "ts": "<time>",
+      "turn": 1,
+      "type": "tool_result",
+      "call_id": "call-b",
+      "summary": "ok",
+      "is_error": false,
+      "truncated": false
+    },
+    {
+      "seq": 8,
+      "ts": "<time>",
+      "turn": 1,
+      "type": "turn_completed",
+      "result": "",
+      "is_error": false,
+      "failure": null,
+      "diff_stat": {
+        "files_changed": 1,
+        "insertions": 1,
+        "deletions": 0
+      },
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5,
+        "cost_usd": 0
+      },
+      "commit": "<commit>"
+    },
+    {
+      "seq": 9,
+      "ts": "<time>",
+      "turn": 1,
+      "type": "status",
+      "status": "idle",
+      "reason": ""
+    },
+    {
+      "seq": 10,
+      "ts": "<time>",
+      "turn": 0,
+      "type": "rolled_back",
+      "to_turn": 0,
+      "last_turn": 1,
+      "commit": "<commit>",
+      "discarded_commit": "<discarded_commit>",
+      "by": "<c#1>"
+    }
+  ],
+  "page": {
+    "first_seq": 1,
+    "last_seq": 10,
+    "has_more_before": false,
+    "has_more_after": false
+  }
+}
+
+# Archived and back.
+$ ["session","archive","--","{s1}"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "session": {
+    "session_id": "<s#2>",
+    "title": "say hello",
+    "project": "m1/demo",
+    "machine": "m1",
+    "machine_id": "<m#1>",
+    "project_id": "demo",
+    "agent": "claude",
+    "agent_session_id": "<agent_session_id>",
+    "mode": "",
+    "model": "",
+    "effort": "",
+    "requested": {
+      "model": "",
+      "effort": "",
+      "mode": ""
+    },
+    "workspace": "in_place",
+    "branch": "",
+    "repo": "",
+    "repo_branch": "",
+    "status": "archived",
+    "turns": 1,
+    "current_tool": "",
+    "last_message": "",
+    "result": "hello",
+    "question": null,
+    "last_failure": null,
+    "diff_stat": {
+      "files_changed": 0,
+      "insertions": 0,
+      "deletions": 0
+    },
+    "usage": {
+      "input_tokens": 10,
+      "output_tokens": 5,
+      "cost_usd": 0
+    },
+    "last_event_seq": 8,
+    "created_by": "<c#1>",
+    "created_at": "<time>",
+    "updated_at": "<time>",
+    "state": "archived",
+    "link": "live",
+    "state_text": "archived",
+    "stale": false,
+    "machine_online": true,
+    "read_at": "<time>",
+    "heartbeat_at": "<time>",
+    "heartbeat_age_seconds": 0,
+    "last_event_at": "<time>",
+    "last_event_age_seconds": 0,
+    "stalled_seconds": 0
+  }
+}
+
+$ ["session","wait","--","{s1}"]
+exit 5
+{
+  "ok": false,
+  "exit_code": 5,
+  "error": {
+    "kind": "archived",
+    "message": "session <s#2> was archived",
+    "hint": "`aide session unarchive <s#2>` to go on with it",
+    "retryable": false
+  },
+  "session": {
+    "session_id": "<s#2>",
+    "title": "say hello",
+    "project": "m1/demo",
+    "machine": "m1",
+    "machine_id": "<m#1>",
+    "project_id": "demo",
+    "agent": "claude",
+    "agent_session_id": "<agent_session_id>",
+    "mode": "",
+    "model": "",
+    "effort": "",
+    "requested": {
+      "model": "",
+      "effort": "",
+      "mode": ""
+    },
+    "workspace": "in_place",
+    "branch": "",
+    "repo": "",
+    "repo_branch": "",
+    "status": "archived",
+    "turns": 1,
+    "current_tool": "",
+    "last_message": "",
+    "result": "hello",
+    "question": null,
+    "last_failure": null,
+    "diff_stat": {
+      "files_changed": 0,
+      "insertions": 0,
+      "deletions": 0
+    },
+    "usage": {
+      "input_tokens": 10,
+      "output_tokens": 5,
+      "cost_usd": 0
+    },
+    "last_event_seq": 9,
+    "created_by": "<c#1>",
+    "created_at": "<time>",
+    "updated_at": "<time>",
+    "state": "archived",
+    "link": "live",
+    "state_text": "archived",
+    "stale": false,
+    "machine_online": true,
+    "read_at": "<time>",
+    "heartbeat_at": "<time>",
+    "heartbeat_age_seconds": 0,
+    "last_event_at": "<time>",
+    "last_event_age_seconds": 0,
+    "stalled_seconds": 0
+  }
+}
+
+$ ["session","list","--archived"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "sessions": [
+    {
+      "session_id": "<s#2>",
+      "title": "say hello",
+      "project": "m1/demo",
+      "machine": "m1",
+      "machine_id": "<m#1>",
+      "project_id": "demo",
+      "agent": "claude",
+      "agent_session_id": "<agent_session_id>",
+      "mode": "",
+      "model": "",
+      "effort": "",
+      "requested": {
+        "model": "",
+        "effort": "",
+        "mode": ""
+      },
+      "workspace": "in_place",
+      "branch": "",
+      "repo": "",
+      "repo_branch": "",
+      "status": "archived",
+      "turns": 1,
+      "current_tool": "",
+      "last_message": "",
+      "result": "hello",
+      "question": null,
+      "last_failure": null,
+      "diff_stat": {
+        "files_changed": 0,
+        "insertions": 0,
+        "deletions": 0
+      },
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5,
+        "cost_usd": 0
+      },
+      "last_event_seq": 9,
+      "created_by": "<c#1>",
+      "created_at": "<time>",
+      "updated_at": "<time>",
+      "state": "archived",
+      "link": "live",
+      "state_text": "archived",
+      "stale": false,
+      "machine_online": true,
+      "read_at": "<time>",
+      "heartbeat_at": "<time>",
+      "heartbeat_age_seconds": 0,
+      "last_event_at": "<time>",
+      "last_event_age_seconds": 0,
+      "stalled_seconds": 0
+    }
+  ],
+  "lost_sessions": [],
+  "offline": []
+}
+
+$ ["session","unarchive","--","{s1}"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "session": {
+    "session_id": "<s#2>",
+    "title": "say hello",
+    "project": "m1/demo",
+    "machine": "m1",
+    "machine_id": "<m#1>",
+    "project_id": "demo",
+    "agent": "claude",
+    "agent_session_id": "<agent_session_id>",
+    "mode": "",
+    "model": "",
+    "effort": "",
+    "requested": {
+      "model": "",
+      "effort": "",
+      "mode": ""
+    },
+    "workspace": "in_place",
+    "branch": "",
+    "repo": "",
+    "repo_branch": "",
+    "status": "idle",
+    "turns": 1,
+    "current_tool": "",
+    "last_message": "",
+    "result": "hello",
+    "question": null,
+    "last_failure": null,
+    "diff_stat": {
+      "files_changed": 0,
+      "insertions": 0,
+      "deletions": 0
+    },
+    "usage": {
+      "input_tokens": 10,
+      "output_tokens": 5,
+      "cost_usd": 0
+    },
+    "last_event_seq": 10,
+    "created_by": "<c#1>",
+    "created_at": "<time>",
+    "updated_at": "<time>",
+    "state": "done_unseen",
+    "link": "live",
+    "state_text": "done unseen",
+    "stale": false,
+    "machine_online": true,
+    "read_at": "<time>",
+    "heartbeat_at": "<time>",
+    "heartbeat_age_seconds": 0,
+    "last_event_at": "<time>",
+    "last_event_age_seconds": 0,
+    "stalled_seconds": 0
+  }
+}
+
+$ ["session","list","--status=archived"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "sessions": [],
+  "lost_sessions": [],
+  "offline": []
+}
+

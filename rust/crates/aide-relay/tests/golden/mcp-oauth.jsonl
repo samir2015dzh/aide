@@ -1,0 +1,78 @@
+{"case":"as metadata","is":{"bytes":699,"sha256":"33ac2a2ce25f495bd28794fe16fd6c5acdd4a46cf421fdbe9303b59b7eb69f3f"}}
+{"case":"prm","is":"200\ncache-control: no-store\ncontent-type: application/json\n\n{\"authorization_servers\":[\"<base>\"],\"bearer_methods_supported\":[\"header\"],\"resource\":\"<base>/mcp/k3y\",\"resource_name\":\"Aide\"}\n"}
+{"case":"prm without the key","is":"404\ncontent-type: text/plain; charset=utf-8\nx-content-type-options: nosniff\n\n404 page not found\n"}
+{"case":"her client","is":"200\ncache-control: no-store\ncontent-type: application/json\n\n{\"client_id\":\"<base>/oauth/client.json\",\"client_name\":\"Her\",\"client_uri\":\"<base>\",\"grant_types\":[\"authorization_code\",\"refresh_token\"],\"redirect_uris\":[\"http://127.0.0.1/callback\",\"http://localhost/callback\"],\"response_types\":[\"code\"],\"token_endpoint_auth_method\":\"none\"}\n"}
+{"case":"authorize by POST","is":"405\nallow: GET, HEAD\ncontent-type: text/plain; charset=utf-8\nx-content-type-options: nosniff\n\nMethod Not Allowed\n"}
+{"case":"register: not JSON","is":"400\ncache-control: no-store\ncontent-type: application/json\n\n{\"error\":\"invalid_client_metadata\",\"error_description\":\"the body is not client metadata JSON\"}\n"}
+{"case":"register: a secret","is":"400\ncache-control: no-store\ncontent-type: application/json\n\n{\"error\":\"invalid_client_metadata\",\"error_description\":\"only public clients (token_endpoint_auth_method none) can register\"}\n"}
+{"case":"register: no redirect","is":"400\ncache-control: no-store\ncontent-type: application/json\n\n{\"error\":\"invalid_redirect_uri\",\"error_description\":\"redirect_uris is required\"}\n"}
+{"case":"register: plain http","is":"400\ncache-control: no-store\ncontent-type: application/json\n\n{\"error\":\"invalid_redirect_uri\",\"error_description\":\"redirect URI \\\"http://example.com/cb\\\" must be https, or http on a loopback address\"}\n"}
+{"case":"register: implicit","is":"400\ncache-control: no-store\ncontent-type: application/json\n\n{\"error\":\"invalid_client_metadata\",\"error_description\":\"grant type implicit is not supported\"}\n"}
+{"case":"register","is":"201\ncache-control: no-store\ncontent-type: application/json\n\n{\"client_id\":\"<client>\",\"client_id_issued_at\":0,\"client_name\":\"Test + App <1> & 'x'\",\"grant_types\":[\"authorization_code\",\"refresh_token\"],\"redirect_uris\":[\"http://127.0.0.1/callback\",\"https://app.example/cb?x=1\"],\"response_types\":[\"code\"],\"token_endpoint_auth_method\":\"none\"}\n"}
+{"case":"authorize: nothing","is":{"bytes":2110,"sha256":"af1f7e9271c1c8f6678d650c5d3ecbd50ef05b46a7fac846c791b9d1f6f40180"}}
+{"case":"authorize: unknown client","is":{"bytes":2133,"sha256":"6bef65d852f3d05f367af14b88783aa87946c706e534f79a4f1ee77506944087"}}
+{"case":"authorize: another redirect","is":{"bytes":2109,"sha256":"ee90fa37b8e4f896bd86f6d50668110f952c2460919b73b1bc26aa0c7b9e722e"}}
+{"case":"authorize: document, no resource","is":{"bytes":2148,"sha256":"38f322499b02915abb58d4898209f1357baf31b2feb06b65be73cef88859aa42"}}
+{"case":"authorize: document on this computer","is":{"bytes":2244,"sha256":"6ebbeaea7e1a7b92a5e6db94bf7cd1633e359d397fe9b5d2c28634ff0a916227"}}
+{"case":"authorize: a bad document URL","is":{"bytes":2170,"sha256":"6a0b766a13d2ebd2595663a8f69fda9ea5a08d2cec9042db72b61541b9fa9317"}}
+{"case":"authorize: token","is":"302\ncontent-type: text/html; charset=utf-8\nlocation: http://127.0.0.1:4321/callback?error=unsupported_response_type&error_description=only+response_type%3Dcode&iss=<base>&state=s1\n\n<a href=\"http://127.0.0.1:4321/callback?error=unsupported_response_type&amp;error_description=only+response_type%3Dcode&amp;iss=<base>&amp;state=s1\">Found</a>.\n\n"}
+{"case":"authorize: no PKCE","is":"302\ncontent-type: text/html; charset=utf-8\nlocation: http://127.0.0.1:4321/callback?error=invalid_request&error_description=PKCE+with+code_challenge_method%3DS256+is+required&iss=<base>\n\n<a href=\"http://127.0.0.1:4321/callback?error=invalid_request&amp;error_description=PKCE+with+code_challenge_method%3DS256+is+required&amp;iss=<base>\">Found</a>.\n\n"}
+{"case":"authorize: a short challenge","is":"302\ncontent-type: text/html; charset=utf-8\nlocation: http://127.0.0.1:4321/callback?error=invalid_request&error_description=code_challenge+must+be+43+to+128+characters&iss=<base>\n\n<a href=\"http://127.0.0.1:4321/callback?error=invalid_request&amp;error_description=code_challenge+must+be+43+to+128+characters&amp;iss=<base>\">Found</a>.\n\n"}
+{"case":"authorize: no resource","is":"302\ncontent-type: text/html; charset=utf-8\nlocation: http://127.0.0.1:4321/callback?error=invalid_target&error_description=resource+must+be+this+server%27s+MCP+address%2C+as+Aide+shows+it&iss=<base>&state=a+b%26c\n\n<a href=\"http://127.0.0.1:4321/callback?error=invalid_target&amp;error_description=resource+must+be+this+server%27s+MCP+address%2C+as+Aide+shows+it&amp;iss=<base>&amp;state=a+b%26c\">Found</a>.\n\n"}
+{"case":"authorize: another resource","is":"302\ncontent-type: text/html; charset=utf-8\nlocation: https://app.example/cb?error=invalid_target&error_description=resource+must+be+this+server%27s+MCP+address%2C+as+Aide+shows+it&iss=<base>&x=1\n\n<a href=\"https://app.example/cb?error=invalid_target&amp;error_description=resource+must+be+this+server%27s+MCP+address%2C+as+Aide+shows+it&amp;iss=<base>&amp;x=1\">Found</a>.\n\n"}
+{"case":"authorize: nothing, in Chinese","is":{"bytes":2097,"sha256":"932dc4388421f16ce47e6388bbb5065983d83aa069bdb7107d67c5d081609012"}}
+{"case":"1: authorize","is":"302\ncontent-type: text/html; charset=utf-8\nlocation: /oauth/consent?id=<authz-1>\nset-cookie: aide_mcp_authz=<authz-1>; Path=/; Max-Age=1800; HttpOnly; SameSite=Lax\n\n<a href=\"/oauth/consent?id=<authz-1>\">Found</a>.\n\n"}
+{"case":"1: consent without an id","is":{"bytes":2091,"sha256":"30a9e61d3cc333d996194f4116bfd17c7f69f04d9e09dc842a5714ce2e37eb9f"}}
+{"case":"1: consent in another browser","is":{"bytes":2107,"sha256":"76319f13a48ef202e795d8bc91d1c237dec2e6ac4c53d23d1f9eed72be643a18"}}
+{"case":"1: consent","is":{"bytes":3252,"sha256":"75ea488333db07dfee7ee163a27c4ce7638e76e5f662098ad39b9cf6400d6ca2"}}
+{"case":"1: consent in Chinese","is":{"bytes":3278,"sha256":"2f3c3616415708ae69f958e637a476ed7c7b63611f1f05b86a38faa1160ce7c9"}}
+{"case":"1: connect from another site","is":{"bytes":2087,"sha256":"4469f1492fb68454fccc498f4efc792beeb4bd35fbc67b3f3c1b58b84b6348f1"}}
+{"case":"1: connect, a bad CSRF token","is":{"bytes":2115,"sha256":"fa84b8cc4824aa3aa1241d579521f5cd9e5fcc9aa2a14e49482ff1c023848f16"}}
+{"case":"1: connect, a wrong password","is":{"bytes":3317,"sha256":"cf967cab72df5879ab47ea3788814c2f4690300b7a01e11b78b7cf23018b8a03"}}
+{"case":"1: connect, a bad form","is":{"bytes":2063,"sha256":"90e9bdf74a0ae97adc161d9a2e18a0f37936698e8454ef9743fd3496693729b3"}}
+{"case":"1: connect","is":"303\nlocation: /oauth/consent?id=<authz-1>\n\n"}
+{"case":"1: connected","is":{"bytes":4469,"sha256":"d9468f258dc92c4af21ca8e9a2df56ee229bae9e62e64799e5735f1e6b33d6ee"}}
+{"case":"1: continue","is":"302\ncontent-type: text/html; charset=utf-8\nlocation: http://127.0.0.1:4321/callback?code=<code-1>&iss=<base>&state=s+t%261\nset-cookie: aide_mcp_authz=; Path=/; Max-Age=0; HttpOnly\n\n<a href=\"http://127.0.0.1:4321/callback?code=<code-1>&amp;iss=<base>&amp;state=s+t%261\">Found</a>.\n\n"}
+{"case":"1: continue again","is":{"bytes":2115,"sha256":"fa84b8cc4824aa3aa1241d579521f5cd9e5fcc9aa2a14e49482ff1c023848f16"}}
+{"case":"1: consent once it gave its code","is":{"bytes":2115,"sha256":"fa84b8cc4824aa3aa1241d579521f5cd9e5fcc9aa2a14e49482ff1c023848f16"}}
+{"case":"token by GET","is":"405\nallow: POST\ncontent-type: text/plain; charset=utf-8\nx-content-type-options: nosniff\n\nMethod Not Allowed\n"}
+{"case":"token: not a form","is":"400\ncache-control: no-store\ncontent-type: application/json\n\n{\"error\":\"unsupported_grant_type\",\"error_description\":\"authorization_code or refresh_token\"}\n"}
+{"case":"token: a bad form","is":"400\ncache-control: no-store\ncontent-type: application/json\n\n{\"error\":\"invalid_request\",\"error_description\":\"the body must be application/x-www-form-urlencoded\"}\n"}
+{"case":"token: a secret","is":"401\ncache-control: no-store\ncontent-type: application/json\n\n{\"error\":\"invalid_client\",\"error_description\":\"public clients only: no client_secret\"}\n"}
+{"case":"token: implicit","is":"400\ncache-control: no-store\ncontent-type: application/json\n\n{\"error\":\"unsupported_grant_type\",\"error_description\":\"authorization_code or refresh_token\"}\n"}
+{"case":"token: an unknown code","is":"400\ncache-control: no-store\ncontent-type: application/json\n\n{\"error\":\"invalid_grant\",\"error_description\":\"unknown or expired code\"}\n"}
+{"case":"1: exchange","is":"200\ncache-control: no-store\ncontent-type: application/json\npragma: no-cache\n\n{\"access_token\":\"<at 1: exchange>\",\"expires_in\":3600,\"refresh_token\":\"<rt 1: exchange>\",\"token_type\":\"Bearer\"}\n"}
+{"case":"1: refresh as another client","is":"400\ncache-control: no-store\ncontent-type: application/json\n\n{\"error\":\"invalid_grant\",\"error_description\":\"the refresh token was issued to another client\"}\n"}
+{"case":"1: refresh for another resource","is":"400\ncache-control: no-store\ncontent-type: application/json\n\n{\"error\":\"invalid_target\",\"error_description\":\"resource must be this server's MCP address, as Aide shows it\"}\n"}
+{"case":"1: refresh","is":"200\ncache-control: no-store\ncontent-type: application/json\npragma: no-cache\n\n{\"access_token\":\"<at 1: refresh>\",\"expires_in\":3600,\"refresh_token\":\"<rt 1: refresh>\",\"token_type\":\"Bearer\"}\n"}
+{"case":"1: refresh again (a retry)","is":"200\ncache-control: no-store\ncontent-type: application/json\npragma: no-cache\n\n{\"access_token\":\"<at 1: refresh again (a retry)>\",\"expires_in\":3600,\"refresh_token\":\"<rt 1: refresh again (a retry)>\",\"token_type\":\"Bearer\"}\n"}
+{"case":"1: refresh the lost one","is":"400\ncache-control: no-store\ncontent-type: application/json\n\n{\"error\":\"invalid_grant\",\"error_description\":\"unknown, expired or revoked refresh token\"}\n"}
+{"case":"1: the code again","is":"400\ncache-control: no-store\ncontent-type: application/json\n\n{\"error\":\"invalid_grant\",\"error_description\":\"the code was already used\"}\n"}
+{"case":"1: refresh after the code came again","is":"400\ncache-control: no-store\ncontent-type: application/json\n\n{\"error\":\"invalid_grant\",\"error_description\":\"unknown, expired or revoked refresh token\"}\n"}
+{"case":"2: authorize","is":"302\ncontent-type: text/html; charset=utf-8\nlocation: /oauth/consent?id=<authz-2>\nset-cookie: aide_mcp_authz=<authz-2>; Path=/; Max-Age=1800; HttpOnly; SameSite=Lax\n\n<a href=\"/oauth/consent?id=<authz-2>\">Found</a>.\n\n"}
+{"case":"2: consent page","is":{"bytes":3252,"sha256":"dd05896f3c89d550d1c536ddd43b83374e2af3a7dd309eeac69d3de1fdd76cc1"}}
+{"case":"2: connect","is":"303\nlocation: /oauth/consent?id=<authz-2>\n\n"}
+{"case":"2: connected page","is":{"bytes":4469,"sha256":"a0183b2297d65365580fa9d9afdf8ea753b558a35605cc6cd5a2c5750c5d4c29"}}
+{"case":"2: continue","is":"302\ncontent-type: text/html; charset=utf-8\nlocation: http://127.0.0.1:4321/callback?code=<code-2>&iss=<base>&state=st-2\nset-cookie: aide_mcp_authz=; Path=/; Max-Age=0; HttpOnly\n\n<a href=\"http://127.0.0.1:4321/callback?code=<code-2>&amp;iss=<base>&amp;state=st-2\">Found</a>.\n\n"}
+{"case":"2: exchange","is":"200\ncache-control: no-store\ncontent-type: application/json\npragma: no-cache\n\n{\"access_token\":\"<at 2: exchange>\",\"expires_in\":3600,\"refresh_token\":\"<rt 2: exchange>\",\"token_type\":\"Bearer\"}\n"}
+{"case":"3: authorize","is":"302\ncontent-type: text/html; charset=utf-8\nlocation: /oauth/consent?id=<authz-3>\nset-cookie: aide_mcp_authz=<authz-3>; Path=/; Max-Age=1800; HttpOnly; SameSite=Lax\n\n<a href=\"/oauth/consent?id=<authz-3>\">Found</a>.\n\n"}
+{"case":"3: consent page","is":{"bytes":3252,"sha256":"fb80d7ec63bedb23b06a950ffb08ecfac5dc8f1b63ac11cdeb0f0d141f671ee1"}}
+{"case":"3: connect","is":"303\nlocation: /oauth/consent?id=<authz-3>\n\n"}
+{"case":"3: connected page","is":{"bytes":4469,"sha256":"83b557db65e8ff3eba89a4da832601a1e45b723ea2bd3831120bae71c8cb1334"}}
+{"case":"3: continue","is":"302\ncontent-type: text/html; charset=utf-8\nlocation: http://127.0.0.1:4321/callback?code=<code-3>&iss=<base>&state=st-3\nset-cookie: aide_mcp_authz=; Path=/; Max-Age=0; HttpOnly\n\n<a href=\"http://127.0.0.1:4321/callback?code=<code-3>&amp;iss=<base>&amp;state=st-3\">Found</a>.\n\n"}
+{"case":"3: a wrong verifier","is":"400\ncache-control: no-store\ncontent-type: application/json\n\n{\"error\":\"invalid_grant\",\"error_description\":\"code_verifier does not match the code_challenge\"}\n"}
+{"case":"2: revoke as another client","is":"200\n\n"}
+{"case":"2: revoke","is":"200\n\n"}
+{"case":"revoke: nothing","is":"200\n\n"}
+{"case":"2: refresh once revoked","is":"400\ncache-control: no-store\ncontent-type: application/json\n\n{\"error\":\"invalid_grant\",\"error_description\":\"unknown, expired or revoked refresh token\"}\n"}
+{"case":"4: authorize","is":"302\ncontent-type: text/html; charset=utf-8\nlocation: /oauth/consent?id=<authz-4>\nset-cookie: aide_mcp_authz=<authz-4>; Path=/; Max-Age=1800; HttpOnly; SameSite=Lax\n\n<a href=\"/oauth/consent?id=<authz-4>\">Found</a>.\n\n"}
+{"case":"4: consent","is":{"bytes":3252,"sha256":"569382c75141b7371421ed0f5793b9e52ef53b915249fa55afc5b22f1d84f8c4"}}
+{"case":"4: cancel","is":"302\nlocation: http://127.0.0.1:4321/callback?error=access_denied&error_description=the+person+cancelled&iss=<base>&state=st-4\n\n"}
+{"case":"4: consent once cancelled","is":{"bytes":2115,"sha256":"fa84b8cc4824aa3aa1241d579521f5cd9e5fcc9aa2a14e49482ff1c023848f16"}}
+{"case":"register again 0","is":"201\ncache-control: no-store\ncontent-type: application/json\n\n{\"client_id\":\"<client-0>\",\"client_id_issued_at\":0,\"client_name\":\"Unnamed app\",\"grant_types\":[\"authorization_code\",\"refresh_token\"],\"redirect_uris\":[\"https://a.example/cb\"],\"response_types\":[\"code\"],\"token_endpoint_auth_method\":\"none\"}\n"}
+{"case":"register again 1","is":"201\ncache-control: no-store\ncontent-type: application/json\n\n{\"client_id\":\"<client-1>\",\"client_id_issued_at\":0,\"client_name\":\"Unnamed app\",\"grant_types\":[\"authorization_code\",\"refresh_token\"],\"redirect_uris\":[\"https://a.example/cb\"],\"response_types\":[\"code\"],\"token_endpoint_auth_method\":\"none\"}\n"}
+{"case":"register again 2","is":"429\ncache-control: no-store\ncontent-type: application/json\n\n{\"error\":\"invalid_request\",\"error_description\":\"too many registrations; try again later\"}\n"}
+{"case":"register again 3","is":"429\ncache-control: no-store\ncontent-type: application/json\n\n{\"error\":\"invalid_request\",\"error_description\":\"too many registrations; try again later\"}\n"}
+{"case":0,"is":"Test + App <1> & 'x' revoked \"replaced by a new connection\" account=owner hint=\"\" ua=\"test agent\" key=false chain=true label=\"Test + App <1> & 'x'\" custodian=<base> visibility=TASK_VISIBILITY_ALL replaces=0 version=1"}
+{"case":1,"is":"Test + App <1> & 'x' revoked \"replaced by a new connection\" account=owner hint=\"\" ua=\"test agent/1.0\" key=false chain=true label=\"Test + App <1> & 'x'\" custodian=<base> visibility=TASK_VISIBILITY_ALL replaces=1 version=1"}
+{"case":2,"is":"Test + App <1> & 'x' active \"\" account=owner hint=\"\" ua=\"test agent/1.0\" key=true chain=true label=\"Test + App <1> & 'x'\" custodian=<base> visibility=TASK_VISIBILITY_ALL replaces=2 version=1"}

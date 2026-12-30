@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Split the end-to-end suite (./e2e) into shards balanced by measured time.
+"""Split the end-to-end suite (rust/crates/aide-e2e) into shards balanced by measured time.
 
 ci.yml runs the suite as parallel shards. Each shard asks this script for its
 -run pattern; the e2e-ledger job then checks, from the shards' logs, that
-every test the package lists ran exactly once, in the shard it was given to.
+every test the program lists ran exactly once, in the shard it was given to.
 
-  go test ./e2e -list '^Test' > tests.txt
+  aide-e2e -list '^Test' > tests.txt
   e2e_shards.py run-pattern --of 4 --shard 1 tests.txt     # one shard's -run
   e2e_shards.py plan --of 4 tests.txt                      # every shard, with times
   e2e_shards.py ledger --of 4 tests.txt shard1.log ...     # the check, and new times
@@ -16,7 +16,7 @@ scripts/machine_windows_times.json (工单 #299), so that each half has its own
 go test timeout instead of the whole package racing one.
 
 Times come from scripts/e2e_shard_times.json: seconds per top-level test, as
-the shards' own logs reported them on the CI runner (Linux, race binaries).
+the shards' own logs reported them on the CI runner (Linux).
 The ledger prints a fresh copy of that file; refresh it when the shards drift
 apart. A test the file does not know yet weighs the median of those it does,
 so a new test lands somewhere and runs, before its time is known.
@@ -34,13 +34,13 @@ from pathlib import Path
 
 TIMES = Path(__file__).with_name("e2e_shard_times.json")
 DESKTOP_TIMES = Path(__file__).with_name("windows_desktop_times.json")
-DESKTOP_TEST = Path(__file__).resolve().parent.parent / "e2e" / "desktop_test.go"
+DESKTOP_TEST = Path(__file__).resolve().parent.parent / "rust/crates/aide-e2e/src/cases/desktop.rs"
 RESULT = re.compile(r"^--- (PASS|FAIL|SKIP): (Test\w*) \(([0-9.]+)s\)$")
 DESKTOP_RESULT = re.compile(r"^\s*--- (PASS|FAIL|SKIP): TestDesktop/([A-Za-z0-9_-]+) \(([0-9.]+)s\)$")
 
 
 def read_tests(path):
-    """Top-level test names from go test -list output."""
+    """Top-level test names from -list output."""
     names = []
     for line in Path(path).read_text(encoding="utf-8").splitlines():
         line = line.strip()
@@ -53,25 +53,13 @@ def read_tests(path):
     return sorted(names)
 
 
-def read_windows_desktop_specs(path=DESKTOP_TEST):
-    """Read the authoritative windowsSpecs map from e2e/desktop_test.go."""
-    text = Path(path).read_text(encoding="utf-8")
-    m = re.search(r"var\s+windowsSpecs\s*=\s*map\[string\]bool\{([^}]+)\}", text)
-    if not m:
-        sys.exit(f"{path}: windowsSpecs map not found")
-    specs = re.findall(r'"([A-Za-z0-9_-]+)"\s*:\s*true', m.group(1))
+def read_specs(path, name):
+    """The specs a list of TestDesktop's names: const <name>: &[&str] = &["…", …];"""
+    m = re.search(r"const " + name + r": &\[&str\] = &\[([^\]]+)\];", Path(path).read_text(encoding="utf-8"))
+    specs = re.findall(r'"([A-Za-z0-9_-]+)"', m.group(1)) if m else []
     if not specs:
-        sys.exit(f"{path}: windowsSpecs map is empty")
+        sys.exit(f"{path}: {name} not found")
     return sorted(set(specs))
-
-
-def read_windows_clipboard_specs(path=DESKTOP_TEST):
-    """Read clipboardSpecs from e2e/desktop_test.go (serial subtests in TestDesktop)."""
-    text = Path(path).read_text(encoding="utf-8")
-    m = re.search(r"var\s+clipboardSpecs\s*=\s*map\[string\]bool\{([^}]+)\}", text)
-    if not m:
-        return set()
-    return set(re.findall(r'"([A-Za-z0-9_-]+)"\s*:\s*true', m.group(1)))
 
 
 def read_times(path=TIMES):
@@ -134,25 +122,25 @@ def main():
         if name == "run-pattern":
             p.add_argument("--shard", type=int, required=True, help="1-based shard")
         p.add_argument("--times", default=str(TIMES), help="seconds per test (default scripts/e2e_shard_times.json)")
-        p.add_argument("tests", help="go test -list output")
+        p.add_argument("tests", help="-list output")
         if name == "ledger":
-            p.add_argument("logs", nargs="+", help="each shard's go test -v log, shard 1 first")
+            p.add_argument("logs", nargs="+", help="each shard's -v log, shard 1 first")
     for name in ("desktop-run-pattern", "desktop-plan", "desktop-ledger"):
         p = sub.add_parser(name)
         p.add_argument("--of", type=int, required=True, help="number of shards")
-        p.add_argument("--desktop-test", default=str(DESKTOP_TEST), help="path to e2e/desktop_test.go")
+        p.add_argument("--desktop-test", default=str(DESKTOP_TEST), help="path to TestDesktop's source")
         if name == "desktop-run-pattern":
             p.add_argument("--shard", type=int, required=True, help="1-based shard")
         if name == "desktop-ledger":
-            p.add_argument("logs", nargs="+", help="each shard's go test -v log, shard 1 first")
+            p.add_argument("logs", nargs="+", help="each shard's -v log, shard 1 first")
     a = ap.parse_args()
     if a.of < 1:
         sys.exit("--of must be at least 1")
 
     is_desktop = a.cmd.startswith("desktop-")
     if is_desktop:
-        tests = read_windows_desktop_specs(a.desktop_test)
-        serial_specs = read_windows_clipboard_specs(a.desktop_test)
+        tests = read_specs(a.desktop_test, "WINDOWS_SPECS")
+        serial_specs = read_specs(a.desktop_test, "CLIPBOARD_SPECS")  # one at a time
         times_path = DESKTOP_TIMES
         rx = DESKTOP_RESULT
         prefix = "TestDesktop$/^"

@@ -1,34 +1,14 @@
 //! customagents_test.go.
 
 use std::path::Path;
-use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use super::*;
 use crate::machine::{Config, Providers};
 
-/// `fakeACP`: the scripted ACP agent, built once for these tests.
+/// `fakeACP`: the scripted ACP agent.
 pub(crate) fn fake_acp() -> String {
-    static BIN: OnceLock<String> = OnceLock::new();
-    BIN.get_or_init(|| {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-        // Each test process builds its own and moves it into place.
-        let dir = std::env::temp_dir().join("aide-fakeacp");
-        std::fs::create_dir_all(&dir).expect("a folder for fakeacp");
-        let built = dir.join(format!("fakeacp-{}{}", std::process::id(), std::env::consts::EXE_SUFFIX));
-        let out = std::process::Command::new("go")
-            .args(["build", "-o"])
-            .arg(&built)
-            .arg("./internal/provider/acp/fakeacp")
-            .current_dir(&root)
-            .output()
-            .expect("run go build");
-        assert!(out.status.success(), "build fakeacp: {}", String::from_utf8_lossy(&out.stderr));
-        let bin = dir.join(format!("fakeacp{}", std::env::consts::EXE_SUFFIX));
-        std::fs::rename(&built, &bin).expect("move fakeacp into place");
-        bin.to_string_lossy().into_owned()
-    })
-    .clone()
+    aide_fakes::program("fakeacp")
 }
 
 pub(crate) fn open_with(dir: &Path, providers: Providers) -> Arc<Machine> {

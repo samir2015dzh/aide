@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use aide_proto::aide::local::v1 as lv1;
+use aide_proto::aide::machine::v1 as mv1;
 use aide_proto::aide::session::v1 as sv1;
 use serde_json::Value;
 
@@ -73,6 +74,36 @@ impl OwnerMac {
                 && ms.iter().any(|m| m.machine_id == id && m.machine_name == "vps-1")
         });
         Vps { id, data, debug, env: env.to_vec(), now }
+    }
+
+    /// Waits until this computer's machine is online with its state, as the
+    /// app lists it.
+    #[track_caller]
+    pub fn wait_online(&self) {
+        eventually(&self.t, secs(30), "the machine online", || {
+            self.machines().is_some_and(|l| l.iter().any(|m| m.local && m.online && m.status.is_set()))
+        });
+    }
+
+    /// The coding agent of this computer's machine as a room's member.
+    pub fn room_member(&self, agent: &str) -> mv1::CreateRoomMember {
+        mv1::CreateRoomMember {
+            bot_key: format!("m:{}/{agent}", self.machine_id),
+            project_id: "demo".into(),
+            ..Default::default()
+        }
+    }
+
+    /// The client id of the agent label, once the app lists it.
+    #[track_caller]
+    pub fn client_id(&self, label: &str) -> String {
+        let mut id = String::new();
+        eventually(&self.t, secs(30), &format!("{label} listed"), || {
+            let l = self.app().list_clients(Default::default()).unwrap_or_default().clients;
+            id = l.into_iter().find(|c| c.label == label).map(|c| c.client_id).unwrap_or_default();
+            !id.is_empty()
+        });
+        id
     }
 
     /// Another computer's aided (as the app runs it) that belongs to nobody
@@ -209,14 +240,24 @@ impl OwnerMac {
         }
     }
 
+    /// What `aide message status` says of a message to env's agent.
+    #[track_caller]
+    pub fn message_state(&self, env: &[String], id: &str) -> String {
+        let r = self.cli_as(env, secs(30), &["message", "status", id, "-o", "json"]);
+        let states = r.json()["states"].take();
+        if list(&states).len() != 1 {
+            self.t.fatal(format_args!("status of {id}: {r:?}"));
+        }
+        text(&states[0]["state"]).into()
+    }
+
     /// An agent's address, as another agent's contacts list it.
     #[track_caller]
     pub fn contact_address(&self, env: &[String], name: &str) -> String {
         let r = self.cli_as(env, secs(30), &["message", "contacts", "-o", "json"]);
         let c = r.json();
-        let c = c["contacts"].as_array().and_then(|l| l.iter().find(|x| x["name"] == name));
-        let c = c.or_fatal(&self.t, format_args!("no contact {name}: {r:?}"));
-        c["address"].as_str().unwrap_or_default().into()
+        let c = list(&c["contacts"]).iter().find(|x| x["name"] == name);
+        text(&c.or_fatal(&self.t, format_args!("no contact {name}: {r:?}"))["address"]).into()
     }
 
     /// Runs `aide message hook <agent>` as the agent does: the event on
@@ -270,6 +311,16 @@ pub fn alive(pid: i32) -> bool {
 /// A program on this computer's PATH.
 pub fn look_path(name: &str) -> Option<String> {
     let path = std::env::var_os("PATH")?;
-    let found = std::env::split_paths(&path).map(|d| d.join(format!("{name}{}", crate::program::EXE)));
+    // pnpm, say, is a script: pnpm.cmd on Windows.
+    let ends = if cfg!(windows) { &[".exe", ".cmd"][..] } else { &[""] };
+    let found = std::env::split_paths(&path).flat_map(|d| ends.iter().map(move |end| d.join(format!("{name}{end}"))));
     found.filter(|p| p.is_file()).find_map(|p| p.into_os_string().into_string().ok())
+}
+
+/// The environment of a machine whose Gemini CLI is the scripted agent.
+#[track_caller]
+pub fn gemini_env(t: &T) -> Vec<String> {
+    let fake = crate::program::program(&crate::program::bin_dir(t), "fakeacp");
+    let state = join(&[&t.temp_dir(), "fakeacp"]);
+    vec![format!("AIDE_GEMINI_BIN={fake}"), format!("FAKE_ACP_STATE={state}")]
 }

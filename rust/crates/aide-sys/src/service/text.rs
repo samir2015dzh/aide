@@ -1,7 +1,7 @@
 //! The texts the service is defined by, as Go writes them byte for byte:
 //! the launchd job, the systemd unit, the Task Scheduler task and its
 //! UTF-16 file, and what Task Scheduler says of the task. None of them
-//! touches the system; `tests/goservice.rs` compares them with Go's.
+//! touches the system; `tests/service_texts.rs` compares them with Go's.
 
 /// `xmlEscape`: &, < and > (what the texts' values may hold).
 pub fn xml_escape(s: &str) -> String {

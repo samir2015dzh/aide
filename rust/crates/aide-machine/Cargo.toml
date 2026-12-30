@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
-# tests/gostore.rs is a module of the library's tests (it reaches the
+# tests/go_database.rs is a module of the library's tests (it reaches the
 # store's internals), not a test target of its own.
 autotests = false
 
@@ -51,6 +51,7 @@ async-trait = "0.1.95"
 libc = "0.2"
 
 [dev-dependencies]
+aide-fakes = { path = "../aide-fakes" }
 async-trait = "0.1.95"
 aide-provider = { path = "../aide-provider", features = ["codex", "fake", "testkit"] }
 tempfile = "3.27.0"

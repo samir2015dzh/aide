@@ -1,6 +1,8 @@
 //! DSH Desktop with Aide's bridge plugin (apps/dsh-bridge) running for a DSH
 //! home, in the stand-in Host of e2e/testdata.
 
+use std::time::{Duration, Instant, SystemTime};
+
 use serde_json::{Value, json};
 
 use crate::machines::look_path;
@@ -15,6 +17,11 @@ pub struct DshHost {
 /// Where a home's bridge says where it listens.
 pub fn bridge_dir(home: &str) -> String {
     join(&[home, "aide-bridge"])
+}
+
+/// The file there that does.
+pub fn bridge_file(home: &str) -> String {
+    join(&[&bridge_dir(home), "bridge.json"])
 }
 
 /// A file of the repository.
@@ -34,22 +41,53 @@ impl DshHost {
     /// `start` with another stand-in Host or plugin (old_dsh_bridge's).
     #[track_caller]
     pub fn with(t: &T, script: &str, home: &str, log: &str, plugin: &str) -> DshHost {
+        let (h, _) = DshHost::launch(t, script, home, log, plugin);
+        eventually(t, secs(15), "the bridge plugin's start", || exists(&bridge_file(home)));
+        h
+    }
+
+    /// `with`, once Node runs the Host; what it said first. The plugin's
+    /// rendezvous is not up yet.
+    #[track_caller]
+    pub fn launch(t: &T, script: &str, home: &str, log: &str, plugin: &str) -> (DshHost, Value) {
         let Some(node) = look_path("node") else { t.skip("node not installed") };
-        let ready = join(&[&bridge_dir(home), "bridge.json"]);
-        let _ = std::fs::remove_file(&ready); // the last one's
+        let _ = std::fs::remove_file(bridge_file(home)); // the last one's
         let script = repo_file(&["e2e", "testdata", script]);
         let env = [format!("DSH_HOME={home}"), format!("FAKE_DSH_LOG={log}")];
         let h = DshHost { talk: talk(t, "DSH", &mut command(&env, &node, &[script.as_str(), plugin])) };
-        // In two steps: Node runs (the Host script's first line, {"node":
-        // version}), which on a Windows runner that scans node.exe before it
-        // runs can take longer than the plugin's 15 s; then the plugin's
-        // rendezvous is up.
+        // {"node": version}, which on a Windows runner that scans node.exe
+        // before it runs can take longer than the 15 s the plugin has then.
         let first = h.talk.line(secs(120)).or_fatal(t, "node did not run the bridge's Host");
-        if serde_json::from_str::<Value>(&first).unwrap_or_default()["node"].is_null() {
+        let said: Value = serde_json::from_str(&first).unwrap_or_default();
+        if said["node"].is_null() {
             t.fatal(format_args!("the bridge's Host: {first}"));
         }
-        eventually(t, secs(15), "the bridge plugin's start", || exists(&ready));
-        h
+        (h, said)
+    }
+
+    /// Asks the Host for something, in its own words.
+    #[track_caller]
+    pub fn ask(&self, t: &T, what: Value) {
+        self.talk.say(t, &what.to_string());
+    }
+
+    /// Waits for a sidebar of DSH Desktop's that ok says yes to, as it
+    /// changes: its rows by session id.
+    #[track_caller]
+    pub fn sidebar(&self, t: &T, what: &str, within: Duration, mut ok: impl FnMut(&Value) -> bool) {
+        self.ask(t, json!({"sidebar": true}));
+        let end = Instant::now() + within;
+        let mut rows = json!({});
+        while let Some(l) = self.talk.line(end.saturating_duration_since(Instant::now())) {
+            let m: Value = serde_json::from_str(&l).unwrap_or_default();
+            if let Some(all) = m["sidebar"].as_array() {
+                rows = all.iter().map(|r| (text(&r["sessionId"]).to_string(), r.clone())).collect();
+                if ok(&rows) {
+                    return;
+                }
+            }
+        }
+        t.fatal(format_args!("no {what} within {within:?}; the sidebar: {rows:#}"))
     }
 
     /// Closes DSH Desktop: the plugin is disposed.
@@ -60,8 +98,8 @@ impl DshHost {
     /// The next line for which keep says true (others are dropped).
     #[track_caller]
     pub fn next(&self, t: &T, what: &str, keep: impl Fn(&Value) -> bool) -> Value {
-        let end = std::time::Instant::now() + MINUTE;
-        while let Some(l) = self.talk.line(end.saturating_duration_since(std::time::Instant::now())) {
+        let end = Instant::now() + MINUTE;
+        while let Some(l) = self.talk.line(end.saturating_duration_since(Instant::now())) {
             let m = serde_json::from_str(&l).unwrap_or_default();
             if keep(&m) {
                 return m;
@@ -157,11 +195,52 @@ pub fn dsh_session(t: &T, home: &str) -> String {
 #[track_caller]
 pub fn write_dsh_session(t: &T, home: &str, id: &str, at: i64, events: &[Value]) -> String {
     let cwd = join(&[home, "work", "app"]);
-    let key = format!("--{}--", cwd.replace(['/', '\\', ':'], "-").trim_matches('-'));
-    let head = json!({"type": "session", "version": 4, "id": id, "createdAt": at, "cwd": cwd, "isSeeded": false,
-        "delegationDepth": 0});
-    let lines: String = std::iter::once(&head).chain(events).map(|l| format!("{l}\n")).collect();
-    let log = join(&[home, "sessions", &key, id, "session.v4.jsonl"]);
+    let lines = std::iter::once(&dsh_header(id, &cwd, at)).chain(events).map(|l| format!("{l}\n")).collect::<String>();
+    let log = join(&[&dsh_folder(home, id, &cwd), "session.v4.jsonl"]);
     write(t, &log, lines);
     log
+}
+
+/// The folder of a session that works in cwd.
+pub fn dsh_folder(home: &str, id: &str, cwd: &str) -> String {
+    let key = format!("--{}--", cwd.replace(['/', '\\', ':'], "-").trim_matches('-'));
+    join(&[home, "sessions", &key, id])
+}
+
+/// The first line of its log.
+pub fn dsh_header(id: &str, cwd: &str, at: i64) -> Value {
+    json!({"type": "session", "version": 4, "id": id, "createdAt": at, "cwd": cwd, "isSeeded": false,
+        "delegationDepth": 0})
+}
+
+/// Writes the log of a session that works in cwd (made) and has said
+/// nothing yet.
+#[track_caller]
+pub fn new_dsh_log(t: &T, home: &str, id: &str, cwd: &str) {
+    std::fs::create_dir_all(cwd).or_fatal(t, cwd);
+    let log = join(&[&dsh_folder(home, id, cwd), "session.v4.jsonl"]);
+    write(t, &log, format!("{}\n", dsh_header(id, cwd, now_millis())));
+}
+
+/// Puts the bridge plugin at version in the profile of DSH Desktop, at at,
+/// as DSH's plugin manager does.
+#[track_caller]
+pub fn put_dsh_plugin(t: &T, home: &str, version: &str, at: SystemTime) {
+    let profile = join(&[home, "profiles", "desktop"]);
+    let modules = join(&[&profile, "node_modules", "@aide"]);
+    let dir = join(&[&modules, "dsh-bridge"]);
+    let needs = json!({"dependencies": {"@aide/dsh-bridge": "file:x.tgz"}});
+    write(t, &join(&[&profile, "package.json"]), needs.to_string());
+    let package = json!({"name": "@aide/dsh-bridge", "version": version});
+    write(t, &join(&[&dir, "package.json"]), package.to_string());
+    for d in [dir, modules] {
+        let mut how = std::fs::OpenOptions::new();
+        how.read(true);
+        #[cfg(windows)] // a folder, to set its times only
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            how.access_mode(0x100).custom_flags(0x0200_0000);
+        }
+        how.open(&d).and_then(|f| f.set_modified(at)).or_fatal(t, &d);
+    }
 }

@@ -3,7 +3,7 @@
 //! LaunchAgent, a systemd user unit, a Task Scheduler logon task), what it
 //! costs the computer it stays on while it waits (memory pressure, Windows'
 //! power saving), and each agent's memory limit on Linux (a cgroup v2 group
-//! of its own). `tests/goservice.rs` checks the service's texts against
+//! of its own). `tests/service_texts.rs` checks the service's texts against
 //! Go's.
 
 pub mod log;

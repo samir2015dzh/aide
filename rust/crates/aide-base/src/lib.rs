@@ -10,7 +10,7 @@
 //! system's clock); and what a process measures of
 //! itself (`metrics`: pkg/metrics); and keeping its output its own
 //! (`stdio`).
-//! `tests/gobase.rs` checks them against Go.
+//! `tests/answers.rs` checks them against what Go answered.
 
 pub mod brandenv;
 pub mod connaddr;

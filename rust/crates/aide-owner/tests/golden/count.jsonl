@@ -1,0 +1,4 @@
+{"case":["America/New_York","2026-03-06",4,false],"is":{"bytes":1656,"sha256":"22381ff831df914de15a390f9392be8d2195a10cae4a9fca5e4ff255b5e5e031"}}
+{"case":["UTC","2026-03-07",2,true],"is":{"bytes":8237,"sha256":"92cfff2c664d81dd3ec1bb8fe1f1775390ee1bc65a490f39669f8164708a260a"}}
+{"case":["Asia/Kolkata","2026-03-07",1,true],"is":{"bytes":3365,"sha256":"0245e633c364b56ef59302554af7e0b3f46257b2287c6ce6c42e97af2617b447"}}
+{"case":["UTC","2026-01-01",2,false],"is":{"sessions":[],"turns":[]}}

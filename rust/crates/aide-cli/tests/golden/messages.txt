@@ -1,0 +1,1669 @@
+# b's inbox registers at its first command.
+$ b ["message","list"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "messages": [],
+  "more": false
+}
+
+$ a ["message","contacts"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "contacts": [
+    {
+      "name": "claude bot",
+      "address": "<c#1>",
+      "kind": "cli",
+      "takes_messages": "poll",
+      "has_inbox": true,
+      "you": true,
+      "woken": []
+    },
+    {
+      "name": "codex helper",
+      "address": "<c#2>",
+      "kind": "cli",
+      "takes_messages": "poll",
+      "has_inbox": true,
+      "you": false,
+      "woken": []
+    },
+    {
+      "name": "rust test",
+      "address": "<c#3>",
+      "kind": "cli",
+      "takes_messages": "",
+      "has_inbox": false,
+      "you": false,
+      "woken": []
+    },
+    {
+      "name": "m1",
+      "address": "<m#1>",
+      "kind": "machine",
+      "takes_messages": "session",
+      "has_inbox": true,
+      "you": false,
+      "woken": []
+    }
+  ]
+}
+
+$ a ["roster"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "endpoints": [
+    {
+      "address": "<c#1>",
+      "name": "claude bot",
+      "kind": "cli",
+      "category": "personal",
+      "tier": "pull",
+      "mailable": true,
+      "online": true,
+      "you": true
+    },
+    {
+      "address": "<c#2>",
+      "name": "codex helper",
+      "kind": "cli",
+      "category": "local",
+      "tier": "pull",
+      "mailable": true,
+      "online": true
+    },
+    {
+      "address": "<c#3>",
+      "name": "rust test",
+      "kind": "cli",
+      "category": "personal",
+      "tier": "pull",
+      "mailable": false
+    }
+  ],
+  "paused_agents": [],
+  "offline": []
+}
+
+$ a ["message","list"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "messages": [],
+  "more": false
+}
+
+$ a ["message","status","--","msg_nosuch"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "states": [
+    {
+      "id": "msg_nosuch",
+      "state": "unknown",
+      "at": null
+    }
+  ]
+}
+
+# Refused before anything goes.
+$ a ["message","send","--to=codex helper"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "usage",
+    "message": "give the message with --message, or --message-file (- reads stdin), or attach --file",
+    "hint": "",
+    "retryable": false
+  }
+}
+
+$ a ["message","send","--to=*","--message=x"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "broadcast_owner_only",
+    "message": "\"*\" writes to many at once: only the owner may, and agents write to one endpoint at a time",
+    "hint": "write to each one, by its address or name from `aide roster`",
+    "retryable": false
+  }
+}
+
+$ a ["message","send","--to=repo:o/r","--message=x"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "broadcast_owner_only",
+    "message": "\"repo:o/r\" writes to many at once: only the owner may, and agents write to one endpoint at a time",
+    "hint": "write to each one, by its address or name from `aide roster`",
+    "retryable": false
+  }
+}
+
+$ a ["message","send","--to=codex helper","--message=x","--model=a/b"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "usage",
+    "message": "--model and --permission are for a DSH session (dsh_…)",
+    "hint": "",
+    "retryable": false
+  }
+}
+
+$ a ["message","send","--to=dsh_abcdefgh_x","--message=x","--model=bad"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "usage",
+    "message": "--model \"bad\": give provider/model or provider/model/effort",
+    "hint": "",
+    "retryable": false
+  }
+}
+
+$ a ["message","send","--to=dsh_abcdefgh_x","--message=x","--model=a/b","--wait"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "usage",
+    "message": "with --model or --permission, a DSH session takes text only: no -f, --wait, --subject, --reply-to or --fyi",
+    "hint": "",
+    "retryable": false
+  }
+}
+
+$ a ["message","send","--to=codex helper","--message=x","--workspace-request=bad"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "usage",
+    "message": "a reply to a workspace request takes --workspace-request wr_… and --status approved, rejected or provisioned",
+    "hint": "",
+    "retryable": false
+  }
+}
+
+$ a ["message","send","--to=codex helper","--message=x","--workspace-request=wr_1","--status=approved"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "usage",
+    "message": "a reply to a workspace request goes to its session (s_…)",
+    "hint": "",
+    "retryable": false
+  }
+}
+
+$ a ["message","send","--to=codex helper","--message=x","--file=/nonexistent/aide-file"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "usage",
+    "message": "stat /nonexistent/aide-file: no such file or directory",
+    "hint": "",
+    "retryable": false
+  }
+}
+
+$ a ["message","send","--to=codex helper","--message=x","--file=/"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "usage",
+    "message": "/ is a directory; attach files (or an archive)",
+    "hint": "",
+    "retryable": false
+  }
+}
+
+$ a ["message","send","--to=nobody","--message=x"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "not_found",
+    "message": "no agent \"nobody\" among the owner's contacts",
+    "hint": "see `aide message contacts`, or `aide session list` for sessions",
+    "retryable": false
+  }
+}
+
+$ a ["message","send","--to=c_nosuchagent","--message=x"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "not_found",
+    "message": "no agent \"<c#4>\" among the owner's contacts",
+    "hint": "see `aide message contacts`, or `aide session list` for sessions",
+    "retryable": false
+  }
+}
+
+$ a ["message","send","--to=s_nosuchmach_1","--message=x"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "not_found",
+    "message": "no session \"<s#1>\" on the machines this agent can reach",
+    "hint": "see `aide message contacts`, or `aide session list` for sessions",
+    "retryable": false
+  }
+}
+
+$ a ["message","send","--to=m_nosuchmachine","--message=x"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "not_found",
+    "message": "a machine takes messages for its sessions: name one (m_…/s_…)",
+    "hint": "see `aide message contacts`, or `aide session list` for sessions",
+    "retryable": false
+  }
+}
+
+$ a ["message","send","--to=@nobody","--message=x"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "not_found",
+    "message": "no agent has a woken name @nobody",
+    "hint": "write the agent and the name (<agent>/<name>); `aide message contacts` lists the woken names",
+    "retryable": false
+  }
+}
+
+$ a ["message","send","--to=codex helper/Bad Name!","--message=x"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "message": {
+    "id": "<msg#1>",
+    "to": "<c#2>/bad-name",
+    "name": "codex helper/bad-name",
+    "delivered": "queued",
+    "expect": "codex helper/bad-name sees this when it next checks its inbox",
+    "delivery": [
+      {
+        "to": "<c#2>/bad-name",
+        "result": "queued",
+        "tier": "pull",
+        "expect": "codex helper/bad-name sees this when it next checks its inbox"
+      }
+    ]
+  }
+}
+
+$ a ["message","send","--to=codex helper","--message=my password = hunter2"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "refused",
+    "message": "refused: boundary (secrets): the owner's information boundary keeps this out of messages to this recipient",
+    "hint": "leave that out of the message",
+    "retryable": false
+  }
+}
+
+$ a ["message","send","--to=codex helper","--subject=password = x","--message=hi"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "refused",
+    "message": "refused: boundary (secrets): the owner's information boundary keeps this out of messages to this recipient",
+    "hint": "leave that out of the message",
+    "retryable": false
+  }
+}
+
+$ a ["message","ack","--held","--refused","--","msg_x"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "usage",
+    "message": "--held or --refused, not both",
+    "hint": "",
+    "retryable": false
+  }
+}
+
+$ a ["message","list","--wait","--timeout=1s"]
+exit 6
+{
+  "ok": false,
+  "exit_code": 6,
+  "error": {
+    "kind": "wait_timeout",
+    "message": "no message arrived in time",
+    "hint": "run `aide message list --wait` again",
+    "retryable": false
+  }
+}
+
+# a to b, b answers.
+$ a ["message","send","--to=codex helper","--message=hello b","--subject=greeting"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "message": {
+    "id": "<msg#2>",
+    "to": "<c#2>",
+    "name": "codex helper",
+    "delivered": "queued",
+    "expect": "codex helper sees this when it next checks its inbox",
+    "delivery": [
+      {
+        "to": "<c#2>",
+        "result": "queued",
+        "tier": "pull",
+        "expect": "codex helper sees this when it next checks its inbox"
+      }
+    ]
+  }
+}
+
+$ a ["message","status","--","{m1}"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "states": [
+    {
+      "id": "<msg#1>",
+      "state": "waiting",
+      "at": "<time>"
+    }
+  ]
+}
+
+$ b ["message","list"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "messages": [
+    {
+      "id": "<msg#2>",
+      "from": {
+        "address": "<c#1>",
+        "inbox": "<c#1>",
+        "session": "",
+        "name": "claude bot",
+        "kind": "cli"
+      },
+      "to": "<c#2>",
+      "sent_at": "<time>",
+      "received_at": "<time>",
+      "in_reply_to": "",
+      "subject": "greeting",
+      "text": "hello b",
+      "news": null,
+      "workspace_request": {}
+    }
+  ],
+  "more": false,
+  "elsewhere": [
+    {
+      "as": "bad-name",
+      "waiting": 1
+    }
+  ]
+}
+
+$ b ["message","list","--limit=1"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "messages": [
+    {
+      "id": "<msg#2>",
+      "from": {
+        "address": "<c#1>",
+        "inbox": "<c#1>",
+        "session": "",
+        "name": "claude bot",
+        "kind": "cli"
+      },
+      "to": "<c#2>",
+      "sent_at": "<time>",
+      "received_at": "<time>",
+      "in_reply_to": "",
+      "subject": "greeting",
+      "text": "hello b",
+      "news": null,
+      "workspace_request": {}
+    }
+  ],
+  "more": false,
+  "elsewhere": [
+    {
+      "as": "bad-name",
+      "waiting": 1
+    }
+  ]
+}
+
+$ a ["message","status","--","{m1}"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "states": [
+    {
+      "id": "<msg#1>",
+      "state": "waiting",
+      "at": "<time>"
+    }
+  ]
+}
+
+$ b ["message","ack","--","{m1}"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "acknowledged": [
+    "<msg#1>"
+  ],
+  "outcome": "handled"
+}
+
+$ a ["message","status","--","{m1}","msg_nosuch"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "states": [
+    {
+      "id": "<msg#1>",
+      "state": "handled",
+      "at": "<time>"
+    },
+    {
+      "id": "msg_nosuch",
+      "state": "unknown",
+      "at": null
+    }
+  ]
+}
+
+$ b ["message","send","--to=claude bot","--message=hi a","--reply-to={m1}"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "message": {
+    "id": "<msg#3>",
+    "to": "<c#1>",
+    "name": "claude bot",
+    "delivered": "queued",
+    "expect": "claude bot sees this when it next checks its inbox",
+    "delivery": [
+      {
+        "to": "<c#1>",
+        "result": "queued",
+        "tier": "pull",
+        "expect": "claude bot sees this when it next checks its inbox"
+      }
+    ]
+  },
+  "inbox": {
+    "waiting": 1
+  }
+}
+
+$ a ["message","list","--wait","--timeout=10s"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "messages": [
+    {
+      "id": "<msg#3>",
+      "from": {
+        "address": "<c#2>",
+        "inbox": "<c#2>",
+        "session": "",
+        "name": "codex helper",
+        "kind": "cli"
+      },
+      "to": "<c#1>",
+      "sent_at": "<time>",
+      "received_at": "<time>",
+      "in_reply_to": "<msg#1>",
+      "subject": "",
+      "text": "hi a",
+      "news": null,
+      "workspace_request": {}
+    }
+  ],
+  "more": false
+}
+
+$ a ["message","ack","--held","--","{m2}"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "acknowledged": [
+    "<msg#2>"
+  ],
+  "outcome": "held"
+}
+
+$ a ["message","status","--","{m2}"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "states": [
+    {
+      "id": "<msg#2>",
+      "state": "taken",
+      "at": "<time>"
+    }
+  ]
+}
+
+$ a ["message","list"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "messages": [
+    {
+      "id": "<msg#3>",
+      "from": {
+        "address": "<c#2>",
+        "inbox": "<c#2>",
+        "session": "",
+        "name": "codex helper",
+        "kind": "cli"
+      },
+      "to": "<c#1>",
+      "sent_at": "<time>",
+      "received_at": "<time>",
+      "in_reply_to": "<msg#1>",
+      "subject": "",
+      "text": "hi a",
+      "news": null,
+      "workspace_request": {}
+    }
+  ],
+  "more": false
+}
+
+# To a name of b's.
+$ a ["message","send","--to=codex helper/ops","--message=for ops"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "message": {
+    "id": "<msg#4>",
+    "to": "<c#2>/ops",
+    "name": "codex helper/ops",
+    "delivered": "queued",
+    "expect": "codex helper/ops sees this when it next checks its inbox",
+    "delivery": [
+      {
+        "to": "<c#2>/ops",
+        "result": "queued",
+        "tier": "pull",
+        "expect": "codex helper/ops sees this when it next checks its inbox"
+      }
+    ]
+  },
+  "inbox": {
+    "waiting": 1
+  }
+}
+
+$ b ["message","list"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "messages": [
+    {
+      "id": "<msg#2>",
+      "from": {
+        "address": "<c#1>",
+        "inbox": "<c#1>",
+        "session": "",
+        "name": "claude bot",
+        "kind": "cli"
+      },
+      "to": "<c#2>",
+      "sent_at": "<time>",
+      "received_at": "<time>",
+      "in_reply_to": "",
+      "subject": "greeting",
+      "text": "hello b",
+      "news": null,
+      "workspace_request": {}
+    }
+  ],
+  "more": false,
+  "elsewhere": [
+    {
+      "as": "ops",
+      "waiting": 1
+    }
+  ]
+}
+
+$ b ["message","list","--as=ops"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "messages": [
+    {
+      "id": "<msg#4>",
+      "from": {
+        "address": "<c#1>",
+        "inbox": "<c#1>",
+        "session": "",
+        "name": "claude bot",
+        "kind": "cli"
+      },
+      "to": "<c#2>/ops",
+      "sent_at": "<time>",
+      "received_at": "<time>",
+      "in_reply_to": "",
+      "subject": "",
+      "text": "for ops",
+      "news": null,
+      "workspace_request": {}
+    }
+  ],
+  "more": false,
+  "elsewhere": [
+    {
+      "as": "",
+      "waiting": 1
+    }
+  ],
+  "as": "ops"
+}
+
+$ b ["message","ack","--refused","--as=ops","--","{m3}"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "acknowledged": [
+    "<msg#3>"
+  ],
+  "outcome": "refused",
+  "as": "ops"
+}
+
+$ b ["message","send","--to=claude bot","--message=no answer","--wait","--timeout=2s"]
+exit 6
+{
+  "ok": false,
+  "exit_code": 6,
+  "error": {
+    "kind": "wait_timeout",
+    "message": "no message arrived in time",
+    "hint": "run `aide message list --wait` again",
+    "retryable": false
+  }
+}
+
+$ a ["message","list"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "messages": [
+    {
+      "id": "<msg#3>",
+      "from": {
+        "address": "<c#2>",
+        "inbox": "<c#2>",
+        "session": "",
+        "name": "codex helper",
+        "kind": "cli"
+      },
+      "to": "<c#1>",
+      "sent_at": "<time>",
+      "received_at": "<time>",
+      "in_reply_to": "<msg#1>",
+      "subject": "",
+      "text": "hi a",
+      "news": null,
+      "workspace_request": {}
+    },
+    {
+      "id": "<msg#5>",
+      "from": {
+        "address": "<c#2>",
+        "inbox": "<c#2>",
+        "session": "",
+        "name": "codex helper",
+        "kind": "cli"
+      },
+      "to": "<c#1>",
+      "sent_at": "<time>",
+      "received_at": "<time>",
+      "in_reply_to": "",
+      "subject": "",
+      "text": "no answer",
+      "news": null,
+      "workspace_request": {}
+    }
+  ],
+  "more": false
+}
+
+$ a ["message","ack","--","{m4}"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "acknowledged": [
+    "<msg#4>"
+  ],
+  "outcome": "handled"
+}
+
+# To a session.
+$ a ["session","start","--project=m1/demo","--prompt=say hi","--title=chat one","--wait"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "session": {
+    "session_id": "<s#2>",
+    "title": "chat one",
+    "project": "m1/demo",
+    "machine": "m1",
+    "machine_id": "<m#1>",
+    "project_id": "demo",
+    "agent": "claude",
+    "agent_session_id": "<agent_session_id>",
+    "mode": "",
+    "model": "",
+    "effort": "",
+    "requested": {
+      "model": "",
+      "effort": "",
+      "mode": ""
+    },
+    "workspace": "in_place",
+    "branch": "",
+    "repo": "",
+    "repo_branch": "",
+    "status": "idle",
+    "turns": 1,
+    "current_tool": "",
+    "last_message": "",
+    "result": "hi",
+    "question": null,
+    "last_failure": null,
+    "diff_stat": {
+      "files_changed": 0,
+      "insertions": 0,
+      "deletions": 0
+    },
+    "usage": {
+      "input_tokens": 10,
+      "output_tokens": 5,
+      "cost_usd": 0
+    },
+    "last_event_seq": 8,
+    "created_by": "<c#1>",
+    "created_at": "<time>",
+    "updated_at": "<time>",
+    "state": "done_unseen",
+    "link": "live",
+    "state_text": "done unseen",
+    "stale": false,
+    "machine_online": true,
+    "read_at": "<time>",
+    "heartbeat_at": "<time>",
+    "heartbeat_age_seconds": 0,
+    "last_event_at": "<time>",
+    "last_event_age_seconds": 0,
+    "stalled_seconds": 0
+  }
+}
+
+$ a ["message","send","--to={s1}","--message=say again"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "message": {
+    "id": "<msg#6>",
+    "to": "<m#1>/<s#2>",
+    "name": "m1",
+    "delivered": "turn",
+    "expect": "",
+    "delivery": [
+      {
+        "to": "<m#1>/<s#2>",
+        "result": "handed",
+        "tier": "push",
+        "expect": "the session has it: it started a turn"
+      }
+    ]
+  }
+}
+
+$ a ["session","wait","--timeout=20s","--","{s1}"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "session": {
+    "session_id": "<s#2>",
+    "title": "chat one",
+    "project": "m1/demo",
+    "machine": "m1",
+    "machine_id": "<m#1>",
+    "project_id": "demo",
+    "agent": "claude",
+    "agent_session_id": "<agent_session_id>",
+    "mode": "",
+    "model": "",
+    "effort": "",
+    "requested": {
+      "model": "",
+      "effort": "",
+      "mode": ""
+    },
+    "workspace": "in_place",
+    "branch": "",
+    "repo": "",
+    "repo_branch": "",
+    "status": "idle",
+    "turns": 2,
+    "current_tool": "",
+    "last_message": "",
+    "result": "again",
+    "question": null,
+    "last_failure": null,
+    "diff_stat": {
+      "files_changed": 0,
+      "insertions": 0,
+      "deletions": 0
+    },
+    "usage": {
+      "input_tokens": 20,
+      "output_tokens": 10,
+      "cost_usd": 0
+    },
+    "last_event_seq": 14,
+    "created_by": "<c#1>",
+    "created_at": "<time>",
+    "updated_at": "<time>",
+    "state": "done_unseen",
+    "link": "live",
+    "state_text": "done unseen",
+    "stale": false,
+    "machine_online": true,
+    "read_at": "<time>",
+    "heartbeat_at": "<time>",
+    "heartbeat_age_seconds": 0,
+    "last_event_at": "<time>",
+    "last_event_age_seconds": 0,
+    "stalled_seconds": 0
+  }
+}
+
+$ a ["message","send","--to=m1/chat-one","--message=say third","--wait","--timeout=20s"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "session": {
+    "session_id": "<s#2>",
+    "title": "chat one",
+    "project": "m1/demo",
+    "machine": "m1",
+    "machine_id": "<m#1>",
+    "project_id": "demo",
+    "agent": "claude",
+    "agent_session_id": "<agent_session_id>",
+    "mode": "",
+    "model": "",
+    "effort": "",
+    "requested": {
+      "model": "",
+      "effort": "",
+      "mode": ""
+    },
+    "workspace": "in_place",
+    "branch": "",
+    "repo": "",
+    "repo_branch": "",
+    "status": "idle",
+    "turns": 3,
+    "current_tool": "",
+    "last_message": "",
+    "result": "third",
+    "question": null,
+    "last_failure": null,
+    "diff_stat": {
+      "files_changed": 0,
+      "insertions": 0,
+      "deletions": 0
+    },
+    "usage": {
+      "input_tokens": 30,
+      "output_tokens": 15,
+      "cost_usd": 0
+    },
+    "last_event_seq": 20,
+    "created_by": "<c#1>",
+    "created_at": "<time>",
+    "updated_at": "<time>",
+    "state": "done_unseen",
+    "link": "live",
+    "state_text": "done unseen",
+    "stale": false,
+    "machine_online": true,
+    "read_at": "<time>",
+    "heartbeat_at": "<time>",
+    "heartbeat_age_seconds": 0,
+    "last_event_at": "<time>",
+    "last_event_age_seconds": 0,
+    "stalled_seconds": 0
+  },
+  "message": {
+    "id": "<msg#7>",
+    "to": "<m#1>/<s#2>",
+    "name": "m1",
+    "delivered": "turn",
+    "expect": "",
+    "delivery": [
+      {
+        "to": "<m#1>/<s#2>",
+        "result": "handed",
+        "tier": "push",
+        "expect": "the session has it: it started a turn"
+      }
+    ]
+  }
+}
+
+$ a ["message","send","--to=chat-one","--message=say four","--wait","--timeout=20s"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "session": {
+    "session_id": "<s#2>",
+    "title": "chat one",
+    "project": "m1/demo",
+    "machine": "m1",
+    "machine_id": "<m#1>",
+    "project_id": "demo",
+    "agent": "claude",
+    "agent_session_id": "<agent_session_id>",
+    "mode": "",
+    "model": "",
+    "effort": "",
+    "requested": {
+      "model": "",
+      "effort": "",
+      "mode": ""
+    },
+    "workspace": "in_place",
+    "branch": "",
+    "repo": "",
+    "repo_branch": "",
+    "status": "idle",
+    "turns": 4,
+    "current_tool": "",
+    "last_message": "",
+    "result": "four",
+    "question": null,
+    "last_failure": null,
+    "diff_stat": {
+      "files_changed": 0,
+      "insertions": 0,
+      "deletions": 0
+    },
+    "usage": {
+      "input_tokens": 40,
+      "output_tokens": 20,
+      "cost_usd": 0
+    },
+    "last_event_seq": 26,
+    "created_by": "<c#1>",
+    "created_at": "<time>",
+    "updated_at": "<time>",
+    "state": "done_unseen",
+    "link": "live",
+    "state_text": "done unseen",
+    "stale": false,
+    "machine_online": true,
+    "read_at": "<time>",
+    "heartbeat_at": "<time>",
+    "heartbeat_age_seconds": 0,
+    "last_event_at": "<time>",
+    "last_event_age_seconds": 0,
+    "stalled_seconds": 0
+  },
+  "message": {
+    "id": "<msg#8>",
+    "to": "<m#1>/<s#2>",
+    "name": "m1",
+    "delivered": "turn",
+    "expect": "",
+    "delivery": [
+      {
+        "to": "<m#1>/<s#2>",
+        "result": "handed",
+        "tier": "push",
+        "expect": "the session has it: it started a turn"
+      }
+    ]
+  }
+}
+
+$ a ["message","send","--to=m1/chat-one","--message=say five","--subject=s","--fyi"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "message": {
+    "id": "<msg#9>",
+    "to": "<m#1>/<s#2>",
+    "name": "m1",
+    "delivered": "queued",
+    "expect": "another agent's turn is running: this waits for a turn of its own, whose news comes to your inbox",
+    "delivery": [
+      {
+        "to": "<m#1>/<s#2>",
+        "result": "queued",
+        "tier": "push",
+        "expect": "another agent's turn is running: this waits for a turn of its own, whose news comes to your inbox"
+      }
+    ]
+  }
+}
+
+$ a ["session","wait","--timeout=20s","--","{s1}"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "session": {
+    "session_id": "<s#2>",
+    "title": "chat one",
+    "project": "m1/demo",
+    "machine": "m1",
+    "machine_id": "<m#1>",
+    "project_id": "demo",
+    "agent": "claude",
+    "agent_session_id": "<agent_session_id>",
+    "mode": "",
+    "model": "",
+    "effort": "",
+    "requested": {
+      "model": "",
+      "effort": "",
+      "mode": ""
+    },
+    "workspace": "in_place",
+    "branch": "",
+    "repo": "",
+    "repo_branch": "",
+    "status": "idle",
+    "turns": 4,
+    "current_tool": "",
+    "last_message": "",
+    "result": "four",
+    "question": null,
+    "last_failure": null,
+    "diff_stat": {
+      "files_changed": 0,
+      "insertions": 0,
+      "deletions": 0
+    },
+    "usage": {
+      "input_tokens": 40,
+      "output_tokens": 20,
+      "cost_usd": 0
+    },
+    "last_event_seq": 27,
+    "created_by": "<c#1>",
+    "created_at": "<time>",
+    "updated_at": "<time>",
+    "state": "done_unseen",
+    "link": "live",
+    "state_text": "done unseen",
+    "stale": false,
+    "machine_online": true,
+    "read_at": "<time>",
+    "heartbeat_at": "<time>",
+    "heartbeat_age_seconds": 0,
+    "last_event_at": "<time>",
+    "last_event_age_seconds": 0,
+    "stalled_seconds": 0
+  }
+}
+
+$ a ["message","send","--to=m1/chat-one","--message=password = x"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "refused",
+    "message": "refused: boundary (secrets): the owner's information boundary keeps this out of messages to this recipient",
+    "hint": "leave that out of the message",
+    "retryable": false
+  }
+}
+
+$ a ["message","send","--to=m1/chat-one","--message=read the note","--file={note}","--wait","--timeout=20s"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "session": {
+    "session_id": "<s#2>",
+    "title": "chat one",
+    "project": "m1/demo",
+    "machine": "m1",
+    "machine_id": "<m#1>",
+    "project_id": "demo",
+    "agent": "claude",
+    "agent_session_id": "<agent_session_id>",
+    "mode": "",
+    "model": "",
+    "effort": "",
+    "requested": {
+      "model": "",
+      "effort": "",
+      "mode": ""
+    },
+    "workspace": "in_place",
+    "branch": "",
+    "repo": "",
+    "repo_branch": "",
+    "status": "idle",
+    "turns": 5,
+    "current_tool": "",
+    "last_message": "",
+    "result": "five",
+    "question": null,
+    "last_failure": null,
+    "diff_stat": {
+      "files_changed": 0,
+      "insertions": 0,
+      "deletions": 0
+    },
+    "usage": {
+      "input_tokens": 50,
+      "output_tokens": 25,
+      "cost_usd": 0
+    },
+    "last_event_seq": 33,
+    "created_by": "<c#1>",
+    "created_at": "<time>",
+    "updated_at": "<time>",
+    "state": "done_unseen",
+    "link": "live",
+    "state_text": "done unseen",
+    "stale": false,
+    "machine_online": true,
+    "read_at": "<time>",
+    "heartbeat_at": "<time>",
+    "heartbeat_age_seconds": 0,
+    "last_event_at": "<time>",
+    "last_event_age_seconds": 0,
+    "stalled_seconds": 0
+  },
+  "message": {
+    "id": "<msg#10>",
+    "to": "<m#1>/<s#2>",
+    "name": "m1",
+    "delivered": "turn",
+    "expect": "",
+    "delivery": [
+      {
+        "to": "<m#1>/<s#2>",
+        "result": "handed",
+        "tier": "push",
+        "expect": "the session has it: it started a turn"
+      }
+    ]
+  }
+}
+
+$ a ["message","send","--to=codex helper","--message=a note","-f","{note}"]
+exit 4
+{
+  "ok": false,
+  "exit_code": 4,
+  "error": {
+    "kind": "unreachable",
+    "message": "files can't wait for an agent",
+    "hint": "send them once the machine is online, or send the message without them",
+    "retryable": true
+  }
+}
+
+$ a ["session","start","--project=m1/demo","--file={note}","--title=two","--wait"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "session": {
+    "session_id": "<s#3>",
+    "title": "two",
+    "project": "m1/demo",
+    "machine": "m1",
+    "machine_id": "<m#1>",
+    "project_id": "demo",
+    "agent": "claude",
+    "agent_session_id": "<agent_session_id>",
+    "mode": "",
+    "model": "",
+    "effort": "",
+    "requested": {
+      "model": "",
+      "effort": "",
+      "mode": ""
+    },
+    "workspace": "in_place",
+    "branch": "",
+    "repo": "",
+    "repo_branch": "",
+    "status": "idle",
+    "turns": 1,
+    "current_tool": "",
+    "last_message": "",
+    "result": "",
+    "question": null,
+    "last_failure": null,
+    "diff_stat": {
+      "files_changed": 0,
+      "insertions": 0,
+      "deletions": 0
+    },
+    "usage": {
+      "input_tokens": 10,
+      "output_tokens": 5,
+      "cost_usd": 0
+    },
+    "last_event_seq": 7,
+    "created_by": "<c#1>",
+    "created_at": "<time>",
+    "updated_at": "<time>",
+    "state": "done_unseen",
+    "link": "live",
+    "state_text": "done unseen",
+    "stale": false,
+    "machine_online": true,
+    "read_at": "<time>",
+    "heartbeat_at": "<time>",
+    "heartbeat_age_seconds": 0,
+    "last_event_at": "<time>",
+    "last_event_age_seconds": 0,
+    "stalled_seconds": 0
+  }
+}
+
+$ a ["session","events","--limit=3","--","{s2}"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "events": [
+    {
+      "seq": 5,
+      "ts": "<time>",
+      "turn": 1,
+      "type": "user_message",
+      "text": "[Aide] Attached files, saved on this machine outside the worktree:\n- /<world>/m1/sessions/<s#3>/attachments/<id>/aide-cli-note.txt (text/plain, 7 bytes)",
+      "attachments": [
+        {
+          "name": "aide-cli-note.txt",
+          "media_type": "text/plain",
+          "size": 7,
+          "path": "/<world>/m1/sessions/<s#3>/attachments/<id>/aide-cli-note.txt",
+          "sha256": "037279912cb60d7be67228853b057cc642443b4ce29b8a5a5bfbb68234b0b962",
+          "image": false
+        }
+      ],
+      "from": "<c#1>",
+      "from_name": "claude bot"
+    },
+    {
+      "seq": 6,
+      "ts": "<time>",
+      "turn": 1,
+      "type": "turn_completed",
+      "result": "",
+      "is_error": false,
+      "failure": null,
+      "diff_stat": {
+        "files_changed": 0,
+        "insertions": 0,
+        "deletions": 0
+      },
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5,
+        "cost_usd": 0
+      },
+      "commit": ""
+    },
+    {
+      "seq": 7,
+      "ts": "<time>",
+      "turn": 1,
+      "type": "status",
+      "status": "idle",
+      "reason": ""
+    }
+  ],
+  "page": {
+    "first_seq": 5,
+    "last_seq": 7,
+    "has_more_before": true,
+    "has_more_after": false
+  }
+}
+
+$ a ["roster"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "endpoints": [
+    {
+      "address": "<c#1>",
+      "name": "claude bot",
+      "kind": "cli",
+      "category": "personal",
+      "tier": "pull",
+      "mailable": true,
+      "online": true,
+      "you": true
+    },
+    {
+      "address": "<c#2>",
+      "name": "codex helper",
+      "kind": "cli",
+      "category": "local",
+      "tier": "pull",
+      "mailable": true,
+      "online": true
+    },
+    {
+      "address": "<m#1>/<s#2>",
+      "name": "m1/chat-one",
+      "kind": "aide_session",
+      "category": "local",
+      "tier": "push",
+      "mailable": true,
+      "agent": "claude",
+      "machine": "m1",
+      "machine_id": "<m#1>",
+      "state": "done_unseen",
+      "link": "live",
+      "state_text": "done unseen",
+      "doing": "chat one",
+      "started_at": "<time>",
+      "last_activity": "<time>",
+      "created_by": "<c#1>"
+    },
+    {
+      "address": "<m#1>/<s#3>",
+      "name": "m1/two",
+      "kind": "aide_session",
+      "category": "local",
+      "tier": "push",
+      "mailable": true,
+      "agent": "claude",
+      "machine": "m1",
+      "machine_id": "<m#1>",
+      "state": "done_unseen",
+      "link": "live",
+      "state_text": "done unseen",
+      "doing": "two",
+      "started_at": "<time>",
+      "last_activity": "<time>",
+      "created_by": "<c#1>"
+    },
+    {
+      "address": "<c#3>",
+      "name": "rust test",
+      "kind": "cli",
+      "category": "personal",
+      "tier": "pull",
+      "mailable": false
+    }
+  ],
+  "paused_agents": [],
+  "offline": []
+}
+
+$ a ["session","archive","--","{s1}"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "session": {
+    "session_id": "<s#2>",
+    "title": "chat one",
+    "project": "m1/demo",
+    "machine": "m1",
+    "machine_id": "<m#1>",
+    "project_id": "demo",
+    "agent": "claude",
+    "agent_session_id": "<agent_session_id>",
+    "mode": "",
+    "model": "",
+    "effort": "",
+    "requested": {
+      "model": "",
+      "effort": "",
+      "mode": ""
+    },
+    "workspace": "in_place",
+    "branch": "",
+    "repo": "",
+    "repo_branch": "",
+    "status": "archived",
+    "turns": 5,
+    "current_tool": "",
+    "last_message": "",
+    "result": "five",
+    "question": null,
+    "last_failure": null,
+    "diff_stat": {
+      "files_changed": 0,
+      "insertions": 0,
+      "deletions": 0
+    },
+    "usage": {
+      "input_tokens": 50,
+      "output_tokens": 25,
+      "cost_usd": 0
+    },
+    "last_event_seq": 33,
+    "created_by": "<c#1>",
+    "created_at": "<time>",
+    "updated_at": "<time>",
+    "state": "archived",
+    "link": "live",
+    "state_text": "archived",
+    "stale": false,
+    "machine_online": true,
+    "read_at": "<time>",
+    "heartbeat_at": "<time>",
+    "heartbeat_age_seconds": 0,
+    "last_event_at": "<time>",
+    "last_event_age_seconds": 0,
+    "stalled_seconds": 0
+  }
+}
+
+$ a ["message","send","--to={s1}","--message=archived"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "invalid_state",
+    "message": "session <s#2> is archived (read-only)",
+    "hint": "`aide session unarchive <s#2>` to go on with it",
+    "retryable": false
+  }
+}
+
+$ a ["session","unarchive","--","{s1}"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "session": {
+    "session_id": "<s#2>",
+    "title": "chat one",
+    "project": "m1/demo",
+    "machine": "m1",
+    "machine_id": "<m#1>",
+    "project_id": "demo",
+    "agent": "claude",
+    "agent_session_id": "<agent_session_id>",
+    "mode": "",
+    "model": "",
+    "effort": "",
+    "requested": {
+      "model": "",
+      "effort": "",
+      "mode": ""
+    },
+    "workspace": "in_place",
+    "branch": "",
+    "repo": "",
+    "repo_branch": "",
+    "status": "idle",
+    "turns": 5,
+    "current_tool": "",
+    "last_message": "",
+    "result": "five",
+    "question": null,
+    "last_failure": null,
+    "diff_stat": {
+      "files_changed": 0,
+      "insertions": 0,
+      "deletions": 0
+    },
+    "usage": {
+      "input_tokens": 50,
+      "output_tokens": 25,
+      "cost_usd": 0
+    },
+    "last_event_seq": 35,
+    "created_by": "<c#1>",
+    "created_at": "<time>",
+    "updated_at": "<time>",
+    "state": "done_unseen",
+    "link": "live",
+    "state_text": "done unseen",
+    "stale": false,
+    "machine_online": true,
+    "read_at": "<time>",
+    "heartbeat_at": "<time>",
+    "heartbeat_age_seconds": 0,
+    "last_event_at": "<time>",
+    "last_event_age_seconds": 0,
+    "stalled_seconds": 0
+  }
+}
+

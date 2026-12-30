@@ -1,64 +1,14 @@
 //! The work counts' days and hours in a time zone, and the queries that add
-//! up a range, against Go's internal/workstats (testdata/goworkstats): the
-//! same buckets, or the same words for what is wrong with a range, and the
-//! same rows from an owner.db's work tables.
+//! up a range, as Go had them (tests/golden): the buckets, or the words for
+//! what is wrong with a range, and the rows from an owner.db's work tables.
 
-use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
-use std::sync::OnceLock;
 
+use aide_fakes::golden::Golden;
 use aide_owner::workstats::{self, Bound, Row};
 use aide_owner::{Config, Device};
 use aide_sqlite::rusqlite::{Connection, params};
 use serde_json::{Value, json};
-
-fn helper() -> &'static Path {
-    static BIN: OnceLock<PathBuf> = OnceLock::new();
-    BIN.get_or_init(|| {
-        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
-        let bin = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("aide-owner-goworkstats");
-        let st = Command::new("go")
-            .current_dir(&repo)
-            .args(["build", "-o"])
-            .arg(&bin)
-            .arg("./rust/crates/aide-owner/tests/testdata/goworkstats")
-            .status()
-            .expect("go build");
-        assert!(st.success(), "go build of goworkstats failed");
-        bin
-    })
-}
-
-struct Go {
-    child: Child,
-    stdin: Option<ChildStdin>,
-    out: BufReader<ChildStdout>,
-}
-
-impl Go {
-    fn start() -> Go {
-        let mut child =
-            Command::new(helper()).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().expect("goworkstats");
-        let stdin = child.stdin.take();
-        let out = BufReader::new(child.stdout.take().unwrap());
-        Go { child, stdin, out }
-    }
-
-    fn ask(&mut self, c: Value) -> Value {
-        writeln!(self.stdin.as_mut().unwrap(), "{c}").unwrap();
-        let mut line = String::new();
-        self.out.read_line(&mut line).unwrap();
-        serde_json::from_str(&line).unwrap_or_else(|e| panic!("{e}: {line:?}"))
-    }
-}
-
-impl Drop for Go {
-    fn drop(&mut self) {
-        drop(self.stdin.take());
-        let _ = self.child.wait();
-    }
-}
 
 fn pair(b: &Bound) -> Value {
     json!([b.from, b.to])
@@ -86,15 +36,9 @@ fn rows(rs: &[Row]) -> Vec<Value> {
     out
 }
 
-fn sorted(v: &Value) -> Vec<Value> {
-    let mut out = v.as_array().cloned().unwrap_or_default();
-    out.sort_by_key(|v| v.to_string());
-    out
-}
-
 #[test]
 fn buckets_as_go() {
-    let mut go = Go::start();
+    let mut kept = Golden::open(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/buckets.jsonl"));
     let cases: &[(&str, &str, i64, bool)] = &[
         ("UTC", "2026-01-01", 1, true),
         ("UTC", "2026-01-01", 7, false),
@@ -123,13 +67,13 @@ fn buckets_as_go() {
         ("UTC", "", 1, false),
     ];
     for &(tz, first_day, days, hourly) in cases {
-        let want = go.ask(json!({"op": "buckets", "tz": tz, "first_day": first_day, "days": days, "hourly": hourly}));
         let got = match workstats::buckets(tz, first_day, days, hourly) {
             Ok((bs, whole)) => json!({"buckets": bs.iter().map(pair).collect::<Vec<_>>(), "whole": pair(&whole)}),
             Err(e) => json!({"err": e}),
         };
-        assert_eq!(got, want, "{tz} {first_day} {days} {hourly}");
+        kept.check(&json!([tz, first_day, days, hourly]), &got);
     }
+    kept.done();
 }
 
 /// An owner.db, made by the owner's own migrations, with a few machines'
@@ -191,7 +135,7 @@ fn count_as_go() {
     let dir = tempfile::tempdir().unwrap();
     let path = owner_db(dir.path());
     let db = Connection::open(&path).unwrap();
-    let mut go = Go::start();
+    let mut kept = Golden::open(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/count.jsonl"));
     for (tz, first_day, days, hourly) in [
         ("America/New_York", "2026-03-06", 4, false),
         ("UTC", "2026-03-07", 2, true),
@@ -200,18 +144,10 @@ fn count_as_go() {
     ] {
         let (bs, whole) = workstats::buckets(tz, first_day, days, hourly).unwrap();
         let (sessions, turns) = workstats::count(&db, true, &bs, whole).unwrap();
-        let want = go.ask(json!({
-            "op": "count",
-            "db": path.to_str().unwrap(),
-            "with_machine": true,
-            "buckets": bs.iter().map(pair).collect::<Vec<_>>(),
-            "whole": pair(&whole),
-        }));
-        assert!(want.get("err").is_none(), "{want}");
-        assert_eq!(rows(&sessions), sorted(&want["sessions"]), "sessions, {tz} {first_day} {days} {hourly}");
-        assert_eq!(rows(&turns), sorted(&want["turns"]), "turns, {tz} {first_day} {days} {hourly}");
+        kept.check(&json!([tz, first_day, days, hourly]), &json!({"sessions": rows(&sessions), "turns": rows(&turns)}));
         if first_day != "2026-01-01" {
             assert!(!sessions.is_empty() && !turns.is_empty(), "nothing counted: {tz} {first_day}");
         }
     }
+    kept.done();
 }

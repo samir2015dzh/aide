@@ -251,7 +251,7 @@ The opt-in tests use real Google requests and consume account quota:
 
 ```sh
 # Official server through the real relay, daemon and aide CLI:
-AIDE_REAL_CLI=1 go test ./e2e -run '^TestAntigravityACP$/real$' -count=1 -v -timeout=10m
+AIDE_REAL_CLI=1 make e2e RUN='^TestAntigravityACP$$/real$$'
 
 # Denied edits, cancellation, streamed replies, attachments and process resume:
 AIDE_REAL_CLI=1 go test ./internal/provider/providertest \

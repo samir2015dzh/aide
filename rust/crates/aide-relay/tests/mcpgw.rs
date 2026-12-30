@@ -1,42 +1,32 @@
-//! The MCP gateway's authorization server against the Go one: the same
-//! requests, from metadata and client registration through the consent page
-//! to codes, tokens, refresh and revocation, asked of the Go relay with its
-//! gateway (testdata/gomcpgw) and of this relay with aide-mcpgw, and every
-//! answer compared: status, headers, body (random values named alike).
-//! Then the connections each made, and the grants their relays signed.
+//! The MCP gateway over HTTP, whose every answer is the one Go's gave: OAuth
+//! from metadata and client registration through the consent page to codes,
+//! tokens, refresh and revocation, with the connections made and the grants
+//! signed (golden/mcp-oauth.jsonl); then, with a machine on the relay, the
+//! MCP endpoint's tools, uploads, doorbells, listens and malformed bodies,
+//! and the inbound webhooks, with the events they sealed to the machine
+//! (golden/mcp.jsonl). Random values are named alike, times left out.
 
-use std::path::{Path, PathBuf};
-use std::process::Stdio;
+mod common;
+
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use aide_identity::pb::{Grant, Signed};
-use aide_relay::{Config, Server};
+use aide_fakes::golden::Golden;
+use aide_identity::pb::{AddProject, AdminCommand, Grant, Signed, Workspace, admin_command};
+use aide_machine::Machine;
+use aide_proto::aide::relay::v1::{JoinKind, SetUpRequest};
 use base64::Engine;
 use buffa::Message;
+use common::{Relay, joiner};
 use sha2::{Digest, Sha256};
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
-use tokio::net::{TcpListener, TcpStream};
-use tokio::process::Command;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
 
 const KEY: &str = "k3y";
 const ACCOUNT: &str = "owner@example.com";
 const PASSWORD: &str = "correct horse battery staple";
 const REDIRECT: &str = "http://127.0.0.1:4321/callback";
-
-fn go_mcpgw() -> PathBuf {
-    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let out = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("gomcpgw");
-    let st = std::process::Command::new("go")
-        .current_dir(&repo)
-        .args(["build", "-o"])
-        .arg(&out)
-        .arg("./rust/crates/aide-relay/tests/testdata/gomcpgw")
-        .status()
-        .expect("go is needed for the MCP gateway tests");
-    assert!(st.success(), "go build gomcpgw");
-    out
-}
 
 /// An answer, as the tests compare it.
 struct Answer {
@@ -132,7 +122,7 @@ fn parse_answer(raw: &[u8]) -> Answer {
     Answer { status, headers: hs, body: String::from_utf8(rest).unwrap() }
 }
 
-/// One relay under test, and the random values it gave, named.
+/// What was asked of the relay, and the random values it gave, named.
 struct Side {
     base: String,
     /// The headers compared.
@@ -180,6 +170,10 @@ fn challenge(verifier: &str) -> String {
 }
 
 impl Side {
+    fn new(base: &str, headers: &'static [&'static str]) -> Side {
+        Side { base: base.into(), headers, names: vec![], answers: vec![] }
+    }
+
     fn name(&mut self, value: &str, as_: &str) {
         if !value.is_empty() {
             self.names.push((value.to_string(), format!("<{as_}>")));
@@ -200,26 +194,7 @@ impl Side {
 
     async fn ask(&mut self, label: &str, method: &str, path: &str, headers: &[(&str, &str)], body: &str) -> Answer {
         let a = request(&self.base, method, path, headers, body).await;
-        // A registration's time is its own.
-        let mut body = a.body.clone();
-        if let Ok(mut v) = serde_json::from_str::<serde_json::Value>(&body)
-            && let Some(o) = v.as_object_mut()
-            && o.contains_key("client_id_issued_at")
-        {
-            o.insert("client_id_issued_at".into(), 0.into());
-            body = serde_json::to_string(&v).unwrap();
-        }
-        let mut text = format!("{}\n", a.status);
-        for h in self.headers {
-            for (k, v) in &a.headers {
-                if k == h {
-                    text += &format!("{k}: {v}\n");
-                }
-            }
-        }
-        text += "\n";
-        text += &body;
-        self.answers.push((label.to_string(), text));
+        self.record(label, &a);
         a
     }
 
@@ -240,12 +215,23 @@ impl Side {
             }
         }
         text += "\n";
-        text += &a.body;
+        // A registration's time is its own.
+        text +=
+            &regex::Regex::new(r#""client_id_issued_at":\d+"#).unwrap().replace(&a.body, "\"client_id_issued_at\":0");
         self.answers.push((label.to_string(), text));
     }
 
-    fn renamed(&self) -> Vec<(String, String)> {
-        self.answers.iter().map(|(l, t)| (l.clone(), self.normalise(t))).collect()
+    /// Every answer, and `more`, must be as Go's were.
+    #[track_caller]
+    fn as_go(&self, golden: &str, more: &[String], settle: impl Fn(&str, String) -> String) {
+        let mut g = Golden::open(golden);
+        for (label, text) in &self.answers {
+            g.check(&label.as_str().into(), &settle(label, self.normalise(text)).into());
+        }
+        for (i, text) in more.iter().enumerate() {
+            g.check(&i.into(), &text.as_str().into());
+        }
+        g.done();
     }
 }
 
@@ -316,7 +302,7 @@ async fn tokens(s: &mut Side, label: &str, form: &str) -> (String, String) {
     (at, rt)
 }
 
-/// What is asked of each relay.
+/// What is asked of the authorization server.
 async fn script(s: &mut Side) {
     s.ask("as metadata", "GET", "/.well-known/oauth-authorization-server", &[], "").await;
     s.ask("prm", "GET", &format!("/.well-known/oauth-protected-resource/mcp/{KEY}"), &[], "").await;
@@ -612,7 +598,7 @@ async fn script(s: &mut Side) {
     }
 }
 
-/// What each relay stored of its connections, and the grants it signed.
+/// What the relay stored of its connections, and the grants it signed.
 fn connections(dir: &Path, s: &Side) -> Vec<String> {
     let store = aide_mcpgw::Store::open(&dir.join("mcp.db")).unwrap();
     let mut conns = store.list_connections(&aide_mcpgw::ConnectionFilter::default()).unwrap();
@@ -643,55 +629,29 @@ fn connections(dir: &Path, s: &Side) -> Vec<String> {
         .collect()
 }
 
+/// A relay set up by its owner.
+async fn relay() -> Relay {
+    let r = Relay::new().await;
+    let req = SetUpRequest {
+        setup_code: r.server.setup_code().unwrap(),
+        account: ACCOUNT.into(),
+        password: PASSWORD.into(),
+        joiner: joiner(JoinKind::JOIN_KIND_DEVICE, "pc").1.into(),
+        ..Default::default()
+    };
+    r.public().set_up(req).await.unwrap();
+    r
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_authorization_server_answers_as_go() {
-    let bin = tokio::task::spawn_blocking(go_mcpgw).await.unwrap();
-
-    // The Go relay and its gateway.
-    let mut child = Command::new(&bin)
-        .args(["serve", KEY])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()
-        .unwrap();
-    let mut line = String::new();
-    BufReader::new(child.stdout.take().unwrap()).read_line(&mut line).await.unwrap();
-    let info: serde_json::Value = serde_json::from_str(&line).unwrap();
-    let mut go = Side { base: info["url"].as_str().unwrap().into(), headers: HEADERS, names: vec![], answers: vec![] };
-    let go_dir = PathBuf::from(info["dir"].as_str().unwrap());
-
-    // This relay and its gateway.
-    let dir = tempfile::tempdir().unwrap();
-    let server: Arc<Server> =
-        Server::open(Config { data_dir: dir.path().to_path_buf(), ..Default::default() }).unwrap();
-    let ln = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let base = format!("http://{}", ln.local_addr().unwrap());
-    tokio::spawn(server.clone().serve(ln));
-    server.start_gateway(&format!("{base}/mcp/{KEY}"), vec![]).unwrap();
-    let code = server.setup_code().unwrap();
-    let st = Command::new(&bin).args(["setup", &base, &code]).status().await.unwrap();
-    assert!(st.success(), "set the Rust relay up");
-    let mut rust = Side { base, headers: HEADERS, names: vec![], answers: vec![] };
-
-    script(&mut go).await;
-    script(&mut rust).await;
-
-    let (g, r) = (go.renamed(), rust.renamed());
-    assert_eq!(g.len(), r.len());
-    let mut wrong = Vec::new();
-    for ((label, gt), (_, rt)) in g.iter().zip(&r) {
-        if gt != rt {
-            wrong.push(format!("── {label}\n-- Go:\n{gt}\n-- Rust:\n{rt}\n"));
-        }
-    }
-    assert!(wrong.is_empty(), "{} of {} answers differ:\n{}", wrong.len(), g.len(), wrong.join("\n"));
-
-    let (gc, rc) = (connections(&go_dir, &go), connections(dir.path(), &rust));
-    assert_eq!(gc, rc, "the connections and their grants");
-    assert_eq!(gc.len(), 3);
-    drop(child.stdin.take());
-    let _ = child.wait().await;
+    let r = relay().await;
+    r.server.start_gateway(&format!("{}/mcp/{KEY}", r.url), vec![]).unwrap();
+    let mut s = Side::new(&r.url, HEADERS);
+    script(&mut s).await;
+    let made = connections(r.dir.path(), &s);
+    assert_eq!(made.len(), 3);
+    s.as_go(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/mcp-oauth.jsonl"), &made, |_, t| t);
 }
 
 /// Registers a client from the test's address.
@@ -715,21 +675,16 @@ async fn register(s: &mut Side, label: &str) -> String {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_authorization_server_keeps_its_limits() {
     use std::sync::atomic::{AtomicI64, Ordering};
-    let bin = tokio::task::spawn_blocking(go_mcpgw).await.unwrap();
-    let dir = tempfile::tempdir().unwrap();
-    let server: Arc<Server> =
-        Server::open(Config { data_dir: dir.path().to_path_buf(), ..Default::default() }).unwrap();
-    let ln = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let base = format!("http://{}", ln.local_addr().unwrap());
-    tokio::spawn(server.clone().serve(ln));
+    let r = relay().await;
+    let (server, dir, base) = (&r.server, r.dir.path(), r.url.clone());
     let skew = Arc::new(AtomicI64::new(0));
     let clock = skew.clone();
     let g = aide_mcpgw::Gateway::new(aide_mcpgw::Config {
         issuer: base.clone(),
         resource_url: format!("{base}/mcp/{KEY}"),
         relay: server.for_gateway(),
-        store: aide_mcpgw::Store::open(&dir.path().join("mcp.db")).unwrap(),
-        vault: aide_mcpgw::Vault::key_file(&dir.path().join("mcp-vault.key"), true).unwrap(),
+        store: aide_mcpgw::Store::open(&dir.join("mcp.db")).unwrap(),
+        vault: aide_mcpgw::Vault::key_file(&dir.join("mcp-vault.key"), true).unwrap(),
         verified_clients: None,
         log: Arc::new(|_: &str, _: &str, _: &[(&str, String)]| {}),
         trusted_proxies: vec![],
@@ -744,9 +699,7 @@ async fn the_authorization_server_keeps_its_limits() {
     })
     .unwrap();
     server.set_gateway(g.clone());
-    let code = server.setup_code().unwrap();
-    assert!(Command::new(&bin).args(["setup", &base, &code]).status().await.unwrap().success());
-    let mut s = Side { base, headers: HEADERS, names: vec![], answers: vec![] };
+    let mut s = Side::new(&base, HEADERS);
     let later = |ms: i64| skew.fetch_add(ms, Ordering::SeqCst);
     let redirect = enc(REDIRECT);
     let v = "v".repeat(43);
@@ -789,7 +742,7 @@ async fn the_authorization_server_keeps_its_limits() {
     let code = connect(&mut s, "kept", &app, &v).await;
     let (kept, _) = token(&mut s, "kept exchange", &exchange(&code, &app)).await;
     let live = || {
-        let st = aide_mcpgw::Store::open(&dir.path().join("mcp.db")).unwrap();
+        let st = aide_mcpgw::Store::open(&dir.join("mcp.db")).unwrap();
         st.list_connections(&aide_mcpgw::ConnectionFilter { states: vec!["active".into()], ..Default::default() })
             .unwrap()
     };
@@ -819,14 +772,14 @@ async fn the_authorization_server_keeps_its_limits() {
     g.sweep().await;
     let left = live();
     assert_eq!(left.len(), 1, "{left:?}");
-    let st = aide_mcpgw::Store::open(&dir.path().join("mcp.db")).unwrap();
+    let st = aide_mcpgw::Store::open(&dir.join("mcp.db")).unwrap();
     let all = st.list_connections(&aide_mcpgw::ConnectionFilter::default()).unwrap();
     assert_eq!(all.iter().filter(|c| c.end_reason == "its tokens expired").count(), 9);
 }
 
 // ---------------------------------------------------------------------------
 // The MCP endpoint (R1c-3): the protocol as the MCP go-sdk speaks it, and
-// the tools, run against a Go machine logged in to each relay.
+// the tools, run against a machine logged in to the relay.
 
 /// A JSON-RPC body POSTed to the MCP endpoint with the token.
 async fn rpc(s: &mut Side, label: &str, token: &str, version: &str, extra: &[(&str, &str)], body: &str) -> Answer {
@@ -862,7 +815,7 @@ async fn call(s: &mut Side, label: &str, token: &str, tool: &str, args: &str) ->
 /// The new protocol's _meta.
 const META: &str = r#""_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}"#;
 
-/// What is asked of each MCP endpoint.
+/// What is asked of the MCP endpoint.
 async fn mcp_script(s: &mut Side, at: &str) {
     let path = format!("/mcp/{KEY}");
     let ping = r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#;
@@ -1289,8 +1242,8 @@ async fn gh(s: &mut Side, path: &str, label: &str, event: &str, body: &str) -> A
     s.ask(label, "POST", path, &h, body).await
 }
 
-/// The machine's hooks, put in a gateway's store (Go's or this one's; each
-/// reads the other's) as RegisterHook keeps them.
+/// The machine's hooks, put in the gateway's store as RegisterHook keeps
+/// them.
 fn put_hooks(dir: &Path, owner: &str, machine: &str) {
     let store = aide_mcpgw::Store::open(&dir.join("mcp.db")).unwrap();
     let vault = aide_mcpgw::Vault::key_file(&dir.join("mcp-vault.key"), false).unwrap();
@@ -1523,19 +1476,36 @@ async fn settled(s: &Side, at: &str, machine: &str) {
     panic!("the sessions' receipts did not settle");
 }
 
-/// Starts a Go machine logged in to the relay at base: the process, and
-/// what it printed.
-async fn machine(bin: &Path, base: &str) -> (tokio::process::Child, serde_json::Value) {
-    let mut child = Command::new(bin)
-        .args(["machine", base])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()
-        .unwrap();
-    let mut line = String::new();
-    BufReader::new(child.stdout.take().unwrap()).read_line(&mut line).await.unwrap();
-    (child, serde_json::from_str(&line).unwrap_or_else(|_| panic!("the machine: {line:?}")))
+/// A machine logged in to the relay, in dir: a fake coding agent, projects
+/// "demo" in place and "wt" in worktrees.
+async fn machine(r: &Relay, dir: &Path) -> Arc<Machine> {
+    let n = Machine::open(aide_machine::Config {
+        data_dir: dir.join("m1"),
+        providers: [("claude".to_string(), Arc::new(aide_provider::fake::Provider) as _)].into(),
+        ..Default::default()
+    })
+    .unwrap();
+    n.log_in(&r.url, ACCOUNT, PASSWORD, "m1", &mut std::io::sink()).await.unwrap();
+    for (id, workspace) in [("demo", Workspace::WORKSPACE_IN_PLACE), ("wt", Workspace::WORKSPACE_WORKTREE)] {
+        let path = dir.join(id);
+        std::fs::create_dir(&path).unwrap();
+        std::fs::write(path.join("README.md"), "x\n").unwrap();
+        for args in
+            ["init -q -b main", "add -A", "-c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -q -m init"]
+        {
+            let st = std::process::Command::new("git").args(args.split(' ')).current_dir(&path).status().unwrap();
+            assert!(st.success(), "git {args}");
+        }
+        let add = AddProject {
+            project_id: id.into(),
+            path: path.to_str().unwrap().into(),
+            workspace: workspace.into(),
+            ..Default::default()
+        };
+        let command = Some(admin_command::Command::AddProject(Box::new(add)));
+        n.apply_local(AdminCommand { command, ..Default::default() }).await.unwrap();
+    }
+    n
 }
 
 /// Connects an app and gets its access token.
@@ -1553,14 +1523,8 @@ async fn access_token(s: &mut Side) -> String {
 }
 
 /// Values that differ by nature: times, and the machine's own.
-fn settle(text: &str, machine: &serde_json::Value) -> String {
-    let mut t = text.to_string();
-    if let Some(dir) = machine["dir"].as_str() {
-        t = t.replace(dir, "<machine dir>");
-    }
-    if let Some(id) = machine["machineId"].as_str() {
-        t = t.replace(id, "<machine>");
-    }
+fn settle(label: &str, text: &str, dir: &Path, machine: &str) -> String {
+    let mut t = text.replace(dir.to_str().unwrap(), "<machine dir>").replace(machine, "<machine>");
     for (re, to) in [
         (r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)", "<time>"),
         // A session's id: its machine's, then a ULID.
@@ -1575,86 +1539,49 @@ fn settle(text: &str, machine: &serde_json::Value) -> String {
     ] {
         t = regex::Regex::new(re).unwrap().replace_all(&t, to).into_owned();
     }
+    if ["session_start", "attach"].contains(&label) {
+        // How far its turn is by then differs from run to run.
+        for (re, to) in [
+            (r#"\\?"receipt\\?": ?\{.*?\\?"turn\\?": ?\d+[\\n ]*\},(\\n +)?"#, ""),
+            (
+                r#"(\\?"(agent_session_id|last_event_seq|last_message|result|state|state_text|status|turns|input_tokens|output_tokens|summary)\\?": ?)(\\?"[^"]*"|\d+)"#,
+                "$1_",
+            ),
+        ] {
+            t = regex::Regex::new(re).unwrap().replace_all(&t, to).into_owned();
+        }
+    }
     t
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_mcp_server_answers_as_go() {
-    let bin = tokio::task::spawn_blocking(go_mcpgw).await.unwrap();
-    let mut child = Command::new(&bin)
-        .args(["serve", KEY])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()
-        .unwrap();
-    let mut line = String::new();
-    BufReader::new(child.stdout.take().unwrap()).read_line(&mut line).await.unwrap();
-    let info: serde_json::Value = serde_json::from_str(&line).unwrap();
-    let mut go =
-        Side { base: info["url"].as_str().unwrap().into(), headers: MCP_HEADERS, names: vec![], answers: vec![] };
-
+    let r = relay().await;
+    r.server.start_gateway(&format!("{}/mcp/{KEY}", r.url), vec![]).unwrap();
+    let mut s = Side::new(&r.url, MCP_HEADERS);
     let dir = tempfile::tempdir().unwrap();
-    let server: Arc<Server> =
-        Server::open(Config { data_dir: dir.path().to_path_buf(), ..Default::default() }).unwrap();
-    let ln = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let base = format!("http://{}", ln.local_addr().unwrap());
-    tokio::spawn(server.clone().serve(ln));
-    server.start_gateway(&format!("{base}/mcp/{KEY}"), vec![]).unwrap();
-    let code = server.setup_code().unwrap();
-    let st = Command::new(&bin).args(["setup", &base, &code]).status().await.unwrap();
-    assert!(st.success(), "set the Rust relay up");
-    let mut rust = Side { base, headers: MCP_HEADERS, names: vec![], answers: vec![] };
+    let m = machine(&r, dir.path()).await;
+    let id = m.machine_id().to_string();
+    let stop = tokio_util::sync::CancellationToken::new();
+    let running = tokio::spawn({
+        let (m, stop) = (m.clone(), stop.clone());
+        async move { m.run(stop).await }
+    });
+    common::wait_for("connection of the machine", || m.connected()).await;
+    let at = access_token(&mut s).await;
+    s.answers.clear();
+    mcp_script(&mut s, &at).await;
 
-    let (mut gm, gmi) = machine(&bin, &go.base).await;
-    let (mut rm, rmi) = machine(&bin, &rust.base).await;
-    let go_at = access_token(&mut go).await;
-    let rust_at = access_token(&mut rust).await;
-    go.answers.clear();
-    rust.answers.clear();
-
-    mcp_script(&mut go, &go_at).await;
-    mcp_script(&mut rust, &rust_at).await;
-
-    // The machines go; what hooks bring waits for them, sealed with their
-    // inbox keys.
-    let inbox_key =
-        |m: &serde_json::Value| std::fs::read(Path::new(m["dir"].as_str().unwrap()).join("m1/keys/inbox.key")).unwrap();
-    let (go_key, rust_key) = (inbox_key(&gmi), inbox_key(&rmi));
-    for m in [&mut gm, &mut rm] {
-        drop(m.stdin.take());
-        let _ = m.wait().await;
-    }
-    let go_dir = PathBuf::from(info["dir"].as_str().unwrap());
-    put_hooks(&go_dir, &owner_of(&go_dir), gmi["machineId"].as_str().unwrap());
-    put_hooks(dir.path(), &owner_of(dir.path()), rmi["machineId"].as_str().unwrap());
-    hook_script(&mut go).await;
-    hook_script(&mut rust).await;
-    let ge = hook_events(&go_dir.join("relay.db"), &go_key, gmi["machineId"].as_str().unwrap());
-    let re = hook_events(&dir.path().join("relay.db"), &rust_key, rmi["machineId"].as_str().unwrap());
-    assert!(ge.len() > 20, "the events the hooks took: {}", ge.len());
-    if std::env::var_os("MCP_DUMP").is_some() {
-        for e in &ge {
-            eprintln!("── event\n{e}\n");
-        }
-    }
-    assert_eq!(ge, re, "the events as the machine gets them");
-
-    let g: Vec<(String, String)> = go.renamed().into_iter().map(|(l, t)| (l, settle(&t, &gmi))).collect();
-    let r: Vec<(String, String)> = rust.renamed().into_iter().map(|(l, t)| (l, settle(&t, &rmi))).collect();
-    if std::env::var_os("MCP_DUMP").is_some() {
-        for (l, t) in &g {
-            eprintln!("── {l}\n{t}\n");
-        }
-    }
-    assert_eq!(g.len(), r.len());
-    let mut wrong = Vec::new();
-    for ((label, gt), (_, rt)) in g.iter().zip(&r) {
-        if gt != rt {
-            wrong.push(format!("── {label}\n-- Go:\n{gt}\n-- Rust:\n{rt}\n"));
-        }
-    }
-    assert!(wrong.is_empty(), "{} of {} answers differ:\n{}", wrong.len(), g.len(), wrong.join("\n"));
-    drop(child.stdin.take());
-    let _ = child.wait().await;
+    // The machine goes; what hooks bring waits for it, sealed with its
+    // inbox key.
+    stop.cancel();
+    running.await.unwrap().unwrap();
+    let key = std::fs::read(dir.path().join("m1/keys/inbox.key")).unwrap();
+    put_hooks(r.dir.path(), &owner_of(r.dir.path()), &id);
+    hook_script(&mut s).await;
+    let events = hook_events(&r.dir.path().join("relay.db"), &key, &id);
+    assert!(events.len() > 20, "the events the hooks took: {}", events.len());
+    s.as_go(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/mcp.jsonl"), &events, |label, t| {
+        settle(label, &t, dir.path(), &id)
+    });
 }

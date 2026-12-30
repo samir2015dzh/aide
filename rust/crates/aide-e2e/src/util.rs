@@ -7,6 +7,7 @@ use std::sync::mpsc::channel;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub use aide_base::paths::join;
+use serde_json::Value;
 
 use crate::testing::{OrFatal, T};
 
@@ -35,6 +36,64 @@ pub fn eventually(t: &T, within: Duration, what: &str, mut ok: impl FnMut() -> b
         }
         std::thread::sleep(millis(200));
     }
+}
+
+/// `eventually` at one try a second: MCP tools are rate limited.
+#[track_caller]
+pub fn slowly(t: &T, within: Duration, what: &str, mut ok: impl FnMut() -> bool) {
+    let mut last = None;
+    eventually(t, within, what, || {
+        if last.is_some_and(|l: Instant| l.elapsed() < secs(1)) {
+            return false;
+        }
+        last = Some(Instant::now());
+        ok()
+    });
+}
+
+/// A JSON string, "" where there is none.
+pub fn text(v: &Value) -> &str {
+    v.as_str().unwrap_or_default()
+}
+
+/// A JSON list's entries, none where there is no list.
+pub fn list(v: &Value) -> &[Value] {
+    v.as_array().map_or(&[], Vec::as_slice)
+}
+
+/// A PNG of size × size pixels, each as pixel(x, y) says (RGBA).
+pub fn png(size: u32, pixel: impl Fn(u8, u8) -> [u8; 4]) -> Vec<u8> {
+    let pixels: Vec<u8> = (0..size * size).flat_map(|i| pixel((i % size) as u8, (i / size) as u8)).collect();
+    let mut out = Vec::new();
+    let mut e = png::Encoder::new(&mut out, size, size);
+    e.set_color(png::ColorType::Rgba);
+    e.write_header().and_then(|mut w| w.write_image_data(&pixels)).expect("a picture");
+    out
+}
+
+/// How long ok took to come true, looking every 10 ms; none when it did not
+/// within a time.
+pub fn took(within: Duration, mut ok: impl FnMut() -> bool) -> Option<Duration> {
+    let began = Instant::now();
+    while began.elapsed() < within {
+        if ok() {
+            return Some(began.elapsed());
+        }
+        std::thread::sleep(millis(10));
+    }
+    None
+}
+
+/// How long f takes.
+pub fn timed(f: impl FnOnce()) -> Duration {
+    let began = Instant::now();
+    f();
+    began.elapsed()
+}
+
+/// How long f takes at best, of three times.
+pub fn best_of_3(mut f: impl FnMut()) -> Duration {
+    (0..3).map(|_| timed(&mut f)).min().unwrap()
 }
 
 /// Texts as a list of their own, for the calls that take &[String].
@@ -69,6 +128,12 @@ pub fn read(t: &T, path: &str) -> String {
 
 pub fn exists(path: &str) -> bool {
     std::path::Path::new(path).exists()
+}
+
+/// Whether a and b name the same folder.
+pub fn same(a: &str, b: &str) -> bool {
+    let real = |p| aide_base::paths::real(p).ok();
+    real(a).is_some() && real(a) == real(b)
 }
 
 /// Writes a script at path that can be run. Another process writes it: a

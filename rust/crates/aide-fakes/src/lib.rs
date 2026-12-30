@@ -3,12 +3,32 @@
 //! written for the Go stand-ins), and an MCP client (fakeacp's).
 
 use std::io::{BufRead, Write};
-use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
+use std::path::PathBuf;
+use std::sync::{Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
 
+pub mod golden;
 pub mod mcp;
+pub mod script;
+
+/// The path of one of this crate's programs, for another crate's tests:
+/// cargo builds them all, once a run of the test program.
+pub fn program(name: &str) -> String {
+    static DIR: OnceLock<PathBuf> = OnceLock::new();
+    let dir = DIR.get_or_init(|| {
+        let mut c = std::process::Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
+        c.current_dir(env!("CARGO_MANIFEST_DIR")).args(["build", "--locked", "--bins", "--message-format=json"]);
+        let out = c.stderr(std::process::Stdio::inherit()).output().expect("run cargo");
+        assert!(out.status.success(), "cargo build of the scripted agents: {}", out.status);
+        let made = String::from_utf8_lossy(&out.stdout);
+        let made = made.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok());
+        let exe = made.filter_map(|m| m["executable"].as_str().map(PathBuf::from)).next().expect("a program built");
+        exe.parent().expect("its folder").to_path_buf()
+    });
+    dir.join(format!("{name}{}", std::env::consts::EXE_SUFFIX)).to_string_lossy().into_owned()
+}
 
 /// The environment variable `k`, "" when it is not set.
 pub fn env(k: &str) -> String {

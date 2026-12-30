@@ -1,21 +1,11 @@
-//! The tools are the Go CLI's, word for word (cli.Tools), and the
-//! arguments they make are Go's (Tool.Args).
-
-mod common;
-
-use std::process::Command;
+//! The tools are the Go CLI's, word for word (tests/golden/tools.json, its
+//! cli.Tools), and the arguments they make are Go's (Tool.Args).
 
 #[test]
 fn tools_are_gos() {
-    let out = Command::new(common::cligo()).arg("tools").output().unwrap();
-    assert!(out.status.success());
-    let go: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
-    let rust = serde_json::to_value(aide_cli::tools()).unwrap();
-    let (go, rust) = (go.as_array().unwrap(), rust.as_array().unwrap());
-    assert_eq!(go.len(), rust.len());
-    for (g, r) in go.iter().zip(rust) {
-        assert_eq!(g, r, "{}", g["Name"]);
-    }
+    let tools = serde_json::to_value(aide_cli::tools()).unwrap();
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/tools.json");
+    aide_fakes::golden::text(path, &format!("{tools:#}\n"));
 }
 
 #[test]

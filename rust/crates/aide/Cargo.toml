@@ -19,4 +19,5 @@ aide-update = { path = "../aide-update" }
 futures-util = { version = "0.3", default-features = false }
 
 [dev-dependencies]
+aide-fakes = { path = "../aide-fakes" }
 tempfile = "3"

@@ -10,9 +10,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
       # pnpm first, at package.json's packageManager (no version here), so setup-node can cache its store.
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
@@ -27,10 +25,10 @@ jobs:
           echo "cache hit, setup-node (pnpm) in windows: ${{ steps.setup-node-cache.outputs.cache-hit }}" | tee -a "$GITHUB_STEP_SUMMARY"
       - run: pnpm install --frozen-lockfile
       - name: screenshots
-        run: go test ./e2e -run '^TestScreens$' -count=1 -v -timeout 40m
+        run: cargo run --locked --manifest-path rust/Cargo.toml -p aide-e2e -- -v -run '^TestScreens$' -timeout 40m
         env:
           AIDE_SCREENS_OUT: ${{ runner.temp }}/screens
-          AIDE_SCREENS_ONLY: desktop
+          AWS_LC_SYS_PREBUILT_NASM: 1
       - uses: actions/upload-artifact@v4
         with:
           name: windows-screens

@@ -1,5 +1,5 @@
 //! The conformance suite (Go's providertest) against omp, pi and zcode,
-//! with testdata/scriptpi, a Go stand-in for all three that runs the
+//! with aide-fakes' scriptpi, a stand-in for all three that runs the
 //! suite's scripts over each one's protocol. Go's suite does not run these
 //! agents; of its checks, what they can take runs here: drafts, and
 //! steering refused (none of them steers). two_turns asks that Aide's gate
@@ -9,34 +9,17 @@
 //! theirs, and real_failure_kinds is a real agent's.
 #![cfg(all(unix, feature = "omp", feature = "pi", feature = "zcode"))]
 
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::path::Path;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
+use aide_fakes::program;
 use aide_proto::aide::session::v1::FailureKind;
 use aide_provider::conformance::{self, Subject, TempDir, Verdict, environ, git_repo};
 use aide_provider::{EventKind, Failure, Input, Provider, StartSpec, failure_of, omp, pi, zcode};
 
-fn scriptpi() -> &'static Path {
-    static BIN: OnceLock<PathBuf> = OnceLock::new();
-    BIN.get_or_init(|| {
-        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
-        let out = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("scriptpi");
-        let st = Command::new("go")
-            .current_dir(&repo)
-            .args(["build", "-o"])
-            .arg(&out)
-            .arg("./rust/crates/aide-provider/tests/testdata/scriptpi")
-            .status()
-            .expect("go is needed for the omp, pi and zcode conformance tests");
-        assert!(st.success(), "go build scriptpi failed");
-        out
-    })
-}
-
 fn bin() -> String {
-    scriptpi().to_string_lossy().into_owned()
+    program("scriptpi")
 }
 
 /// A home folder where ZCode is signed in.

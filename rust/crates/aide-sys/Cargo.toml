@@ -26,4 +26,5 @@ windows-sys = { version = "0.61", features = [
 ] }
 
 [dev-dependencies]
+aide-fakes = { path = "../aide-fakes" }
 serde_json.workspace = true

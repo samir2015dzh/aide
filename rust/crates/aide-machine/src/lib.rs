@@ -206,11 +206,11 @@ mod receipts277;
 mod tests_m36;
 mod work;
 
-// The store against Go's: tests/gostore.rs, inside the crate for the
+// A database Go wrote: tests/go_database.rs, inside the crate for the
 // store's internals.
 #[cfg(test)]
-#[path = "../tests/gostore.rs"]
-mod gostore;
+#[path = "../tests/go_database.rs"]
+mod go_database;
 
 // M3.5: automations, hooks, questions, notices, auto-allow.
 mod autoallow;

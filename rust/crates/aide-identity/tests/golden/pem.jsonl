@@ -1,0 +1,29 @@
+{"case":"-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg\n-----END PRIVATE KEY-----\n","is":{"bytes":"MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg","found":true,"headers":{},"rest":"","type":"PRIVATE KEY"}}
+{"case":"junk\n-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg\n-----END PRIVATE KEY-----\nmore","is":{"bytes":"MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg","found":true,"headers":{},"rest":"bW9yZQ==","type":"PRIVATE KEY"}}
+{"case":"junk -----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg\n-----END PRIVATE KEY-----\n","is":{"found":false}}
+{"case":"-----BEGIN PRIVATE KEY-----\r\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg\r\n-----END PRIVATE KEY-----\r\n","is":{"bytes":"MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg","found":true,"headers":{},"rest":"","type":"PRIVATE KEY"}}
+{"case":"-----BEGIN X-----  \n MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg \t\n-----END X-----   \nrest","is":{"bytes":"MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg","found":true,"headers":{},"rest":"cmVzdA==","type":"X"}}
+{"case":"-----BEGIN X-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES\n\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg\n-----END X-----\n","is":{"bytes":"MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg","found":true,"headers":{"DEK-Info":"AES","Proc-Type":"4,ENCRYPTED"},"rest":"","type":"X"}}
+{"case":"-----BEGIN X-----\nA: b\n-----END X-----\n","is":{"found":false}}
+{"case":"-----BEGIN X-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg\n-----END Y-----\n","is":{"found":false}}
+{"case":"-----BEGIN X-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg\n-----END X-----junk\n","is":{"found":false}}
+{"case":"-----BEGIN X-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg\n-----END X----\n","is":{"found":false}}
+{"case":"-----BEGIN X-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg\n","is":{"found":false}}
+{"case":"-----BEGIN X\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg\n-----END X-----\n","is":{"found":false}}
+{"case":"-----BEGIN X-----\n-----END X-----\n","is":{"bytes":"","found":true,"headers":{},"rest":"","type":"X"}}
+{"case":"-----BEGIN X-----\n\n-----END X-----\n","is":{"bytes":"","found":true,"headers":{},"rest":"","type":"X"}}
+{"case":"-----BEGIN X-----\nAAA\n-----END X-----\n","is":{"found":false}}
+{"case":"-----BEGIN X-----\nAA==\n-----END X-----\n","is":{"bytes":"AA==","found":true,"headers":{},"rest":"","type":"X"}}
+{"case":"-----BEGIN X-----\nAA=\n=\n-----END X-----\n","is":{"bytes":"AA==","found":true,"headers":{},"rest":"","type":"X"}}
+{"case":"-----BEGIN X-----\nAA==AA==\n-----END X-----\n","is":{"found":false}}
+{"case":"-----BEGIN X-----\nAAB=\n-----END X-----\n","is":{"bytes":"AAA=","found":true,"headers":{},"rest":"","type":"X"}}
+{"case":"-----BEGIN X-----\nA===\n-----END X-----\n","is":{"found":false}}
+{"case":"-----BEGIN X-----\nAB\rCD\n-----END X-----\n","is":{"bytes":"ABCD","found":true,"headers":{},"rest":"","type":"X"}}
+{"case":"-----BEGIN X-----\n!!!!\n-----END X-----\n-----BEGIN Y-----\nAAAA\n-----END Y-----\n","is":{"bytes":"AAAA","found":true,"headers":{},"rest":"","type":"Y"}}
+{"case":"-----BEGIN X-----\nAAAA\n-----END X-----\n-----BEGIN Y-----\nBBBB\n-----END Y-----\n","is":{"bytes":"AAAA","found":true,"headers":{},"rest":"LS0tLS1CRUdJTiBZLS0tLS0KQkJCQgotLS0tLUVORCBZLS0tLS0K","type":"X"}}
+{"case":"-----BEGIN X-----","is":{"found":false}}
+{"case":"-----BEGIN X-----\n-----END X-----","is":{"bytes":"","found":true,"headers":{},"rest":"","type":"X"}}
+{"case":"-----BEGIN -----\nAAAA\n-----END -----\n","is":{"bytes":"AAAA","found":true,"headers":{},"rest":"","type":""}}
+{"case":"","is":{"found":false}}
+{"case":"no pem here","is":{"found":false}}
+{"case":"\n-----END X-----\n","is":{"found":false}}

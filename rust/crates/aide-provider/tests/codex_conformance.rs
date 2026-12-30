@@ -1,18 +1,18 @@
 //! The conformance suite (Go's providertest) against the codex provider:
-//! with testdata/scriptcodex, a Go stand-in Codex that runs the suite's
+//! with aide-fakes' scriptcodex, a stand-in Codex that runs the suite's
 //! scripts over the app-server protocol; and, with AIDE_REAL_CLI=1, against
-//! the Codex on PATH, with providertest's codexthreads_test.go. Then Go's
-//! own fakecodex (bench/fakecodex), the stand-in the end-to-end tests run
+//! the Codex on PATH, with providertest's codexthreads_test.go. Then
+//! fakecodex, the stand-in the end-to-end tests run
 //! sessions with: its models and configuration, threads named, archived
 //! and resumed, a copy of a thread open elsewhere, the turns' usage, a
 //! failed turn, a compaction, and what a thread starts with.
 #![cfg(all(unix, feature = "codex"))]
 
-use std::path::{Path, PathBuf};
-use std::process::Command;
-use std::sync::{Arc, OnceLock};
+use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
+use aide_fakes::program;
 use aide_proto::aide::identity::v1::AgentSpeed;
 use aide_proto::aide::session::v1::FailureKind;
 use aide_provider::codex::Provider;
@@ -23,32 +23,8 @@ use aide_provider::{
 use buffa::EnumValue;
 use serde_json::Value;
 
-fn go_build(name: &str, pkg: &str) -> PathBuf {
-    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let out = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
-    let st = Command::new("go")
-        .current_dir(&repo)
-        .args(["build", "-o"])
-        .arg(&out)
-        .arg(pkg)
-        .status()
-        .expect("go is needed for the codex conformance tests");
-    assert!(st.success(), "go build {pkg} failed");
-    out
-}
-
-fn scriptcodex() -> &'static Path {
-    static BIN: OnceLock<PathBuf> = OnceLock::new();
-    BIN.get_or_init(|| go_build("scriptcodex", "./rust/crates/aide-provider/tests/testdata/scriptcodex"))
-}
-
-fn fakecodex() -> &'static Path {
-    static BIN: OnceLock<PathBuf> = OnceLock::new();
-    BIN.get_or_init(|| go_build("fakecodex", "./bench/fakecodex"))
-}
-
 fn scripted() -> Subject {
-    Subject::new(Arc::new(Provider::with_binary(scriptcodex().to_string_lossy())), true)
+    Subject::new(Arc::new(Provider::with_binary(program("scriptcodex"))), true)
 }
 
 #[tokio::test]
@@ -297,14 +273,14 @@ async fn real_codex_thread_open_elsewhere() {
     );
 }
 
-/// A Codex on Go's fakecodex, as the end-to-end tests set it up: a wrapper
+/// A Codex on fakecodex, as the end-to-end tests set it up: a wrapper
 /// that answers its version and sign-in and runs fakecodex with the
 /// variables given.
 fn fake(dir: &Path, vars: &str) -> Provider {
     let bin = dir.join("codex");
     let script = format!(
         "#!/bin/sh\ncase \"$1\" in\n--version) echo \"codex-cli 0.167.0\";;\nlogin) echo \"Logged in using ChatGPT\";;\n*) {vars} exec {} \"$@\";;\nesac\n",
-        fakecodex().display()
+        program("fakecodex")
     );
     aide_provider::conformance::write_program(&bin, &script);
     Provider::with_binary(bin.to_string_lossy())

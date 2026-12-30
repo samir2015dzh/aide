@@ -292,6 +292,23 @@ impl Proc {
         self.pid
     }
 
+    /// Has its output told if the test fails.
+    pub fn told_on_failure(self: &Arc<Self>, t: &T) {
+        let (t2, p) = (t.clone(), self.clone());
+        t.cleanup(move || {
+            if t2.failed() {
+                t2.log(format_args!("==== {} output ====\n{}", p.name(), p.output()));
+            }
+        });
+    }
+
+    /// Sends it, and not what it started, a signal.
+    #[cfg(unix)]
+    pub fn signal(&self, sig: i32) {
+        // SAFETY: a plain system call.
+        unsafe { libc::kill(self.pid as i32, sig) };
+    }
+
     /// What it printed so far, both of its outputs.
     pub fn output(&self) -> String {
         self.now.lock().unwrap().out.clone()
@@ -354,6 +371,33 @@ impl Out {
     /// Its standard output as JSON (null when it is none).
     pub fn json(&self) -> serde_json::Value {
         serde_json::from_str(&self.stdout).unwrap_or_default()
+    }
+
+    /// It, if it ended with code and its standard output has all of texts;
+    /// else the test's end.
+    #[track_caller]
+    pub fn must(self, t: &T, what: impl std::fmt::Display, code: i32, texts: &[&str]) -> Out {
+        if self.code != code {
+            t.fatal(format_args!("{what}: ended with {}, not {code}: {self:?}", self.code));
+        }
+        for x in texts {
+            if !self.stdout.contains(x) {
+                t.fatal(format_args!("{what}: no {x:?} in\n{}\n{}", self.stdout, self.stderr));
+            }
+        }
+        self
+    }
+
+    /// `must`, of its standard error.
+    #[track_caller]
+    pub fn must_err(self, t: &T, what: impl std::fmt::Display, code: i32, texts: &[&str]) -> Out {
+        let r = self.must(t, &what, code, &[]);
+        for x in texts {
+            if !r.stderr.contains(x) {
+                t.fatal(format_args!("{what}: no {x:?} on stderr: {r:?}"));
+            }
+        }
+        r
     }
 }
 

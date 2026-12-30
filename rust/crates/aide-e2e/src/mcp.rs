@@ -1,8 +1,9 @@
 //! An agent product that connects to the relay's MCP gateway: its OAuth
 //! part, a person's browser at the consent page, and its MCP client.
 
-use std::sync::LazyLock;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, LazyLock, Mutex};
+use std::time::SystemTime;
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -10,11 +11,11 @@ use regex::Regex;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use crate::http::{Browser, ask, get_json, param, post_form, post_json, query};
+use crate::http::{Browser, Held, ask, get_json, param, post_form, post_json, post_lines, query};
 use crate::local::Local;
 use crate::testing::{OrFatal, T};
-use crate::util::{eventually, free_port, secs};
-use crate::world::{ACCOUNT, PASSWORD};
+use crate::util::*;
+use crate::world::{ACCOUNT, OwnerMac, PASSWORD};
 
 /// The gateway's address, once the owner's status says it.
 #[track_caller]
@@ -61,7 +62,28 @@ fn found(re: &LazyLock<Regex>, s: &str) -> Option<String> {
 }
 
 fn strs(v: &Value) -> Vec<&str> {
-    v.as_array().map(|l| l.iter().filter_map(Value::as_str).collect()).unwrap_or_default()
+    list(v).iter().filter_map(Value::as_str).collect()
+}
+
+impl OwnerMac {
+    /// Has the relay serve MCP, with env as its environment (it restarts).
+    #[track_caller]
+    pub fn serve_mcp(&self, env: &[&str]) {
+        self.relay().stop();
+        self.relay_args.lock().unwrap().push("--mcp".into());
+        *self.relay_env.lock().unwrap() = strings(env);
+        self.start_relay();
+    }
+
+    /// An agent product `name` connected with the owner's account.
+    #[track_caller]
+    pub fn mcp_agent(&self, name: &str) -> McpSession {
+        let mut app = OauthApp::new(&self.t, &mcp_address(&self.t, &self.app()), name);
+        let page = app.authorize();
+        let page = app.connect(&page);
+        let tokens = app.finish(&page);
+        app.session(&tokens.access)
+    }
 }
 
 impl OauthApp {
@@ -255,16 +277,18 @@ impl OauthApp {
     }
 }
 
-/// An MCP client's session over streamable HTTP. Its calls may run at once.
+/// The protocol the client speaks: the one without sessions (SEP-2575).
+const PROTOCOL: &str = "2026-07-28";
+
+/// An MCP client's connection over streamable HTTP. Its calls may run at
+/// once.
 pub struct McpSession {
     t: T,
     url: String,
+    name: String,
     token: String,
-    /// The session's id, when the server gives one, and its protocol.
-    id: String,
-    version: String,
     next: AtomicU64,
-    /// The server's answer to initialize.
+    /// The server's answer to server/discover.
     pub server: Value,
 }
 
@@ -274,71 +298,64 @@ impl McpSession {
         let mut s = McpSession {
             t: t.clone(),
             url: url.into(),
+            name: name.into(),
             token: token.into(),
-            id: String::new(),
-            version: String::new(),
             next: AtomicU64::new(1),
             server: Value::Null,
         };
-        let params = json!({"protocolVersion": "2025-11-25", "capabilities": {},
-            "clientInfo": {"name": name, "version": "1"}});
-        let (v, id) = s.send("initialize", params).or_fatal(t, "mcp connect");
-        s.id = id;
-        s.version = v["protocolVersion"].as_str().unwrap_or_default().into();
-        s.server = v;
-        let a = s.post(&json!({"jsonrpc": "2.0", "method": "notifications/initialized"}));
-        if !a.as_ref().is_ok_and(|a| a.status == 202) {
-            t.fatal(format_args!("mcp connect: {a:?}"));
-        }
+        s.server = s.ask("server/discover", json!({})).or_fatal(t, "mcp connect");
         s
     }
 
-    fn post(&self, body: &Value) -> std::io::Result<crate::http::Answer> {
+    /// A request of method, given to send with its headers and its id.
+    fn send<R>(&self, method: &str, mut params: Value, send: impl FnOnce(&[(&str, &str)], &str, u64) -> R) -> R {
+        let id = self.next.fetch_add(1, Ordering::SeqCst);
+        params["_meta"] = json!({
+            "io.modelcontextprotocol/protocolVersion": PROTOCOL,
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {"name": self.name, "version": "1"},
+        });
         let auth = format!("Bearer {}", self.token);
         let mut h = vec![
             ("Authorization", auth.as_str()),
             ("Content-Type", "application/json"),
             ("Accept", "application/json, text/event-stream"),
+            ("Mcp-Protocol-Version", PROTOCOL),
+            ("Mcp-Method", method),
         ];
-        if !self.id.is_empty() {
-            h.push(("Mcp-Session-Id", &self.id));
+        let name = text(&params["name"]).to_string();
+        if !name.is_empty() {
+            h.push(("Mcp-Name", &name));
         }
-        if !self.version.is_empty() {
-            h.push(("Mcp-Protocol-Version", &self.version));
-        }
-        ask("POST", &self.url, &h, body.to_string().as_bytes())
-    }
-
-    fn send(&self, method: &str, params: Value) -> Result<(Value, String), String> {
-        let id = self.next.fetch_add(1, Ordering::SeqCst);
-        let a = self.post(&json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}));
-        let a = a.map_err(|e| e.to_string())?;
-        if a.status != 200 {
-            return Err(format!("{} {}", a.status, a.text()));
-        }
-        let text = a.text();
-        let docs: Vec<Value> = if a.header("content-type").starts_with("text/event-stream") {
-            text.lines().filter_map(|l| l.strip_prefix("data:")).filter_map(|d| serde_json::from_str(d).ok()).collect()
-        } else {
-            vec![a.json()]
-        };
-        let mut doc = docs.into_iter().find(|d| d["id"] == id).ok_or(format!("no answer to {method}: {text}"))?;
-        if !doc["error"].is_null() {
-            return Err(doc["error"].to_string());
-        }
-        Ok((doc["result"].take(), a.header("mcp-session-id").into()))
+        let body = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}).to_string();
+        send(&h, &body, id)
     }
 
     /// A request's result, or why it has none.
     pub fn ask(&self, method: &str, params: Value) -> Result<Value, String> {
-        self.send(method, params).map(|(v, _)| v)
+        let (a, id) = self.send(method, params, |h, body, id| (ask("POST", &self.url, h, body.as_bytes()), id));
+        let a = a.map_err(|e| e.to_string())?;
+        let said = a.text();
+        if a.status != 200 {
+            return Err(format!("{} {said}", a.status));
+        }
+        let docs: Vec<Value> = if a.header("content-type").starts_with("text/event-stream") {
+            said.lines().filter_map(event).collect()
+        } else {
+            vec![a.json()]
+        };
+        let mut doc = docs.into_iter().find(|d| d["id"] == id).ok_or(format!("no answer to {method}: {said}"))?;
+        if !doc["error"].is_null() {
+            return Err(doc["error"].to_string());
+        }
+        Ok(doc["result"].take())
     }
 
     /// The tools the server lists.
     #[track_caller]
     pub fn tools(&self) -> Vec<Value> {
         let v = self.ask("tools/list", json!({})).or_fatal(&self.t, "tools/list");
-        v["tools"].as_array().cloned().unwrap_or_default()
+        list(&v["tools"]).to_vec()
     }
 
     /// A tool's result document. Its ok says the opposite of isError.
@@ -369,9 +386,71 @@ impl McpSession {
     #[track_caller]
     pub fn address(&self) -> String {
         let c = self.call("message_contacts", Value::Null);
-        let you = c["contacts"].as_array().and_then(|l| l.iter().find(|x| x["you"] == true));
-        let you = you.or_fatal(&self.t, "no contact is the connection itself");
-        you["address"].as_str().unwrap_or_default().into()
+        let you = list(&c["contacts"]).iter().find(|x| x["you"] == true);
+        text(&you.or_fatal(&self.t, "no contact is the connection itself")["address"]).into()
+    }
+
+    /// Waits until the connection is among its contacts, every one of them
+    /// with an inbox.
+    #[track_caller]
+    pub fn wait_inbox(&self) {
+        slowly(&self.t, secs(40), "the agent among the contacts, with an inbox", || {
+            let c = self.call("message_contacts", Value::Null);
+            let c = list(&c["contacts"]);
+            c.iter().any(|x| x["kind"] == "mcp") && c.iter().all(|x| x["has_inbox"] != false)
+        });
+    }
+}
+
+/// The document of an event stream's line, if it has one.
+fn event(line: &str) -> Option<Value> {
+    serde_json::from_str(line.strip_prefix("data:")?).ok()
+}
+
+/// What an MCP client is told of the inbox it subscribes to (each
+/// notification's "aide/ring"), and when. Dropped, it is unsubscribed.
+#[derive(Default)]
+pub struct Doorbell {
+    rings: Arc<Mutex<Vec<(Value, SystemTime)>>>,
+    listening: Mutex<Option<Held>>,
+}
+
+impl McpSession {
+    /// Subscribes to an inbox: a subscriptions/listen held open, as a client
+    /// of MCP 2026-07-28 does.
+    #[track_caller]
+    pub fn subscribe(&self, uri: &str) -> Doorbell {
+        let bell = Doorbell::default();
+        self.subscribe_again(&bell, uri);
+        bell
+    }
+
+    /// Subscribes once more, after the bell was unsubscribed.
+    #[track_caller]
+    pub fn subscribe_again(&self, bell: &Doorbell, uri: &str) {
+        let rings = bell.rings.clone();
+        let params = json!({"notifications": {"resourceSubscriptions": [uri]}});
+        let held = self.send("subscriptions/listen", params, |h, body, _| {
+            post_lines(&self.url, h, body, move |l| {
+                if let Some(mut said) = event(l)
+                    && said["method"] == "notifications/resources/updated"
+                {
+                    let ring = said["params"]["_meta"]["aide/ring"].take();
+                    rings.lock().unwrap().push((ring, SystemTime::now()));
+                }
+            })
+        });
+        *bell.listening.lock().unwrap() = Some(held.or_fatal(&self.t, format_args!("subscribe to {uri}")));
+    }
+}
+
+impl Doorbell {
+    pub fn rings(&self) -> Vec<(Value, SystemTime)> {
+        self.rings.lock().unwrap().clone()
+    }
+
+    pub fn unsubscribe(&self) {
+        drop(self.listening.lock().unwrap().take());
     }
 }
 

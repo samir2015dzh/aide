@@ -122,18 +122,14 @@ jobs:
           pnpm --filter @aide/core test
           pnpm --filter @aide/desktop test
           pnpm --filter @aide/dsh-bridge test
-  # The end-to-end tests (Rust's and, until all are rewritten, Go's: 工单 #320
-  # S4) and the programs they run, built once for all the shards below (work
-  # order #127).
+  # The end-to-end tests (rust/crates/aide-e2e) and the programs they run,
+  # built once for all the shards below (work order #127).
   e2e-build:
     needs: select
     if: needs.select.outputs.e2e == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - uses: actions/cache@v4
         with:
@@ -146,10 +142,11 @@ jobs:
       - name: the tests and the programs they run
         run: |
           bin="$RUNNER_TEMP/e2e-bin"; mkdir -p "$bin"
-          go test -c -o "$bin/e2e.test" ./e2e/
           (cd rust && cargo build --locked --bins -p aide-relay -p aide-daemon -p aide -p aide-owner -p aide-fakes -p aide-e2e)
           for p in aide-e2e aide-relay aided aide aide-mobile-core fakeacp fakeclaude fakecodex; do cp "rust/target/debug/$p" "$bin/"; done
-          scripts/run-e2e.sh list "$bin" > "$bin/e2e-tests.txt"
+          "$bin/aide-e2e" -list '^Test' > "$bin/e2e-tests.txt"
+          # What the tests of updates install.
+          "$bin/aide-e2e" -build-releases "$bin/releases"
       - uses: actions/upload-artifact@v4
         with:
           name: e2e-prebuilt
@@ -172,9 +169,6 @@ jobs:
         shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
       - uses: actions/download-artifact@v4
         with:
           name: e2e-prebuilt
@@ -183,13 +177,11 @@ jobs:
         shell: bash
         env:
           AIDE_E2E_BIN_DIR: ${{ runner.temp }}/e2e-bin
-          # The phone's core of the tests still Go's.
-          AIDE_E2E_MOBILE_CORE: ${{ runner.temp }}/e2e-bin/aide-mobile-core
         run: |
-          bin="$RUNNER_TEMP/e2e-bin"; chmod +x "$bin"/*
+          bin="$RUNNER_TEMP/e2e-bin"; chmod -R +x "$bin"
           run=$(python3 scripts/e2e_shards.py run-pattern --of ${{ strategy.job-total }} --shard ${{ matrix.shard }} "$bin/e2e-tests.txt")
           echo "this shard: $run"
-          scripts/run-e2e.sh run "$bin" "$run" 45m 2>&1 | tee "$RUNNER_TEMP/e2e.log"
+          "$bin/aide-e2e" -v -run "$run" -timeout 45m 2>&1 | tee "$RUNNER_TEMP/e2e.log"
       - if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -225,42 +217,33 @@ jobs:
   # an owner, a machine and sessions, and this commit's take them over
   # (TestUpgradeFromRelease; in the e2e shards it is skipped).
   upgrade:
-    needs: select
-    if: needs.select.outputs.mode != 'docs'
+    needs: [select, e2e-build]
+    if: needs.select.outputs.e2e == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: actions/setup-go@v5
+      - uses: actions/download-artifact@v4
         with:
-          go-version-file: go.mod
-      - run: rustup toolchain install stable --profile minimal && rustup default stable
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            rust/target
-          key: rust-debug-${{ runner.os }}-${{ hashFiles('rust/Cargo.lock') }}
-          restore-keys: rust-debug-${{ runner.os }}-
+          name: e2e-prebuilt
+          path: ${{ runner.temp }}/e2e-bin
       - name: upgrade from the latest releases
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AIDE_E2E_BIN_DIR: ${{ runner.temp }}/e2e-bin
         run: |
-          # The three latest releases before this commit (a release's own tag left out).
+          chmod -R +x "$AIDE_E2E_BIN_DIR"
+          # The three latest releases before this commit (a release's own tag left out), their programs as people have them.
           tags=$(git tag --list 'v*' --sort=-v:refname --merged HEAD | grep -vxF "$(git tag --points-at HEAD)" | head -3)
           echo "from: $tags" | tee -a "$GITHUB_STEP_SUMMARY"
-          go test -c -o "$RUNNER_TEMP/e2e.test" ./e2e/
-          mkdir -p "$RUNNER_TEMP/bin-head"
-          (cd rust && cargo build --locked -p aide-relay -p aide-daemon -p aide --bins)
-          cp rust/target/debug/aide-relay rust/target/debug/aided rust/target/debug/aide "$RUNNER_TEMP/bin-head/"
-          for t in $tags; do
-            git worktree add --detach "$RUNNER_TEMP/src-$t" "$t"
-            (cd "$RUNNER_TEMP/src-$t" && go build -o "$RUNNER_TEMP/bin-$t/" ./cmd/aide-relay ./cmd/aided ./cmd/aide)
-          done
           for t in $tags; do
             echo "::group::from $t"
-            (cd e2e && AIDE_E2E_BIN_DIR="$RUNNER_TEMP/bin-head" AIDE_E2E_UPGRADE_FROM="$RUNNER_TEMP/bin-$t" "$RUNNER_TEMP/e2e.test" -test.run '^TestUpgradeFromRelease$' -test.count=1 -test.v -test.timeout=10m)
+            from="$RUNNER_TEMP/$t"; mkdir "$from"
+            for p in aide-relay aided aide; do gh release download "$t" -p "$p-linux-amd64" -O "$from/$p"; done
+            chmod +x "$from"/*
+            AIDE_E2E_UPGRADE_FROM="$from" "$AIDE_E2E_BIN_DIR/aide-e2e" -v -run '^TestUpgradeFromRelease$' -timeout 10m
             echo "::endgroup::"
           done
   # The Rust components (工单 #320, rust/): formatted, linted, tested; the
@@ -292,11 +275,6 @@ jobs:
             rust/target
           key: rust-${{ runner.os }}-${{ hashFiles('rust/Cargo.lock') }}
           restore-keys: rust-${{ runner.os }}-
-      - name: the Go ends of the Rust tests (testdata, which ./... leaves out)
-        working-directory: .
-        run: |
-          test -z "$(gofmt -l rust/crates/*/tests/testdata)" || { gofmt -l rust/crates/*/tests/testdata; exit 1; }
-          go vet ./rust/crates/*/tests/testdata/*/
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
@@ -313,7 +291,7 @@ jobs:
       - run: cargo deny --locked check bans licenses sources
   # The Rust crates that differ by platform (工单 #320 A3: named pipes,
   # LockFileEx, the Task Scheduler, the registry), on Windows: linted and
-  # tested there, their Go ends included. macOS runs them in rust-mac.yml.
+  # tested there. macOS runs them in rust-mac.yml.
   rust-windows:
     needs: select
     if: needs.select.outputs.rust == 'true' && github.event_name != 'schedule'
@@ -323,9 +301,6 @@ jobs:
         working-directory: rust
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
       - run: rustup toolchain install stable --profile minimal --component clippy && rustup default stable
       - uses: actions/cache@v4
         with:
@@ -348,10 +323,12 @@ jobs:
       - run: cargo test --locked --no-fail-fast --lib --features aide-provider/acp,aide-provider/claude,aide-provider/codex -p aide-provider -p aide-agy -p aide-cli -p aide-catalog -p aide-session -p aide-update
         env:
           AWS_LC_SYS_PREBUILT_NASM: 1
-  # The relay's image (deploy/relay/Dockerfile), built and started
-  # when rust/ or what builds it changed; pushed only by relay-image.yml.
+  # The end-to-end tests in containers: the relay's image
+  # (deploy/relay/Dockerfile), built here when rust/ or what builds it changed
+  # and pushed only by relay-image.yml, and Aide on a person's own Linux
+  # server. In the e2e shards they are skipped.
   rust-image:
-    needs: select
+    needs: [select, e2e-build]
     if: needs.select.outputs.rust == 'true'
     runs-on: ubuntu-latest
     steps:
@@ -366,14 +343,18 @@ jobs:
           tags: aide-relay:rust-ci
           cache-from: type=gha,scope=relay-rust
           cache-to: type=gha,scope=relay-rust,mode=max
-      - name: starts, serves /healthz, and setup-code reads its volume
+      - uses: actions/download-artifact@v4
+        with:
+          name: e2e-prebuilt
+          path: ${{ runner.temp }}/e2e-bin
+      - name: end-to-end (in containers)
+        env:
+          AIDE_DOCKER: 1
+          AIDE_E2E_RELAY_IMAGE: aide-relay:rust-ci
+          AIDE_E2E_BIN_DIR: ${{ runner.temp }}/e2e-bin
         run: |
-          docker run -d --name relay -p 18080:8080 -v relay-data:/data aide-relay:rust-ci
-          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:18080/healthz && break; sleep 1; done
-          curl -fsS http://127.0.0.1:18080/healthz | grep -qx ok
-          docker exec relay aide-relay setup-code
-          docker stop relay
-          test "$(docker inspect relay --format '{{.State.ExitCode}}')" = 0
+          chmod -R +x "$AIDE_E2E_BIN_DIR"
+          "$AIDE_E2E_BIN_DIR/aide-e2e" -v -run '^Test(RelayImage|Linux)' -timeout 30m
   # One check for the whole Linux line, whatever select skipped: red when any
   # part of it failed, green when each passed or was skipped by select.
   linux:
@@ -429,9 +410,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -441,7 +420,7 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/dsh" --ignore-scripts --no-audit --no-fund @deepseek-ai/dsh@latest
           "$RUNNER_TEMP/dsh/node_modules/.bin/dsh" --version
       - name: e2e
-        run: AIDE_REAL_DSH="$RUNNER_TEMP/dsh/node_modules/.bin/dsh" go test ./e2e -run '^TestRealDSH' -count=1 -v
+        run: AIDE_REAL_DSH="$RUNNER_TEMP/dsh/node_modules/.bin/dsh" cargo run --locked --manifest-path rust/Cargo.toml -p aide-e2e -- -v -run '^TestRealDSH'
   # Windows (docs/windows.md): what is ported so far.
   windows:
     if: github.event_name != 'schedule'
@@ -515,15 +494,6 @@ jobs:
           name: windows-programs
           path: programs/
           retention-days: 1
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-      - name: install.ps1
-        shell: bash
-        env:
-          AIDE_E2E_AIDED: ${{ github.workspace }}\programs\aided-windows-amd64.exe
-          AIDE_E2E_CLI: ${{ github.workspace }}\programs\aide-windows-amd64.exe
-        run: go test ./e2e -run '^TestWindowsInstall$' -count=1 -v
   # The end-to-end tests and what they run beside those programs, built once.
   windows-e2e-build:
     if: github.event_name != 'schedule'
@@ -531,9 +501,6 @@ jobs:
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - uses: actions/cache@v4
         with:
@@ -549,10 +516,11 @@ jobs:
           AWS_LC_SYS_PREBUILT_NASM: 1
         run: |
           mkdir -p e2e-bin
-          go test -c -o e2e-bin/e2e.test.exe ./e2e/
           (cd rust && cargo build --locked --bins -p aide-relay -p aide-fakes -p aide-e2e)
           for p in aide-e2e aide-relay fakeacp fakeclaude fakecodex; do cp "rust/target/debug/$p.exe" e2e-bin/; done
-          scripts/run-e2e.sh list e2e-bin > e2e-bin/e2e-tests.txt
+          e2e-bin/aide-e2e -list '^Test' | tr -d '\r' > e2e-bin/e2e-tests.txt
+          # What the tests of updates install.
+          e2e-bin/aide-e2e -build-releases e2e-bin/releases
       - uses: actions/upload-artifact@v4
         with:
           name: windows-e2e-bin
@@ -581,9 +549,6 @@ jobs:
         with:
           name: windows-e2e-bin
           path: e2e-bin
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
       - name: end-to-end (scripted agents)
         shell: bash
         env:
@@ -593,7 +558,7 @@ jobs:
           cp e2e-bin/e2e-tests.txt "$RUNNER_TEMP/"
           run=$(python3 scripts/e2e_shards.py run-pattern --exclude TestDesktop --of ${{ strategy.job-total }} --shard ${{ matrix.shard }} e2e-bin/e2e-tests.txt | tr -d '\r')
           echo "this windows shard: $run"
-          scripts/run-e2e.sh run e2e-bin "$run" 20m 2>&1 | tee "$RUNNER_TEMP/windows-e2e.log"
+          e2e-bin/aide-e2e -v -run "$run" -timeout 20m 2>&1 | tee "$RUNNER_TEMP/windows-e2e.log"
       - if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -628,7 +593,7 @@ jobs:
   windows-desktop-e2e:
     name: windows-desktop-e2e (${{ matrix.shard }}/2)
     if: github.event_name != 'schedule'
-    needs: windows-programs
+    needs: [windows-programs, windows-e2e-build]
     runs-on: windows-latest
     continue-on-error: true
     strategy:
@@ -641,9 +606,10 @@ jobs:
         with:
           name: windows-programs
           path: programs
-      - uses: actions/setup-go@v5
+      - uses: actions/download-artifact@v4
         with:
-          go-version-file: go.mod
+          name: windows-e2e-bin
+          path: e2e-bin
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         id: setup-node-cache
@@ -658,12 +624,12 @@ jobs:
       - name: end-to-end (desktop app)
         shell: bash
         env:
-          AIDE_E2E_AIDED: ${{ github.workspace }}\programs\aided-windows-amd64.exe
-          AIDE_E2E_CLI: ${{ github.workspace }}\programs\aide-windows-amd64.exe
+          AIDE_E2E_BIN_DIR: ${{ github.workspace }}\e2e-bin
         run: |
+          for p in aided aide; do cp "programs/$p-windows-amd64.exe" "e2e-bin/$p.exe"; done
           run=$(python3 scripts/e2e_shards.py desktop-run-pattern --of ${{ strategy.job-total }} --shard ${{ matrix.shard }} | tr -d '\r')
           echo "this windows desktop shard: $run"
-          go test ./e2e -run "$run" -count=1 -v -parallel 2 -timeout 20m 2>&1 | tee "$RUNNER_TEMP/windows-desktop-e2e.log"
+          e2e-bin/aide-e2e -v -run "$run" -parallel 2 -timeout 20m 2>&1 | tee "$RUNNER_TEMP/windows-desktop-e2e.log"
       - if: always()
         uses: actions/upload-artifact@v4
         with:

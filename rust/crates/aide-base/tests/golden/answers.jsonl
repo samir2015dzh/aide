@@ -1,0 +1,204 @@
+{"case":{"fn":"url","in":"https://Claude.AI:443/api/cb?a=1&b=2#x"},"is":{"escapedPath":"/api/cb","fragment":"x","hasUser":false,"host":"Claude.AI:443","hostname":"Claude.AI","opaque":"","path":"/api/cb","port":"443","rawPath":"","rawQuery":"a=1&b=2","requestURI":"/api/cb?a=1&b=2","scheme":"https","string":"https://Claude.AI:443/api/cb?a=1&b=2#x","user":""}}
+{"case":{"fn":"url","in":"HTTP://h/p"},"is":{"escapedPath":"/p","fragment":"","hasUser":false,"host":"h","hostname":"h","opaque":"","path":"/p","port":"","rawPath":"","rawQuery":"","requestURI":"/p","scheme":"http","string":"http://h/p","user":""}}
+{"case":{"fn":"url","in":"http://[::1]:3000/cb"},"is":{"escapedPath":"/cb","fragment":"","hasUser":false,"host":"[::1]:3000","hostname":"::1","opaque":"","path":"/cb","port":"3000","rawPath":"","rawQuery":"","requestURI":"/cb","scheme":"http","string":"http://[::1]:3000/cb","user":""}}
+{"case":{"fn":"url","in":"http://[fe80::1%25en0]:8080/"},"is":{"escapedPath":"/","fragment":"","hasUser":false,"host":"[fe80::1%en0]:8080","hostname":"fe80::1%en0","opaque":"","path":"/","port":"8080","rawPath":"","rawQuery":"","requestURI":"/","scheme":"http","string":"http://[fe80::1%25en0]:8080/","user":""}}
+{"case":{"fn":"url","in":"http://[fe80::1%en0]/"},"is":{"err":"parse \"http://[fe80::1%en0]/\": invalid URL escape \"%en\""}}
+{"case":{"fn":"url","in":"http://[1.2.3.4]/"},"is":{"err":"parse \"http://[1.2.3.4]/\": invalid IP-literal"}}
+{"case":{"fn":"url","in":"http://[::ffff:1.2.3.4]/"},"is":{"escapedPath":"/","fragment":"","hasUser":false,"host":"[::ffff:1.2.3.4]","hostname":"::ffff:1.2.3.4","opaque":"","path":"/","port":"","rawPath":"","rawQuery":"","requestURI":"/","scheme":"http","string":"http://[::ffff:1.2.3.4]/","user":""}}
+{"case":{"fn":"url","in":"http://[::1/"},"is":{"err":"parse \"http://[::1/\": missing ']' in host"}}
+{"case":{"fn":"url","in":"http://[::1]x/"},"is":{"err":"parse \"http://[::1]x/\": invalid port \"x\" after host"}}
+{"case":{"fn":"url","in":"http://a[::1]/"},"is":{"err":"parse \"http://a[::1]/\": invalid IP-literal"}}
+{"case":{"fn":"url","in":"http://[zz]/"},"is":{"err":"parse \"http://[zz]/\": invalid host: ParseAddr(\"zz\"): unable to parse IP"}}
+{"case":{"fn":"url","in":"http://a b/"},"is":{"err":"parse \"http://a b/\": invalid character \" \" in host name"}}
+{"case":{"fn":"url","in":"http://host:x/"},"is":{"err":"parse \"http://host:x/\": invalid port \":x\" after host"}}
+{"case":{"fn":"url","in":"http://host:80:90/"},"is":{"err":"parse \"http://host:80:90/\": invalid port \":80:90\" after host"}}
+{"case":{"fn":"url","in":"foo://host:80:90/"},"is":{"escapedPath":"/","fragment":"","hasUser":false,"host":"host:80:90","hostname":"host:80","opaque":"","path":"/","port":"90","rawPath":"","rawQuery":"","requestURI":"/","scheme":"foo","string":"foo://host:80:90/","user":""}}
+{"case":{"fn":"url","in":"http://h/%zz"},"is":{"err":"parse \"http://h/%zz\": invalid URL escape \"%zz\""}}
+{"case":{"fn":"url","in":"http://h/%2"},"is":{"err":"parse \"http://h/%2\": invalid URL escape \"%2\""}}
+{"case":{"fn":"url","in":"http://h%41/"},"is":{"err":"parse \"http://h%41/\": invalid URL escape \"%41\""}}
+{"case":{"fn":"url","in":"http://h%2541/"},"is":{"escapedPath":"/","fragment":"","hasUser":false,"host":"h%41","hostname":"h%41","opaque":"","path":"/","port":"","rawPath":"","rawQuery":"","requestURI":"/","scheme":"http","string":"http://h%2541/","user":""}}
+{"case":{"fn":"url","in":":nope"},"is":{"err":"parse \":nope\": missing protocol scheme"}}
+{"case":{"fn":"url","in":"1http://x"},"is":{"err":"parse \"1http://x\": first path segment in URL cannot contain colon"}}
+{"case":{"fn":"url","in":"x\n"},"is":{"err":"parse \"x\\n\": net/url: invalid control character in URL"}}
+{"case":{"fn":"url","in":"x"},"is":{"err":"parse \"x\\x7f\": net/url: invalid control character in URL"}}
+{"case":{"fn":"url","in":"a:b/c"},"is":{"escapedPath":"","fragment":"","hasUser":false,"host":"","hostname":"","opaque":"b/c","path":"","port":"","rawPath":"","rawQuery":"","requestURI":"b/c","scheme":"a","string":"a:b/c","user":""}}
+{"case":{"fn":"url","in":"mailto:someone@example.com"},"is":{"escapedPath":"","fragment":"","hasUser":false,"host":"","hostname":"","opaque":"someone@example.com","path":"","port":"","rawPath":"","rawQuery":"","requestURI":"someone@example.com","scheme":"mailto","string":"mailto:someone@example.com","user":""}}
+{"case":{"fn":"url","in":"https://u:p@h/"},"is":{"escapedPath":"/","fragment":"","hasUser":true,"host":"h","hostname":"h","opaque":"","path":"/","port":"","rawPath":"","rawQuery":"","requestURI":"/","scheme":"https","string":"https://u:p@h/","user":"u:p"}}
+{"case":{"fn":"url","in":"https://u%40x:p%3A@h/"},"is":{"escapedPath":"/","fragment":"","hasUser":true,"host":"h","hostname":"h","opaque":"","path":"/","port":"","rawPath":"","rawQuery":"","requestURI":"/","scheme":"https","string":"https://u%40x:p%3A@h/","user":"u%40x:p%3A"}}
+{"case":{"fn":"url","in":"https://u p@h/"},"is":{"err":"parse \"https://u p@h/\": net/url: invalid userinfo"}}
+{"case":{"fn":"url","in":"https://u@a@h/"},"is":{"escapedPath":"/","fragment":"","hasUser":true,"host":"h","hostname":"h","opaque":"","path":"/","port":"","rawPath":"","rawQuery":"","requestURI":"/","scheme":"https","string":"https://u%40a@h/","user":"u%40a"}}
+{"case":{"fn":"url","in":"https://@h/"},"is":{"escapedPath":"/","fragment":"","hasUser":true,"host":"h","hostname":"h","opaque":"","path":"/","port":"","rawPath":"","rawQuery":"","requestURI":"/","scheme":"https","string":"https://@h/","user":""}}
+{"case":{"fn":"url","in":"/a/b%2Fc?d"},"is":{"escapedPath":"/a/b%2Fc","fragment":"","hasUser":false,"host":"","hostname":"","opaque":"","path":"/a/b/c","port":"","rawPath":"/a/b%2Fc","rawQuery":"d","requestURI":"/a/b%2Fc?d","scheme":"","string":"/a/b%2Fc?d","user":""}}
+{"case":{"fn":"url","in":"/a b"},"is":{"escapedPath":"/a%20b","fragment":"","hasUser":false,"host":"","hostname":"","opaque":"","path":"/a b","port":"","rawPath":"/a b","rawQuery":"","requestURI":"/a%20b","scheme":"","string":"/a%20b","user":""}}
+{"case":{"fn":"url","in":"a:b"},"is":{"escapedPath":"","fragment":"","hasUser":false,"host":"","hostname":"","opaque":"b","path":"","port":"","rawPath":"","rawQuery":"","requestURI":"b","scheme":"a","string":"a:b","user":""}}
+{"case":{"fn":"url","in":"./a:b"},"is":{"escapedPath":"./a:b","fragment":"","hasUser":false,"host":"","hostname":"","opaque":"","path":"./a:b","port":"","rawPath":"","rawQuery":"","requestURI":"./a:b","scheme":"","string":"./a:b","user":""}}
+{"case":{"fn":"url","in":""},"is":{"escapedPath":"","fragment":"","hasUser":false,"host":"","hostname":"","opaque":"","path":"","port":"","rawPath":"","rawQuery":"","requestURI":"/","scheme":"","string":"","user":""}}
+{"case":{"fn":"url","in":"*"},"is":{"escapedPath":"*","fragment":"","hasUser":false,"host":"","hostname":"","opaque":"","path":"*","port":"","rawPath":"","rawQuery":"","requestURI":"*","scheme":"","string":"*","user":""}}
+{"case":{"fn":"url","in":"?"},"is":{"escapedPath":"","fragment":"","hasUser":false,"host":"","hostname":"","opaque":"","path":"","port":"","rawPath":"","rawQuery":"","requestURI":"/?","scheme":"","string":"?","user":""}}
+{"case":{"fn":"url","in":"http://h?"},"is":{"escapedPath":"","fragment":"","hasUser":false,"host":"h","hostname":"h","opaque":"","path":"","port":"","rawPath":"","rawQuery":"","requestURI":"/?","scheme":"http","string":"http://h?","user":""}}
+{"case":{"fn":"url","in":"http://h?a?b"},"is":{"escapedPath":"","fragment":"","hasUser":false,"host":"h","hostname":"h","opaque":"","path":"","port":"","rawPath":"","rawQuery":"a?b","requestURI":"/?a?b","scheme":"http","string":"http://h?a?b","user":""}}
+{"case":{"fn":"url","in":"http://h/a#b%20c"},"is":{"escapedPath":"/a","fragment":"b c","hasUser":false,"host":"h","hostname":"h","opaque":"","path":"/a","port":"","rawPath":"","rawQuery":"","requestURI":"/a","scheme":"http","string":"http://h/a#b%20c","user":""}}
+{"case":{"fn":"url","in":"http://h/a#b c"},"is":{"escapedPath":"/a","fragment":"b c","hasUser":false,"host":"h","hostname":"h","opaque":"","path":"/a","port":"","rawPath":"","rawQuery":"","requestURI":"/a","scheme":"http","string":"http://h/a#b%20c","user":""}}
+{"case":{"fn":"url","in":"http://h/a#%zz"},"is":{"err":"parse \"http://h/a#%zz\": invalid URL escape \"%zz\""}}
+{"case":{"fn":"url","in":"http:///p"},"is":{"escapedPath":"/p","fragment":"","hasUser":false,"host":"","hostname":"","opaque":"","path":"/p","port":"","rawPath":"","rawQuery":"","requestURI":"/p","scheme":"http","string":"http:///p","user":""}}
+{"case":{"fn":"url","in":"http:p"},"is":{"escapedPath":"","fragment":"","hasUser":false,"host":"","hostname":"","opaque":"p","path":"","port":"","rawPath":"","rawQuery":"","requestURI":"p","scheme":"http","string":"http:p","user":""}}
+{"case":{"fn":"url","in":"file:///etc/passwd"},"is":{"escapedPath":"/etc/passwd","fragment":"","hasUser":false,"host":"","hostname":"","opaque":"","path":"/etc/passwd","port":"","rawPath":"","rawQuery":"","requestURI":"/etc/passwd","scheme":"file","string":"file:///etc/passwd","user":""}}
+{"case":{"fn":"url","in":"///x"},"is":{"escapedPath":"///x","fragment":"","hasUser":false,"host":"","hostname":"","opaque":"","path":"///x","port":"","rawPath":"","rawQuery":"","requestURI":"///x","scheme":"","string":"///x","user":""}}
+{"case":{"fn":"url","in":"//x/y"},"is":{"escapedPath":"/y","fragment":"","hasUser":false,"host":"x","hostname":"x","opaque":"","path":"/y","port":"","rawPath":"","rawQuery":"","requestURI":"/y","scheme":"","string":"//x/y","user":""}}
+{"case":{"fn":"url","in":"https://h/%7Euser/a%2Fb"},"is":{"escapedPath":"/%7Euser/a%2Fb","fragment":"","hasUser":false,"host":"h","hostname":"h","opaque":"","path":"/~user/a/b","port":"","rawPath":"/%7Euser/a%2Fb","rawQuery":"","requestURI":"/%7Euser/a%2Fb","scheme":"https","string":"https://h/%7Euser/a%2Fb","user":""}}
+{"case":{"fn":"url","in":"https://relay.example.com/o_abcdefghijklmnopqrstuvwx"},"is":{"escapedPath":"/o_abcdefghijklmnopqrstuvwx","fragment":"","hasUser":false,"host":"relay.example.com","hostname":"relay.example.com","opaque":"","path":"/o_abcdefghijklmnopqrstuvwx","port":"","rawPath":"","rawQuery":"","requestURI":"/o_abcdefghijklmnopqrstuvwx","scheme":"https","string":"https://relay.example.com/o_abcdefghijklmnopqrstuvwx","user":""}}
+{"case":{"fn":"url","in":"https://h:/p"},"is":{"escapedPath":"/p","fragment":"","hasUser":false,"host":"h:","hostname":"h","opaque":"","path":"/p","port":"","rawPath":"","rawQuery":"","requestURI":"/p","scheme":"https","string":"https://h:/p","user":""}}
+{"case":{"fn":"url","in":"https://h:443"},"is":{"escapedPath":"","fragment":"","hasUser":false,"host":"h:443","hostname":"h","opaque":"","path":"","port":"443","rawPath":"","rawQuery":"","requestURI":"/","scheme":"https","string":"https://h:443","user":""}}
+{"case":{"fn":"url","in":"https://é.example/ü"},"is":{"escapedPath":"/%C3%BC","fragment":"","hasUser":false,"host":"é.example","hostname":"é.example","opaque":"","path":"/ü","port":"","rawPath":"/ü","rawQuery":"","requestURI":"/%C3%BC","scheme":"https","string":"https://%C3%A9.example/%C3%BC","user":""}}
+{"case":{"fn":"url","in":"https://h/ "},"is":{"escapedPath":"/%E2%80%A8","fragment":"","hasUser":false,"host":"h","hostname":"h","opaque":"","path":"/ ","port":"","rawPath":"/ ","rawQuery":"","requestURI":"/%E2%80%A8","scheme":"https","string":"https://h/%E2%80%A8","user":""}}
+{"case":{"fn":"query","in":"b=2&a=x+y&a=%7E&c&d=%zz&e;f=1"},"is":{"bad":true,"clean":"b=2&a=x+y&a=%7E&c&d=%zz&e;f=1","encoded":"a=x+y&a=~&b=2&c=","escaped":"b%3D2%26a%3Dx%2By%26a%3D%257E%26c%26d%3D%25zz%26e%3Bf%3D1"}}
+{"case":{"fn":"query","in":"a=1&&b="},"is":{"bad":false,"clean":"a=1&&b=","encoded":"a=1&b=","escaped":"a%3D1%26%26b%3D"}}
+{"case":{"fn":"query","in":"=x"},"is":{"bad":false,"clean":"=x","encoded":"=x","escaped":"%3Dx"}}
+{"case":{"fn":"query","in":"x=%"},"is":{"bad":true,"clean":"x=%","encoded":"","escaped":"x%3D%25"}}
+{"case":{"fn":"query","in":"/a/../b/./c//"},"is":{"bad":false,"clean":"/b/c","encoded":"%2Fa%2F..%2Fb%2F.%2Fc%2F%2F=","escaped":"%2Fa%2F..%2Fb%2F.%2Fc%2F%2F"}}
+{"case":{"fn":"query","in":""},"is":{"bad":false,"clean":".","encoded":"","escaped":""}}
+{"case":{"fn":"query","in":"a/.."},"is":{"bad":false,"clean":".","encoded":"a%2F..=","escaped":"a%2F.."}}
+{"case":{"fn":"query","in":"../x"},"is":{"bad":false,"clean":"../x","encoded":"..%2Fx=","escaped":"..%2Fx"}}
+{"case":{"fn":"query","in":"a b/c?d=é&"},"is":{"bad":false,"clean":"a b/c?d=é&","encoded":"a+b%2Fc%3Fd=%C3%A9","escaped":"a+b%2Fc%3Fd%3D%C3%A9%26"}}
+{"case":{"fn":"addr","in":"1.2.3.4"},"is":{"addr":"1.2.3.4","is4":true,"parseIP":"1.2.3.4","zone":""}}
+{"case":{"fn":"addr","in":"01.2.3.4"},"is":{"err":"ParseAddr(\"01.2.3.4\"): IPv4 field has octet with leading zero"}}
+{"case":{"fn":"addr","in":"1.2.3.256"},"is":{"err":"ParseAddr(\"1.2.3.256\"): IPv4 field has value >255"}}
+{"case":{"fn":"addr","in":"1.2.3"},"is":{"err":"ParseAddr(\"1.2.3\"): IPv4 address too short"}}
+{"case":{"fn":"addr","in":"1.2.3.4.5"},"is":{"err":"ParseAddr(\"1.2.3.4.5\"): IPv4 address too long"}}
+{"case":{"fn":"addr","in":"1..2.3"},"is":{"err":"ParseAddr(\"1..2.3\"): IPv4 field must have at least one digit (at \".2.3\")"}}
+{"case":{"fn":"addr","in":".1.2.3"},"is":{"err":"ParseAddr(\".1.2.3\"): IPv4 field must have at least one digit (at \".1.2.3\")"}}
+{"case":{"fn":"addr","in":"1.2.3."},"is":{"err":"ParseAddr(\"1.2.3.\"): IPv4 field must have at least one digit (at \".\")"}}
+{"case":{"fn":"addr","in":"1.2.3.x"},"is":{"err":"ParseAddr(\"1.2.3.x\"): unexpected character (at \"x\")"}}
+{"case":{"fn":"addr","in":"::"},"is":{"addr":"::","is4":false,"parseIP":"::","zone":""}}
+{"case":{"fn":"addr","in":"::1"},"is":{"addr":"::1","is4":false,"parseIP":"::1","zone":""}}
+{"case":{"fn":"addr","in":"fe80::1%en0"},"is":{"addr":"fe80::1%en0","is4":false,"parseIP":"","zone":"en0"}}
+{"case":{"fn":"addr","in":"fe80::1%"},"is":{"err":"ParseAddr(\"fe80::1%\"): zone must be a non-empty string"}}
+{"case":{"fn":"addr","in":"%en0"},"is":{"err":"ParseAddr(\"%en0\"): missing IPv6 address"}}
+{"case":{"fn":"addr","in":"1:2:3:4:5:6:7:8"},"is":{"addr":"1:2:3:4:5:6:7:8","is4":false,"parseIP":"1:2:3:4:5:6:7:8","zone":""}}
+{"case":{"fn":"addr","in":"1:2:3:4:5:6:7:8:9"},"is":{"err":"ParseAddr(\"1:2:3:4:5:6:7:8:9\"): trailing garbage after address (at \"9\")"}}
+{"case":{"fn":"addr","in":"1::2::3"},"is":{"err":"ParseAddr(\"1::2::3\"): multiple :: in address (at \":3\")"}}
+{"case":{"fn":"addr","in":"12345::"},"is":{"err":"ParseAddr(\"12345::\"): each group must have 4 or less digits (at \"12345::\")"}}
+{"case":{"fn":"addr","in":"::ffff:1.2.3.4"},"is":{"addr":"::ffff:1.2.3.4","is4":false,"parseIP":"1.2.3.4","zone":""}}
+{"case":{"fn":"addr","in":"1:2:3:4:5:6:1.2.3.4"},"is":{"addr":"1:2:3:4:5:6:102:304","is4":false,"parseIP":"1:2:3:4:5:6:102:304","zone":""}}
+{"case":{"fn":"addr","in":"1:2:3:4:5:6:7:1.2.3.4"},"is":{"err":"ParseAddr(\"1:2:3:4:5:6:7:1.2.3.4\"): embedded IPv4 address must replace the final 2 fields of the address (at \"1.2.3.4\")"}}
+{"case":{"fn":"addr","in":"1:2:3:4:5:1.2.3.4"},"is":{"err":"ParseAddr(\"1:2:3:4:5:1.2.3.4\"): embedded IPv4 address must replace the final 2 fields of the address (at \"1.2.3.4\")"}}
+{"case":{"fn":"addr","in":"1::1.2.3.4"},"is":{"addr":"1::102:304","is4":false,"parseIP":"1::102:304","zone":""}}
+{"case":{"fn":"addr","in":"::ffff:1.2.3.04"},"is":{"err":"ParseAddr(\"::ffff:1.2.3.04\"): IPv4 field has octet with leading zero"}}
+{"case":{"fn":"addr","in":"1:"},"is":{"err":"ParseAddr(\"1:\"): colon must be followed by more characters (at \":\")"}}
+{"case":{"fn":"addr","in":"1:2:3:4:5:6:7::"},"is":{"addr":"1:2:3:4:5:6:7:0","is4":false,"parseIP":"1:2:3:4:5:6:7:0","zone":""}}
+{"case":{"fn":"addr","in":"1:2:3:4:5:6:7:8::"},"is":{"err":"ParseAddr(\"1:2:3:4:5:6:7:8::\"): the :: must expand to at least one field of zeros"}}
+{"case":{"fn":"addr","in":"g::"},"is":{"err":"ParseAddr(\"g::\"): each colon-separated field must have at least one digit (at \"g::\")"}}
+{"case":{"fn":"addr","in":"1:2"},"is":{"err":"ParseAddr(\"1:2\"): address string too short"}}
+{"case":{"fn":"addr","in":"hello"},"is":{"err":"ParseAddr(\"hello\"): unable to parse IP"}}
+{"case":{"fn":"addr","in":""},"is":{"err":"ParseAddr(\"\"): unable to parse IP"}}
+{"case":{"fn":"addr","in":"::ffff:1.2.3.4%z"},"is":{"addr":"::ffff:1.2.3.4%z","is4":false,"parseIP":"","zone":"z"}}
+{"case":{"fn":"addr","in":"FE80::A"},"is":{"addr":"fe80::a","is4":false,"parseIP":"fe80::a","zone":""}}
+{"case":{"fn":"quote","in":"plain"},"is":"\"plain\""}
+{"case":{"fn":"quote","in":"a\"b\\c"},"is":"\"a\\\"b\\\\c\""}
+{"case":{"fn":"quote","in":"\n\r\t\u0007\b\f\u000b"},"is":"\"\\n\\r\\t\\a\\b\\f\\v\""}
+{"case":{"fn":"quote","in":"\u0001\u001f"},"is":"\"\\x01\\x1f\\x7f\""}
+{"case":{"fn":"quote","in":"é ­​ ﻿😀"},"is":"\"é\\u00a0\\u00ad\\u0085\\u200b\\u2028\\ufeff😀\""}
+{"case":{"fn":"quote","in":""},"is":"\"\\ue000\""}
+{"case":{"fn":"netif","in":"en0"},"is":{"ip":"","ipUsable":false,"name":true}}
+{"case":{"fn":"netif","in":"eth0"},"is":{"ip":"","ipUsable":false,"name":true}}
+{"case":{"fn":"netif","in":"wlan0"},"is":{"ip":"","ipUsable":false,"name":true}}
+{"case":{"fn":"netif","in":"awdl0"},"is":{"ip":"","ipUsable":false,"name":false}}
+{"case":{"fn":"netif","in":"llw0"},"is":{"ip":"","ipUsable":false,"name":false}}
+{"case":{"fn":"netif","in":"anpi0"},"is":{"ip":"","ipUsable":false,"name":false}}
+{"case":{"fn":"netif","in":"anri1"},"is":{"ip":"","ipUsable":false,"name":false}}
+{"case":{"fn":"netif","in":"ap1"},"is":{"ip":"","ipUsable":false,"name":false}}
+{"case":{"fn":"netif","in":"nan0"},"is":{"ip":"","ipUsable":false,"name":false}}
+{"case":{"fn":"netif","in":"gif0"},"is":{"ip":"","ipUsable":false,"name":false}}
+{"case":{"fn":"netif","in":"stf0"},"is":{"ip":"","ipUsable":false,"name":false}}
+{"case":{"fn":"netif","in":"ipsec0"},"is":{"ip":"","ipUsable":false,"name":false}}
+{"case":{"fn":"netif","in":"bridge0"},"is":{"ip":"","ipUsable":false,"name":false}}
+{"case":{"fn":"netif","in":"vnic0"},"is":{"ip":"","ipUsable":false,"name":false}}
+{"case":{"fn":"netif","in":"vmnet8"},"is":{"ip":"","ipUsable":false,"name":false}}
+{"case":{"fn":"netif","in":"vboxnet0"},"is":{"ip":"","ipUsable":false,"name":false}}
+{"case":{"fn":"netif","in":"vmenet0"},"is":{"ip":"","ipUsable":false,"name":false}}
+{"case":{"fn":"netif","in":"virbr0"},"is":{"ip":"","ipUsable":false,"name":false}}
+{"case":{"fn":"netif","in":"docker0"},"is":{"ip":"","ipUsable":false,"name":false}}
+{"case":{"fn":"netif","in":"pdp_ip0"},"is":{"ip":"","ipUsable":false,"name":true}}
+{"case":{"fn":"netif","in":"pdp_ip1"},"is":{"ip":"","ipUsable":false,"name":false}}
+{"case":{"fn":"netif","in":"utun3"},"is":{"ip":"","ipUsable":false,"name":true}}
+{"case":{"fn":"netif","in":"lo0"},"is":{"ip":"","ipUsable":false,"name":true}}
+{"case":{"fn":"netif","in":"169.254.1.1"},"is":{"ip":"169.254.1.1","ipUsable":false,"name":true}}
+{"case":{"fn":"netif","in":"224.0.0.251"},"is":{"ip":"224.0.0.251","ipUsable":false,"name":true}}
+{"case":{"fn":"netif","in":"198.18.0.1"},"is":{"ip":"198.18.0.1","ipUsable":false,"name":true}}
+{"case":{"fn":"netif","in":"198.19.255.255"},"is":{"ip":"198.19.255.255","ipUsable":false,"name":true}}
+{"case":{"fn":"netif","in":"198.20.0.1"},"is":{"ip":"198.20.0.1","ipUsable":true,"name":true}}
+{"case":{"fn":"netif","in":"192.168.1.2"},"is":{"ip":"192.168.1.2","ipUsable":true,"name":true}}
+{"case":{"fn":"netif","in":"10.0.0.1"},"is":{"ip":"10.0.0.1","ipUsable":true,"name":true}}
+{"case":{"fn":"netif","in":"fe80::1"},"is":{"ip":"fe80::1","ipUsable":false,"name":true}}
+{"case":{"fn":"netif","in":"ff02::1"},"is":{"ip":"ff02::1","ipUsable":false,"name":true}}
+{"case":{"fn":"netif","in":"fd00::1"},"is":{"ip":"fd00::1","ipUsable":false,"name":true}}
+{"case":{"fn":"netif","in":"fc00::1"},"is":{"ip":"fc00::1","ipUsable":false,"name":true}}
+{"case":{"fn":"netif","in":"2001:db8::1"},"is":{"ip":"2001:db8::1","ipUsable":true,"name":true}}
+{"case":{"fn":"netif","in":"::ffff:169.254.1.1"},"is":{"ip":"169.254.1.1","ipUsable":false,"name":true}}
+{"case":{"fn":"netif","in":"::ffff:198.18.0.1"},"is":{"ip":"198.18.0.1","ipUsable":false,"name":true}}
+{"case":{"fn":"netif","in":"::ffff:192.168.1.2"},"is":{"ip":"192.168.1.2","ipUsable":true,"name":true}}
+{"case":{"fn":"netif","in":"::1"},"is":{"ip":"::1","ipUsable":true,"name":true}}
+{"case":{"fn":"parse","in":"relay.example.com/o_abcdefghijklmnopqrstuvwx"},"is":{"err":"","owner":"o_abcdefghijklmnopqrstuvwx","relay":"https://relay.example.com"}}
+{"case":{"fn":"parse","in":"https://relay.example.com/o_abcdefghijklmnopqrstuvwx"},"is":{"err":"","owner":"o_abcdefghijklmnopqrstuvwx","relay":"https://relay.example.com"}}
+{"case":{"fn":"parse","in":"http://relay.example.com:8080/o_abcdefghijklmnopqrstuvwx/"},"is":{"err":"","owner":"o_abcdefghijklmnopqrstuvwx","relay":"http://relay.example.com:8080"}}
+{"case":{"fn":"parse","in":"relay.example.com/base/o_abcdefghijklmnopqrstuvwx?x=1#y"},"is":{"err":"","owner":"o_abcdefghijklmnopqrstuvwx","relay":"https://relay.example.com/base"}}
+{"case":{"fn":"parse","in":"relay.example.com/a%2Fb/o_abcdefghijklmnopqrstuvwx"},"is":{"err":"","owner":"o_abcdefghijklmnopqrstuvwx","relay":"https://relay.example.com/a/b"}}
+{"case":{"fn":"parse","in":"  relay.example.com/o_abcdefghijklmnopqrstuvwx  "},"is":{"err":"","owner":"o_abcdefghijklmnopqrstuvwx","relay":"https://relay.example.com"}}
+{"case":{"fn":"parse","in":"ftp://relay.example.com/o_abcdefghijklmnopqrstuvwx"},"is":{"err":"unsupported scheme \"ftp\"","owner":"","relay":""}}
+{"case":{"fn":"parse","in":"https:///o_abcdefghijklmnopqrstuvwx"},"is":{"err":"connection address has no host: \"https:///o_abcdefghijklmnopqrstuvwx\"","owner":"","relay":""}}
+{"case":{"fn":"parse","in":"relay.example.com/o_short"},"is":{"err":"connection address must end with the owner id (o_…): \"https://relay.example.com/o_short\"","owner":"","relay":""}}
+{"case":{"fn":"parse","in":"relay.example.com"},"is":{"err":"connection address must end with the owner id (o_…): \"https://relay.example.com\"","owner":"","relay":""}}
+{"case":{"fn":"parse","in":"https://relay.example.com/"},"is":{"err":"connection address must end with the owner id (o_…): \"https://relay.example.com/\"","owner":"","relay":""}}
+{"case":{"fn":"parse","in":"https://relay.example.com/center?x#y"},"is":{"err":"connection address must end with the owner id (o_…): \"https://relay.example.com/center?x#y\"","owner":"","relay":""}}
+{"case":{"fn":"parse","in":"http://[::1]:8080"},"is":{"err":"connection address must end with the owner id (o_…): \"http://[::1]:8080\"","owner":"","relay":""}}
+{"case":{"fn":"parse","in":"http://h:x/"},"is":{"err":"parse \"http://h:x/\": invalid port \":x\" after host","owner":"","relay":""}}
+{"case":{"fn":"parse","in":""},"is":{"err":"connection address has no host: \"https://\"","owner":"","relay":""}}
+{"case":{"fn":"parseAny","in":"relay.example.com/o_abcdefghijklmnopqrstuvwx"},"is":{"err":"","owner":"o_abcdefghijklmnopqrstuvwx","relay":"https://relay.example.com"}}
+{"case":{"fn":"parseAny","in":"https://relay.example.com/o_abcdefghijklmnopqrstuvwx"},"is":{"err":"","owner":"o_abcdefghijklmnopqrstuvwx","relay":"https://relay.example.com"}}
+{"case":{"fn":"parseAny","in":"http://relay.example.com:8080/o_abcdefghijklmnopqrstuvwx/"},"is":{"err":"","owner":"o_abcdefghijklmnopqrstuvwx","relay":"http://relay.example.com:8080"}}
+{"case":{"fn":"parseAny","in":"relay.example.com/base/o_abcdefghijklmnopqrstuvwx?x=1#y"},"is":{"err":"","owner":"o_abcdefghijklmnopqrstuvwx","relay":"https://relay.example.com/base"}}
+{"case":{"fn":"parseAny","in":"relay.example.com/a%2Fb/o_abcdefghijklmnopqrstuvwx"},"is":{"err":"","owner":"o_abcdefghijklmnopqrstuvwx","relay":"https://relay.example.com/a/b"}}
+{"case":{"fn":"parseAny","in":"  relay.example.com/o_abcdefghijklmnopqrstuvwx  "},"is":{"err":"","owner":"o_abcdefghijklmnopqrstuvwx","relay":"https://relay.example.com"}}
+{"case":{"fn":"parseAny","in":"ftp://relay.example.com/o_abcdefghijklmnopqrstuvwx"},"is":{"err":"not a center URL or connection address: \"ftp://relay.example.com/o_abcdefghijklmnopqrstuvwx\"","owner":"","relay":""}}
+{"case":{"fn":"parseAny","in":"https:///o_abcdefghijklmnopqrstuvwx"},"is":{"err":"not a center URL or connection address: \"https:///o_abcdefghijklmnopqrstuvwx\"","owner":"","relay":""}}
+{"case":{"fn":"parseAny","in":"relay.example.com/o_short"},"is":{"err":"","owner":"","relay":"https://relay.example.com/o_short"}}
+{"case":{"fn":"parseAny","in":"relay.example.com"},"is":{"err":"","owner":"","relay":"https://relay.example.com"}}
+{"case":{"fn":"parseAny","in":"https://relay.example.com/"},"is":{"err":"","owner":"","relay":"https://relay.example.com"}}
+{"case":{"fn":"parseAny","in":"https://relay.example.com/center?x#y"},"is":{"err":"","owner":"","relay":"https://relay.example.com/center"}}
+{"case":{"fn":"parseAny","in":"http://[::1]:8080"},"is":{"err":"","owner":"","relay":"http://[::1]:8080"}}
+{"case":{"fn":"parseAny","in":"http://h:x/"},"is":{"err":"parse \"http://h:x/\": invalid port \":x\" after host","owner":"","relay":""}}
+{"case":{"fn":"parseAny","in":""},"is":{"err":"not a center URL or connection address: \"https://\"","owner":"","relay":""}}
+{"case":{"fn":"server","in":"relay.example.com"},"is":"https://relay.example.com"}
+{"case":{"fn":"server","in":"relay.example.com/"},"is":"https://relay.example.com"}
+{"case":{"fn":"server","in":"10.0.0.2"},"is":"http://10.0.0.2"}
+{"case":{"fn":"server","in":"10.0.0.2:8080"},"is":"http://10.0.0.2:8080"}
+{"case":{"fn":"server","in":"[::1]:8080"},"is":"http://[::1]:8080"}
+{"case":{"fn":"server","in":"::1"},"is":"http://::1"}
+{"case":{"fn":"server","in":"[::1]"},"is":"http://[::1]"}
+{"case":{"fn":"server","in":"http://relay.example.com/"},"is":"http://relay.example.com"}
+{"case":{"fn":"server","in":"10.0.0.2:8080/o_abcdefghijklmnopqrstuvwx"},"is":"http://10.0.0.2:8080"}
+{"case":{"fn":"server","in":"relay.example.com/o_abcdefghijklmnopqrstuvwx"},"is":"https://relay.example.com"}
+{"case":{"fn":"server","in":" relay.example.com "},"is":"https://relay.example.com"}
+{"case":{"fn":"server","in":"h:x/y"},"is":"https://h:x/y"}
+{"case":{"arg":"o_abcdefghijklmnopqrstuvwx","fn":"format","in":"https://relay.example.com"},"is":"relay.example.com/o_abcdefghijklmnopqrstuvwx"}
+{"case":{"arg":"o_abcdefghijklmnopqrstuvwx","fn":"format","in":"https://relay.example.com/"},"is":"relay.example.com/o_abcdefghijklmnopqrstuvwx"}
+{"case":{"arg":"o_abcdefghijklmnopqrstuvwx","fn":"format","in":"http://h:80"},"is":"http://h:80/o_abcdefghijklmnopqrstuvwx"}
+{"case":{"env":{},"fn":"server","in":""},"is":""}
+{"case":{"env":{"AIDE_SERVER":"relay.example.com"},"fn":"server","in":""},"is":"https://relay.example.com"}
+{"case":{"env":{"HERMESH_SERVER":"10.0.0.3"},"fn":"server","in":""},"is":"http://10.0.0.3"}
+{"case":{"env":{"AIDE_SERVER":" ","HERMESH_SERVER":"old.example.com"},"fn":"server","in":""},"is":""}
+{"case":{"env":{"AIDE_SERVER":"relay.example.com"},"fn":"server","in":"arg.example.com"},"is":"https://arg.example.com"}
+{"case":{"env":{},"fn":"center","in":""},"is":""}
+{"case":{"env":{"AIDE_CENTER":"x"},"fn":"center","in":" c.example.com "},"is":"c.example.com"}
+{"case":{"env":{"AIDE_CENTER":" center.example.com "},"fn":"center","in":""},"is":"center.example.com"}
+{"case":{"env":{"HERMESH_CENTER":"old.example.com"},"fn":"center","in":""},"is":"old.example.com"}
+{"case":{"env":{"AIDE_SERVER":"10.0.0.4"},"fn":"center","in":""},"is":"http://10.0.0.4"}
+{"case":{"arg":"v=1","env":{},"fn":"brandenv","in":"X"},"is":{"both":["AIDE_X=v=1","HERMESH_X=v=1"],"get":""}}
+{"case":{"arg":"v=1","env":{"AIDE_X":"new"},"fn":"brandenv","in":"X"},"is":{"both":["AIDE_X=v=1","HERMESH_X=v=1"],"get":"new"}}
+{"case":{"arg":"v=1","env":{"HERMESH_X":"old"},"fn":"brandenv","in":"X"},"is":{"both":["AIDE_X=v=1","HERMESH_X=v=1"],"get":"old"}}
+{"case":{"arg":"v=1","env":{"AIDE_X":"new","HERMESH_X":"old"},"fn":"brandenv","in":"X"},"is":{"both":["AIDE_X=v=1","HERMESH_X=v=1"],"get":"new"}}
+{"case":{"arg":"v=1","env":{"AIDE_X":"","HERMESH_X":"old"},"fn":"brandenv","in":"X"},"is":{"both":["AIDE_X=v=1","HERMESH_X=v=1"],"get":"old"}}
+{"case":{"fn":"legacy","in":"aide.v1.Message"},"is":{"bytes":693,"sha256":"6fe992caab5e4a7f570d98a586ee1d719be686da496e7b73b989077c9402f7dc"}}
+{"case":{"fn":"legacy","in":"aide."},"is":{"bytes":683,"sha256":"ecb4206b3d99c5aa7e62f57c6e89f49b3ccb5e3a7580a0d8e1cf5460791d3908"}}
+{"case":{"fn":"legacy","in":"other.v1.X"},"is":{"bytes":685,"sha256":"e8dd058b1829058ecb8cb15b6efdc54c26fa64e9e944d1213abbef6147ef2353"}}
+{"case":{"fn":"legacy","in":"aidex.Y"},"is":{"bytes":682,"sha256":"72a9136f8ceadb613692c7df0020d81482dd93f2700a85dd20ea0fbcd293417c"}}

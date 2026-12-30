@@ -434,7 +434,7 @@ Checked on a Windows 11 arm64 VM (2026-10-31), with the MSIX package of then: th
 Left for later, each its own change:
 
 - Administrator protection (Windows 11 24H2 and later, where Microsoft offers it) asks for Windows Hello at every elevation, which closes the UAC-bypass row of §7.4: recommended to owners here. The app says nothing of it yet: whether a PC has it, and where it is turned on, isn't settled enough to point at. It does warn, in Account & Devices, when User Account Control is off or set to Never notify.
-- The Mac's desktop specs that stay off Windows: their menu bar, Touch ID, moving to Applications, the process limit (health), and tests whose mechanics are Unix's (a proxy on a Unix socket, stopping a machine by its process group, a Codex that is a shell script). Nine specs run there (`windowsSpecs`, e2e/desktop_test.go).
+- The Mac's desktop specs that stay off Windows: their menu bar, Touch ID, moving to Applications, the process limit (health), and tests whose mechanics are Unix's (a proxy on a Unix socket, stopping a machine by its process group, a Codex that is a shell script). The specs that run there are `WINDOWS_SPECS` in rust/crates/aide-e2e/src/cases/desktop.rs.
 
 ## 15. Her on a PC
 

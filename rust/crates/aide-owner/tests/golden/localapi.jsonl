@@ -1,0 +1,16 @@
+{"case":{"body":{"account":"owner","password":"correct horse battery","relayUrl":"<relay>","setupCode":"x"},"method":"Setup"},"is":{"body":"{\"code\":\"already_exists\",\"message\":\"this device already belongs to an owner\"}","status":409,"type":"application/json"}}
+{"case":{"body":{},"method":"GetDiagnostics"},"is":{"body":"{\"text\":\"this device  device, owner <owner>\\nits machine  none: it shares no coding agents\\n\"}","status":200,"type":"application/json"}}
+{"case":{"body":{"machineId":"<machine>"},"method":"SetAgentCategory"},"is":{"body":"{\"code\":\"invalid_argument\",\"message\":\"which coding agent?\"}","status":400,"type":"application/json"}}
+{"case":{"body":{"machineId":"<machine>"},"method":"SetAgentDefaults"},"is":{"body":"{\"code\":\"invalid_argument\",\"message\":\"no defaults\"}","status":400,"type":"application/json"}}
+{"case":{"body":{"agent":"fake","machineId":"<machine>","resumeAt":"2026-01-01T00:00:00Z"},"method":"SetAgentPaused"},"is":{"body":"{\"code\":\"invalid_argument\",\"message\":\"resume_at goes with paused\"}","status":400,"type":"application/json"}}
+{"case":{"body":{"machineId":"<machine>"},"method":"ChangeMachineAgentAccount"},"is":{"body":"{\"code\":\"invalid_argument\",\"message\":\"no change asked\"}","status":400,"type":"application/json"}}
+{"case":{"body":{},"method":"RenameProject"},"is":{"body":"{\"code\":\"invalid_argument\",\"message\":\"which project?\"}","status":400,"type":"application/json"}}
+{"case":{"body":{"keepProjectId":"p"},"method":"MergeProjects"},"is":{"body":"{\"code\":\"invalid_argument\",\"message\":\"which projects?\"}","status":400,"type":"application/json"}}
+{"case":{"body":{},"method":"UpdateClient"},"is":{"body":"{\"code\":\"invalid_argument\",\"message\":\"missing spec\"}","status":400,"type":"application/json"}}
+{"case":{"body":{},"method":"StartSession"},"is":{"body":"{\"code\":\"invalid_argument\",\"message\":\"no session to start\"}","status":400,"type":"application/json"}}
+{"case":{"body":{},"method":"StopScreen"},"is":{"body":"{\"code\":\"unimplemented\",\"message\":\"remote desktop was removed\"}","status":501,"type":"application/json"}}
+{"case":{"body":{},"method":"ListWorkflows"},"is":{"body":"{\"code\":\"unimplemented\",\"message\":\"ListWorkflows was retired by #270\"}","status":501,"type":"application/json"}}
+{"case":{"body":{"machineId":"nope","machineName":"x"},"method":"RenameMachine"},"is":{"body":"{\"code\":\"not_found\",\"message\":\"no machine \\\"nope\\\"\"}","status":404,"type":"application/json"}}
+{"case":{"body":{},"method":"CheckAgents"},"is":{"body":"{\"code\":\"failed_precondition\",\"message\":\"this computer shares no coding agents\"}","status":400,"type":"application/json"}}
+{"case":{"body":{"sessionId":"nope"},"method":"InterruptSession"},"is":{"body":"{\"code\":\"invalid_argument\",\"message\":\"bad session id\",\"details\":[{\"type\":\"aide.local.v1.ErrorReason\",\"value\":\"Cg5iYWRfc2Vzc2lvbl9pZA\",\"debug\":{\"reason\":\"bad_session_id\"}}]}","status":400,"type":"application/json"}}
+{"case":{"body":{"machineId":"<machine>","machineName":"Build Box 2"},"method":"RenameMachine"},"is":{"body":"{}","status":200,"type":"application/json"}}

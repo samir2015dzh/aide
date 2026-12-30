@@ -1,7 +1,7 @@
 import { expect, test, type ElectronApplication, type Locator, type Page } from "@playwright/test";
 import { launch, navTo, snap } from "./app";
 
-// 批 K（工单 #109–#119）的桌面端用例。世界里有第二台机器 work-mac 和它的 billing 项目（desktop_test.go 的 batchk 分支），
+// 批 K（工单 #109–#119）的桌面端用例。世界里有第二台机器 work-mac 和它的 billing 项目（aide-e2e 的 desktop.rs 里 batchk 那一支），
 // 所以链路图右侧的项目节点带「类型 · 机器名」副标题。
 
 /** Each text line of a node: on one line (its unscaled height under two lines'), and whether it shows whole. */
@@ -63,7 +63,7 @@ async function machinePage(app: ElectronApplication, page: Page): Promise<Page> 
 // 工单 #118: signing Claude Code in from Aide never claims a browser it cannot see. The row shows the address Claude
 // Code printed, to open (on this computer, or copied to any device); the code the page shows goes back from here; a
 // wrong one fails in place, said why; the right one signs it in, as Claude Code itself then says. The stand-in Claude
-// Code (fakeclaude, via addressLoginClaude in e2e/batchk_test.go) prints its address and reads the code, as the real
+// Code (fakeclaude, via address_login_claude in rust/crates/aide-e2e) prints its address and reads the code, as the real
 // one does when no browser opens.
 test("Claude Code signs in by its address and the code the page gives, not a browser it claims to have opened", async () => {
   const address = "https://sign-in.example/oauth/authorize?code=true&client_id=aide-e2e&state=batchk";

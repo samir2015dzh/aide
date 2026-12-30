@@ -1,0 +1,495 @@
+$ ["auth","status"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "auth": {
+    "identity": {
+      "client": "rust test",
+      "client_id": "<c#1>",
+      "owner_id": "<o#1>",
+      "relay": "<relay>",
+      "connect_address": "<relay>/<o#1>"
+    },
+    "grant": {
+      "version": 1,
+      "machines": [
+        "*"
+      ],
+      "projects": [
+        "*"
+      ],
+      "agents": [
+        "*"
+      ],
+      "visibility": "own",
+      "max_sessions": 0,
+      "expires_at": "<time>",
+      "personal_agent": true
+    },
+    "checks": [
+      {
+        "check": "identity",
+        "status": "ok",
+        "detail": "client \"rust test\" (<c#1>), owner <o#1>",
+        "hint": ""
+      },
+      {
+        "check": "grant",
+        "status": "ok",
+        "detail": "v1 · all machines, all projects · all agents · sees own sessions · doesn't expire",
+        "hint": ""
+      },
+      {
+        "check": "relay",
+        "status": "ok",
+        "detail": "<relay> · N ms",
+        "hint": ""
+      },
+      {
+        "check": "grant_sync",
+        "status": "ok",
+        "detail": "up to date",
+        "hint": ""
+      }
+    ],
+    "home": "",
+    "version": "<version>"
+  }
+}
+
+$ ["project","list"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "projects": [
+    {
+      "project": "m1/demo",
+      "machine": "m1",
+      "machine_id": "<m#1>",
+      "project_id": "demo",
+      "description": "",
+      "path": "/<world>/repo",
+      "workspace": "in_place",
+      "base": "",
+      "active_sessions": 0,
+      "platform": "<platform>",
+      "agents": [
+        {
+          "name": "claude",
+          "version": "<version>"
+        }
+      ],
+      "state": "ready"
+    },
+    {
+      "project": "m1/wt",
+      "machine": "m1",
+      "machine_id": "<m#1>",
+      "project_id": "wt",
+      "description": "",
+      "path": "/<world>/wt",
+      "workspace": "worktree",
+      "base": "main",
+      "active_sessions": 0,
+      "platform": "<platform>",
+      "agents": [
+        {
+          "name": "claude",
+          "version": "<version>"
+        }
+      ],
+      "state": "ready"
+    }
+  ],
+  "offline": []
+}
+
+$ ["project","list","--machine=m1"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "projects": [
+    {
+      "project": "m1/demo",
+      "machine": "m1",
+      "machine_id": "<m#1>",
+      "project_id": "demo",
+      "description": "",
+      "path": "/<world>/repo",
+      "workspace": "in_place",
+      "base": "",
+      "active_sessions": 0,
+      "platform": "<platform>",
+      "agents": [
+        {
+          "name": "claude",
+          "version": "<version>"
+        }
+      ],
+      "state": "ready"
+    },
+    {
+      "project": "m1/wt",
+      "machine": "m1",
+      "machine_id": "<m#1>",
+      "project_id": "wt",
+      "description": "",
+      "path": "/<world>/wt",
+      "workspace": "worktree",
+      "base": "main",
+      "active_sessions": 0,
+      "platform": "<platform>",
+      "agents": [
+        {
+          "name": "claude",
+          "version": "<version>"
+        }
+      ],
+      "state": "ready"
+    }
+  ],
+  "offline": []
+}
+
+$ ["project","list","--machine=nosuch"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "not_found",
+    "message": "no machine \"nosuch\"",
+    "hint": "see `aide project list`",
+    "retryable": false
+  }
+}
+
+$ ["project","list","--as=alice"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "projects": [
+    {
+      "project": "m1/demo",
+      "machine": "m1",
+      "machine_id": "<m#1>",
+      "project_id": "demo",
+      "description": "",
+      "path": "/<world>/repo",
+      "workspace": "in_place",
+      "base": "",
+      "active_sessions": 0,
+      "platform": "<platform>",
+      "agents": [
+        {
+          "name": "claude",
+          "version": "<version>"
+        }
+      ],
+      "state": "ready"
+    },
+    {
+      "project": "m1/wt",
+      "machine": "m1",
+      "machine_id": "<m#1>",
+      "project_id": "wt",
+      "description": "",
+      "path": "/<world>/wt",
+      "workspace": "worktree",
+      "base": "main",
+      "active_sessions": 0,
+      "platform": "<platform>",
+      "agents": [
+        {
+          "name": "claude",
+          "version": "<version>"
+        }
+      ],
+      "state": "ready"
+    }
+  ],
+  "offline": [],
+  "as": "alice"
+}
+
+$ ["project","list","--as=a/b"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "projects": [
+    {
+      "project": "m1/demo",
+      "machine": "m1",
+      "machine_id": "<m#1>",
+      "project_id": "demo",
+      "description": "",
+      "path": "/<world>/repo",
+      "workspace": "in_place",
+      "base": "",
+      "active_sessions": 0,
+      "platform": "<platform>",
+      "agents": [
+        {
+          "name": "claude",
+          "version": "<version>"
+        }
+      ],
+      "state": "ready"
+    },
+    {
+      "project": "m1/wt",
+      "machine": "m1",
+      "machine_id": "<m#1>",
+      "project_id": "wt",
+      "description": "",
+      "path": "/<world>/wt",
+      "workspace": "worktree",
+      "base": "main",
+      "active_sessions": 0,
+      "platform": "<platform>",
+      "agents": [
+        {
+          "name": "claude",
+          "version": "<version>"
+        }
+      ],
+      "state": "ready"
+    }
+  ],
+  "offline": [],
+  "as": "a-b"
+}
+
+$ ["agent","list"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "agents": [
+    {
+      "agent": "claude",
+      "machine": "m1",
+      "machine_id": "<m#1>",
+      "version": "<version>",
+      "source": "builtin",
+      "capabilities": {
+        "select_model": true,
+        "switch_model_in_session": true,
+        "select_effort": true,
+        "select_mode": true,
+        "login_in_aide": true,
+        "usage": true,
+        "fork": false,
+        "rollback": true,
+        "steer": true,
+        "resume": true,
+        "images": true,
+        "audio": false
+      },
+      "models": [],
+      "default_model": "",
+      "default_effort": ""
+    }
+  ],
+  "offline": []
+}
+
+$ ["agent","list","--agent=claude"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "agents": [
+    {
+      "agent": "claude",
+      "machine": "m1",
+      "machine_id": "<m#1>",
+      "version": "<version>",
+      "source": "builtin",
+      "capabilities": {
+        "select_model": true,
+        "switch_model_in_session": true,
+        "select_effort": true,
+        "select_mode": true,
+        "login_in_aide": true,
+        "usage": true,
+        "fork": false,
+        "rollback": true,
+        "steer": true,
+        "resume": true,
+        "images": true,
+        "audio": false
+      },
+      "models": [],
+      "default_model": "",
+      "default_effort": ""
+    }
+  ],
+  "offline": []
+}
+
+$ ["agent","list","--agent=none"]
+exit 0
+{
+  "ok": true,
+  "exit_code": 0,
+  "error": null,
+  "agents": [],
+  "offline": []
+}
+
+$ ["machine","exec","--command=echo hi","--","m1"]
+exit 3
+{
+  "ok": false,
+  "exit_code": 3,
+  "error": {
+    "kind": "denied",
+    "message": "this agent may not run commands on this machine: its owner turns that on for it in Aide (Settings → Access → Run commands)",
+    "hint": "the owner allows this agent to run commands in Aide: Settings → Access → this agent → Run commands",
+    "retryable": false
+  }
+}
+
+$ ["machine","exec","--","m1"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "usage",
+    "message": "no command",
+    "hint": "aide machine exec <machine> -- <command>",
+    "retryable": false
+  }
+}
+
+$ ["machine","exec","--command=x","--","nosuch"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "not_found",
+    "message": "no machine \"nosuch\"",
+    "hint": "see `aide project list`",
+    "retryable": false
+  }
+}
+
+$ ["machine","exec","--command=x","--","m1","y"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "usage",
+    "message": "give the command with --command or after --, not both",
+    "hint": "",
+    "retryable": false
+  }
+}
+
+$ ["machine","exec","--timeout=1.5s","--command=x","--","m1"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "usage",
+    "message": "--timeout 1.5s: whole seconds, at most 10m0s",
+    "hint": "",
+    "retryable": false
+  }
+}
+
+$ ["machine","exec","--timeout=11m","--command=x","--","m1"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "usage",
+    "message": "--timeout 11m0s: whole seconds, at most 10m0s",
+    "hint": "",
+    "retryable": false
+  }
+}
+
+$ ["project","list","--nope"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "usage",
+    "message": "unknown flag: --nope",
+    "hint": "",
+    "retryable": false
+  }
+}
+
+$ ["project","list","x"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "usage",
+    "message": "unknown command \"x\" for \"aide project list\"",
+    "hint": "",
+    "retryable": false
+  }
+}
+
+$ ["project","list","--machine"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "not_found",
+    "message": "no machine \"--output=json\"",
+    "hint": "see `aide project list`",
+    "retryable": false
+  }
+}
+
+$ ["machine","exec","--timeout=soon","--","m1"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "usage",
+    "message": "invalid argument \"soon\" for \"--timeout\" flag: time: invalid duration \"soon\"",
+    "hint": "",
+    "retryable": false
+  }
+}
+
+$ ["session","nosuch"]
+exit 2
+{
+  "ok": false,
+  "exit_code": 2,
+  "error": {
+    "kind": "usage",
+    "message": "unknown command \"nosuch\" for \"aide session\"",
+    "hint": "",
+    "retryable": false
+  }
+}
+

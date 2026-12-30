@@ -1,144 +1,138 @@
-//! The Rust relay's connections against the Go peers' code (pkg/transport,
-//! hashicorp/yamux, coder/websocket): testdata/goclient dials it as
-//! machines and agents do, and checks what it admits, refuses and passes.
+//! The relay's connections: what it admits, refuses and passes between its
+//! peers, and what it answers whoever is no peer.
 
-use std::path::PathBuf;
-use std::process::Command;
-use std::sync::Arc;
+mod common;
+
 use std::time::{Duration, SystemTime};
 
 use aide_identity::pb::*;
-use aide_identity::*;
+use aide_identity::{Signer as _, SoftwareKey, client_id, machine_id, message_type, verify_raw};
+use aide_proto::aide::relay::v1::*;
 use aide_relay::store::Store;
 use aide_relay::{Config, Server};
-use base64::Engine as _;
-use buffa::{Message, MessageField};
+use buffa::Message;
 use buffa_types::google::protobuf::Timestamp;
+use common::*;
+use sha2::{Digest, Sha256};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-fn go_client() -> PathBuf {
-    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let out = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("goclient");
-    let st = Command::new("go")
-        .current_dir(&repo)
-        .args(["build", "-o"])
-        .arg(&out)
-        .arg("./rust/crates/aide-relay/tests/testdata/goclient")
-        .status()
-        .expect("go is needed for the connection tests");
-    assert!(st.success(), "go build of the test client failed");
-    out
-}
-
-fn b64(b: &[u8]) -> String {
-    base64::engine::general_purpose::STANDARD.encode(b)
-}
-
-fn spki(k: &SoftwareKey) -> Vec<u8> {
-    marshal_public_key(&k.public())
-}
-
-struct Owner {
-    root: SoftwareKey,
-    id: String,
-    chain: RootChain,
-}
-
-fn owner() -> Owner {
-    let root = SoftwareKey::generate();
-    let id = owner_id(&spki(&root));
-    let rc = RootCert {
-        owner_id: id.clone(),
+/// Peers dial the relay as aided and aide do: what it admits, refuses and
+/// passes between them.
+#[tokio::test(flavor = "multi_thread")]
+async fn peers() {
+    let r = Relay::new().await;
+    let phone = r.set_up().await;
+    let machine = r.log_in(JoinKind::JOIN_KIND_MACHINE, "box").await;
+    let conn = phone.dial().await;
+    let o = owner(&conn).await;
+    let sign = async |r#type: String, body: Vec<u8>| {
+        let messages = vec![Unsigned { r#type, body, ..Default::default() }];
+        let req = SignRequest { messages, ..Default::default() };
+        o.sign(req).await.unwrap().into_owned().signed.remove(0)
+    };
+    // An agent whose grant the relay sees only when it connects.
+    let k = SoftwareKey::generate();
+    let grant = Grant {
+        owner_id: phone.answer.owner_id.clone(),
+        grant_id: "g_test".into(),
         version: 1,
-        root_keys: vec![RootKey { public_key: spki(&root), label: "first".into(), ..Default::default() }],
-        issued_at: MessageField::some(Timestamp::from(SystemTime::now())),
+        client_id: client_id(&spki(&k)),
+        client_public_key: spki(&k),
+        machine_ids: vec![machine.id()],
+        expires_at: Timestamp::from(SystemTime::now() + Duration::from_secs(3600)).into(),
         ..Default::default()
     };
-    let chain = RootChain { certs: vec![sign(&rc, &root).unwrap()], ..Default::default() };
-    Owner { root, id, chain }
-}
+    let chain = phone.answer.root_chain.clone().into_option().unwrap();
+    let grant = sign(message_type::<Grant>(), grant.encode_to_vec()).await;
+    let role = Role::ROLE_CLIENT;
+    let agent = Peer { key: k, role, creds: credentials(chain.clone(), role, grant), ..phone.clone() };
+    let (mc, ac) = (machine.dial().await, agent.dial().await);
+    ac.ping(Duration::from_secs(10)).await.unwrap();
 
-fn machine(o: &Owner) -> (SoftwareKey, String, Signed) {
+    // A tunnel: the machine reads what comes, sends back its hash and it,
+    // then closes. (Once either end is done, the relay closes both: a
+    // tunnel is no half-close relay.)
+    let sent = b"aide tunnel ".repeat(200_000); // 2.4 MB: past every window
+    let (first, len) = (mc.clone(), sent.len());
+    let machine_end = tokio::spawn(async move {
+        let (mut st, h) = first.accept_stream().await.unwrap();
+        let mut b = vec![0; len];
+        st.read_exact(&mut b).await.unwrap();
+        st.write_all(&Sha256::digest(&b)).await.unwrap();
+        st.write_all(&b).await.unwrap();
+        st.shutdown().await.unwrap();
+        h
+    });
+    let (mut rd, mut wr) = tokio::io::split(ac.open_tunnel(&machine.id()).await.unwrap());
+    let mut got = vec![];
+    let (read, wrote) = tokio::join!(rd.read_to_end(&mut got), wr.write_all(&sent));
+    read.unwrap();
+    wrote.unwrap();
+    assert!(got[..32] == *Sha256::digest(&sent) && got[32..] == sent, "{} bytes back", got.len());
+    let h = machine_end.await.unwrap();
+    assert_eq!(h.kind, StreamKind::STREAM_KIND_TUNNEL);
+    assert_eq!(h.principal_role, Role::ROLE_CLIENT);
+    assert_eq!((h.subject_id, h.machine_id), (agent.id(), machine.id()));
+    assert!(h.tunnel_id.len() == 12 && h.trace_id == h.tunnel_id, "{} {}", h.tunnel_id, h.trace_id);
+    // To a machine not connected: closed at once.
+    let mut st = ac.open_tunnel("m_notconnected").await.unwrap();
+    assert_eq!(st.read_to_end(&mut got).await.unwrap(), 0);
+
+    // Refusals, word for word.
     let k = SoftwareKey::generate();
-    let id = machine_id(&spki(&k));
     let cert = MachineCert {
-        owner_id: o.id.clone(),
-        machine_id: id.clone(),
+        owner_id: phone.answer.owner_id.clone(),
+        machine_id: machine_id(&spki(&k)),
         machine_public_key: spki(&k),
         ..Default::default()
     };
-    (k, id.clone(), sign(&cert, &o.root).unwrap())
-}
-
-fn peer(k: &SoftwareKey, id: &str, cert: &Signed) -> serde_json::Value {
-    serde_json::json!({"key": b64(&k.to_pkcs8_der()), "cert": b64(&cert.encode_to_vec()), "id": id})
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn go_peers() {
-    let bin = tokio::task::spawn_blocking(go_client);
-    let dir = tempfile::tempdir().unwrap();
-    let o = owner();
-    let (mk, mid, mcert) = machine(&o);
-    let (sk, sid, scert) = machine(&o); // never known to the relay
-    let ck = SoftwareKey::generate();
-    let cid = client_id(&spki(&ck));
-    let grant = Grant {
-        owner_id: o.id.clone(),
-        grant_id: "g_test".into(),
-        version: 1,
-        client_id: cid.clone(),
-        client_public_key: spki(&ck),
-        machine_ids: vec![mid.clone()],
-        expires_at: MessageField::some(Timestamp::from(SystemTime::now() + Duration::from_secs(3600))),
-        ..Default::default()
-    };
-    let gs = sign(&grant, &o.root).unwrap();
-    {
-        let st = Store::open(&dir.path().join("relay.db")).unwrap();
-        st.save_owner(&o.id, &o.chain).unwrap();
-        st.put_machine_cert(&mid, &mcert).unwrap();
-    }
-    let other = owner();
-    let (ok, oid, ocert) = machine(&other);
-
-    let ln = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}", ln.local_addr().unwrap());
-
-    let setup = serde_json::json!({
-        "url": url,
-        "chain": b64(&o.chain.encode_to_vec()),
-        "machine": peer(&mk, &mid, &mcert),
-        "client": peer(&ck, &cid, &gs),
-        "stranger": peer(&sk, &sid, &scert),
-        "other": {"chain": b64(&other.chain.encode_to_vec()), "machine": peer(&ok, &oid, &ocert)},
-    });
-    let path = dir.path().join("setup.json");
-    std::fs::write(&path, serde_json::to_vec(&setup).unwrap()).unwrap();
-    let bin = bin.await.unwrap();
-    let run = |args: Vec<std::ffi::OsString>| {
-        let bin = bin.clone();
-        async move {
-            let mut cmd = tokio::process::Command::new(bin);
-            cmd.args(args).kill_on_drop(true);
-            tokio::time::timeout(Duration::from_secs(90), cmd.status()).await.expect("the Go client finished").unwrap()
+    let cert = sign(message_type::<MachineCert>(), cert.encode_to_vec()).await;
+    let stranger = Peer { key: k, creds: credentials(chain, machine.role, cert), ..machine.clone() };
+    let elsewhere = Relay::new().await;
+    elsewhere.set_up().await;
+    let other = Peer { url: r.url.clone(), ..elsewhere.log_in(JoinKind::JOIN_KIND_MACHINE, "x").await };
+    for (peer, want) in [
+        (Peer { role: Role::ROLE_CLIENT, ..machine.clone() }, "credentials do not match role"),
+        (Peer { key: agent.key.clone(), ..machine.clone() }, "bad admission proof"),
+        (stranger, "unknown or removed machine"),
+        (other, "this relay does not serve that owner"),
+        (Peer { creds: Default::default(), ..machine.clone() }, "missing root chain"),
+    ] {
+        match peer.dialer().dial().await {
+            Err(aide_peer::Error::Admission(why)) => assert_eq!(why, want),
+            Err(e) => panic!("{e}, want {want}"),
+            Ok(_) => panic!("admitted, want {want}"),
         }
-    };
-    // First the Go relay, on the store as this crate made it: what is checked
-    // is what the Go relay does.
-    let status = run(vec![path.clone().into(), "-go".into(), dir.path().into()]).await;
-    assert!(status.success(), "the Go client failed against the Go relay ({status})");
+    }
 
-    let server = Server::open(Config { data_dir: dir.path().to_path_buf(), ..Default::default() }).unwrap();
-    let serving = tokio::spawn(server.clone().serve(ln));
-    let status = run(vec![path.clone().into()]).await;
-    assert!(status.success(), "the Go client failed against the Rust relay ({status})");
-
+    // The same machine again replaces the first connection.
+    let _again = machine.dial().await;
+    tokio::time::timeout(Duration::from_secs(10), mc.closed()).await.expect("the machine's first connection stayed");
     // The agent's grant was kept once it was admitted.
-    tokio::time::timeout(Duration::from_secs(10), server.close()).await.expect("close waits for its connections");
-    serving.await.unwrap();
-    let st = Store::open(&dir.path().join("relay.db")).unwrap();
-    assert!(st.grant_for_client(&cid).unwrap().is_some());
-    let _: Arc<Server> = server;
+    drop(ac);
+    let st = Store::open(&r.stop().await.path().join("relay.db")).unwrap();
+    assert!(st.grant_for_client(&agent.id()).unwrap().is_some());
+}
+
+/// What Go's Dialer sent, as the peers in the field do (up to v0.2.41): its
+/// Hello, whose proof holds, and the header of a tunnel's stream.
+#[tokio::test]
+async fn reads_go_s_frames() {
+    for (who, role) in [("machine", Role::ROLE_MACHINE), ("client", Role::ROLE_CLIENT), ("device", Role::ROLE_OWNER)] {
+        let (key, hello, tunnel) = go_hello(who);
+        let h: Hello = aide_relay::read_frame(&mut &hello[..]).await.unwrap();
+        assert!(h.role == role && h.protocol_version == 1 && h.credentials.is_set(), "{h:?}");
+        let signed = aide_relay::admit_message("r_recorded", &[7; 32], role as i32);
+        verify_raw(&key.public(), &signed, &h.proof).unwrap();
+        let h: StreamHeader = aide_relay::read_frame(&mut &tunnel[..]).await.unwrap();
+        let want = StreamHeader {
+            kind: StreamKind::STREAM_KIND_TUNNEL.into(),
+            machine_id: "m_1".into(),
+            takes_refusal: true,
+            ..Default::default()
+        };
+        assert_eq!(h, want);
+    }
 }
 
 #[test]

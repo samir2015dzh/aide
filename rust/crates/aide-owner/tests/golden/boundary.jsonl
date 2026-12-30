@@ -1,0 +1,35 @@
+{"case":"{\"rules\":[{\"category\":\"health\",\"patterns\":[\"(?i)diagnos\"],\"recipient_kinds\":[\"external\"]}]}","is":{"check":"","rules":[{"category":"health","patterns":["(?i)diagnos"],"recipient_kinds":["external"]}]}}
+{"case":"{\"rules\":[]}","is":{"check":"","rules":[]}}
+{"case":"{}","is":{"check":"","rules":[]}}
+{"case":"null","is":{"check":"","rules":[]}}
+{"case":"{\"rules\":null}","is":{"check":"","rules":[]}}
+{"case":"{\"rules\":[null]}","is":{"check":"rule \"\": a category (at most 100 bytes), 1 to 200 patterns, at most 20 kinds","rules":[{"category":"","patterns":[],"recipient_kinds":[]}]}}
+{"case":"{\"RULES\":[{\"Category\":\"x\",\"PATTERNS\":[\"a\"],\"Recipient_Kinds\":[\"agent\"]}],\"other\":1}","is":{"check":"","rules":[{"category":"x","patterns":["a"],"recipient_kinds":["agent"]}]}}
+{"case":"{\"rules\":[{\"category\":\"x\",\"patterns\":[\"a\",null]}]}","is":{"check":"","rules":[{"category":"x","patterns":["a",""],"recipient_kinds":[]}]}}
+{"case":"{\"rules\":[{\"category\":\"x\",\"patterns\":[\"(\"]}]}","is":{"check":"rule \"x\": error parsing regexp: missing closing ): `(`","rules":[{"category":"x","patterns":["("],"recipient_kinds":[]}]}}
+{"case":"{\"rules\":[{\"category\":\"\",\"patterns\":[\"a\"]}]}","is":{"check":"rule \"\": a category (at most 100 bytes), 1 to 200 patterns, at most 20 kinds","rules":[{"category":"","patterns":["a"],"recipient_kinds":[]}]}}
+{"case":"{\"rules\":[{\"category\":\"x\",\"patterns\":[]}]}","is":{"check":"rule \"x\": a category (at most 100 bytes), 1 to 200 patterns, at most 20 kinds","rules":[{"category":"x","patterns":[],"recipient_kinds":[]}]}}
+{"case":"{\"rules\":[{\"category\":\"x\",\"patterns\":[\"a\"],\"recipient_kinds\":[\"nobody\"]}]}","is":{"check":"","rules":[{"category":"x","patterns":["a"],"recipient_kinds":["nobody"]}]}}
+{"case":"[]","is":{"err":"json: cannot unmarshal array into Go value of type owner.boundaryFile"}}
+{"case":"\"rules\"","is":{"err":"json: cannot unmarshal string into Go value of type owner.boundaryFile"}}
+{"case":"{\"rules\":{}}","is":{"err":"json: cannot unmarshal object into Go struct field boundaryFile.rules of type []struct { Category string \"json:\\\"category\\\"\"; Patterns []string \"json:\\\"patterns\\\"\"; RecipientKinds []string \"json:\\\"recipient_kinds\\\"\" }"}}
+{"case":"{\"rules\":\"x\"}","is":{"err":"json: cannot unmarshal string into Go struct field boundaryFile.rules of type []struct { Category string \"json:\\\"category\\\"\"; Patterns []string \"json:\\\"patterns\\\"\"; RecipientKinds []string \"json:\\\"recipient_kinds\\\"\" }"}}
+{"case":"{\"rules\":[1]}","is":{"err":"json: cannot unmarshal number into boundaryFile.rules.0 of type struct { Category string \"json:\\\"category\\\"\"; Patterns []string \"json:\\\"patterns\\\"\"; RecipientKinds []string \"json:\\\"recipient_kinds\\\"\" }"}}
+{"case":"{\"rules\":[{\"category\":1}]}","is":{"err":"json: cannot unmarshal number into Go struct field boundaryFile.rules.0.category of type string"}}
+{"case":"{\"rules\":[{\"category\":\"x\",\"patterns\":\"a\"}]}","is":{"err":"json: cannot unmarshal string into Go struct field boundaryFile.rules.0.patterns of type []string"}}
+{"case":"{\"rules\":[{\"category\":\"x\",\"patterns\":[true]}]}","is":{"err":"json: cannot unmarshal bool into boundaryFile.rules.0.patterns.0 of type string"}}
+{"case":"{\"rules\":[{\"category\":\"x\",\"recipient_kinds\":{}}]}","is":{"err":"json: cannot unmarshal object into Go struct field boundaryFile.rules.0.recipient_kinds of type []string"}}
+{"case":"{\"rules\":[{\"category\":\"x\",\"patterns\":[\"a\"]}],\"rules\":[]}","is":{"check":"","rules":[]}}
+{"case":"{\"rules\":[{\"category\":1,\"patterns\":3}]}","is":{"err":"json: cannot unmarshal number into Go struct field boundaryFile.rules.0.category of type string"}}
+{"case":"{\"rules\":[{\"patterns\":3,\"category\":1}]}","is":{"err":"json: cannot unmarshal number into Go struct field boundaryFile.rules.0.patterns of type []string"}}
+{"case":"{\"rules\":[{\"category\":\"x\"},{\"category\":2}]}","is":{"err":"json: cannot unmarshal number into Go struct field boundaryFile.rules.1.category of type string"}}
+{"case":"{\"RULES\":[{\"Category\":2}]}","is":{"err":"json: cannot unmarshal number into Go struct field boundaryFile.RULES.0.Category of type string"}}
+{"case":"{\"rules\":[{\"category\":\"x\",\"Category\":\"y\"}]}","is":{"check":"rule \"y\": a category (at most 100 bytes), 1 to 200 patterns, at most 20 kinds","rules":[{"category":"y","patterns":[],"recipient_kinds":[]}]}}
+{"case":"{\"rules\":[{\"Category\":\"y\",\"category\":\"x\"}]}","is":{"check":"rule \"x\": a category (at most 100 bytes), 1 to 200 patterns, at most 20 kinds","rules":[{"category":"x","patterns":[],"recipient_kinds":[]}]}}
+{"case":"{\"rules\":[{\"category\":\"x\",\"category\":null,\"patterns\":[\"a\"],\"patterns\":null}]}","is":{"check":"rule \"x\": a category (at most 100 bytes), 1 to 200 patterns, at most 20 kinds","rules":[{"category":"x","patterns":[],"recipient_kinds":[]}]}}
+{"case":"{\"rules\":[{\"category\":\"x\",\"patterns\":[\"a\",2]}]}","is":{"err":"json: cannot unmarshal number into boundaryFile.rules.0.patterns.1 of type string"}}
+{"case":"{\"rules\":[{\"category\":\"x\",\"patterns\":[\"a\"]}],\"Rules\":[1]}","is":{"err":"json: cannot unmarshal number into boundaryFile.Rules.0 of type struct { Category string \"json:\\\"category\\\"\"; Patterns []string \"json:\\\"patterns\\\"\"; RecipientKinds []string \"json:\\\"recipient_kinds\\\"\" }"}}
+{"case":"","is":{"err":"unexpected end of JSON input"}}
+{"case":"{","is":{"err":"unexpected end of JSON input"}}
+{"case":"{\"rules\":[}","is":{"err":"not JSON"}}
+{"case":"{\"rules\":[]} x","is":{"err":"not JSON"}}

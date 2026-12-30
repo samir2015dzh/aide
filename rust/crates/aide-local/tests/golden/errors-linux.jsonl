@@ -1,0 +1,13 @@
+{"case":{"listen":"$BASE/new/run/a.sock"},"is":{"dir":"700","goneAfterClose":true,"sock":"600"}}
+{"case":{"listen":"$BASE/real/a.sock"},"is":{"dir":"700","goneAfterClose":true,"sock":"600"}}
+{"case":{"listen":"$BASE/real/stale.sock"},"is":{"dir":"700","goneAfterClose":true,"sock":"600"}}
+{"case":{"listen":"$BASE/shared/a.sock"},"is":{"dir":"750","goneAfterClose":true,"sock":"600"}}
+{"case":{"listen":"$BASE/link/a.sock"},"is":{"err":"socket directory $BASE/link is not a real directory"}}
+{"case":{"listen":"$BASE/real/file"},"is":{"err":"refusing to remove non-socket $BASE/real/file"}}
+{"case":{"listen":"$BASE/real/file/a.sock"},"is":{"err":"mkdir $BASE/real/file: not a directory"}}
+{"case":{"listen":"$BASE/open/a.sock"},"is":{"err":"socket directory $BASE/open is world-writable"}}
+{"case":{"listen":"$BASE/real/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.sock"},"is":{"err":"listen unix $BASE/real/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.sock: bind: invalid argument"}}
+{"case":{"dial":"$BASE/real/missing.sock"},"is":{"err":"dial unix $BASE/real/missing.sock: connect: no such file or directory"}}
+{"case":{"dial":"$BASE/real/file"},"is":{"err":"dial unix $BASE/real/file: connect: connection refused"}}
+{"case":{"dial":"$BASE/real"},"is":{"err":"dial unix $BASE/real: connect: connection refused"}}
+{"case":{"dial":"$BASE/real/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.sock"},"is":{"err":"dial unix $BASE/real/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.sock: connect: invalid argument"}}

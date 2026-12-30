@@ -6,6 +6,7 @@ use std::time::Instant;
 
 use aide_cli::public::PublicTransport;
 use aide_proto::aide::local::v1::{self as lv1, LocalServiceClient};
+use serde_json::Value;
 
 use crate::http::{Answer, ask};
 use crate::local::Local;
@@ -81,6 +82,12 @@ impl Phone {
         }
     }
 
+    /// The system stops the app (SIGSTOP), or lets it go on (SIGCONT).
+    #[cfg(unix)]
+    pub fn signal(&self, sig: i32) {
+        self.talk.proc.signal(sig);
+    }
+
     /// The system ends the app.
     pub fn kill(&self) {
         self.talk.proc.kill();
@@ -100,4 +107,18 @@ impl Phone {
 /// m as the app's JSON codec has it: compact protojson.
 pub fn app_json<M: serde::Serialize>(m: &M) -> String {
     serde_json::to_string(m).expect("protojson")
+}
+
+/// m as the app reads it, for `record` and to look into.
+pub fn app_value<M: serde::Serialize>(m: &M) -> Value {
+    serde_json::to_value(m).expect("protojson")
+}
+
+/// Keeps what the phone read for a test of the Android app, in the file the
+/// environment variable var names, if it names one.
+#[track_caller]
+pub fn record(t: &T, var: &str, doc: &Value) {
+    if let Some(out) = env(var) {
+        write(t, &out, format!("{doc:#}\n"));
+    }
 }

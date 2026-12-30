@@ -1,0 +1,37 @@
+{"case":"3059301306072a8648ce3d020106082a8648ce3d03010703420004d22c7e2dda529e3405fd966b2021f1b603ae89cbada879e89e5aaa086bd1f20f9939c12c684a111cf1add45b8f6756388531fb8e824eed038c5ab63fb525bc4a","is":{"pub":"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE0ix+LdpSnjQF/ZZrICHxtgOuicutqHnonlqqCGvR8g+ZOcEsaEoRHPGt1FuPZ1Y4hTH7joJO7QOMWrY/tSW8Sg=="}}
+{"case":"3076301006072a8648ce3d020106052b8104002203620004acbee95137156bd6dc92d5fb86f87661b4d9b87e8aad16624fb8749bd7ebcf2c82d6bb6c645f4075270b63f00f588c580fc328dc8c950509164ffde1330d1a996a6b6c36b3393b6334d6d7835a8d20fe47ce1132a2d5b482532b17ec9487e2f9","is":{"err":"not a P-256 public key"}}
+{"case":"304e301006072a8648ce3d020106052b81040021033a0004d0c9fae28cc2ba7180c9148f5571cf9366d4cbc61aa125ce99bddeb9bf57966605a237c581cc3a4d7f4c993e4aa4e79be4d7fb06f695fb21","is":{"err":"not a P-256 public key"}}
+{"case":"30819f300d06092a864886f70d010101050003818d00308189028181009950fd5217e1fdf3b96a36ef2eed6b014fcb3f8874b436814d382d0cd6180869f8186218ec239c9af8f25595f8f1cdfe2275331259acc2cc1dd87d8920142802dd68a662e3f196a85426399bbee5a571c61f419b468afc3412664512d9ae0ee5c84ed76230aa49e4822203025c42a74ec955ac8a1b6fbe727b5304392d44fd410203010001","is":{"err":"not a P-256 public key"}}
+{"case":"302a300506032b65700321006854f70f968ca1ef0e3a9a11e74fa0dc9a9284d4ad99ca79222aaee3f6d69403","is":{"err":"not a P-256 public key"}}
+{"case":"302a300506032b656e03210013cb8a23cf162bc35bc89f23ec99c6ea15eb6e18738f72ea1010193e4e8d4507","is":{"err":"not a P-256 public key"}}
+{"case":"","is":{"err":"asn1: syntax error: sequence truncated"}}
+{"case":"6a756e6b","is":{"err":"asn1: structure error: tags don't match (16 vs {class:1 tag:10 length:117 isCompound:true}) {optional:false explicit:false application:false private:false defaultValue:<nil> tag:<nil> stringType:0 timeType:0 set:false omitEmpty:false} publicKeyInfo @2"}}
+{"case":"3059301306072a8648ce3d020106082a8648ce3d03010703420004d22c7e2dda529e3405fd966b2021f1b603ae89cbada879e89e5aaa086bd1f20f9939c12c684a111cf1add45b8f6756388531fb8e824eed038c5ab63fb525bc4a00","is":{"err":"x509: trailing data after ASN.1 of public-key"}}
+{"case":"3059301306072a8648ce3d020106082a8648ce3d03010703420004d22c7e2dda529e3405fd966b2021f1b603ae89cbada879e89e5aaa086bd1f20f9939c12c684a111cf1add45b8f6756388531fb8e824eed038c5ab63fb525bc","is":{"err":"asn1: syntax error: data truncated"}}
+{"case":"3059301306072a8648ce3d020106082a8648ce3d03010703420004d22c7e2dda529e3405fd966b2021f1b603ae89cbada879e89e5aaa086bd1f20f9939c12c684a111cf1add45b8f6756388531fb8e824eed038c5ab63fb525bc4a","is":{"pub":"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE0ix+LdpSnjQF/ZZrICHxtgOuicutqHnonlqqCGvR8g+ZOcEsaEoRHPGt1FuPZ1Y4hTH7joJO7QOMWrY/tSW8Sg=="}}
+{"case":"3059301306072a8648ce3d020106082a8648ce3d03010703420104d22c7e2dda529e3405fd966b2021f1b603ae89cbada879e89e5aaa086bd1f20f9939c12c684a111cf1add45b8f6756388531fb8e824eed038c5ab63fb525bc4a","is":{"err":"ecdsa: invalid uncompressed public key"}}
+{"case":"3058301306072a8648ce3d020106082a8648ce3d03010703410004d22c7e2dda529e3405fd966b2021f1b603ae89cbada879e89e5aaa086bd1f20f9939c12c684a111cf1add45b8f6756388531fb8e824eed038c5ab63fb525bc","is":{"err":"invalid P256 point encoding"}}
+{"case":"3039301306072a8648ce3d020106082a8648ce3d03010703220002d22c7e2dda529e3405fd966b2021f1b603ae89cbada879e89e5aaa086bd1f20f","is":{"err":"ecdsa: invalid uncompressed public key"}}
+{"case":"3059301306072a8648ce3d020106082a8648ce3d03010703420004ffffffff00000001000000000000000000000000ffffffffffffffffffffffff9939c12c684a111cf1add45b8f6756388531fb8e824eed038c5ab63fb525bc4a","is":{"err":"invalid P256 element encoding"}}
+{"case":"3059301306072a8648ce3d020106082a8648ce3d03010703420004d22c7e2dda529e3405fd966b2021f1b603ae89cbada879e89e5aaa086bd1f20f0000000000000000000000000000000000000000000000000000000000000000","is":{"err":"P256 point not on curve"}}
+{"case":"3018301306072a8648ce3d020106082a8648ce3d030107030100","is":{"err":"ecdsa: invalid uncompressed public key"}}
+{"case":"3017301306072a8648ce3d020106082a8648ce3d0301070300","is":{"err":"asn1: syntax error: zero length BIT STRING"}}
+{"case":"304f300906072a8648ce3d020103420004d22c7e2dda529e3405fd966b2021f1b603ae89cbada879e89e5aaa086bd1f20f9939c12c684a111cf1add45b8f6756388531fb8e824eed038c5ab63fb525bc4a","is":{"err":"x509: invalid ECDSA parameters"}}
+{"case":"3051300b06072a8648ce3d0201050003420004d22c7e2dda529e3405fd966b2021f1b603ae89cbada879e89e5aaa086bd1f20f9939c12c684a111cf1add45b8f6756388531fb8e824eed038c5ab63fb525bc4a","is":{"err":"x509: invalid ECDSA parameters"}}
+{"case":"3056301006072a8648ce3d020106052b8104002203420004d22c7e2dda529e3405fd966b2021f1b603ae89cbada879e89e5aaa086bd1f20f9939c12c684a111cf1add45b8f6756388531fb8e824eed038c5ab63fb525bc4a","is":{"err":"invalid P384 point encoding"}}
+{"case":"3054300e06072a8648ce3d020106032b060103420004d22c7e2dda529e3405fd966b2021f1b603ae89cbada879e89e5aaa086bd1f20f9939c12c684a111cf1add45b8f6756388531fb8e824eed038c5ab63fb525bc4a","is":{"err":"x509: unsupported elliptic curve"}}
+{"case":"304b300506032b060103420004d22c7e2dda529e3405fd966b2021f1b603ae89cbada879e89e5aaa086bd1f20f9939c12c684a111cf1add45b8f6756388531fb8e824eed038c5ab63fb525bc4a","is":{"err":"x509: unknown public key algorithm"}}
+{"case":"300c300506032b65700303000102","is":{"err":"x509: wrong Ed25519 public key size"}}
+{"case":"302c300706032b657005000321000000000000000000000000000000000000000000000000000000000000000000","is":{"err":"x509: Ed25519 key encoded with illegal parameters"}}
+{"case":"300e300506032b656e03050000000000","is":{"err":"crypto/ecdh: invalid public key"}}
+{"case":"3014300b06092a864886f70d01010103050000000000","is":{"err":"x509: RSA key missing NULL parameters"}}
+{"case":"3014300d06092a864886f70d01010105000303003000","is":{"err":"x509: invalid RSA modulus"}}
+{"case":"3017300d06092a864886f70d01010105000306003003020100","is":{"err":"x509: invalid RSA public exponent"}}
+{"case":"301a300d06092a864886f70d01010105000309003006020105020100","is":{"err":"x509: RSA public exponent is not a positive number"}}
+{"case":"3018300b06096086480165030403110309000000000000000000","is":{"err":"mldsa: invalid public key length"}}
+{"case":"3011300906072a8648ce380401030400020101","is":{"err":"x509: invalid DSA parameters"}}
+{"case":"301c301406072a8648ce3804013009020101020101020100030400020101","is":{"err":"x509: zero or negative DSA parameter"}}
+{"case":"3006020105020103","is":{"err":"x509: failed to parse public key (use ParsePKCS1PublicKey instead for this key format)"}}
+{"case":"3019301306072a8648ce3d020106082a8648ce3d03010703020901","is":{"err":"asn1: syntax error: invalid padding bits in BIT STRING"}}
+{"case":"3058301306072a8648ce3d020106082a8648ce3d030107044104d22c7e2dda529e3405fd966b2021f1b603ae89cbada879e89e5aaa086bd1f20f9939c12c684a111cf1add45b8f6756388531fb8e824eed038c5ab63fb525bc4a","is":{"err":"asn1: structure error: tags don't match (3 vs {class:0 tag:4 length:65 isCompound:false}) {optional:false explicit:false application:false private:false defaultValue:<nil> tag:<nil> stringType:0 timeType:0 set:false omitEmpty:false} BitString @23"}}
+{"case":"3100","is":{"err":"asn1: structure error: tags don't match (16 vs {class:0 tag:17 length:0 isCompound:true}) {optional:false explicit:false application:false private:false defaultValue:<nil> tag:<nil> stringType:0 timeType:0 set:false omitEmpty:false} publicKeyInfo @2"}}
