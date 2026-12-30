@@ -62,6 +62,8 @@ import io.aide.android.ui.dshQueueNeed
 import io.aide.android.ui.dshWaiting
 import java.time.Instant
 import java.util.Locale
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -97,6 +99,8 @@ class DSHTakeoverUiTest {
     private var bridge = RUNS
     private var queues = false
     private var queue = listOf<String>()
+    /** Set: a message's answer waits for it. */
+    private var sendHeld: CountDownLatch? = null
     private fun queued() = """{"running":${dshState == "DSH_SESSION_STATE_RUNNING"},"items":[${queue.joinToString(",")}]}"""
 
     @Before fun setUp() {
@@ -132,6 +136,7 @@ class DSHTakeoverUiTest {
                         "currentPermission":"workspace-write"
                     }"""
                     "SendDSHMessage" -> {
+                        sendHeld?.await(20, TimeUnit.SECONDS)
                         val sent = Json.parseToJsonElement(body).jsonObject
                         val id = sent.getValue("requestId").jsonPrimitive.content
                         val steer = sent["steer"]?.jsonPrimitive?.content == "true"
@@ -354,6 +359,21 @@ class DSHTakeoverUiTest {
         rule.onNodeWithText("打断").performClick()
         rule.waitUntil(5_000) { synchronized(asked) { asked["InterruptDSHSession"] != null } }
         rule.waitUntil(5_000) { rule.onAllNodesWithText("已打断这一轮。").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    /** Stopped while a message is still on its way: its answer, coming last, does not hide that the turn was stopped. */
+    @Test fun aStopIsNotHiddenByTheMessageBeforeIt() {
+        val held = CountDownLatch(1).also { sendHeld = it }
+        show { DSHSessionPage(model, takenOver()) {} }
+        shows("检查安卓构建脚本")
+        type("继续", "发送")
+        rule.waitUntil(5_000) { synchronized(asked) { asked["SendDSHMessage"] != null } }
+        rule.onNodeWithText("打断").performClick()
+        rule.waitUntil(5_000) { synchronized(asked) { asked["InterruptDSHSession"] != null } }
+        val answered = System.nanoTime() + 1_000_000_000
+        rule.waitUntil(5_000) { System.nanoTime() > answered }
+        held.countDown()
+        shows("已打断这一轮。")
     }
 
     private fun takenOver() = DSHSessionEntry("m1", "workstation", DSHSession("d1", "整理发版检查清单", cwd = "/repo/aide", state = "DSH_SESSION_STATE_IDLE", takeover = true))

@@ -78,6 +78,7 @@ import io.aide.android.model.modelMaker
 import io.aide.android.model.modelTag
 import java.time.Duration
 import java.time.Instant
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -476,6 +477,8 @@ private fun DSHComposer(
     var reqId by remember(s.sessionId) { mutableStateOf("") }
     var busy by remember(s.sessionId) { mutableStateOf(false) }
     var note by remember(s.sessionId) { mutableStateOf<String?>(null) }
+    // Messages and stops so far: an answer that comes after a later one started does not say over it.
+    val acts = remember(s.sessionId) { AtomicInteger() }
     var error by remember(s.sessionId) { mutableStateOf<String?>(null) }
     // Files with a message (工单 #315), where the plugin there takes them: what must be updated first is said otherwise.
     val attach = rememberAttachments(s.sessionId)
@@ -516,6 +519,7 @@ private fun DSHComposer(
         busy = true
         error = null
         note = null
+        val act = acts.incrementAndGet()
         val pickedModel = dshPickedModel(modelChoices, options?.currentModel, modelKey, effort)
         val pickedPerm = permission.takeIf { it.isNotEmpty() && it != options?.currentPermission.orEmpty() }.orEmpty()
         scope.launch {
@@ -525,7 +529,7 @@ private fun DSHComposer(
                 text = ""
                 attach.clear()
                 reqId = ""
-                note = when {
+                if (act == acts.get()) note = when {
                     went.steered -> t("Steered in: DSH sees it at its next step.", "已插话：DSH 走到下一步就会看到。")
                     running -> t("Queued: DSH takes it up when this turn ends.", "已排队：这一轮结束后 DSH 接着处理。")
                     else -> t("Sent.", "已发送。")
@@ -544,9 +548,10 @@ private fun DSHComposer(
         scope.launch {
             error = null
             note = null
+            val act = acts.incrementAndGet()
             try {
                 val r = model.api?.interruptDSHSession(entry.machineId, s.sessionId)
-                note = if (r?.interrupted == true) t("Stopped this turn.", "已打断这一轮。") else t("This turn has already ended, so there is nothing to stop: no turn of this session runs in DSH Desktop now.", "这一轮已经结束，不用再打断：DSH Desktop 里这个会话现在没有在运行的一轮。")
+                if (act == acts.get()) note = if (r?.interrupted == true) t("Stopped this turn.", "已打断这一轮。") else t("This turn has already ended, so there is nothing to stop: no turn of this session runs in DSH Desktop now.", "这一轮已经结束，不用再打断：DSH Desktop 里这个会话现在没有在运行的一轮。")
                 sent(null)
             } catch (e: ApiError) {
                 error = humanError(e)

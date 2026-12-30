@@ -500,6 +500,8 @@ function DSHComposer({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  // Messages and stops so far: an answer that comes after a later one started does not say over it.
+  const acts = useRef(0);
   // What the session may go on with (DSH's models and permission presets), and the owner's choice: "" keeps it as it is.
   const [options, setOptions] = useState<DSHSessionOptionsResponse>();
   const [model, setModel] = useState("");
@@ -533,6 +535,7 @@ function DSHComposer({
     setBusy(true);
     setError("");
     setNotice("");
+    const act = ++acts.current;
     try {
       const r = await local.sendDSHMessage({
         machineId: entry.machineId,
@@ -548,7 +551,7 @@ function DSHComposer({
       reqId.current = "";
       setText("");
       attach.clear(files.map((f) => f.id));
-      setNotice(t(r.steered ? "dsh.steered" : running ? "dsh.queued" : "dsh.sent"));
+      if (act === acts.current) setNotice(t(r.steered ? "dsh.steered" : running ? "dsh.queued" : "dsh.sent"));
       setBusy(false);
       sent(went);
     } catch (e) {
@@ -561,8 +564,12 @@ function DSHComposer({
   const interrupt = () => {
     setError("");
     setNotice("");
+    const act = ++acts.current;
     local.interruptDSHSession({ machineId: entry.machineId, sessionId: s.sessionId }).then(
-      (r) => (setNotice(t(r.interrupted ? "dsh.interrupted" : "dsh.notRunningHere")), sent()),
+      (r) => {
+        if (act === acts.current) setNotice(t(r.interrupted ? "dsh.interrupted" : "dsh.notRunningHere"));
+        sent();
+      },
       (e) => setError(errorText(e)),
     );
   };
