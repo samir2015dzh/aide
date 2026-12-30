@@ -299,3 +299,32 @@ fn raise_nofile() {
         after.rlim_cur
     );
 }
+
+/// On macOS the parent keeps its end of a pipe above OPEN_MAX, which leaves
+/// the low descriptors to the children: libc's file actions take no others,
+/// and one above is refused before they are asked.
+#[test]
+#[cfg_attr(not(target_os = "macos"), ignore = "only macOS has the limit")]
+fn pipe_above_open_max() {
+    aide_proc::rlimit::raise_nofile();
+    // SAFETY: duplicates /dev/null's descriptor, if this process may have
+    // one that high; owned once.
+    let hi = unsafe { libc::fcntl(null().as_raw_fd(), libc::F_DUPFD_CLOEXEC, spawn::OPEN_MAX) };
+    if hi < 0 {
+        return; // the system's own limit is lower (GitHub's macOS runners)
+    }
+    // SAFETY: as above.
+    drop(unsafe { OwnedFd::from_raw_fd(hi) });
+    let (out_r, out_w) = spawn::pipe(true).unwrap();
+    assert!(out_r.as_raw_fd() >= spawn::OPEN_MAX && out_w.as_raw_fd() < spawn::OPEN_MAX, "{out_r:?} {out_w:?}");
+    let n = null();
+    let echo =
+        |out: &OwnedFd| spawn::start("/bin/echo", &s(&["echo", "hi"]), &[], "", n.as_fd(), out.as_fd(), out.as_fd());
+    let pid = echo(&out_w).unwrap();
+    assert!(matches!(echo(&out_r), Err(Error::FdRange)));
+    drop(out_w);
+    assert_eq!(wait(pid).exit_status(), 0);
+    let mut got = [0; 3];
+    File::from(out_r).read_exact(&mut got).unwrap();
+    assert_eq!(&got, b"hi\n");
+}

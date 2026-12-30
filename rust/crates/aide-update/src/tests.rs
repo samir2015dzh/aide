@@ -323,6 +323,26 @@ async fn install() {
     assert_eq!(up.install(dir.path(), &rel).await.unwrap_err(), "another update is running");
 }
 
+/// On Windows the programs' old names are copies, written in place: on
+/// disk, whole, once the update is done, or a power loss could leave the
+/// service of an installation from before the rename an empty program
+/// (工单 #239).
+#[cfg(windows)]
+#[test]
+fn legacy_copy_synced() {
+    let dir = temp();
+    for name in PROGRAMS {
+        std::fs::write(dir.path().join(name), "new program").unwrap();
+        std::fs::write(dir.path().join(legacy_of(name)), "old").unwrap();
+    }
+    crate::install::place_legacy(dir.path(), PROGRAMS).unwrap();
+    for name in PROGRAMS {
+        let old = dir.path().join(legacy_of(name));
+        assert_eq!(std::fs::read(&old).unwrap(), b"new program");
+        assert!(SYNCED.lock().unwrap().contains(&(old, 11)), "{name}'s old name not synced");
+    }
+}
+
 /// A machine from a version with Her: her and the folders beside her, with
 /// what an update kept of them, go with the update.
 #[cfg(unix)]
