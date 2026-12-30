@@ -71,7 +71,8 @@ private fun unavailableDetail(a: AgentStatus): String? {
     return failure ?: a.detail.ifEmpty { null }
 }
 
-private val failureClock: DateTimeFormatter = DateTimeFormatter.ofPattern("MM-dd HH:mm").withZone(ZoneId.systemDefault())
+// Made at each use: the phone's time zone may have changed since the last.
+private val failureClock: DateTimeFormatter get() = DateTimeFormatter.ofPattern("MM-dd HH:mm").withZone(ZoneId.systemDefault())
 
 /**
  * What its state rests on when its last check failed (工单 #201, as a sign-in's 工单 #180-B): what it found, when, how
