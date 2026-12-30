@@ -103,6 +103,7 @@ impl Provider {
             )));
         }
         let mut all = self.probe_env();
+        all.extend(self.agent.env.iter().cloned()); // as its sessions have it
         all.extend(env);
         let proc = Proc::start(&bin, &self.args(&bin, &pre), "", Some(&all))?;
         // The session the models were read from, for its records to go.
