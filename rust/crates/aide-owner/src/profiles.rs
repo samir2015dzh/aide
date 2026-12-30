@@ -376,7 +376,7 @@ impl Device {
 
     /// `restart` runs the current profile again, as it now is (signed in
     /// or out).
-    async fn restart(&self) {
+    pub(crate) async fn restart(&self) {
         let _life = self.life.lock().await;
         self.stop().await;
         Self::start_locked(&mut self.inner.lock().unwrap());

@@ -18,6 +18,7 @@ use aide_proto::aide::local::v1 as lv1;
 use aide_proto::aide::machine::v1::CreateRoomMember;
 use buffa::MessageField;
 use connectrpc::ErrorCode;
+use futures_util::future::BoxFuture;
 use tokio_util::sync::CancellationToken;
 use world::{ACCOUNT, PASSWORD, World, eventually};
 
@@ -430,6 +431,50 @@ async fn contacts_bot_directions_and_erasing_everything() {
     assert_eq!(std::fs::read_to_string(r.dir.path().join("current")).unwrap(), r.dev.current());
     assert_eq!(refused(r.dev.finish_erase().await), "failed_precondition: no erase in progress");
     r.end().await;
+}
+
+/// Machines that open and do not start.
+struct Broken(aide_machine::Host);
+
+impl aide_owner::MachineHost for Broken {
+    fn open(&self, cfg: &aide_owner::MachineConfig) -> Result<Box<dyn aide_owner::MachineFiles>, Error> {
+        self.0.open(cfg)
+    }
+
+    fn start(
+        &self,
+        _: &aide_owner::MachineConfig,
+        _: CancellationToken,
+    ) -> Result<(Arc<dyn aide_owner::LocalMachine>, BoxFuture<'static, aide_owner::MachineEnd>), Error> {
+        Err(Error::new(ErrorCode::Unavailable, "it does not start"))
+    }
+
+    fn retire(&self, cfg: &aide_owner::MachineConfig) -> Result<(), Error> {
+        self.0.retire(cfg)
+    }
+}
+
+/// Logged in, with this device's own machine asked for, which then does not
+/// start: the login stands, and the status shows no machine (工单 #239).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_login_stands_when_its_machine_does_not_start() {
+    let w = World::start().await;
+    let first = Dev::first(&w).await;
+    let dir = tempfile::tempdir().unwrap();
+    let said = Arc::new(std::sync::Mutex::new(String::new()));
+    let mut cfg = Config::new(dir.path());
+    let log = said.clone();
+    cfg.log = Arc::new(move |_, msg, args| *log.lock().unwrap() += &format!("{msg} {args:?}\n"));
+    cfg.machine = Some(Arc::new(Broken(Default::default())));
+    let dev = Device::open(cfg).unwrap();
+    let o = dev.owner();
+    let req = lv1::LogInRequest { local_machine_name: "box".into(), ..log_in_request(&w.url, "pc") };
+    let res = o.log_in(&req).await.expect("logged in, and told it did not");
+    assert!(said.lock().unwrap().contains("it does not start"), "{}", said.lock().unwrap());
+    let st = o.status();
+    assert!(st.initialized && st.owner_id == res.owner_id && !st.local_machine_enabled, "{st:?}");
+    dev.close();
+    first.end().await;
 }
 
 /// Go's TestBlockedRelayFailsFirst: a network that blocks the relay (a

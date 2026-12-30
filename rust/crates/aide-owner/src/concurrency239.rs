@@ -1,11 +1,8 @@
 //! Regression tests of 工单 #239 (the 2026-12-03 concurrency audit), the
 //! owner's relay path, together: O-03, O-08, O-L01,
 //! O-L03, O-L04 and 工单 #253's startup helpers, against a relay that
-//! answers as each test asks.
-//!
-//! Left out: O-05 (overlapping restarts leave one Run) counts goroutines,
-//! which a Rust task has no stack of to count; O-L05 (machinesFrom after
-//! Leave) is the machines list's.
+//! answers as each test asks; O-01, O-05 and what is asked as the device
+//! leaves its owner (O-L05), counting tasks by what they hold.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -14,7 +11,8 @@ use std::time::{Duration, Instant};
 
 use aide_identity::{Signer as _, SoftwareKey, marshal_public_key, owner_id, pb, sign};
 use aide_peer::frame::{read_frame, write_frame};
-use aide_proto::aide::relay::v1::{Challenge, Hello, HelloResult};
+use aide_proto::aide::local::v1::{Machine as LocalMachineView, SetBotDirectionsRequest, SetupRequest};
+use aide_proto::aide::relay::v1::{Challenge, Hello, HelloResult, ListMachinesResponse, MachineEntry};
 use tokio::sync::watch;
 use tokio_tungstenite::tungstenite::handshake::server::{Request, Response};
 use tokio_util::sync::CancellationToken;
@@ -275,4 +273,201 @@ fn o08_save_identity_all_or_nothing() {
     assert!(again.initialized(), "the identity kept does not load");
     assert_eq!(again.state.lock().unwrap().owner_id, id.owner_id);
     again.close();
+}
+
+/// #239 O-01: while the relay cannot be reached, each listing that still
+/// says a machine is online starts a follow that fails at once; its retry
+/// does not add to those already waiting.
+#[tokio::test]
+async fn o01_follow_retries_do_not_pile_up() {
+    let dir = tempfile::tempdir().unwrap();
+    let (dev, o) = ident_owner(dir.path(), "http://127.0.0.1:1");
+    let vps = LocalMachineView { machine_id: "m_1".into(), online: true, ..Default::default() };
+    let machines = crate::replica::Polled { list: vec![vps], ..Default::default() };
+    let s = crate::replica::test_sources(&o, crate::replica::SrcData { machines, ..Default::default() });
+    let held = Arc::strong_count(&s); // and once more by each follow
+    for i in 0..10 {
+        let started = {
+            let mut st = o.rep.mu.lock().unwrap();
+            o.machines_listed_locked(&mut st, &s);
+            st.data(&s).unwrap().feeds["m_1"].started.clone()
+        };
+        tokio::time::timeout(Duration::from_secs(10), started.wait())
+            .await
+            .unwrap_or_else(|_| panic!("listing {i}: the follow neither failed nor got ready"));
+    }
+    let one = eventually(Duration::from_secs(1), || Arc::strong_count(&s) <= held + 1).await;
+    assert!(one, "{} retries wait after 10 listings, want one", Arc::strong_count(&s) - held);
+    s.ctx.cancel();
+    dev.close();
+}
+
+/// #239 O-05: two stops and starts of the device's profile at once (a
+/// switch while a sign-out restarts it, say) leave one Run, which the
+/// device's stop stops.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn o05_overlapping_restarts_leave_one_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let dev = Device::open(quiet(dir.path())).unwrap();
+    let o = dev.owner();
+    let held = Arc::strong_count(&o); // and more by each Run
+    let ctx = CancellationToken::new();
+    let ran = {
+        let (d, c) = (dev.clone(), ctx.clone());
+        tokio::spawn(async move { d.run(c).await })
+    };
+    assert!(eventually(Duration::from_secs(5), || o.state.lock().unwrap().run.is_some()).await, "not running");
+    // Its machine takes its time to stop.
+    let (stopped, slow) = watch::channel(false);
+    {
+        let mut st = o.state.lock().unwrap();
+        st.local_cancel = Some(CancellationToken::new());
+        st.local_done = Some(slow);
+    }
+    let restart = || {
+        let d = dev.clone();
+        tokio::spawn(async move { d.restart().await })
+    };
+    let first = restart();
+    let stopping = eventually(Duration::from_secs(5), || o.state.lock().unwrap().local_cancel.is_none()).await;
+    assert!(stopping, "the first restart did not stop the profile");
+    let second = restart();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    stopped.send_replace(true);
+    first.await.unwrap();
+    second.await.unwrap();
+    assert!(Arc::strong_count(&o) > held, "nothing runs after the restarts");
+    dev.stop().await;
+    let none = eventually(Duration::from_secs(5), || Arc::strong_count(&o) == held).await;
+    assert!(none, "a Run goes on that the device does not know of");
+    ctx.cancel();
+    ran.await.unwrap();
+    dev.close();
+}
+
+/// #239 O-L05: a list the relay answered as this device left its owner (its
+/// trust is gone) shows nothing, and panics nowhere.
+#[test]
+fn ol05_a_list_after_leaving() {
+    let dir = tempfile::tempdir().unwrap();
+    let (dev, o) = (Device::open(quiet(dir.path())).unwrap(), Ident::new());
+    let own = dev.owner();
+    o.save_on(&own, "http://127.0.0.1:1").unwrap();
+    let key = marshal_public_key(&SoftwareKey::generate().public());
+    let mc = pb::MachineCert {
+        owner_id: o.owner_id.clone(),
+        machine_id: aide_identity::machine_id(&key),
+        machine_public_key: key,
+        issued_at: buffa::MessageField::some(crate::login::now_ts()),
+        ..Default::default()
+    };
+    let cert = buffa::MessageField::some(sign(&mc, &o.root).unwrap());
+    let entry = MachineEntry { machine_cert: cert, online: true, ..Default::default() };
+    let res = ListMachinesResponse { machines: vec![entry], ..Default::default() };
+    assert_eq!(own.machines_from(&res).len(), 1);
+    {
+        let mut s = own.state.lock().unwrap();
+        s.owner_id.clear();
+        s.relay_url.clear();
+        (s.root_pub, s.trust, s.device, s.device_cert) = (None, None, None, None);
+    }
+    assert!(own.machines_from(&res).is_empty());
+    dev.close();
+}
+
+/// What the relay answers as this device leaves its owner is refused as
+/// left: revoking an agent, logging this computer's CLI in, installing its
+/// own machine, and the server's signature.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn answers_after_leaving_are_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = aide_relay::Config { data_dir: dir.path().join("relay"), ..Default::default() };
+    let relay = aide_relay::Server::open(cfg).unwrap();
+    let ln = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let relay_url = format!("http://{}", ln.local_addr().unwrap());
+    tokio::spawn(relay.clone().serve(ln));
+    let dev = Device::open(quiet(&dir.path().join("pc"))).unwrap();
+    let o = dev.owner();
+    let req = SetupRequest {
+        relay_url,
+        setup_code: relay.setup_code().unwrap(),
+        account: "owner".into(),
+        password: "correct horse battery".into(),
+        ..Default::default()
+    };
+    o.setup(&req).await.unwrap();
+    let key = marshal_public_key(&SoftwareKey::generate().public());
+    let mc = pb::MachineCert {
+        owner_id: o.state.lock().unwrap().owner_id.clone(),
+        machine_id: aide_identity::machine_id(&key),
+        machine_public_key: key.clone(),
+        issued_at: buffa::MessageField::some(crate::login::now_ts()),
+        ..Default::default()
+    };
+    let mc = [crate::login::Unsigned::of(&mc)];
+    let cert = o.sign_root(&mc).await.unwrap().remove(0);
+
+    o.state.lock().unwrap().trust = None; // as leaving does, its calls still out
+    let left = crate::go_text(&crate::relay::err_left());
+    let says = |e: Option<crate::Error>| e.map(|e| crate::go_text(&e)).unwrap_or_default();
+    assert_eq!(says(o.sign_root(&mc).await.err()), left);
+    assert_eq!(says(o.install_local_machine(&cert, "box").await.err()), left);
+    assert_eq!(says(o.issue_local_client(&key, "cli").await.err()), left);
+    assert_eq!(says(o.revoke_client("g_1").await.err()), left);
+    dev.close();
+}
+
+/// A call to the relay's control services ends with its caller's patience,
+/// though the client must dial the relay first and the relay does not
+/// answer.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn control_ends_with_its_caller() {
+    let rl = FakeRelay::start(false).await;
+    rl.gate.send_replace(false);
+    let dir = tempfile::tempdir().unwrap();
+    let (dev, o) = ident_owner(dir.path(), &rl.url);
+    let start = Instant::now();
+    let r = tokio::time::timeout(Duration::from_millis(300), o.control()).await;
+    assert!(r.is_err(), "the relay does not answer, and control said so at once or not at all");
+    assert!(start.elapsed() < Duration::from_secs(3));
+    // The next call dials anew: the one given up on holds nothing.
+    rl.gate.send_replace(true);
+    tokio::time::timeout(Duration::from_secs(10), o.control()).await.expect("stuck").unwrap();
+    dev.close();
+}
+
+/// 工单 #270 ④: what retired features kept goes when the profile opens;
+/// the rest stays.
+#[test]
+fn retired_features_are_forgotten() {
+    let dir = tempfile::tempdir().unwrap();
+    let o = Owner::open_profile(quiet(dir.path())).unwrap();
+    for k in crate::owner::RETIRED_KEYS {
+        o.st.set(k, b"[]").unwrap();
+    }
+    o.st.set(K_ACCOUNT, b"someone").unwrap();
+    o.close();
+    let o = Owner::open_profile(quiet(dir.path())).unwrap();
+    for k in crate::owner::RETIRED_KEYS {
+        assert!(o.st.get_or_empty(k).is_empty(), "{k} still kept");
+    }
+    assert_eq!(o.st.get_or_empty(K_ACCOUNT), b"someone");
+    o.close();
+}
+
+/// Bots may all write to each other until told not to; allowing all of one
+/// machine's keeps what is off between it and another (工单 #257).
+#[tokio::test]
+async fn bot_directions_within_one_machine() {
+    let dir = tempfile::tempdir().unwrap();
+    let o = Owner::open_profile(quiet(dir.path())).unwrap();
+    assert!(o.get_bot_directions().await.unwrap().disabled.is_empty());
+    let to =
+        |to: &str| pb::BotDirection { from_bot_key: "m:m1/claude".into(), to_bot_key: to.into(), ..Default::default() };
+    let disable = vec![to("m:m2/codex"), to("m:m1/codex")];
+    let set = o.set_bot_directions(&SetBotDirectionsRequest { disable, ..Default::default() }).await.unwrap();
+    assert_eq!(set.disabled.len(), 2);
+    let local = SetBotDirectionsRequest { allow_all_local: true, local_machine_id: "m1".into(), ..Default::default() };
+    assert_eq!(o.set_bot_directions(&local).await.unwrap().disabled, [to("m:m2/codex")]);
+    o.close();
 }
