@@ -1,4 +1,4 @@
-//! `modes.go`: Claude Code's own permission modes (工单 #200) beside
+//! Claude Code's own permission modes (工单 #200) beside
 //! Aide's presets, and the permission questions it asks in them.
 //!
 //! Claude Code takes its modes on its command line (--permission-mode)

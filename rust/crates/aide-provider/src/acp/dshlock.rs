@@ -1,5 +1,4 @@
-//! `lock_linux.go`, `lock_windows.go` and `lock_other.go` (Go's dshnative):
-//! whether a DSH process holds a session's write lock.
+//! Whether a DSH process holds a session's write lock.
 
 use std::path::Path;
 

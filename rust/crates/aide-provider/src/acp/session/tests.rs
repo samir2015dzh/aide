@@ -1,4 +1,4 @@
-//! The session's own state (Go's audit_regression_test.go, its white-box
+//! The session's own state (its white-box
 //! parts).
 
 use std::path::Path;

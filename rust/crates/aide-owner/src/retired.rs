@@ -1,4 +1,4 @@
-//! `retired.go`: the team workflow canvas (#260) and the Chancellor
+//! The team workflow canvas (#260) and the Chancellor
 //! tickets (#261) were retired by #270. Their RPCs stay in local.proto,
 //! marked deprecated, because the contract only grows (buf breaking
 //! against main); an app that still calls one is told plainly that it no

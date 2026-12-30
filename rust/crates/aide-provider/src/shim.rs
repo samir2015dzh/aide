@@ -1,4 +1,4 @@
-//! `shim_windows.go`: what runs a program on Windows. cmd.exe reads the
+//! What runs a program on Windows. cmd.exe reads the
 //! command line of a .cmd or .bat file by rules no quoting of arguments
 //! can satisfy, so such a file never runs: an npm shim gives way to the
 //! program it starts (node and its script, or a native program), a Volta

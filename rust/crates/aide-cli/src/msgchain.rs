@@ -1,5 +1,5 @@
 //! Chains of messages between agents, and the guard that holds one gone too
-//! far (internal/msgchain).
+//! far.
 
 use std::collections::HashMap;
 use std::time::{Duration, SystemTime};

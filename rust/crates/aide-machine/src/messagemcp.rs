@@ -1,4 +1,4 @@
-//! `messagemcp.go`: `aided message-mcp`, the MCP server a session's coding
+//! `aided message-mcp`, the MCP server a session's coding
 //! agent starts (docs/agent-messages.md §7.4). It speaks MCP on stdin and
 //! stdout (newline-delimited JSON-RPC, as the go-sdk's stdio transport)
 //! and asks aided, over the sessions' tools socket, to send what the agent
@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 
-/// `ToolRequest` (sessiontools.go): what a tool asks aided, with the
+/// `ToolRequest`: what a tool asks aided, with the
 /// session's token.
 #[derive(Clone, Debug, Default, Serialize)]
 struct ToolRequest {
@@ -60,7 +60,7 @@ struct ToolRequest {
     done: Option<bool>,
 }
 
-/// `ToolWhoAmI` (sessiontools.go): the session a token names.
+/// `ToolWhoAmI`: the session a token names.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 struct WhoAmI {

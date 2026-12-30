@@ -1,4 +1,4 @@
-//! slim.go: inline tool output slimming (工单 #213; ported from agy-fast
+//! Inline tool output slimming (工单 #213; ported from agy-fast
 //! src/utils/output-filter.ts and src/utils/spill.ts).
 
 use std::sync::LazyLock;

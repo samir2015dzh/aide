@@ -1,4 +1,4 @@
-//! `localdoor.go`: the connections of this user's own agents on this
+//! The connections of this user's own agents on this
 //! computer (aide-base's `paths::local`), each served as a tunnel the
 //! relay spliced is: the same end-to-end handshake, the same grant and the
 //! same checks, without the relay. An agent on the machine's own computer

@@ -1,4 +1,4 @@
-//! models_test.go: Antigravity's model catalogs against Go's fakeacp.
+//! Antigravity's model catalogs against Go's fakeacp.
 
 use std::time::{Duration, SystemTime};
 

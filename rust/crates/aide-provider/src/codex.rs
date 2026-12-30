@@ -1,5 +1,4 @@
-//! The Codex CLI driven through `codex app-server` (Go's
-//! `internal/provider/codex`, 工单 #320 M2.3): JSON-RPC over stdio, one
+//! The Codex CLI driven through `codex app-server` (工单 #320 M2.3): JSON-RPC over stdio, one
 //! JSON object a line, without the "jsonrpc" field. Finding the CLI and
 //! checking it (its version, `codex login status`, on purpose its models
 //! and configuration, and, signed in and asked, its account's plan usage

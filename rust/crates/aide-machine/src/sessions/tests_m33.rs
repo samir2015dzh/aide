@@ -299,8 +299,8 @@ fn continue_pair() -> (Harness, Harness, tempfile::TempDir) {
     (a, b, t)
 }
 
-/// `move`: session id carried from a to b as the owner's device does
-/// (internal/owner/continue.go); tamper may change a piece on its way.
+/// `move`: session id carried from a to b as the owner's device does;
+/// tamper may change a piece on its way.
 async fn move_session(
     a: &Harness,
     b: &Harness,

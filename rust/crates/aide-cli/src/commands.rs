@@ -1,4 +1,4 @@
-//! The command tree as Go's cobra has it (internal/cli), word for word:
+//! The command tree as Go's cobra has it, word for word:
 //! every command with its help and flags. tests/tools.rs checks the tools
 //! among them against the Go CLI's, tests/help.rs the help and the errors.
 

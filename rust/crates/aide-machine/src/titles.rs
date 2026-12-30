@@ -1,4 +1,4 @@
-//! `titles.go`: who titled a session, and the name its agent gives its
+//! Who titled a session, and the name its agent gives its
 //! conversation (所有者 2026-12-18 裁定，工单 #292 跟进): a rename is the
 //! session's title, whoever titled it before; a title the agent made up
 //! replaces only Aide's default. Like the owner's rename it is not

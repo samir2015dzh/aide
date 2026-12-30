@@ -1,4 +1,4 @@
-//! `restart.go` (M3.4): the session's engine process ended and launched
+//! The session's engine process ended and launched
 //! again with the same conversation context, history and workspace
 //! (工单 #258), for any agent that can resume a session; an explicit
 //! failed precondition when it cannot.

@@ -1,4 +1,4 @@
-//! The relay's SQLite store (`pkg/relay/store.go`): one owner, the same
+//! The relay's SQLite store: one owner, the same
 //! tables, pragmas and migrations, so that either relay opens the other's
 //! data directory. Signed objects are kept as the bytes they came as.
 

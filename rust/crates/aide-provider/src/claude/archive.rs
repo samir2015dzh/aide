@@ -1,4 +1,4 @@
-//! `archive.go`: archiving in the Claude desktop app (工单 #67): a session
+//! Archiving in the Claude desktop app (工单 #67): a session
 //! Aide runs is listed there by the record Aide wrote for it (desktop.rs);
 //! archived on one side, it is archived on the other. The app keeps it in
 //! the record (isArchived) and in its folder's archived-sessions.idx; both

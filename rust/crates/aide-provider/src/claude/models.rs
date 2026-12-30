@@ -1,4 +1,4 @@
-//! `models.go`: Claude Code's models on this machine (工单 #99): it takes
+//! Claude Code's models on this machine (工单 #99): it takes
 //! aliases ("opus", "sonnet", …) and resolves each to a specific model for
 //! the account it is signed in to. It says which, and which model it runs
 //! unless told, to the initialize control request its SDK sends

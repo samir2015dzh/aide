@@ -607,8 +607,8 @@ mod tests {
         }
     }
 
-    /// Go's TestClientsFromRejectsForgedGrantKeepsVerifiedExpired
-    /// (audit_regression_test.go): a grant signed by a key the root chain
+    /// Go's TestClientsFromRejectsForgedGrantKeepsVerifiedExpired:
+    /// a grant signed by a key the root chain
     /// does not list is dropped, even at a higher version; an expired one
     /// that verifies is kept, offline.
     #[test]

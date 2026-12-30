@@ -1,4 +1,4 @@
-//! `grants.go`: the grants that cover this machine, as the relay sends them
+//! The grants that cover this machine, as the relay sends them
 //! whenever one changes, each checked against the owner's root keys: who
 //! may start sessions here, for a machine only to show. A client is still
 //! let in only by the grant it presents (checkGrant, M1.3).

@@ -1,4 +1,4 @@
-//! steer_test.go: messages sent while a turn runs, which go into it or
+//! Messages sent while a turn runs, which go into it or
 //! wait for the next one, as their sender chose (工单 #302).
 
 use aide_proto::aide::session::v1::{SendMode, SteerSupport};

@@ -1,4 +1,4 @@
-//! Connections (`connections.go`): made on the consent page with the
+//! Connections: made on the consent page with the
 //! owner's account and password, which the server signs a grant for at
 //! once; they then act with it. See docs/mcp-gateway.md §5.
 

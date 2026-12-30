@@ -1,4 +1,4 @@
-//! `roomwatch.go`: what a room's host keeps an eye on (批 H).
+//! What a room's host keeps an eye on (批 H).
 //!
 //!   - 工单 #70: no more than ROOM_MAX_BUSY bots at work for the rooms here
 //!     at once. A wake past that waits, its copy marked queued in the room,

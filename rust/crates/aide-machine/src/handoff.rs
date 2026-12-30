@@ -1,4 +1,4 @@
-//! `handoff.go` (M3.4): a session on this machine handed to another coding
+//! A session on this machine handed to another coding
 //! engine with a structured handoff note (goal, completed, remaining, key
 //! files, workspace state, history summary), the source archived read-only
 //! (工单 #266).
@@ -43,7 +43,7 @@ pub(crate) struct HandoffFrom {
     pub(crate) files: Vec<String>,
 }
 
-/// `idleForContinue` (continue.go): the session's turn has ended and
+/// `idleForContinue`: the session's turn has ended and
 /// nothing is about to start one.
 fn settled(l: &Live) -> bool {
     let st = l.mu.lock().unwrap();
@@ -56,7 +56,7 @@ fn settled(l: &Live) -> bool {
 }
 
 impl Sessions {
-    /// `settleForContinue` (continue.go): waits until the session's turn
+    /// `settleForContinue`: waits until the session's turn
     /// has ended, interrupting it for the reason by, at most until
     /// deadline.
     async fn settle_for_handoff(&self, l: &Arc<Live>, by: &str, deadline: Instant) -> bool {

@@ -1,5 +1,5 @@
-//! The gateway's store (`store.go`, and the `SQLBackend` parts of
-//! `inbox.go`, `doorbells.go` and `hooks.go`): `mcp.db`, beside the
+//! The gateway's store (and the `SQLBackend` parts of
+//! `inbox.go`): `mcp.db`, beside the
 //! relay's own database. The same tables, statements and encodings as the
 //! Go gateway's, so either relay opens what the other wrote:
 //!
@@ -432,7 +432,7 @@ impl Store {
     }
 
     // -----------------------------------------------------------------------
-    // Clients, authorizations, connections, codes and tokens (store.go).
+    // Clients, authorizations, connections, codes and tokens.
 
     pub fn get_client(&self, id: &str) -> Result<Option<Client>> {
         let db = self.db();
@@ -740,7 +740,7 @@ AND client_id NOT IN (SELECT client_id FROM mcp_connections)",
     }
 
     // -----------------------------------------------------------------------
-    // Inboxes (inbox.go).
+    // Inboxes.
 
     pub fn get_inbox(&self, id: &str) -> Result<Option<Inbox>> {
         Ok(self
@@ -775,7 +775,7 @@ VALUES(?,?,?,?) ON CONFLICT(connection_id) DO UPDATE SET sealed_key=excluded.sea
     }
 
     // -----------------------------------------------------------------------
-    // Doorbells, their rings and wake links (doorbells.go).
+    // Doorbells, their rings and wake links.
 
     pub fn get_doorbell(&self, owner_id: &str, inbox: &str, name: &str) -> Result<Option<Doorbell>> {
         let db = self.db();
@@ -955,7 +955,7 @@ SELECT at FROM mcp_doorbell_rings WHERE owner_id=? AND inbox=? AND name=? ORDER 
     }
 
     // -----------------------------------------------------------------------
-    // Hooks and their receipts (hooks.go).
+    // Hooks and their receipts.
 
     pub fn get_hook(&self, id: &str) -> Result<Option<Hook>> {
         Ok(self

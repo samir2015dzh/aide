@@ -188,7 +188,7 @@ impl Machine {
     }
 }
 
-/// `userProcesses` (health_linux.go): the user's processes from /proc, and
+/// `userProcesses`: the user's processes from /proc, and
 /// RLIMIT_NPROC.
 #[cfg(target_os = "linux")]
 pub(crate) fn user_processes() -> std::io::Result<ProcCount> {
@@ -237,7 +237,7 @@ pub(crate) fn user_processes() -> std::io::Result<ProcCount> {
     Ok(pc)
 }
 
-/// `userProcesses` on macOS: from sysctl (health_darwin.go, in
+/// `userProcesses` on macOS: from sysctl (in
 /// health_darwin.rs).
 #[cfg(target_os = "macos")]
 pub(crate) use crate::health_darwin::user_processes;
@@ -253,7 +253,7 @@ pub(crate) fn user_processes() -> std::io::Result<ProcCount> {
     }))
 }
 
-/// `diskSpace` (health_unix.go): the free and the total space, in bytes,
+/// `diskSpace`: the free and the total space, in bytes,
 /// of the disk that holds dir.
 #[cfg(unix)]
 pub(crate) fn disk_space(dir: &std::path::Path) -> Option<(u64, u64)> {
@@ -268,7 +268,7 @@ pub(crate) fn disk_space(dir: &std::path::Path) -> Option<(u64, u64)> {
     Some((fs.f_bavail as u64 * bsize, fs.f_blocks as u64 * bsize))
 }
 
-/// `diskSpace` on Windows (health_windows.go): the free (to this user)
+/// `diskSpace` on Windows: the free (to this user)
 /// and the total space, in bytes, of the disk that holds dir.
 #[cfg(windows)]
 pub(crate) fn disk_space(dir: &std::path::Path) -> Option<(u64, u64)> {
@@ -291,7 +291,7 @@ pub(crate) fn disk_space(_dir: &std::path::Path) -> Option<(u64, u64)> {
     None
 }
 
-/// `openFiles` (health_unix.go): how many files this process has open,
+/// `openFiles`: how many files this process has open,
 /// and its limit.
 #[cfg(unix)]
 pub(crate) fn open_files() -> Option<(u64, u64)> {

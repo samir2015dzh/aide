@@ -1,4 +1,4 @@
-//! `botdirections.go`: the owner's bot-to-bot directional permission policy
+//! The owner's bot-to-bot directional permission policy
 //! (工单 #257), and the post office's message states for the owner's Bot
 //! Comms ledger. The Go relay's SQLite store keeps the policy (as a
 //! `relayv1.BotDirections`) in meta, as this one does.

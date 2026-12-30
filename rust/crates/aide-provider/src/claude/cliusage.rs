@@ -1,4 +1,4 @@
-//! `cliusage.go`: plan usage as this machine's Claude Code tells it
+//! Plan usage as this machine's Claude Code tells it
 //! (工单 #86): the same reading /usage shows, asked of the command line
 //! without a terminal:
 //!

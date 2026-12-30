@@ -1,4 +1,4 @@
-//! `shown.go`: files a session keeps, given back to any device (工单
+//! Files a session keeps, given back to any device (工单
 //! #156): what a user message attached, and the pictures the agent's
 //! replies showed, kept when their turn ends (工单 #158). Both are known by
 //! their SHA-256, so the same picture is one, however often shown. And a

@@ -1,5 +1,5 @@
-//! What every command does around its own work (Go's app, state.go,
-//! cli.go): the credentials the caller holds, the relay connection and the
+//! What every command does around its own work (Go's app):
+//! the credentials the caller holds, the relay connection and the
 //! machine list, the document it prints.
 
 use std::collections::HashMap;

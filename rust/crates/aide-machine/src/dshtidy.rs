@@ -1,4 +1,4 @@
-//! `dshtidy.go`: DSH sessions tidied after their work (工单 #317). A DSH
+//! DSH sessions tidied after their work (工单 #317). A DSH
 //! session an agent dispatched is archived once that agent read its
 //! result back; and a DSH session Aide made that never got a message (its
 //! start failed before the first prompt) is deleted from DSH Desktop's
@@ -31,7 +31,7 @@ fn archive_after() -> Duration {
         .unwrap_or(DSH_ARCHIVE_AFTER)
 }
 
-/// `newsResultChars` (news.go).
+/// `newsResultChars`.
 pub(crate) const NEWS_RESULT_CHARS: usize = 2000;
 
 /// `dshDispatched`: r is a DSH session an agent dispatched.

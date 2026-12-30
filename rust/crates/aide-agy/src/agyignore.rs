@@ -1,4 +1,4 @@
-//! `internal/agyignore`: loads and evaluates project-level
+//! Loads and evaluates project-level
 //! `.antigravityignore` files (工单 #216; ported from agy-dart
 //! context/lib/ignore-rules.js).
 //!

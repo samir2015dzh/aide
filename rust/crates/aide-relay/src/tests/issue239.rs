@@ -1,4 +1,4 @@
-//! pkg/relay/issue239_test.go: the concurrency audit of 2026-12-03 (工单
+//! The concurrency audit of 2026-12-03 (工单
 //! #239), the relay's part. Not ported: TestLL04ConcurrentGrantResigns
 //! (RenameGrant and SetGrantReplaces are the MCP gateway's, which this relay
 //! does not run) and TestL02ConcurrentGuessesLock's IssueGrant (the same).

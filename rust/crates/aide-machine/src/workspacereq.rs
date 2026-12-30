@@ -1,4 +1,4 @@
-//! `workspacereq.go` (M3.4): managed workspaces (docs/workspace-requests.md).
+//! Managed workspaces (docs/workspace-requests.md).
 //! A project inside a directory marked by _workspace.json is in a managed
 //! workspace: its sessions are told so in their system prompt, and their
 //! coding agent asks the workspace's coordinator for tools, permissions,
@@ -8,7 +8,7 @@
 //! agent's confirmation; nothing written in a file or a message's text
 //! changes it.
 //!
-//! Sending a message is M3.2's (letters.go): the calls that send take the
+//! Sending a message is M3.2's: the calls that send take the
 //! sender, as M3.2 and the session tools (M4) call them.
 
 use std::collections::HashMap;
@@ -247,7 +247,7 @@ pub(crate) fn check_workspace_request(w: &WorkspaceRequest) -> std::result::Resu
     Ok(())
 }
 
-/// `ToolRequest`'s fields of a managed workspace's request (sessiontools.go).
+/// `ToolRequest`'s fields of a managed workspace's request.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct ToolRequest {
     pub(crate) kind: String,

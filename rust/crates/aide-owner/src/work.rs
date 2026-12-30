@@ -1,4 +1,4 @@
-//! `work.go`: the work counts (docs/work-stats.md §6, §7). This device
+//! The work counts (docs/work-stats.md §6, §7). This device
 //! keeps a copy of every other machine's counts in its store, pulled end to
 //! end while it follows the machine, and answers QueryWork from it. Its own
 //! machine's are read in process, never copied.

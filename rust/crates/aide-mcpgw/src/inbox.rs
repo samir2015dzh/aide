@@ -1,7 +1,7 @@
-//! A connection's inbox (Go inbox.go, docs/agent-messages.md §6.3): the
+//! A connection's inbox (docs/agent-messages.md §6.3): the
 //! gateway holds its key, as it holds the connection's client key, and the
-//! message tools open its messages with it. And each connection's peer
-//! (Go peers.go): its relay connection, tunnels and machine list, kept from
+//! message tools open its messages with it. And each connection's peer:
+//! its relay connection, tunnels and machine list, kept from
 //! one tool call to the next.
 
 use std::sync::Arc;

@@ -1,6 +1,5 @@
-//! `agentsecrets_windows.go`, `agentsecrets_darwin.go` and
-//! `agentsecrets_other.go`: how a custom agent's secrets are kept in the
-//! machine's credential store (customagents.go, sealSecret and
+//! How a custom agent's secrets are kept in the
+//! machine's credential store (sealSecret and
 //! openSecret): on Windows sealed with DPAPI for this user; on a Mac with
 //! a key in the login keychain (agentsecrets_darwin.rs); elsewhere as
 //! they are, in the keys folder beside the machine's own private key,

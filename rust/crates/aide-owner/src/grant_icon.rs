@@ -1,4 +1,4 @@
-//! `grant_icon.go`: the icon an agent's grant shows (工单 #83).
+//! The icon an agent's grant shows (工单 #83).
 
 use std::io::Cursor;
 use std::sync::LazyLock;

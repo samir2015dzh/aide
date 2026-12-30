@@ -1,4 +1,4 @@
-//! M4.1's tests, after the Go ones (quotareset_test.go, quotawarm_test.go)
+//! M4.1's tests, after the Go ones
 //! and the pure parts of cachewarm.go and quotarecovery.go.
 
 use std::sync::{Arc, Mutex};

@@ -1,4 +1,4 @@
-//! `dsharchive.go`: a DSH session archived (or unarchived) in Aide is
+//! A DSH session archived (or unarchived) in Aide is
 //! archived the same in DSH Desktop's sidebar (工单 #313), through the
 //! plugin's archive: the owner's change is noted in the store
 //! (dsh-archive/<ref>, "1" archived, "0" not) and carried out once the

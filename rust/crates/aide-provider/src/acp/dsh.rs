@@ -1,7 +1,7 @@
 //! DeepSeek Harness (DSH), the one ACP agent whose configuration Aide
-//! knows: its permission presets as a session's modes (`dshpresets.go`),
-//! the DSH desktop app's providers (`dshproviders.go`) and its models
-//! before its first session (`dshmodels.go`).
+//! knows: its permission presets as a session's modes,
+//! the DSH desktop app's providers and its models
+//! before its first session.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
@@ -14,7 +14,7 @@ use super::session::Conn;
 use super::yaml::{self, Kind, Node, value};
 use crate::{Check, Decision, Error, Gate, Mode, Model, Offers, Problem, probe};
 
-// ---- permission presets (dshpresets.go) ----
+// ---- permission presets ----
 //
 // DeepSeek Harness's permission presets (read-only, workspace-write,
 // danger-full-access, and any others its configuration has) are its
@@ -198,7 +198,7 @@ pub(crate) fn dsh_preset_args(ps: &DshPresets, mode: &str, dir: &str) -> Result<
     Ok((vec!["--patch".into(), f.path()], f))
 }
 
-// ---- the DSH desktop app's providers (dshproviders.go) ----
+// ---- the DSH desktop app's providers ----
 //
 // Aide starts dsh with `--profile acp`, a profile of its own; the DSH
 // desktop app keeps its profile, `desktop`, to itself, and the providers
@@ -340,7 +340,7 @@ pub(crate) fn dsh_provider_args(
     Ok(Some((vec!["--patch".into(), f.path()], f)))
 }
 
-// ---- models before the first session (dshmodels.go) ----
+// ---- models before the first session ----
 //
 // DSH's ACP bridge offers no session/options: it tells its models in a
 // session's config options only. A probe session is not that simple

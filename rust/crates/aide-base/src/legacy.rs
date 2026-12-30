@@ -1,8 +1,8 @@
-//! The product's name before it was called Aide (`internal/legacy`): the
+//! The product's name before it was called Aide: the
 //! bytes of data already signed and sealed, so never renamed, and the
 //! names of what was installed before the rename, so still found.
 
-/// Starts the input of every signature (pkg/identity).
+/// Starts the input of every signature.
 pub const SIGN_PREFIX: &str = "hermesh-sig-v1\x00";
 /// Starts a device's, machine's or agent's admission proof to the relay.
 pub const ADMIT: &str = "hermesh-admit-v1\x00";

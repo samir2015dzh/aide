@@ -1,4 +1,4 @@
-//! `letters.go`: messages for this machine's sessions and rooms, from the
+//! Messages for this machine's sessions and rooms, from the
 //! post office (DeliverMessage, followInbox), and what the sender is told
 //! of one that did not reach them (bounce, tell).
 
@@ -196,7 +196,7 @@ impl Machine {
     ) -> Result<(Option<Session>, String)> {
         let to_session = m.to.as_option().map(|a| a.session.clone()).unwrap_or_default();
         if to_session.starts_with("dsh_") {
-            // a DSH session the owner took over (dshmail.go, M5.3)
+            // a DSH session the owner took over (M5.3)
             let delivered = self.deliver_dsh_letter(p, m, name, atts).await?;
             return Ok((None, delivered));
         }
@@ -488,7 +488,7 @@ impl Machine {
             }
             return bounce(&go_text(&e));
         }
-        // A DSH session's turn is watched for it (dshmail.go, M5.3).
+        // A DSH session's turn is watched for it (M5.3).
         let dsh = self.dsh_of(&to_session);
         if dsh.is_empty() {
             self.handed_to_turn(&to_session, &m.message_id);
@@ -498,7 +498,7 @@ impl Machine {
         "handed" // handled once its turn ends (turn_ended)
     }
 
-    /// `turnEnded`'s acknowledgement (chains.go): the messages from the post
+    /// `turnEnded`'s acknowledgement: the messages from the post
     /// office a session's turn took are acknowledged handled.
     pub(crate) fn ack_handled(&self, session: &str, ids: Vec<String>) {
         self.ack(ids, "handled", "acknowledging the messages a turn took", ("session", session.into()));

@@ -1,4 +1,4 @@
-//! background_test.go: Antigravity's background tasks against Go's
+//! Antigravity's background tasks against Go's
 //! fakeacp, and the files Aide reads of them.
 
 use std::sync::Arc;

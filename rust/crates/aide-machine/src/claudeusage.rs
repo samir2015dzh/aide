@@ -1,4 +1,4 @@
-//! `claudeusage.go`: Claude plan usage on this machine (docs/claude-usage.md):
+//! Claude plan usage on this machine (docs/claude-usage.md):
 //! the scheduler paces work by it. The reading is fetched in the
 //! background, not while a status is served, because it reaches the network
 //! and the token store; a status only carries the last reading. aided turns
@@ -686,7 +686,7 @@ impl Machine {
         }
     }
 
-    /// `swapUsageLocked` (agentaccounts.go): puts in place the plan usage
+    /// `swapUsageLocked`: puts in place the plan usage
     /// kept for agent's account now active: none read for it yet shows
     /// none, not the last account's.
     pub(crate) fn swap_usage_locked(&self, acc: &mut Acc, agent: &str) {

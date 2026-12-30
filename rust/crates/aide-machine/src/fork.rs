@@ -1,4 +1,4 @@
-//! `fork.go` (M3.3): a new session from where a turn of another left it,
+//! A new session from where a turn of another left it,
 //! in a worktree of its own at that turn's snapshot, or (工单 #206) in the
 //! workspace as it stands, its agent's own fork used where it has one.
 

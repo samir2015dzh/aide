@@ -1,4 +1,4 @@
-//! `selfupdate.go`: Aide updating itself on this machine from the owner's
+//! Aide updating itself on this machine from the owner's
 //! devices (docs/machine-updates.md §8).
 
 use aide_proto::aide::machine::v1::{SelfUpdate, UpdateMachineResponse};

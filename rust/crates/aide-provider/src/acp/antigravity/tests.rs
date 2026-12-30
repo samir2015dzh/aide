@@ -1,4 +1,4 @@
-//! antigravity_test.go, home_test.go and ephemeral_test.go: Antigravity
+//! Antigravity
 //! against Go's fakeacp, as the fake plays it.
 
 use std::time::{Duration, Instant};

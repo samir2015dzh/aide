@@ -1,4 +1,4 @@
-//! `usage.go`: Claude plan usage (docs/claude-usage.md). aided reads the
+//! Claude plan usage (docs/claude-usage.md). aided reads the
 //! account's OAuth token on the machine ([`super::tokencache`]), asks
 //! Anthropic's usage endpoint how full each rate-limit window is, and, when
 //! auto-renew is on, refreshes the token in place before it expires. The

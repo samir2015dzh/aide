@@ -1,9 +1,9 @@
-//! `localapi.go`: LocalService, the device's own API for its apps and its
+//! LocalService, the device's own API for its apps and its
 //! CLI, served on a local endpoint only this user can open (`ServeLocal`)
 //! or behind a caller's own listener and access check (`LocalHandler`: the
 //! phone's core, [`crate::mobile`]). Each call goes to the current
-//! profile's owner (profiles.go), or, on a computer that is only a machine,
-//! to its machine in process (machineonly.go); after a change the owner's
+//! profile's owner, or, on a computer that is only a machine,
+//! to its machine in process; after a change the owner's
 //! lists are brought up to date (`wrote`) and the screens look again
 //! (`kickAfterWrites`). The windows of the app mark their calls
 //! (`ViewerHeader`): while one holds a call open the device does not save
@@ -315,7 +315,7 @@ impl LocalHandler {
 // ---------------------------------------------------------------------
 // The service.
 
-/// `localService` serves the current profile (profiles.go).
+/// `localService` serves the current profile.
 #[derive(Clone)]
 pub(crate) struct LocalSvc {
     pub(crate) d: Arc<Device>,
@@ -1791,7 +1791,7 @@ mod tests {
     }
 
     /// TestLocalServiceAntigravityMachineOnlyModeEndToEnd, its local API
-    /// side (agy_localapi_test.go): on a computer that is only a machine,
+    /// side: on a computer that is only a machine,
     /// the calls go to the machine in process, as Go's do; the machine's
     /// own behaviour waits for the Rust machine.
     #[tokio::test(flavor = "multi_thread")]

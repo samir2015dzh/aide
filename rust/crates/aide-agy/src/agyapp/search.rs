@@ -1,5 +1,4 @@
-//! Searching the app's archive and Aide's Antigravity sessions (`search.go`,
-//! ticket #208): hits with 200-character snippets, their match's place in
+//! Searching the app's archive and Aide's Antigravity sessions (ticket #208): hits with 200-character snippets, their match's place in
 //! UTF-16 units, and the turn and event to jump to.
 
 use std::collections::HashSet;

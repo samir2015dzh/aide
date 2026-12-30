@@ -1,4 +1,4 @@
-//! `held.go`: messages held for the owner before they reach a session
+//! Messages held for the owner before they reach a session
 //! (docs/agent-messages.md §15.5). The owner's ruling holds a message from
 //! an agent let in less than newAgentDays() ago, and one in a chain at hop
 //! holdHop or more, to a session that agent did not start; the owner's
@@ -96,7 +96,7 @@ impl HeldEntry {
     }
 }
 
-/// `inboxAddress` (letters.go): an address as people write it.
+/// `inboxAddress`: an address as people write it.
 pub(crate) fn inbox_address<P: buffa::message_field::ProtoBox<Address>>(a: &MessageField<Address, P>) -> String {
     match a.as_option() {
         None => String::new(),

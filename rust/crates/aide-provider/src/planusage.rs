@@ -1,4 +1,4 @@
-//! `planusage.go`: plan usage asked of a coding agent when it is checked
+//! Plan usage asked of a coding agent when it is checked
 //! (工单 #143, after upstream 1c862bde): Claude Code's get_usage control
 //! request and Codex's account/rateLimits/read, each on the process the
 //! check already starts for the agent's models, so no turn and no extra

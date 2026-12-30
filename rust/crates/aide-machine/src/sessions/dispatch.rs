@@ -1,4 +1,4 @@
-//! `sessions.go` 3222–3336: dispatch, which starts queued sessions while
+//! Dispatch, which starts queued sessions while
 //! slots are free, and the hold while the system is short of memory. A
 //! claimed session's start is prepare's (sessions/turns.rs); M1.4's and
 //! M1.5's tests turn it off (Sessions.prepares), claiming a session only

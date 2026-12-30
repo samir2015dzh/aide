@@ -1,4 +1,4 @@
-//! `login.go`: logging in (docs/accounts.md). This device logs in to the
+//! Logging in (docs/accounts.md). This device logs in to the
 //! owner's server with the account and password, and the server signs its
 //! device cert, and its own machine's cert if it runs one. Nobody else
 //! approves, nothing is compared, nothing is confirmed on this device. From

@@ -1,4 +1,4 @@
-//! `attached.go`: the list of a message's attached files, after its words.
+//! The list of a message's attached files, after its words.
 
 use std::sync::LazyLock;
 

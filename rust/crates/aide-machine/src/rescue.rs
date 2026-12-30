@@ -1,4 +1,4 @@
-//! `rescue.go` (M3.4): an interrupted, crashed or provider-broken session
+//! An interrupted, crashed or provider-broken session
 //! recovered into a new session carrying reconstructed context, completed
 //! outputs and workspace changes, the original left untouched (工单 #211).
 
@@ -24,7 +24,7 @@ pub(crate) const MAX_RESCUE_BRIEF_BYTES: usize = 5800;
 pub(crate) const DEFAULT_RESCUE_PROMPT: &str =
     "Continue the interrupted task from the recovered state above without repeating completed edits.";
 
-/// `oneLineExcerpt` (fork.go): s on one line, within max bytes, cut at a
+/// `oneLineExcerpt`: s on one line, within max bytes, cut at a
 /// character and marked so.
 pub(crate) fn one_line_excerpt(s: &str, max: usize) -> String {
     let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -38,7 +38,7 @@ pub(crate) fn one_line_excerpt(s: &str, max: usize) -> String {
     format!("{}…", s[..cut].trim())
 }
 
-/// `dirExists` (fork.go).
+/// `dirExists`.
 pub(crate) fn dir_exists(p: &str) -> bool {
     std::fs::metadata(p).is_ok_and(|m| m.is_dir())
 }

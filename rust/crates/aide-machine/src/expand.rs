@@ -1,4 +1,4 @@
-//! `expand.go`: prompt expansion (docs/cli.md "Session references and
+//! Prompt expansion (docs/cli.md "Session references and
 //! macros"): what a client sends to start a session or into one may name
 //! earlier sessions (#s_…) and start with a macro (!plan, !implement). The
 //! machine expands both before the turn, so every client means the same by

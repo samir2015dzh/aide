@@ -1,4 +1,4 @@
-//! `kickoff.go`: the kickoff pack an Antigravity session's first turn is
+//! The kickoff pack an Antigravity session's first turn is
 //! given (工单 #209): how to work, and a snapshot of its workspace, at most
 //! 1500 bytes, which spares the agent its exploratory commands. Whether an
 //! agent's sessions get one is the owner's setting (AdminCommand

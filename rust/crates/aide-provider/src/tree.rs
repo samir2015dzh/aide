@@ -1,12 +1,12 @@
-//! `tree.go` and `proctable_linux.go`: agents run their tools in process
+//! Agents run their tools in process
 //! groups (or sessions) of their own, so killing the agent's group leaves
 //! them running, and when the agent dies they are reparented to init. A
 //! tracker samples the process table and remembers every descendant of
 //! each running agent (pid and start time, so a reused pid is never
 //! killed), to stop them when the agent ends. The process table is read on
-//! Linux and on macOS (proctable_darwin.go, in proctable_darwin.rs);
+//! Linux and on macOS (in proctable_darwin.rs);
 //! elsewhere there is none: nothing is tracked. On Windows a session's job
-//! object holds all of its descendants (tree_windows.go, docs/windows.md
+//! object holds all of its descendants (docs/windows.md
 //! §4.3), so nothing samples the process table there.
 
 use std::collections::HashMap;
@@ -210,7 +210,7 @@ pub fn kill_tree(pgid: i32, start: i64) {
 }
 
 /// `KillTree` on Windows has nothing to do: when a daemon exits, its jobs
-/// end their processes (tree_windows.go).
+/// end their processes.
 #[cfg(not(unix))]
 pub fn kill_tree(_pgid: i32, _start: i64) {}
 

@@ -1,4 +1,4 @@
-//! `dshsessions.go`: DeepSeek Harness's own sessions (dshnative): those
+//! DeepSeek Harness's own sessions (dshnative): those
 //! the owner opened in DSH Desktop, or another tool started, beside the
 //! ones Aide started. The owner reads them, and sends messages to those
 //! they take over (dshtakeover.rs); an agent reads them within its grant.

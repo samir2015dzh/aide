@@ -1,4 +1,4 @@
-//! agent login (agent.go): signing a coding agent of this computer in.
+//! agent login: signing a coding agent of this computer in.
 
 use std::io::Write;
 

@@ -1,4 +1,4 @@
-//! `passive.go`: passive checks (工单 #112): a coding agent's models are
+//! Passive checks (工单 #112): a coding agent's models are
 //! known only by starting it (Claude Code's initialize, `codex
 //! app-server`). Only a check the owner asks for on purpose does that, or
 //! one for an agent never asked before, or for a version of it never

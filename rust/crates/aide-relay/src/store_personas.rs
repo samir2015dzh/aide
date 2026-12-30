@@ -1,5 +1,4 @@
-//! The contacts of the relay's one owner in the store (`pkg/relay/personas.go`:
-//! `Personas`, `Persona`, `PutPersona`, `DeletePersona`).
+//! The contacts of the relay's one owner in the store (`Personas`, `Persona`, `PutPersona`, `DeletePersona`).
 
 use std::time::{SystemTime, UNIX_EPOCH};
 

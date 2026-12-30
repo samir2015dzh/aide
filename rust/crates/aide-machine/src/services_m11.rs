@@ -1,5 +1,5 @@
 //! The admin commands M1.1's files answer, and what they share with the
-//! services (services.go: `applyAdmin`, `execAdmin`, `projectAgents`,
+//! services (`applyAdmin`, `execAdmin`, `projectAgents`,
 //! `projectWorkspace`; control.go: `ApplyLocal`): adding and removing a
 //! project, setting the workspace roots and an agent's defaults, which the
 //! configuration file and the defaults apply, and (M1.5) an agent's

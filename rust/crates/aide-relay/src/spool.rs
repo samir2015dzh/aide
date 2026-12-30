@@ -1,4 +1,4 @@
-//! `spool.go`: the relay's one way of sending notifications here, for tests
+//! The relay's one way of sending notifications here, for tests
 //! (`--push-spool DIR`): each is written to a file in the directory as JSON
 //! (`{"environment","payload","service","token","urgent"}`), as Go's
 //! encoding/json writes it.

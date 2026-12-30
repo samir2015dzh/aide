@@ -1,4 +1,4 @@
-//! `customagents.go`: coding agents the owner added on this machine: ACP
+//! Coding agents the owner added on this machine: ACP
 //! agents started with the command, arguments, environment and folder the
 //! owner gave, then listed, checked and run as the built-in ones are. They
 //! are kept in agents.json in the machine's data folder; the values of

@@ -1,4 +1,4 @@
-//! Inbound webhooks (Go hooks.go, 工单 #281 A, docs/mcp-gateway.md
+//! Inbound webhooks (工单 #281 A, docs/mcp-gateway.md
 //! "Inbound webhooks"): a machine's hook into one of its chats. The gateway
 //! serves its endpoint, POST <relay>/hooks/<hook id>, checks a request (a
 //! generic hook's Bearer token, by its hash; a GitHub hook's

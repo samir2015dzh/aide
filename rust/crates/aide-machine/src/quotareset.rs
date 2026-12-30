@@ -1,4 +1,4 @@
-//! When a failure can be tried again (quotareset.go, 工单 #293).
+//! When a failure can be tried again (工单 #293).
 
 use std::time::{Duration, SystemTime};
 

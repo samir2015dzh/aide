@@ -1,4 +1,4 @@
-//! `proctable_darwin.go`: macOS's process table, from sysctl: this user's
+//! MacOS's process table, from sysctl: this user's
 //! processes (kern.proc.all, each a kinfo_proc) and a process's arguments
 //! (kern.procargs2).
 

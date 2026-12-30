@@ -1,4 +1,4 @@
-//! Client registration (`clients.go`): Client ID Metadata Documents (an
+//! Client registration: Client ID Metadata Documents (an
 //! https URL as client_id, fetched by the gateway) and, for older agent
 //! products, Dynamic Client Registration (RFC 7591). Both make public
 //! clients only.

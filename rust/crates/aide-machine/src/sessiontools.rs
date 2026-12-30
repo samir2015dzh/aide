@@ -1,4 +1,4 @@
-//! `sessiontools.go`: the sessions' own tools (docs/agent-messages.md
+//! The sessions' own tools (docs/agent-messages.md
 //! §7.4). aided listens on a Unix socket only its user can reach; each
 //! session's coding agent starts `aided message-mcp` with a token naming
 //! its session, and asks aided through it.
@@ -48,7 +48,7 @@ pub(crate) struct ToolRequest {
     pub(crate) text: String,
     pub(crate) subject: String,
     pub(crate) reply_to: String,
-    // A managed workspace's request (workspacereq.go).
+    // A managed workspace's request.
     pub(crate) kind: String,
     pub(crate) item: String,
     pub(crate) version: String,
@@ -80,7 +80,7 @@ pub(crate) struct ToolWhoAmI {
     #[serde(rename = "requester_address")]
     pub(crate) requester_id: String,
     /// The session is in a managed workspace whose requests go through
-    /// Aide (workspacereq.go).
+    /// Aide.
     #[serde(rename = "workspace_channel", skip_serializing_if = "no")]
     pub(crate) channel: bool,
     #[serde(skip_serializing_if = "String::is_empty")]

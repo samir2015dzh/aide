@@ -1,4 +1,4 @@
-//! `agentsecrets_darwin.go`: on a Mac a custom agent's secrets are sealed
+//! On a Mac a custom agent's secrets are sealed
 //! with a key kept in the owner's login keychain (工单 #232 裁定第 11 条
 //! (a)): the file beside the machine's keys holds only ciphertext, which
 //! opens nowhere without this user's keychain. aided runs as the owner's

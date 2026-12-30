@@ -1,4 +1,4 @@
-//! `internal/reason`: an error with a key the apps say in the owner's
+//! An error with a key the apps say in the owner's
 //! language (工单 #60). The message stays English, for logs and for apps
 //! that don't know the key; the key, with its args, travels as an
 //! `aide.local.v1.ErrorReason` detail of the Connect error.

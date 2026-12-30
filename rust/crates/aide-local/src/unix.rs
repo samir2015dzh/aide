@@ -1,5 +1,4 @@
-//! Endpoints on Unix: a socket only this user can open (Go:
-//! localipc_unix.go).
+//! Endpoints on Unix: a socket only this user can open.
 
 use std::io;
 use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};

@@ -1,4 +1,4 @@
-//! edits.go: apply_edits, every file and hunk checked in memory before
+//! apply_edits, every file and hunk checked in memory before
 //! anything is written, then written all together or not at all.
 
 use std::collections::{HashMap, HashSet};

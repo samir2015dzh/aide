@@ -1,4 +1,4 @@
-//! `runningapp_windows.go`: whether a coding agent's desktop app runs now,
+//! Whether a coding agent's desktop app runs now,
 //! from Windows' process list: each process's program name, then for the
 //! app's own the command line and start time this user may read.
 

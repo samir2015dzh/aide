@@ -1,7 +1,7 @@
 //! Open model metadata (context window, output limit, capability tags and
 //! reference USD prices per 1M tokens) from the MIT-licensed open catalogs
 //! models.dev and LiteLLM: loaded from a snapshot built in, a cache on disk,
-//! and synced in the background (Go's internal/modelcatalog). It only
+//! and synced in the background. It only
 //! enriches: local agent discovery decides which models exist, and unknown
 //! or custom models are never made up or fuzzy-matched.
 

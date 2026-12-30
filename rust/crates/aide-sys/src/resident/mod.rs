@@ -1,4 +1,4 @@
-//! `internal/resident`: what aided costs the computer it stays on while it
+//! What aided costs the computer it stays on while it
 //! waits (docs/resident.md): Windows' power saving while nothing runs and
 //! nobody looks, and new sessions held back while the system is short of
 //! memory.

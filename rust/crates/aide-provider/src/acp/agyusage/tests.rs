@@ -1,4 +1,4 @@
-//! agyusage_test.go: Antigravity's plan usage against Go's fakeacp.
+//! Antigravity's plan usage against Go's fakeacp.
 
 use std::time::{Duration, SystemTime};
 

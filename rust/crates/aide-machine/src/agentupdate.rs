@@ -1,4 +1,4 @@
-//! `agentupdate.go`: agent CLI updates (工单 #178, after paseo's
+//! Agent CLI updates (工单 #178, after paseo's
 //! release-check.ts and update-command.ts, Apache License 2.0). A built-in
 //! agent whose CLI updates itself (Updater) has its release channel asked
 //! as it is checked — on purpose (Check Again), else at most every

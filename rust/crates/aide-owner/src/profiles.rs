@@ -1,4 +1,4 @@
-//! `profiles.go`: `Device`, the owner role on one device, for every owner
+//! `Device`, the owner role on one device, for every owner
 //! it logged in to (docs/accounts.md §6). Each has a profile: a directory
 //! of its own (its owner.db, device key and machine). One profile is
 //! current at a time: it alone runs (its relay connection and its
@@ -33,7 +33,7 @@ pub struct Device {
     /// lock holds the data directory for this process.
     pub(crate) lock: Mutex<Option<flock::Lock>>,
     /// sock is the local API's endpoint, once served (ServeLocal): the CLI
-    /// this device runs finds it there (localcli.go).
+    /// this device runs finds it there.
     pub(crate) sock: Mutex<String>,
     /// `nmu`, and the network this device is on: its addresses as last
     /// seen.

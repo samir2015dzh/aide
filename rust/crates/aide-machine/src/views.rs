@@ -1,4 +1,4 @@
-//! `views.go`: views (AIP-157, docs/state-sync.md §3.1). The pure helpers
+//! Views (AIP-157, docs/state-sync.md §3.1). The pure helpers
 //! (BasicSession, BasicEvent, Preview) are aide-session's `machineviews`,
 //! which the owner uses too; here are the machine's sizes and its tool
 //! output's reading from the store. M1.4 wraps [`read_tool_output`] in

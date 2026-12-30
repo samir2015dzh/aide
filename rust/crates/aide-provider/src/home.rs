@@ -1,4 +1,4 @@
-//! `home.go`: the folder a coding agent keeps its own sign-in and settings
+//! The folder a coding agent keeps its own sign-in and settings
 //! in, when the owner chose one of its accounts in Aide (工单 #191,
 //! docs/agent-accounts.md).
 

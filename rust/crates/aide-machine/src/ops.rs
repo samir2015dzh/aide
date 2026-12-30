@@ -1,4 +1,4 @@
-//! `ops.go`: the ops channel (docs/machine-ops.md). An agent whose grant
+//! The ops channel (docs/machine-ops.md). An agent whose grant
 //! has machine_exec runs one-shot commands here, in PowerShell on Windows
 //! and sh elsewhere, and gets their output and exit code. Each call,
 //! refused ones too, is kept in the ops log (the owner's devices list it)
@@ -357,7 +357,7 @@ mod tests {
         assert!(started.elapsed() < Duration::from_secs(10));
         let log = n.exec_log().unwrap();
         assert_eq!(log.records[0].reason, "ended after 1s");
-        // What it printed before it was ended stays (machine_exec_test.go).
+        // What it printed before it was ended stays.
         let res = n.exec(Some(&agent(true)), &req("echo started; sleep 30", &work, 1)).await.unwrap();
         assert!(res.timed_out && res.stdout == "started\n", "{res:?}");
     }

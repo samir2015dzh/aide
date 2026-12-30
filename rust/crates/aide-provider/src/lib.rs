@@ -1,5 +1,5 @@
-//! The interface between the session kernel and the coding-agent CLIs
-//! (Go's `internal/provider`): what a provider is, what a running session
+//! The interface between the session kernel and the coding-agent CLIs:
+//!  what a provider is, what a running session
 //! of one gives and takes, and the process plumbing they share. Each agent
 //! (Claude Code, Codex, the ACP agents) is a module of its own in later
 //! batches (工单 #320 M2); the in-process fake is here (feature `fake`),

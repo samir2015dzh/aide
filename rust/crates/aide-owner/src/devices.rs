@@ -1,4 +1,4 @@
-//! `devices.go`: the owner's devices (docs/accounts.md §4): every device
+//! The owner's devices (docs/accounts.md §4): every device
 //! that logged in with the account and password, and those set up before
 //! accounts, whose root key the root cert lists. Any of them signs another
 //! out.

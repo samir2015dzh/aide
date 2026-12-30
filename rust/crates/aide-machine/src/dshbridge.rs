@@ -1,4 +1,4 @@
-//! `bridge.go` (Go's provider/acp/dshnative): the Aide bridge plugin in DSH
+//! The Aide bridge plugin in DSH
 //! Desktop (apps/dsh-bridge, docs/dsh-takeover.md): it hands the owner's
 //! messages to the DSH Host that owns a session, in-process, so Aide never
 //! writes a DSH session itself. It publishes where it listens, and a

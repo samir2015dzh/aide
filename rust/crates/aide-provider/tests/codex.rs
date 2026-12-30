@@ -1,4 +1,4 @@
-//! Codex's Go tests with a fake CLI (home_test.go, usage_test.go and
+//! Codex's Go tests with a fake CLI (usage_test.go and
 //! codex_test.go's TestP01CodexStartEndsWithContextWhileWriteStuck): each
 //! starts a shell script that plays Codex's side.
 #![cfg(all(unix, feature = "codex"))]

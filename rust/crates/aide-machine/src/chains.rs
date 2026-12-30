@@ -1,4 +1,4 @@
-//! `chains.go`: chains of messages and what became of the ones the
+//! Chains of messages and what became of the ones the
 //! sessions took (docs/agent-messages.md §15).
 
 use std::collections::HashMap;

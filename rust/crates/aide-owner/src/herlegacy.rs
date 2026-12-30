@@ -1,4 +1,4 @@
-//! `herlegacy.go`: what a machine that ran Her once may still hold, and
+//! What a machine that ran Her once may still hold, and
 //! the owner's devices still clear away: her data there, erased when the
 //! owner removes the machine (or its device) and asks for it, and the
 //! grants she held, revoked with the machine.

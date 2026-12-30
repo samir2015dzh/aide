@@ -1,4 +1,4 @@
-//! The Aide app on this computer (applogin.go): its aided's local API, which
+//! The Aide app on this computer: its aided's local API, which
 //! only this user can open. An agent logs in through it, and the owner's
 //! automations are reached by it.
 

@@ -1,4 +1,4 @@
-//! `held.go`: the messages each machine holds for the owner before they
+//! The messages each machine holds for the owner before they
 //! reach a session (docs/agent-messages.md §15.5): listed over the
 //! machines that answer, released or discarded on the one that holds it.
 

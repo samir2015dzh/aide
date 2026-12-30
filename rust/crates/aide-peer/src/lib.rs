@@ -1,6 +1,6 @@
 //! Aide's peers in Rust (工单 #320): what an agent or an owner device uses
-//! to reach machines, and what a machine uses to be reached (Go:
-//! pkg/transport, internal/peer, internal/reason). One connection to the
+//! to reach machines, and what a machine uses to be reached.
+//! One connection to the
 //! relay (a WebSocket carrying yamux), its control stream for the relay's
 //! own services, and a tunnel per machine with end-to-end TLS 1.3 in it,
 //! where both ends present self-signed certificates that carry their Aide

@@ -1,6 +1,6 @@
 //! Agents from the official Agent Client Protocol Registry
 //! (agentclientprotocol/registry, Apache-2.0): fetched, cached, checked and
-//! installed (Go's internal/acpregistry).
+//! installed.
 //!
 //! A binary distribution is installed only from an https URL whose entry
 //! declares its SHA-256, which the download must match; one without falls

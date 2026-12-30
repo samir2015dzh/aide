@@ -1,4 +1,4 @@
-//! The Go gateway's own tests (pkg/mcpgw/*_test.go) of what only time,
+//! The Go gateway's own tests of what only time,
 //! order or the gateway's insides show, as Rust ones. What the answers say
 //! is compared with the Go gateway's elsewhere (aide-relay/tests/mcpgw.rs);
 //! here a relay of the tests' own (Fake) stands in for the relay, and the

@@ -1,4 +1,4 @@
-//! `audit.go`: the machine's audit log, an append-only, hash-chained JSONL
+//! The machine's audit log, an append-only, hash-chained JSONL
 //! log, one file per month (`<data>/audit/2006-01.jsonl`). Every 100
 //! records the chain head is signed with the machine key. Records are
 //! written as Go writes them (its field order, omitempty and escapes), so a

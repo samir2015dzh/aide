@@ -1,4 +1,4 @@
-//! `account.go`: the account, setting up and logging in, signing for the
+//! The account, setting up and logging in, signing for the
 //! owner's devices (docs/accounts.md). The server keeps the owner's account
 //! and password itself (an Argon2id hash of it) and a key of its own, listed
 //! in the owner's root cert, with which it signs whoever logs in: a device, a

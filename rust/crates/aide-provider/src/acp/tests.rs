@@ -1,5 +1,4 @@
-//! acp's tests (Go's acp_test.go, handshake_test.go, autoallow_test.go,
-//! audit_regression_test.go and banner_test.go, for what M2.4 ports), the
+//! acp's tests (for what M2.4 ports), the
 //! sessions against Go's fakeacp, built once into a temporary folder.
 
 use std::path::Path;

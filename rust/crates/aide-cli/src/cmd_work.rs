@@ -1,4 +1,4 @@
-//! work (work.go, docs/her-team.md §6.3): what the coding agents did over
+//! work (docs/her-team.md §6.3): what the coding agents did over
 //! the last days, from each reachable machine's work counts (PullWork,
 //! docs/work-stats.md), added up here as an owner device's QueryWork does.
 

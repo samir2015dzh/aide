@@ -1,4 +1,4 @@
-//! `internal/brandenv`: the environment variables Aide takes, under the
+//! The environment variables Aide takes, under the
 //! names they have since the product was called Aide (AIDE_X) and, as
 //! machines and containers set up before then have them, under the names
 //! they had (docs/aide-rename.md). The new name wins when both are set.

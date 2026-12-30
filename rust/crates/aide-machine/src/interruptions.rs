@@ -1,4 +1,4 @@
-//! `interruptions.go`: what a session's last turn left broken off, put
+//! What a session's last turn left broken off, put
 //! away by the owner (工单 #306). Which sessions are broken off, and why,
 //! the apps work out from what the session already says (packages/core
 //! interruptions.ts, the Android app's Interruptions.kt); the machine keeps

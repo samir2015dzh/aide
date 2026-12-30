@@ -1,4 +1,4 @@
-//! `setup.go`: what a machine offers the owner's devices while they set it
+//! What a machine offers the owner's devices while they set it
 //! up from afar (docs/onboarding.md §5.5): the repositories to make
 //! projects of, the folders to browse for one, and a test of each coding
 //! agent.

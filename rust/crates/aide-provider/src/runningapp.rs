@@ -1,5 +1,5 @@
-//! `runningapp.go` and `runningapp_unix.go`: whether a coding agent's
-//! desktop app runs now. Windows' (runningapp_windows.go) is in
+//! Whether a coding agent's
+//! desktop app runs now. Windows' is in
 //! runningapp_windows.rs.
 
 #[cfg(not(windows))]

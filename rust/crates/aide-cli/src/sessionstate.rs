@@ -1,4 +1,4 @@
-//! `internal/sessionstate`: what the CLI says of a session
+//! What the CLI says of a session
 //! (docs/session-states.md), what it is doing and how fresh that is, two
 //! things never folded into one; and the limits both are worked out with,
 //! which the owner has too.

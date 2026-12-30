@@ -1,4 +1,4 @@
-//! automation (automation.go, 工单 #189, docs/automations.md): a prompt a
+//! automation (工单 #189, docs/automations.md): a prompt a
 //! machine starts as a new session of the owner's on a schedule. They are
 //! the owner's, so these commands go through the Aide app on this computer,
 //! logged in as the owner (its local API, as `auth login --from-app` does),

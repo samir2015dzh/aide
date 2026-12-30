@@ -1,4 +1,4 @@
-//! `sessions.go` 4933–5120: the janitor, which stops a start or a turn
+//! The janitor, which stops a start or a turn
 //! that stalled and lets idle agent processes go; what closing the machine
 //! does to the agents still running; and the watchdog's judgement of a
 //! running turn (stalled).

@@ -1,4 +1,4 @@
-//! Go's spawn tests (spawn_test.go, poll_test.go, helper_test.go), on
+//! Go's spawn tests, on
 //! every Unix: posix_spawn in-process, the pipes, and the helper, which is
 //! this test binary running `helper_main`.
 #![cfg(unix)]

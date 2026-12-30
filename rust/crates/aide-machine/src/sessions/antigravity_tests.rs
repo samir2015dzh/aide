@@ -1,5 +1,4 @@
-//! agy_integration_test.go, antigravitybackground_test.go,
-//! burnquiet_test.go and backendfailure_test.go: Antigravity's sessions,
+//! Antigravity's sessions,
 //! with the scripted ACP agent standing in for its server (a child of
 //! tests_m33, for its helpers).
 

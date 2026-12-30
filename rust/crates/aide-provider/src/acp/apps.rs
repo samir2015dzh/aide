@@ -1,5 +1,5 @@
 //! Desktop apps' own copies of an agent's CLI (`command`, `appScript` in
-//! acp.go) and the version of the app a CLI runs from (`appversion.go`).
+//! acp.go) and the version of the app a CLI runs from.
 //!
 //! The version of the desktop app an agent's CLI runs from (工单 #225):
 //! DeepSeek Harness's ACP bridge names a fixed version in initialize's

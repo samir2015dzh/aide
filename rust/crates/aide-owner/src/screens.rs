@@ -1,4 +1,4 @@
-//! `screens.go`: LocalService.Watch, what the screens show, pushed
+//! LocalService.Watch, what the screens show, pushed
 //! (docs/state-sync.md §3.4). The lists come from the same calls as
 //! ListMachines and the rest, which answer from the replica (or, on a
 //! machine only, from its own machine); a screen gets what changed in them

@@ -1,5 +1,5 @@
-//! What goes out to an owner's peers when something changes
-//! (`pkg/relay/server.go`, `updates.go`, `ownerwatch.go`, `activity.go`):
+//! What goes out to an owner's peers when something changes:
+//!
 //! the machines' update queues, waking WatchOwner, revocations applied and
 //! fanned out, and the lists the owner's devices are shown.
 

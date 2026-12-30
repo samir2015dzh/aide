@@ -1,4 +1,4 @@
-//! `todos.go`: follow-up todos agents leave on this machine (工单 #268),
+//! Follow-up todos agents leave on this machine (工单 #268),
 //! kept in the store as one JSON list of encoded AgentTodo messages.
 
 use std::time::SystemTime;

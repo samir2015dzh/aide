@@ -1,4 +1,4 @@
-//! `machineonly.go`: a computer that is only a machine (no owner of its
+//! A computer that is only a machine (no owner of its
 //! own: an owner's machine, set up from another device). It sees only its
 //! own projects and sessions, which it settles as the owner would. Here:
 //! whether a profile is one, its status, making its machine the device's

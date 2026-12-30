@@ -1,4 +1,4 @@
-//! `internal/convreport`: which Claude Code conversations on this computer
+//! Which Claude Code conversations on this computer
 //! the CLI agent's hooks have seen (docs/agent-messages.md §15.4): the
 //! SessionStart hook (`aide message hook claude`) records the
 //! conversation's key, under the agent's address, in the CLI's home;

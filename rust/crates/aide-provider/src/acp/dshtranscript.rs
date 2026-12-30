@@ -1,4 +1,4 @@
-//! `transcript.go` (Go's dshnative): a DSH session's log as Aide's
+//! A DSH session's log as Aide's
 //! session events.
 
 use aide_proto::aide::session::v1::session_event::Kind;

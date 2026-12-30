@@ -1,4 +1,4 @@
-//! The message commands (message.go, chains.go): an agent's inbox, and
+//! The message commands: an agent's inbox, and
 //! what became of what it sent.
 
 use std::collections::HashMap;

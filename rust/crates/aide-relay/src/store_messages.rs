@@ -1,4 +1,4 @@
-//! The post office's part of the store (`pkg/relay/store.go`, from
+//! The post office's part of the store (from
 //! `PutMessage` on, and `botdirections.go`'s): messages, inbox
 //! registrations, contact cards, the information boundary and the bot
 //! directions. Message times are Unix nanoseconds, so messages keep their

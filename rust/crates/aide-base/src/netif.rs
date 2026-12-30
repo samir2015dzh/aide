@@ -1,4 +1,4 @@
-//! `internal/netif`: the network interfaces and addresses whose change
+//! The network interfaces and addresses whose change
 //! means the computer moved to another network (the owner's devices
 //! reconnect then).
 

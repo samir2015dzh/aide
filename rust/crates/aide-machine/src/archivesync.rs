@@ -1,4 +1,4 @@
-//! `archivesync.go` (M3.4): archived on both sides (工单 #67 rule 6). A
+//! Archived on both sides (工单 #67 rule 6). A
 //! session Aide runs is also a conversation in its agent's own app (DSH
 //! Desktop's sidebar, the Claude desktop app's list). Archiving or
 //! unarchiving it in Aide does the same there (archive_in_agent). The other

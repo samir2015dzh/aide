@@ -1,4 +1,4 @@
-//! `localcli.go`: this computer's `aide` CLI, logged in through this
+//! This computer's `aide` CLI, logged in through this
 //! device (work order #39, docs/accounts.md §3.1). The CLI keeps its own
 //! key: it asks over the local socket (this user's alone) for a grant for
 //! it, and this device, logged in as the owner, has the server sign and

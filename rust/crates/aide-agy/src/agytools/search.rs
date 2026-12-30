@@ -1,4 +1,4 @@
-//! search.go: batch_search, and the workspace helpers the other tools
+//! batch_search, and the workspace helpers the other tools
 //! share (containment, walking, binary sniffing, git's read-only gate).
 
 use std::sync::Arc;

@@ -13,6 +13,6 @@ pub(crate) struct State {
     /// `heldMu`: the held messages' queue changes one at a time (held.rs).
     pub(crate) held_mu: std::sync::Mutex<()>,
     /// The owner's information boundary the held messages are checked
-    /// against: the contact book's checker (news.go, M3.6, keeps it).
+    /// against: the contact book's checker (M3.6, keeps it).
     pub(crate) boundary: std::sync::Mutex<Option<std::sync::Arc<aide_cli::boundary::Checker>>>,
 }

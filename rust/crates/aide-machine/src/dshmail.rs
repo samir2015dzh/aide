@@ -1,4 +1,4 @@
-//! `dshmail.go`: messages between the owner's agents and the DSH sessions
+//! Messages between the owner's agents and the DSH sessions
 //! the owner took over (docs/agent-messages.md §15.3). An agent writes to
 //! m_…/dsh_… as to any session: the message waits at the post office,
 //! sealed, until this machine takes it, and goes into the session through

@@ -1,4 +1,4 @@
-//! `inplacediff.go` (M3.3): the changes of a session that works in place
+//! The changes of a session that works in place
 //! (工单 #314). Aide snapshots nothing there, so they are read from the git
 //! repository it works in: what differs, in its folder as it stands now,
 //! from its last commit before the session began. That is the project's

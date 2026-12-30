@@ -1,4 +1,4 @@
-//! `presets.go`: the three-tier permission presets (工单 #89 / #111), least
+//! The three-tier permission presets (工单 #89 / #111), least
 //! allowed first, as Aide's gate enforces them for an agent with no sandbox
 //! Aide can configure (Antigravity, and Claude Code since 工单 #180):
 //! read-only takes reads and searches; workspace-write also takes edits

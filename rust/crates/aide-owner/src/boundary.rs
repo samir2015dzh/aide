@@ -1,4 +1,4 @@
-//! `boundary.go`: the owner's information boundary
+//! The owner's information boundary
 //! (docs/agent-messages.md §15.5): what must not flow between their
 //! agents, to which kinds of recipient. The rules are the owner's own,
 //! written to boundary.json in this device's data directory (never in

@@ -1,4 +1,4 @@
-//! A client's connections (internal/peer): one to the relay, dialed again
+//! A client's connections: one to the relay, dialed again
 //! when it was lost, and an end-to-end tunnel to each machine it calls,
 //! kept for the next call. Over the network a machine is reached through
 //! the relay only; the one other way is to a machine on this same computer,

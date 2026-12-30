@@ -1,4 +1,4 @@
-//! `notify.go`: notices for the owner's iPhones. When a session asks
+//! Notices for the owner's iPhones. When a session asks
 //! something (held back while the owner's desktop has it: hold_question),
 //! fails or finishes a turn, the machine seals a notice to the notice key
 //! of each trusted device that asked for that kind (its push registration,

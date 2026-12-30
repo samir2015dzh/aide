@@ -1,4 +1,4 @@
-//! `continue.go` (M3.3): Continue On (工单 #250, docs/continue-on.md): a
+//! Continue On (工单 #250, docs/continue-on.md): a
 //! session moves from this machine to another of the owner's, or comes
 //! here from one. Native resume does not cross machines (the agents keep
 //! their conversations on the machine, under its paths), so what moves is

@@ -1,5 +1,4 @@
-//! What the provider reads of DeepSeek Harness's (DSH's) home (Go's
-//! `internal/provider/acp/dshnative`, the part acp uses): where the home is,
+//! What the provider reads of DeepSeek Harness's (DSH's) home (the part acp uses): where the home is,
 //! a session's log (its compactions, 工单 #292), DSH Desktop's archived
 //! sessions (工单 #67) and the session id DSH Desktop gives one Aide names.
 //! It only reads DSH's files. Listing and reading DSH's sessions as
@@ -732,7 +731,7 @@ mod tests {
         assert_eq!(compactions(home, "other", 0).unwrap_err().to_string(), NOT_FOUND);
     }
 
-    // ---- List and Read (dshnative_test.go) ----
+    // ---- List and Read ----
 
     /// t0: when the fixtures' sessions start.
     const T0: i64 = 1_793_523_600_000; // 2026-11-01T09:00:00Z

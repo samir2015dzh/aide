@@ -1,4 +1,4 @@
-//! `kimi.go`: Kimi Code's models, from its own configuration (工单 #259):
+//! Kimi Code's models, from its own configuration (工单 #259):
 //! shown as soon as it is found, without a session to ask.
 
 use std::sync::LazyLock;

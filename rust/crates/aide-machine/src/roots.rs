@@ -1,4 +1,4 @@
-//! `roots.go`: workspace roots (docs/machine-ops.md §5): the folders the
+//! Workspace roots (docs/machine-ops.md §5): the folders the
 //! owner's devices may browse (ListFolders), make projects of (AddProject)
 //! and agents may run commands in (machine exec --workdir). None set,
 //! anywhere is: as before there were roots, so a machine nobody configured

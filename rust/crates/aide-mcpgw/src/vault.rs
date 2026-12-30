@@ -1,4 +1,4 @@
-//! The vault (`vault.go`): seals the private keys the gateway holds for
+//! The vault: seals the private keys the gateway holds for
 //! agents, under one master key kept in a file. A sealed key opens only
 //! with the aad it was sealed with, so a key copied to another
 //! connection's row doesn't.

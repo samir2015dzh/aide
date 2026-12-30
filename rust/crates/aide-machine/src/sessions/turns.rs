@@ -1,4 +1,4 @@
-//! `sessions.go` 3337–4500 and 4562–4612: a turn's life. Its start
+//! A turn's life. Its start
 //! (prepare: the worktree, the agent's process, the messages that came
 //! meanwhile), its events (pump and on_event), how it ends (completed,
 //! stopped, crashed, retried after a rate limit or a dropped connection, or
@@ -39,7 +39,7 @@ const NETWORK_RETRY_BASE: Duration = Duration::from_secs(5);
 /// long is retried once only.
 const NETWORK_LONG_ATTEMPT: Duration = Duration::from_secs(120);
 
-/// `combineInstructions` (restart.go): the parts that are not empty, a
+/// `combineInstructions`: the parts that are not empty, a
 /// blank line between them.
 pub(crate) fn combine_instructions(parts: &[&str]) -> String {
     parts.iter().filter(|p| !p.is_empty()).copied().collect::<Vec<_>>().join("\n\n")
@@ -59,7 +59,7 @@ fn wait_text(d: Duration) -> String {
 type StartFailure = Option<Failure>;
 
 impl Sessions {
-    /// `sessionProject` (dshinstall.go): the project a session's start
+    /// `sessionProject`: the project a session's start
     /// goes on in: its own, or the one it was merged into on the way
     /// (工单 #298, #299), or DSH's bridge project made again.
     pub(crate) fn session_project(&self, project_id: &str, worktree: &str) -> Result<Option<Project>> {
@@ -907,7 +907,7 @@ impl Sessions {
         }
     }
 
-    /// `agentTitle` (titles.go): the name the agent gave its conversation
+    /// `agentTitle`: the name the agent gave its conversation
     /// is the session's title, as titles.rs decides; not activity.
     pub(crate) async fn agent_title(&self, l: &Arc<Live>, e: &Event) {
         let mut took = None;
@@ -1696,7 +1696,7 @@ pub(crate) fn plugin_command(text: &str) -> Option<String> {
 }
 
 impl Machine {
-    /// `estimateTurnCost` (machine.go): a turn's cost in USD by open
+    /// `estimateTurnCost`: a turn's cost in USD by open
     /// reference pricing, when the agent does not say it.
     pub(crate) fn estimate_turn_cost(&self, agent: &str, model: &str, input: u64, output: u64) -> Option<f64> {
         if input == 0 && output == 0 {

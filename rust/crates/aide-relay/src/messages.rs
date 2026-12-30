@@ -1,4 +1,4 @@
-//! `messages.go`: the post office (docs/agent-messages.md §5). The owner's
+//! The post office (docs/agent-messages.md §5). The owner's
 //! agents and machines each have an inbox, and the relay keeps the messages
 //! sealed to them until they are acknowledged, at most a retention. It
 //! routes on the inbox and never opens a message; it keeps neither who sent

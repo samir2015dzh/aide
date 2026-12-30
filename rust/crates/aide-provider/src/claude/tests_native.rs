@@ -1,5 +1,4 @@
-//! claude's archive and native sessions tests (Go's archive_test.go,
-//! native_test.go and native_read_test.go).
+//! claude's archive and native sessions tests.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};

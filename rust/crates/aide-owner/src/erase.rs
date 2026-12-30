@@ -1,4 +1,4 @@
-//! `erase.go`: erasing everything on a trusted device
+//! Erasing everything on a trusted device
 //! (docs/erase-everything.md). The device that starts it signs the order
 //! and keeps running until FinishErase, to show the others acking; any
 //! other device of the owner erases itself when the relay refuses it and

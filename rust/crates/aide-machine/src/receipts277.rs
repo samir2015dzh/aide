@@ -1,4 +1,4 @@
-//! `receipts277.go`: receipts their dispatcher gets, and a turn that ended
+//! Receipts their dispatcher gets, and a turn that ended
 //! not being taken for work done (工单 #277).
 //!
 //! A receipt goes to the client that took the place of the one it was for
@@ -241,7 +241,7 @@ impl Machine {
         was
     }
 
-    /// `successors` (roommove.go, M3.1's): the client each one that
+    /// `successors` (M3.1's): the client each one that
     /// connected again is now, by the grants' replaces_client_ids; the
     /// newest of a chain.
     pub(crate) fn successors(&self) -> HashMap<String, String> {

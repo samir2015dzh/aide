@@ -1,4 +1,4 @@
-//! `models.go`: Antigravity's model catalogs: what its sessions offered, by
+//! Antigravity's model catalogs: what its sessions offered, by
 //! scope (an isolated check's, a workspace's), dated, never written to disk,
 //! and the reference context windows and prices of its models.
 

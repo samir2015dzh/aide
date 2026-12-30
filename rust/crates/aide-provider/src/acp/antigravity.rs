@@ -1,4 +1,4 @@
-//! `antigravity.go`: Antigravity's own ways: its permission presets,
+//! Antigravity's own ways: its permission presets,
 //! enforced by Aide's gate, its models' names and its sign-in state.
 //!
 //! First-class permission presets for Antigravity, aligned with DSH's

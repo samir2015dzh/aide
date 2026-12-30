@@ -1,4 +1,4 @@
-//! `ownerwatch.go`: WatchOwner (docs/state-sync.md §3.2). An owner's devices
+//! WatchOwner (docs/state-sync.md §3.2). An owner's devices
 //! are told what ListMachines, ListClients and ListDevices return whenever
 //! it changes; where presence, names, grants and logins change, the
 //! tenant's watchers are woken, and each sends the lists that changed.

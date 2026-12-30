@@ -285,8 +285,8 @@ pub trait LocalMachine: Send + Sync {
     // ---- O1.5: machine features (methods go below this line) ----
 
     // What the owner asks of this device's own machine for a machine's
-    // features (owner.go's features, restart_and_rooms.go, continue.go,
-    // todos_and_commands.go): each is the machine service's call of the
+    // features (owner.go's features):
+    // each is the machine service's call of the
     // same name, in process (Go's `machine.Local` method in brackets).
 
     /// `FindRepos`.
@@ -979,7 +979,7 @@ pub trait MachineHost: Send + Sync {
     fn retire(&self, cfg: &MachineConfig) -> crate::Result<()>;
 
     /// `machine.EraseHer`: erases what Her left on the machine, if she was
-    /// ever on there (erase.go, O1.6).
+    /// ever on there (O1.6).
     fn erase_her(&self, cfg: &MachineConfig) -> crate::Result<()> {
         let _ = cfg;
         Ok(())
@@ -987,8 +987,7 @@ pub trait MachineHost: Send + Sync {
 
     /// `machine.Erase`: erases what Aide keeps for the machine (which must
     /// not be running), keeping a worktree with uncommitted changes, moved
-    /// into keep_dir when it can be; it answers where each is (erase.go,
-    /// O1.6).
+    /// into keep_dir when it can be; it answers where each is (O1.6).
     fn erase(&self, cfg: &MachineConfig, keep_dir: &std::path::Path) -> crate::Result<Vec<String>> {
         let _ = (cfg, keep_dir);
         Err(not_local("Erase"))

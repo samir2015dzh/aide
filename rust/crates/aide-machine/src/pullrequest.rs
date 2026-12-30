@@ -1,4 +1,4 @@
-//! `pullrequest.go`: a session's pull request (docs/pull-requests.md), what
+//! A session's pull request (docs/pull-requests.md), what
 //! GitHub has of a worktree session's branch, read with the machine's own
 //! gh command line, signed in as the machine's user signed it in. Aide
 //! keeps, reads and forwards no GitHub token, and nothing here writes on

@@ -120,7 +120,7 @@ impl Owner {
                 String::from_utf8_lossy(&dir).into_owned().into()
             },
             // A device that is only a machine has no owner of its own to
-            // hear an erase on: its machine does (erase.go).
+            // hear an erase on: its machine does.
             self_erase: !self.initialized() && self.machine_only(),
         }
     }

@@ -1,5 +1,5 @@
 //! The relay's environment: AIDE_<name>, else the old name's
-//! (`internal/brandenv`, in aide-base), and how the relay reads values.
+//! (in aide-base), and how the relay reads values.
 
 pub use aide_base::brandenv::get;
 

@@ -1,4 +1,4 @@
-//! `forward.go`: forwarding a message (and its attachments) from one
+//! Forwarding a message (and its attachments) from one
 //! session to another, on the same machine or another, with where it came
 //! from said (工单 #263), and marking the folders a machine lists with who
 //! already works in them.

@@ -1,4 +1,4 @@
-//! `claudesessions.go`: the Claude Code sessions the Claude desktop app
+//! The Claude Code sessions the Claude desktop app
 //! lists here, beside the ones Aide started (docs/claude-sessions.md): read
 //! only, the owner's and, within its grant, an agent's; and going on with
 //! one in Aide (工单 #181).

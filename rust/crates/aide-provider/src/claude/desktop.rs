@@ -1,4 +1,4 @@
-//! `desktop.go`: the record the Claude desktop app lists a session by.
+//! The record the Claude desktop app lists a session by.
 //!
 //! The desktop app lists on its Code page only the Claude Code sessions it
 //! has a record of, one file per session in an index of its own; a session

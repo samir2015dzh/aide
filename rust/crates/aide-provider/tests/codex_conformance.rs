@@ -131,7 +131,7 @@ async fn start(p: &Provider, spec: StartSpec) -> Run {
     Run { session: st.session, events: st.events }
 }
 
-/// threadName (codexthreads_test.go): a thread's name, as Codex's own app
+/// threadName: a thread's name, as Codex's own app
 /// server tells it, as the Codex apps read it.
 async fn thread_name(bin: &str, r#ref: &str) -> String {
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt};

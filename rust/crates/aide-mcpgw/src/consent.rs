@@ -1,4 +1,4 @@
-//! The consent page (`consent.go`): who asks and what for; the owner's
+//! The consent page: who asks and what for; the owner's
 //! account and password, and Connect or Cancel. The right password
 //! connects the app at once (the server signs its grant), and the browser
 //! goes on to the app. Pages are written as Go's html/template writes them.

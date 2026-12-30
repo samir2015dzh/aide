@@ -1,8 +1,8 @@
-//! `receiptack.go`: a finished turn its personal agent already reported to
+//! A finished turn its personal agent already reported to
 //! the owner is no new result for the owner to open (工单 #285).
 //!
-//! A turn an agent asked for ends with a receipt to that agent's inbox
-//! (news.go). A personal agent (Muse) takes it, reads the result, tells its
+//! A turn an agent asked for ends with a receipt to that agent's inbox.
+//! A personal agent (Muse) takes it, reads the result, tells its
 //! owner in their conversation, and acknowledges it handled (message_ack).
 //! The machine asks the post office what became of such receipts, and once
 //! the agent that asked for the turn acknowledged its receipt handled, the
@@ -16,7 +16,7 @@
 //! receipt and is left to the owner.
 //!
 //! A DSH session an agent dispatched is archived on that acknowledgement
-//! (工单 #317, dshtidy.go), so its receipt is asked after also when the
+//! (工单 #317), so its receipt is asked after also when the
 //! owner saw the turn first, and when the turn was interrupted.
 
 use std::collections::{BTreeMap, HashMap};

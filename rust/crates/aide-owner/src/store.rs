@@ -1,4 +1,4 @@
-//! `store.go`: the profile's `owner.db`, a key-value table and the grants
+//! The profile's `owner.db`, a key-value table and the grants
 //! the owner signed, opened through aide-sqlite with the Go code's
 //! migrations, so a database either side made is one the other opens.
 

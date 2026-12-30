@@ -1,4 +1,4 @@
-//! `wakes.go`: doorbells (docs/agent-names.md §7). A trusted device sets
+//! Doorbells (docs/agent-names.md §7). A trusted device sets
 //! up, for the owner's agents, the webhook rung when messages wait for an
 //! agent or a name under it. The relay's MCP gateway keeps them, keys in
 //! its vault.

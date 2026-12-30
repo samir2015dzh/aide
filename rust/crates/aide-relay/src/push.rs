@@ -1,4 +1,4 @@
-//! `push.go`: notifications for the owner's trusted devices while their app
+//! Notifications for the owner's trusted devices while their app
 //! is not running. A device registers where to reach it (a push service's
 //! token) and a notice key, signed with its device key; the relay hands the
 //! registrations to the owner's machines, which seal each notice to the

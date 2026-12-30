@@ -1,4 +1,4 @@
-//! `store.go`: the machine's database (`aided.db`), with Go's migrations
+//! The machine's database (`aided.db`), with Go's migrations
 //! in Go's order, so a database either side made is one the other opens.
 //!
 //! One writer connection and a pool of readers, as Go's `db` and `rdb`:
@@ -989,7 +989,7 @@ impl Store {
         })
     }
 
-    /// `MergedInto` (projectmerge.go): the project that project id was
+    /// `MergedInto`: the project that project id was
     /// merged into (工单 #298), when id is no project here itself; ""
     /// otherwise.
     pub fn merged_into(&self, id: &str) -> Result<String> {
@@ -1055,14 +1055,14 @@ pub(crate) fn decode_event(b: &[u8]) -> Result<SessionEvent> {
     SessionEvent::decode_from_slice(b).map_err(|e| plain(format!("proto: {e}")))
 }
 
-/// `merges` (projectmerge.go): project_merges, read as the counts open.
+/// `merges`: project_merges, read as the counts open.
 pub(crate) fn merges(db: &Connection) -> rusqlite::Result<HashMap<String, String>> {
     let mut q = db.prepare("SELECT from_id, to_id FROM project_merges")?;
     let rows = q.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
     rows.collect()
 }
 
-/// `projectMerge` (projectmerge.go): projects from were merged into project
+/// `projectMerge`: projects from were merged into project
 /// to (a writer op).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ProjectMerge {
@@ -1111,7 +1111,7 @@ pub(crate) const PORT_BLOCKS: i64 = 700;
 pub(crate) const ERR_NO_PORTS: &str = "every port block is taken";
 
 /// The kv keys a session's deletion forgets, each named where the Go code
-/// names it (insights.go, autoallow.go, sessions.go).
+/// names it.
 pub(crate) fn insights_key(id: &str) -> String {
     format!("insights/{id}")
 }
@@ -1219,8 +1219,7 @@ pub struct SessionRow {
     pub steer: EnumValue<SteerSupport>,
     pub queued: Vec<QueuedMessage>,
     /// For lists: the one it was started with, else the first line of the
-    /// starting prompt, until it is renamed or its agent names it
-    /// (titles.go).
+    /// starting prompt, until it is renamed or its agent names it.
     pub title: String,
     pub created_at: SystemTime,
     pub updated_at: SystemTime,
@@ -1232,8 +1231,8 @@ pub struct SessionRow {
     pub agent_model: String,
     pub agent_effort: String,
     /// The GitHub repository ("owner/repo") the session was started in,
-    /// what its clone fetches, and the branch its worktree starts from
-    /// (repo.go); "" for a project's session.
+    /// what its clone fetches, and the branch its worktree starts from;
+    /// "" for a project's session.
     pub repo: String,
     pub repo_url: String,
     pub repo_branch: String,

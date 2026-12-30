@@ -1,4 +1,4 @@
-//! `rollbackplan.go` (M3.3): what putting a session's worktree at a commit
+//! What putting a session's worktree at a commit
 //! does to its files (工单 #310), read from the worktree as it stands: the
 //! preview shows it, and Workspace::reset does it and nothing else.
 

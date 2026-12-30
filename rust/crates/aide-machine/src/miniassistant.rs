@@ -1,4 +1,4 @@
-//! `miniassistant.go`: an out-of-band Explain or Translate of a selection,
+//! An out-of-band Explain or Translate of a selection,
 //! with a lightweight model, adding nothing to the session it is of
 //! (工单 #268).
 

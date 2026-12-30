@@ -1,8 +1,8 @@
-//! `proc.go` and `proc_unix.go`: an agent's process in a process group of
+//! An agent's process in a process group of
 //! its own, its output read line by line, and what is left of it killed
 //! when it ends; and commands run to completion. On Windows the group is
-//! a job object (proc_windows.go, in proc_windows.rs) and npm's and
-//! Volta's shims give way to what they start (shim_windows.go, shim.rs).
+//! a job object (in proc_windows.rs) and npm's and
+//! Volta's shims give way to what they start (shim.rs).
 
 use std::io;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
@@ -759,7 +759,7 @@ pub(crate) fn executable(p: &str) -> bool {
 
 /// Go's `executable`: the program p names, "" for none: p, a file that
 /// may be run; on Windows p itself when it ends in .exe, .com or .cmd,
-/// else p.exe, else p.cmd (shim_windows.go).
+/// else p.exe, else p.cmd.
 #[cfg(unix)]
 fn executable_path(p: &str) -> String {
     use std::os::unix::fs::PermissionsExt;
@@ -780,7 +780,7 @@ fn executable_path(p: &str) -> String {
 }
 
 /// `startable`: what runs bin with args: bin itself, but on Windows npm's
-/// and Volta's shims give way to what they start (shim_windows.go).
+/// and Volta's shims give way to what they start.
 #[cfg(not(windows))]
 pub fn startable(bin: &str, args: &[String]) -> Result<(String, Vec<String>), Error> {
     Ok((bin.to_string(), args.to_vec()))

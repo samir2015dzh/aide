@@ -1,4 +1,4 @@
-//! `questions.go`: a question the agent asks pauses its turn
+//! A question the agent asks pauses its turn
 //! (WAITING_INPUT) until someone answers it, declines it, or it times out;
 //! the agent is never left with an empty answer.
 

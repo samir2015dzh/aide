@@ -1,4 +1,4 @@
-//! `winapps.go`, `winapps_windows.go` and `winapps_other.go`: how Windows
+//! How Windows
 //! itself records an installed app, for finding it wherever it was
 //! installed rather than in guessed folders (2026-11-20: DSH Desktop
 //! installed and in use, and not found in the two folders looked in): the

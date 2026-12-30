@@ -1,6 +1,5 @@
-//! Claude Code's Go tests with a fake CLI (claude_test.go, modes_test.go,
-//! modes_native_test.go, titles_test.go, background_test.go and
-//! desktop_test.go): each starts a shell script that plays Claude Code's
+//! Claude Code's Go tests with a fake CLI:
+//! each starts a shell script that plays Claude Code's
 //! side of the stream-json protocol.
 #![cfg(all(unix, feature = "claude"))]
 

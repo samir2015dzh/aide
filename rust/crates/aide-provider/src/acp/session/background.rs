@@ -1,4 +1,4 @@
-//! Antigravity's background tasks (`background.go`, 工单 #158, after
+//! Antigravity's background tasks (工单 #158, after
 //! hermesh 3580ee41). A command that runs longer than it waits for
 //! (WaitMsBeforeAsync), or a daemon, goes on in the background: its tool
 //! call reports "completed" at once, saying "Tool is running as a

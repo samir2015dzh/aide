@@ -1,4 +1,4 @@
-//! The golden samples shared with pkg/identity (rustgolden_test.go):
+//! The golden samples shared with pkg/identity:
 //! go.json, made by the Go code, must check here exactly as it did there;
 //! rust.json, made here (AIDE_UPDATE_GOLDEN=1), is checked by the Go tests.
 

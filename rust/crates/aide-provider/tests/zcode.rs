@@ -1,4 +1,4 @@
-//! ZCode's Go tests (zcode_test.go), each with a shell script playing
+//! ZCode's Go tests, each with a shell script playing
 //! ZCode's app server, and what the Rust port adds: the requests it is
 //! sent, a resume, its sign-in, an exit mid-turn.
 #![cfg(all(unix, feature = "zcode"))]

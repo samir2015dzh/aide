@@ -1,4 +1,4 @@
-//! oh-my-pi's Go tests (omp_test.go), each with a shell script playing
+//! oh-my-pi's Go tests, each with a shell script playing
 //! omp's side of the rpc-ui protocol, and what the Rust port adds: the
 //! handshake, failures and an exit mid-turn.
 #![cfg(all(unix, feature = "omp"))]

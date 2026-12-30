@@ -1,4 +1,4 @@
-//! `internal/sqlitedb`: SQLite databases opened as the Go code opens them
+//! SQLite databases opened as the Go code opens them
 //! (the same pragmas, on every connection), with its ordered migrations
 //! counted in `user_version`, and the checkpointer that keeps the WAL out
 //! of the writer's commits. Every Rust store opens its database here, so a

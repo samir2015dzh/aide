@@ -1,4 +1,4 @@
-//! `aided config` (config.go): this machine's configuration exported as
+//! `aided config`: this machine's configuration exported as
 //! YAML and applied from a file (docs/machine-ops.md §6), through the
 //! running machine's control socket or the machine opened. Its JSON output
 //! follows docs/cli-output.md.

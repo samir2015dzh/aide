@@ -1,4 +1,4 @@
-//! `roomcheck.go`: whether the members picked for a room can be reached now
+//! Whether the members picked for a room can be reached now
 //! (工单 #159), asked for real rather than read from the roster, which says
 //! "online" of an agent whose inbox was never set up and lets a coding
 //! agent whose sign-in is not confirmed be picked: a personal agent's grant

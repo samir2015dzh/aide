@@ -1,4 +1,4 @@
-//! `agentlogin.go`: signing a coding agent in from Aide (工单 #51, #118):
+//! Signing a coding agent in from Aide (工单 #51, #118):
 //! on the owner's word, aided starts the agent's own sign-in here, `claude
 //! auth login`. A browser it opens on this machine may never show, so Aide
 //! does not count on one: the address the sign-in prints is sent to the

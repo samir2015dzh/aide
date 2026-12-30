@@ -1,4 +1,4 @@
-//! `doorbells.go`: doorbells are the MCP gateway's, which keeps them with
+//! Doorbells are the MCP gateway's, which keeps them with
 //! their keys in its vault. The relay hands their calls to it; without it,
 //! they are refused Unimplemented.
 

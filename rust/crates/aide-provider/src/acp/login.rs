@@ -1,4 +1,4 @@
-//! `login.go`: an ACP agent's sign-in, by its own authentication
+//! An ACP agent's sign-in, by its own authentication
 //! handshake alone: no session is created and the model is never prompted.
 //! The server's login instructions go to the terminal; credentials stay
 //! with the agent. Normal sessions never start this flow.

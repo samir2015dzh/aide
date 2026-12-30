@@ -1,4 +1,4 @@
-//! The authorization server (`oauth.go`): metadata (RFC 8414), the
+//! The authorization server: metadata (RFC 8414), the
 //! authorization endpoint, the token endpoint (code exchange and refresh
 //! with rotation), and revocation (RFC 7009).
 

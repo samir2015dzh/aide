@@ -1,4 +1,4 @@
-//! `aided erase` and `aided uninstall` (erase.go, uninstall.go): this
+//! `aided erase` and `aided uninstall`: this
 //! computer's machine only, logged out, with its projects list, sessions
 //! and the worktrees Aide made; uninstall also takes the service, the data
 //! and the programs. Erase Everything is in the apps.

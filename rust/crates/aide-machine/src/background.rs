@@ -1,4 +1,4 @@
-//! `background.go`: work an agent leaves running in the background between
+//! Work an agent leaves running in the background between
 //! turns (工单 #276). A local coding agent (Claude Code) runs a background
 //! command, a Monitor or a subagent on after its turn ended, and begins a
 //! turn by itself when it ends. That needs its process kept (the janitor

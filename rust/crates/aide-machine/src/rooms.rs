@@ -1,4 +1,4 @@
-//! `rooms.go`: rooms (ROOMS-DESIGN-2026-11-22, docs/rooms.md): the owner
+//! Rooms (ROOMS-DESIGN-2026-11-22, docs/rooms.md): the owner
 //! and bots talking, kept and run by this machine, the room's host.
 //!
 //! Members are personal agents (an inbox: c_…) and coding agents (a
@@ -914,7 +914,7 @@ pub(crate) struct LetterFrom {
     pub(crate) kind: String,
 }
 
-/// `lettersSeen` (machine.go): the messages delivered to sessions, or
+/// `lettersSeen`: the messages delivered to sessions, or
 /// being, and the room wakes taken, by id, for the post office's
 /// retention.
 #[derive(Default)]

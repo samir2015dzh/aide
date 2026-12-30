@@ -1,4 +1,4 @@
-//! `erase.go`: erasing everything (docs/erase-everything.md), the
+//! Erasing everything (docs/erase-everything.md), the
 //! machine's side. A refused machine fetches the owner's signed order,
 //! verifies it against the root chain it holds, says it is erasing, and
 //! `aided` erases what Aide keeps here ([`erase`]). Also herlegacy.go's

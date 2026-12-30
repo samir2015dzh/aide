@@ -1,4 +1,4 @@
-//! Files an agent attaches through the gateway (Go uploads.go, 工单 #240):
+//! Files an agent attaches through the gateway (工单 #240):
 //! file_upload gives an address, which the agent's shell PUTs the file to
 //! (curl -T), and session_start and message_send name the file in attach,
 //! passed on as the CLI's --file. An upload is its connection's alone,

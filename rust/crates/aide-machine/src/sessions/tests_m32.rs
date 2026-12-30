@@ -572,7 +572,7 @@ async fn room_reply_kept_across_restart_239() {
     assert!(s.len() == 1 && s[0].room_reply.wake_id == "w1" && s[0].text == "做完了", "sent after the restart: {s:?}");
 }
 
-/// letters.go: what the coding agent is given of a message, and the
+/// What the coding agent is given of a message, and the
 /// checks of one.
 #[test]
 fn letter_text_and_checks() {

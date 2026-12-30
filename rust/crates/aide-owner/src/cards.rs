@@ -1,4 +1,4 @@
-//! `cards.go`: contact cards (docs/agent-messages.md §4). This device
+//! Contact cards (docs/agent-messages.md §4). This device
 //! signs, with its device key, a card for each of the owner's agents that
 //! lacks a current one, so the others can write to it: its name, kind and
 //! key, nothing of its grant. A card grants nothing, so it needs no Touch

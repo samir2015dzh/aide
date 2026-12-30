@@ -1,4 +1,4 @@
-//! outline.go: quick_outline, symbol outlines with 1-based line ranges by
+//! quick_outline, symbol outlines with 1-based line ranges by
 //! a lexical scan per language (ported from agy-dart
 //! context/lib/code-outline.js).
 

@@ -1,4 +1,4 @@
-//! `sessions.go` 1–1810: the session kernel's core. The live sessions,
+//! The session kernel's core. The live sessions,
 //! who may do what with them, starting one, listing them, taking messages
 //! (into a turn, the next one, or a turn of their own) and the queue that
 //! keeps them across a restart, and starting the next turn.
@@ -1661,7 +1661,7 @@ impl Sessions {
         (self.count_of(PREPARING) + self.count_of(RUNNING) + self.count_of(WAITING_INPUT)) as usize
     }
 
-    /// `Busy` (control.go): the sessions a restart would stop.
+    /// `Busy`: the sessions a restart would stop.
     pub(crate) fn busy(&self) -> usize {
         self.running() + self.count_of(QUEUED) as usize
     }

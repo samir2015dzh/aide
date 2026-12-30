@@ -1,4 +1,4 @@
-//! The MCP tools (Go mcp.go, descriptions.go): each CLI command a tool, run
+//! The MCP tools: each CLI command a tool, run
 //! for the caller's connection in this process and answering with the
 //! command's JSON document; and aide_status, message_wake and file_upload,
 //! the gateway's own.

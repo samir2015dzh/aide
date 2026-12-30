@@ -1,5 +1,4 @@
-//! The owner's information boundary, as messages are checked against it
-//! (internal/boundary).
+//! The owner's information boundary, as messages are checked against it.
 
 use aide_identity::Trust;
 use aide_identity::pb::BoundaryPolicy;
