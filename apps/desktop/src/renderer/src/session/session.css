@@ -10,7 +10,7 @@
 /* The coding agent working: its own logo, breathing. */
 .live-logo{display:inline-flex;animation:live-breathe 2.4s ease-in-out infinite}
 @keyframes live-breathe{0%,100%{opacity:1}50%{opacity:.45}}
-@media (prefers-reduced-motion:reduce){.live-logo{animation:none}}
+:root[data-motion=off]{.live-logo{animation:none}}
 /* The owner's message box under a session the owner started (Chat.tsx MessageBox); the control area sits above it. */
 /* 底色走令牌 --surface-stage-solid，深浅一条规则（工单 #291 #62） */
 .mbox{position:absolute;left:0;right:0;bottom:0;z-index:4;pointer-events:none;padding:20px 16px 12px;background:linear-gradient(to bottom,transparent,var(--surface-stage-solid) 24px)}

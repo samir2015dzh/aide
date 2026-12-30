@@ -11,7 +11,7 @@
 .upd-dl-arc{stroke:var(--accent);stroke-linecap:round;stroke-dasharray:20 56}
 .upd-dl>.ic{width:13px;height:13px;color:var(--accent);animation:upd-dl-drop 1.4s ease-in-out infinite}
 @keyframes upd-dl-drop{0%,100%{transform:translateY(-1px)}50%{transform:translateY(1.5px)}}
-@media(prefers-reduced-motion:reduce){.upd-dl-ring,.upd-dl>.ic{animation:none}}
+:root[data-motion=off]{.upd-dl-ring,.upd-dl>.ic{animation:none}}
 /* 知道大小时：圆环按进度填、不再转；窗口里的进度条按比例（工单 #291 #35） */
 .upd-dl-ring.known{animation:none;transform:rotate(-90deg)}
 .upd-dl-ring.known .upd-dl-arc{transition:stroke-dasharray var(--duration-normal) var(--ease-fluent)}
@@ -38,7 +38,7 @@
 .update-progress{height:4px;background:var(--fill2);border-radius:4px;overflow:hidden;margin:20px 0}
 .update-progress:after{content:"";display:block;height:100%;width:35%;background:var(--accent-t);border-radius:4px;animation:update-progress 1.5s ease-in-out infinite alternate}
 @keyframes update-progress{to{transform:translateX(185%)}}
-@media(prefers-reduced-motion:reduce){.update-progress:after{animation:none;width:100%;opacity:.5}}
+:root[data-motion=off]{.update-progress:after{animation:none;width:100%;opacity:.5}}
 .update-progress.known:after{animation:none;transform:none;opacity:1;width:var(--p);transition:width var(--duration-normal) var(--ease-fluent)}
 .update-progress.known{margin-bottom:8px}
 .update-progress-said{font-variant-numeric:tabular-nums;color:var(--l2)}

@@ -5,12 +5,24 @@ import { pickLanguage } from "@aide/core";
 import { Mark } from "@aide/ui";
 import type { Appearance, LoginItem, Preferences } from "../../../shared/bridge";
 import { languages, resolveLanguage, type LanguageChoice } from "../../../shared/i18n";
+import { motionChosen, setMotion, useMotionOff } from "../motion";
 import { useUpdate } from "../update";
 import { SRow, Switch } from "./common";
 import { QuotaAndCliSection } from "./QuotaAndCliSection";
 
 /** The preferences that are switches. */
 type Flag = { [K in keyof Preferences]: Preferences[K] extends boolean ? K : never }[keyof Preferences];
+
+/** Whether the app moves (motion.ts): on until turned off here or, with nothing chosen, by the system's own setting. */
+function Motion() {
+  const { t } = useTranslation("settings");
+  const off = useMotionOff();
+  return (
+    <SRow title={t("motion.title")} desc={t(off && !motionChosen() ? "motion.bySystem" : "motion.desc")}>
+      <Switch on={!off} label={t("motion.title")} set={setMotion} />
+    </SRow>
+  );
+}
 
 /** General: which version this is, the appearance and language, start at login, notifications, the menu bar, updates. */
 export function General({ open = "" }: { open?: string }) {
@@ -42,6 +54,7 @@ export function General({ open = "" }: { open?: string }) {
             options={(["system", "light", "dark"] as Appearance[]).map((a) => ({ value: a, label: t(`appearance.${a}`) }))}
           />
         </SRow>
+        <Motion />
       </div>
       <Language prefs={prefs} setPrefs={setPrefs} />
       <div>

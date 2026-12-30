@@ -62,6 +62,7 @@ import { rememberSent, retryPictures, usePicture } from "./sentFiles";
 import { Lightbox, PicturesContext, ReplyContext, shownPictures } from "./Picture";
 import { ResetTimes, RetryAt } from "./ResetTimes";
 import { freshModels } from "../agents";
+import { motionOff } from "../motion";
 import { SendWayChooser, WayLabel, useSendWay } from "./SendWay";
 /**
  * The conversation, newest at the bottom, ending with the reply the agent is
@@ -515,7 +516,7 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
     const el = scroll.current;
     if (!el) return;
     atEnd.current = true;
-    gliding.current = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    gliding.current = !motionOff();
     setFollowing(true);
     setAway(false);
     glideToEnd(el);

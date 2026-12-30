@@ -11,6 +11,7 @@ import { anchors, contentExtensions } from "./markdown/plugins";
 import { texMath } from "./markdown/tex";
 import { MarkdownTable } from "./markdown/Table";
 import { CodeBlock, InlineCode, Link } from "./content";
+import { motionOff } from "../motion";
 import { DraftContext } from "./scope";
 import { ReplyContext, ReplyPicture, firstPictures, isLocal } from "./Picture";
 
@@ -215,7 +216,7 @@ function Anchor({ href, children, ...props }: { href: string; children?: ReactNo
         const target = root?.querySelector<HTMLElement>(`[id="${CSS.escape(id)}"], [data-heading="${CSS.escape(id)}"]`);
         if (!target) return;
         for (let parent = target.parentElement; parent && parent !== root; parent = parent.parentElement) if (parent instanceof HTMLDetailsElement) parent.open = true;
-        target.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+        target.scrollIntoView({ block: "center", behavior: motionOff() ? "instant" : "smooth" });
         target.tabIndex = -1;
         target.focus({ preventScroll: true });
       }}

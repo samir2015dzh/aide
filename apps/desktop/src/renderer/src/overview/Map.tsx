@@ -8,6 +8,7 @@ import { i18n } from "../../../shared/i18n";
 import { GrantFaceAt } from "../components";
 import { problemShort, problemsOf, severe } from "../health";
 import { Icon } from "../icons";
+import { useMotionOff } from "../motion";
 import { hostOf } from "../sheets/common";
 import { useSessions, useStore, useStored, type Store } from "../store";
 import { buildProjectSlots, projectKey, type MapProject } from "./projectSlots";
@@ -179,18 +180,6 @@ function layout(st: LayoutOf, live: Session[], pick: string) {
   return { H, hub, grants, machines: machineNodes, projects: projectNodes, clusters: clusterNodes, extras, edges, paths, byGrant, byMachine, byProject, at, homeOf };
 }
 
-/** Whether the person asked for less motion, kept up to date as they change it (comets then stand still). */
-function useReducedMotion(): boolean {
-  const [still, setStill] = useState(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
-  useEffect(() => {
-    const q = matchMedia("(prefers-reduced-motion: reduce)");
-    const on = () => setStill(q.matches);
-    q.addEventListener("change", on);
-    return () => q.removeEventListener("change", on);
-  }, []);
-  return still;
-}
-
 /** The keys of the nodes a session runs through: its grant, machine and project. */
 export function sessionKeys(s: Session): string[] {
   return [grantKey(s.createdBy), machineKey(s.machineId), projectKey(s.machineId, s.projectId)];
@@ -314,7 +303,7 @@ export function LinkMap({ pick, onPick, now }: { pick: string; onPick: (key: str
   // At most MAX_COMETS running paths carry comets (12 animations each): the rest are lit, still (工单 #291 #32).
   const flying = new Set(L.paths.filter((p) => isRunning(p.s)).slice(0, MAX_COMETS).map((p) => p.s.sessionId));
   const comets = useRef<HTMLDivElement>(null);
-  const still = useReducedMotion();
+  const still = useMotionOff();
   const flights = L.paths.map((p, i) => (flying.has(p.s.sessionId) ? `${i}:${p.d}` : "")).join("|");
   useEffect(() => {
     if (!comets.current) return;

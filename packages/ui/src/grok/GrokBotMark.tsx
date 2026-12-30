@@ -104,6 +104,18 @@ function subscribeTheme(onStoreChange: () => void): () => void {
   return () => media.removeEventListener('change', onStoreChange)
 }
 
+/** The app's motion switch, on the page as <html data-motion>; none there, the engine goes by the system's own. */
+function subscribeStill(onStoreChange: () => void): () => void {
+  if (typeof MutationObserver === 'undefined') return () => undefined
+  const seen = new MutationObserver(onStoreChange)
+  seen.observe(document.documentElement, { attributes: true, attributeFilter: ['data-motion'] })
+  return () => seen.disconnect()
+}
+
+function getStillSnapshot(): boolean {
+  return typeof document !== 'undefined' && document.documentElement.dataset.motion === 'off'
+}
+
 function getIsDarkSnapshot(): boolean {
   return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(darkQuery).matches
 }
@@ -205,6 +217,7 @@ export const GrokBotMark = memo(function GrokBotMark({
 
   const playing = !isPaused && status !== 'offline'
   const isScrolling = useSyncExternalStore(subscribeScroll, () => scrolling, () => false)
+  const isStatic = useSyncExternalStore(subscribeStill, getStillSnapshot, () => false)
   const maxFrameRate = baseFrameRate < 60 && isScrolling ? SCROLL_FRAME_RATE : baseFrameRate
 
   // Instantiate the official Grok Bot Motion Engine once per component instance
@@ -221,7 +234,7 @@ export const GrokBotMark = memo(function GrokBotMark({
       isPlaying: playing,
       isEmphasized,
       isFollowingPointer: followPointer,
-      isStatic: false
+      isStatic
     })
   }
 
@@ -246,9 +259,10 @@ export const GrokBotMark = memo(function GrokBotMark({
       maxFrameRate,
       isPlaying: playing,
       isEmphasized,
-      isFollowingPointer: followPointer
+      isFollowingPointer: followPointer,
+      isStatic
     })
-  }, [uid, body, state, sizePx, maxFrameRate, playing, isEmphasized, followPointer])
+  }, [uid, body, state, sizePx, maxFrameRate, playing, isEmphasized, followPointer, isStatic])
 
   // Forward row-hover gaze vector to the 3D rig
   useEffect(() => {

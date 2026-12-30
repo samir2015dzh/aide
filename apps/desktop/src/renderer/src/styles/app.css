@@ -221,7 +221,7 @@ html[data-platform=win] .win-titlebar{padding-right:calc(var(--caption) + 8px)}
 .peek-scrim{position:absolute;inset:0;top:var(--size-titlebar);z-index:19;background:var(--surface-scrim);animation:scrim-in var(--duration-fast)}
 @keyframes scrim-in{from{opacity:0}}
 @keyframes peek-in{from{transform:translateX(-24px);opacity:0}}
-@media (prefers-reduced-motion:reduce){.mainwrap.peek .side{animation:none}}
+:root[data-motion=off]{.mainwrap.peek .side{animation:none}}
 .side-top{height:var(--size-titlebar);display:flex;align-items:center;padding:0 10px;flex:none}
 .tb{height:30px;min-width:30px;border:0;background:transparent;border-radius:var(--radius-control);display:flex;align-items:center;justify-content:center;color:var(--l2);gap:5px;padding:0 6px;transition:background-color var(--duration-fast) var(--ease-fluent),color var(--duration-fast) var(--ease-fluent)}
 .tb:hover{background:var(--surface-hover);color:var(--l1)}
@@ -248,7 +248,7 @@ html[data-platform=win] .win-titlebar{padding-right:calc(var(--caption) + 8px)}
 .busy>i{width:12px;height:12px;border-radius:50%;border:2px solid var(--l4);border-top-color:var(--color-fluent-blue);animation:busy-turn 1s linear infinite}
 .busy.quiet>i{border-color:var(--orange-bg);border-top-color:var(--orange);animation-duration:2.4s}
 @keyframes busy-turn{to{transform:rotate(360deg)}}
-@media (prefers-reduced-motion:reduce){.busy>i{animation:none}}
+:root[data-motion=off]{.busy>i{animation:none}}
 .side-h{height:36px;flex:none;display:flex;align-items:center;padding:0 8px 0 18px;font-size:12px;font-weight:600;color:var(--l2)}
 .side-h .tb{margin-left:auto}
 .side-h .side-new + .tb{margin-left:0}
@@ -550,7 +550,7 @@ html.blurred .nav-i.sel .ic{color:var(--l2)}
 .lb-img{flex:1;min-height:0;max-width:calc(100vw - 48px);margin:0 24px 24px;object-fit:contain;cursor:zoom-in;transition:transform var(--duration-normal) var(--ease-fluent)}
 .lb-img.zoom{transform:scale(2.4);cursor:zoom-out}
 @keyframes lb-in{from{opacity:0}to{opacity:1}}
-@media (prefers-reduced-motion:reduce){.lightbox{animation:none}.lb-img{transition:none}}
+:root[data-motion=off]{.lightbox{animation:none}.lb-img{transition:none}}
 .um-file-t b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .um-file-t span{color:var(--l2)}
 .um .bub{background:var(--bub);color:var(--bub-fg);border-radius:var(--radius-bubble) var(--radius-bubble) var(--radius-bubble-tail) var(--radius-bubble);padding:8px 12px;font-size:var(--chat-size);line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;box-shadow:0 1px 3px rgba(0,120,212,.22)}
@@ -828,7 +828,7 @@ html.blurred .nav-i.sel .ic{color:var(--l2)}
 @keyframes pal-out{to{opacity:0;transform:translateX(-50%) scale(.985)}}
 .tick-in{animation:popin var(--duration-fast) var(--ease-fluent)}
 .ok-ic,.cb-b.done{color:var(--green)}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+:root[data-motion=off]{*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 
 /* Fluent 下拉框（DESIGN-107 §10）：32 高、8 圆角、1px 描边 + 底部 1px 强调线、展开亚克力浮层 */
 .picker{display:inline-flex;align-items:center;gap:8px;height:var(--size-control);max-width:100%;padding:0 8px 0 12px;border:1px solid var(--color-border);border-bottom-color:var(--color-border-strong);border-radius:var(--radius-control);background:var(--surface-input);box-shadow:none;color:var(--l1);font:inherit;font-size:var(--fs-text);text-align:left;cursor:default;transition:border-color var(--duration-fast) var(--ease-fluent),background-color var(--duration-fast) var(--ease-fluent)}
@@ -872,7 +872,7 @@ html.blurred .nav-i.sel .ic{color:var(--l2)}
 .gbe-swatch{display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:50%;background:none}
 .gbe-swatch>span{width:18px;height:18px;border-radius:50%}
 .gbe-swatch.on{transform:scale(1.1);box-shadow:0 0 0 2px var(--surface-dialog),0 0 0 4px var(--color-fluent-blue)}
-@media (prefers-reduced-motion:reduce){.bav[data-run]::before{animation:none;background:var(--color-fluent-blue)}}
+:root[data-motion=off]{.bav[data-run]::before{animation:none;background:var(--color-fluent-blue)}}
 .toast.in-sheet{position:sticky;left:auto;right:auto;bottom:0;transform:none;margin:12px auto 0;width:fit-content;max-width:100%}
 
 .frow.act{width:100%;border:0;background:none;font:inherit;font-weight:600;color:var(--accent-t);text-align:left;gap:8px}
@@ -909,7 +909,7 @@ html.blurred .nav-i.sel .ic{color:var(--l2)}
 :is(.btn,.picker,.seg button,.composer-round,.chk,.pc,.bot-tile,.gbe-cell,.os,.qopt,.ctl-btn,.wcond button,.ag-pop,.cb-b,.side-searchbox):active:not(:disabled){scale:var(--press-scale);transition-duration:100ms;transition-timing-function:var(--ease-fluent)}
 :is(.tb,.cb-b):active:not(:disabled){background:var(--fill3)}
 :is(.frow.go,.frow.act,.frow.choice,.bot-row,.srow,.sesslist-row,.conv-main,.ag-head,.nav-i,.bot-work,.insp-pick,.side-foot,.pr,.grp-h):active:not(:disabled){background:var(--fill3)}
-@media (prefers-reduced-motion:reduce){:is(.btn,.picker,.seg button,.composer-round,.chk,.pc,.bot-tile,.gbe-cell,.os,.qopt,.ctl-btn,.wcond button,.ag-pop,.cb-b,.side-searchbox):active{scale:none}}
+:root[data-motion=off]{:is(.btn,.picker,.seg button,.composer-round,.chk,.pc,.bot-tile,.gbe-cell,.os,.qopt,.ctl-btn,.wcond button,.ag-pop,.cb-b,.side-searchbox):active{scale:none}}
 /* Fluent thin rounded scrollbars synced with light & dark themes (Windows / Linux). */
 html.own-scrollbars{scrollbar-color:var(--scrollbar-thumb) transparent}
 :where(html.own-scrollbars *){scrollbar-width:thin;scrollbar-color:var(--scrollbar-thumb) transparent}

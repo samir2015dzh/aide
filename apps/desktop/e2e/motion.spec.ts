@@ -184,3 +184,29 @@ test("what comes in goes the way it came, quicker, and takes no input meanwhile:
   await expect(page.locator(".scrim")).toHaveCount(0);
   await app.close();
 });
+
+test("动态效果 is one switch: on by default, off stops everything at once in every window, and it rules over the system", async () => {
+  const { app, page } = await launch();
+  const moving = () => page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running" && (a.effect?.getTiming().iterations ?? 1) === Infinity).length);
+  const root = page.locator("html");
+  await expect(root).toHaveAttribute("data-motion", "on");
+  await expect.poll(moving).toBeGreaterThan(0);
+  const [settings] = await Promise.all([app.waitForEvent("window"), page.evaluate(() => window.aide?.openSettings())]);
+  const sw = settings.getByRole("switch", { name: "动态效果" });
+  await expect(sw).toBeChecked();
+  if (process.env.AIDE_SCREENS) await settings.screenshot({ path: `${process.env.AIDE_SCREENS}/motion-switch.png` });
+  await sw.click();
+  await expect(sw).not.toBeChecked();
+  await expect(root).toHaveAttribute("data-motion", "off");
+  await expect.poll(moving).toBe(0);
+  // Chosen here, it is on even where the system asks for less.
+  await sw.click();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(root).toHaveAttribute("data-motion", "on");
+  // Nothing chosen: the system's own setting rules.
+  await page.evaluate(() => localStorage.removeItem("aide-motion"));
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(root).toHaveAttribute("data-motion", "off");
+  await app.close();
+});

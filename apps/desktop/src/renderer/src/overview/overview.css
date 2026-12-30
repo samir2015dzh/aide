@@ -229,7 +229,7 @@ button.lm-node.more:hover{color:var(--accent-t)}
 .lm-cluster-row .lm-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
 .lm-cluster-row .lm-t b{font-size:12px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lm-cluster-row .lm-t small{font-size:10.5px;color:var(--l2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-@media (prefers-reduced-motion:reduce){.lmap-aura.on,.lm-mark .ping,.lmap-pill i::after{animation:none}}
+:root[data-motion=off]{.lmap-aura.on,.lm-mark .ping,.lmap-pill i::after{animation:none}}
 
 /* Working Now: a card per live session. */
 .wcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:var(--sp-2)}
@@ -261,7 +261,7 @@ button.lm-node.more:hover{color:var(--accent-t)}
 .wrest-mark{margin-bottom:6px}
 .wrest b{font-size:var(--text-body);font-weight:600}
 .wrest p{margin:0;color:var(--l2);font-size:var(--text-caption);max-width:46ch}
-@media (prefers-reduced-motion:no-preference){.wrest-mark{animation:wrest-breathe 3.2s ease-in-out infinite alternate}}
+:root:not([data-motion=off]){.wrest-mark{animation:wrest-breathe 3.2s ease-in-out infinite alternate}}
 @keyframes wrest-breathe{from{opacity:.55}to{opacity:1}}
 
 /* Usage: a year of days in one muted ink, lighter to darker. */
