@@ -883,6 +883,20 @@ async fn checkpoints_age_is_write_time() {
     let ago = SystemTime::now() - Duration::from_secs(15 * 24 * 3600);
     ws.write_checkpoint_at(&ctx, &repo, &id, 1, &c, ago).await.unwrap();
     let def = h.s().checkpoint_retention();
+    // At a turn's end too, once the session itself is that old; the commit
+    // of an earlier turn that is gone gets no checkpoint, which git could
+    // only stumble over.
+    let turn_ends = async |commit: &str, made: bool, created: SystemTime| {
+        h.s().write_checkpoint(&repo, &id, 2, commit, made, created).await;
+        let cps = ws.list_checkpoints(&ctx, &repo, &id).await.unwrap();
+        cps.iter().map(|c| (c.turn, c.commit.clone())).collect::<Vec<_>>()
+    };
+    let (one, two) = ((1, c.clone()), (2, c.clone()));
+    assert_eq!(turn_ends(&c, true, SystemTime::now()).await, [one.clone(), two.clone()], "a new session");
+    assert_eq!(turn_ends(&"1".repeat(40), false, SystemTime::now()).await, [one, two.clone()], "a commit gone");
+    git_in(&repo, &["fsck", "--no-progress"]);
+    assert_eq!(turn_ends(&c, false, ago).await, [two], "an old session");
+    ws.write_checkpoint_at(&ctx, &repo, &id, 1, &c, ago).await.unwrap();
     assert_eq!(ws.prune_checkpoints(&ctx, &repo, &id, def, SystemTime::now()).await.unwrap(), 1, "prune");
     // A ref written before checkpoints were tagged has no known age: kept.
     git_in(&repo, &["update-ref", &checkpoint_ref_name(&id, 7), &c]);

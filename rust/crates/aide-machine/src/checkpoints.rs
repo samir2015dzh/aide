@@ -82,7 +82,9 @@ fn unix(t: SystemTime) -> i64 {
 
 impl Workspace {
     /// `WriteCheckpoint`: a hidden ref for a turn's snapshot commit,
-    /// written now, touching no user branch.
+    /// written now, touching no user branch. commit is a full id of one the
+    /// repository has: git makes a tag of a missing one too, which its gc
+    /// and fsck then stop at.
     pub(crate) async fn write_checkpoint(
         &self,
         ctx: &Ctx,
@@ -106,11 +108,8 @@ impl Workspace {
         if self.none || repo.is_empty() || commit.is_empty() || turn == 0 {
             return Ok(());
         }
-        let full =
-            git(ctx, repo, &["rev-parse", "--verify", "--end-of-options", &format!("{commit}^{{commit}}")]).await?;
         let tag = format!(
-            "object {}\ntype commit\ntag aide-checkpoint-turn-{turn}\ntagger Aide <aide@localhost> {} +0000\n\nAide checkpoint: session {id}, turn {turn}\n",
-            full.trim(),
+            "object {commit}\ntype commit\ntag aide-checkpoint-turn-{turn}\ntagger Aide <aide@localhost> {} +0000\n\nAide checkpoint: session {id}, turn {turn}\n",
             unix(at)
         );
         let tmp = TempDir::new(&std::env::temp_dir(), "aide-checkpoint-").map_err(plain)?;
@@ -273,18 +272,36 @@ impl Sessions {
     }
 
     /// `writeCheckpoint` as a turn ends: the turn's snapshot
-    /// kept as its checkpoint, the oldest pruned.
-    pub(crate) async fn write_checkpoint(&self, repo: &str, id: &str, turn: u32, commit: &str) {
+    /// kept as its checkpoint, the oldest pruned. made: the turn made that
+    /// snapshot; else it is an earlier one, which may be gone by now.
+    /// created: when the session was.
+    pub(crate) async fn write_checkpoint(
+        &self,
+        repo: &str,
+        id: &str,
+        turn: u32,
+        commit: &str,
+        made: bool,
+        created: SystemTime,
+    ) {
         let ctx = Ctx::none();
         let ws = self.ws();
-        if let Err(e) = ws.write_checkpoint(&ctx, repo, id, turn, commit).await {
+        let ret = self.checkpoint_retention();
+        // Nothing is past a limit before the session is: it has at most a
+        // checkpoint a turn, and none older than itself.
+        let max_age = Duration::from_secs(u64::from(ret.max_age_days) * 86400);
+        let due = turn > ret.max_count || created.elapsed().map_or(true, |age| age >= max_age);
+        let written = if made || ws.none || commit.is_empty() || is_commit(&ctx, repo, commit).await {
+            ws.write_checkpoint(&ctx, repo, id, turn, commit).await
+        } else {
+            Err(plain(format!("commit {commit} is not in the repository any more")))
+        };
+        if let Err(e) = written {
             self.warn(
                 "checkpoint ref write failed",
                 &[("session", id.into()), ("turn", turn.to_string()), ("err", crate::go_text(&e))],
             );
-        } else if let Err(e) =
-            ws.prune_checkpoints(&ctx, repo, id, self.checkpoint_retention(), SystemTime::now()).await
-        {
+        } else if due && let Err(e) = ws.prune_checkpoints(&ctx, repo, id, ret, SystemTime::now()).await {
             self.warn(
                 "checkpoint ref prune failed",
                 &[("session", id.into()), ("turn", turn.to_string()), ("err", crate::go_text(&e))],
