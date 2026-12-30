@@ -39,10 +39,19 @@ pub mod claudedesktop;
 pub mod claudemodes;
 pub mod claudenative;
 pub mod claudeusage;
+pub mod codexthreads;
+pub mod codexusage;
+pub mod compaction292;
+pub mod config;
+pub mod continue_on;
+pub mod customagent;
 #[cfg(unix)]
 pub mod deadlink;
+pub mod deepseekparity;
 pub mod direct_202;
 pub mod dsh_mesh;
+pub mod dshmodels;
+pub mod dshpresets;
 pub mod erase;
 pub mod evilrelay;
 #[cfg(unix)]
@@ -50,6 +59,7 @@ pub mod health;
 pub mod held;
 pub mod hooks_281;
 pub mod hooks_297;
+pub mod insights;
 pub mod latency;
 pub mod lifecycle;
 #[cfg(unix)]
@@ -84,7 +94,9 @@ pub mod projectmerge298;
 pub mod projectname;
 pub mod push;
 pub mod push_281;
+pub mod question;
 pub mod quota293;
+pub mod quotawarm278;
 pub mod receipts277;
 pub mod relay239;
 #[cfg(unix)]
