@@ -32,6 +32,8 @@ pub mod attention;
 pub mod auth;
 pub mod automations;
 pub mod background276;
+pub mod batch205_219;
+pub mod batch_253_269;
 pub mod batche;
 #[cfg(unix)]
 pub mod batchj_login;
