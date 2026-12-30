@@ -109,7 +109,8 @@ fn answers_as_go() {
         let root = tempfile::tempdir().unwrap();
         homes(root.path());
         // What this run's own environment says is no answer: a CI runner's
-        // has XDG_CONFIG_HOME.
+        // has XDG_CONFIG_HOME, and a relative folder is one of this folder's.
+        std::env::set_current_dir("/").unwrap();
         // SAFETY: this binary has no other test.
         unsafe {
             ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "TMPDIR"].iter().for_each(|k| std::env::remove_var(k));
