@@ -1,5 +1,6 @@
+use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED, UnparsedPublicKey};
 use data_encoding::{BASE32_NOPAD, Encoding};
-use p256::ecdsa::signature::{Signer as _, Verifier as _};
+use p256::ecdsa::signature::Signer as _;
 use p256::ecdsa::{DerSignature, Signature, SigningKey, VerifyingKey};
 use p256::pkcs8::{EncodePrivateKey, EncodePublicKey};
 use rand_core::{OsRng, RngCore};
@@ -124,12 +125,13 @@ pub fn parse_public_key(spki: &[u8]) -> Result<PublicKey, Error> {
     }
 }
 
-/// Checks an ASN.1 DER signature over SHA-256(message).
+/// Checks an ASN.1 DER signature over SHA-256(message). The arithmetic is
+/// aws-lc's, several times p256's speed: a machine checks two signatures at
+/// each session's start.
 pub(crate) fn verify_der(pub_key: &PublicKey, message: &[u8], sig: &[u8]) -> bool {
-    match Signature::from_der(sig) {
-        Ok(s) => pub_key.verify(message, &s).is_ok(),
-        Err(_) => false,
-    }
+    let Ok(s) = Signature::from_der(sig) else { return false };
+    let point = pub_key.to_sec1_point(false);
+    UnparsedPublicKey::new(&ECDSA_P256_SHA256_FIXED, point.as_bytes()).verify(message, &s.to_bytes()).is_ok()
 }
 
 /// Lowercase base32 of SHA-256(SPKI).
