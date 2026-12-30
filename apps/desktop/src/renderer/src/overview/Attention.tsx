@@ -9,7 +9,7 @@ import { useBurns } from "./burns";
 import { opensActivityMonitor, problemBody, problemsOf, problemTitle, severe } from "../health";
 import { Icon } from "../icons";
 import { senderLine } from "../Sidebar";
-import { useStore, type Store } from "../store";
+import { useSessions, useStore, type Store } from "../store";
 import { QuickAnswer } from "../team";
 import { problemText, unwell } from "../doorbells";
 import { hostOf, wakeReason } from "../sheets/Wake";
@@ -31,9 +31,8 @@ export function expiringClients(st: Store, now: Date): Client[] {
  * sidebar's mark (工单 #193): one number for one list. The sessions whose turn failed are 「未完成」's, listed and
  * counted there (工单 #306, 所有者 2026-12-22).
  */
-export function needsYou(st: Store, now: Date) {
+export function needsYou(st: Store, now: Date, waiting = teamState(st.sessions).waiting) {
   const burns = silentBurnsOf(st.machines);
-  const team = teamState(st.sessions);
   const expiring = st.status?.machineOnly ? [] : expiringClients(st, now);
   const sick = st.machines.flatMap((m) => problemsOf(m).map((p) => ({ m, p })));
   // Doorbells (工单 #228, #229): one an agent asked for, waiting for the owner to approve it, and one that doesn't get
@@ -49,11 +48,11 @@ export function needsYou(st: Store, now: Date) {
     sick,
     bridges,
     silentBridges,
-    waiting: team.waiting,
+    waiting,
     expiring,
     wakeRequests,
     unwellBells,
-    count: burns.length + sick.length + bridges.length + silentBridges.length + wakeRequests.length + unwellBells.length + team.waiting.length + expiring.length,
+    count: burns.length + sick.length + bridges.length + silentBridges.length + wakeRequests.length + unwellBells.length + waiting.length + expiring.length,
   };
 }
 
@@ -66,7 +65,8 @@ export function needsYou(st: Store, now: Date) {
 export function Attention({ now }: { now: Date }) {
   const { t } = useTranslation("overview");
   const st = useStore();
-  const { sick, bridges, silentBridges, waiting, expiring, wakeRequests, unwellBells, count } = needsYou(st, now);
+  const waiting = useSessions((x) => teamState(x.sessions).waiting);
+  const { sick, bridges, silentBridges, expiring, wakeRequests, unwellBells, count } = needsYou(st, now, waiting);
   // The same rows, in the same state, as Usage shows (one shared hold: 工单 #291 #20).
   const { rows: burnRows, stop: stopBurn } = useBurns(now);
   const agentOf = (clientId: string) => {

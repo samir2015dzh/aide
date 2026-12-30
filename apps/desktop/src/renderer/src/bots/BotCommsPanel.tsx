@@ -55,7 +55,8 @@ export function BotCommsPanel() {
     } finally {
       setBusy(false);
     }
-  }, [botFilter, crossOnly, limit, st]);
+    // Read again as the sessions and machines change: what bots say to each other shows without asking.
+  }, [botFilter, crossOnly, limit, st.sessions, st.machines, st.fail]);
 
   useEffect(() => {
     void load();

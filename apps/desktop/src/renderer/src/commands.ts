@@ -8,7 +8,7 @@ import { local } from "./api";
 import { layoutOf, setCard, setSidebar } from "./layout";
 import { copySessionId, focusAnswer, interrupt } from "./session/actions";
 import { archive, grantLabel, listSections } from "./Sidebar";
-import { useStore, type Store } from "./store";
+import { useStore, useStored, type Store } from "./store";
 
 // The app menu's and the menu bar's commands (main/menu.ts, main/tray.ts,
 // notifications), and what the menus need to know about the window.
@@ -21,8 +21,14 @@ export function useCommands(listed = false) {
   latest.current = { st, listed };
   useEffect(() => window.aide?.onCommand((c) => runCommand(latest.current.st, c, latest.current.listed)), []);
 
+  const key = useStored((x) => JSON.stringify(menuState(x, listed)));
+  useEffect(() => window.aide?.setMenuState(JSON.parse(key)), [key]);
+  useEffect(() => () => window.aide?.setMenuState({ main: false, session: null, sidebar: true, undo: false }), []);
+}
+
+function menuState(st: Store, listed: boolean): MenuState {
   const s = selected(st);
-  const state: MenuState = {
+  return {
     main: true,
     session: s
       ? {
@@ -30,7 +36,7 @@ export function useCommands(listed = false) {
           answerable: pendingQuestion(s) !== undefined,
           archivable: isArchivable(s),
           archived: s.status === SessionStatus.ARCHIVED,
-          inspector: !listed && layoutOf({ ...st, listed }).card !== "hidden",
+          inspector: !listed && layoutOf(st, { listed }).card !== "hidden",
           // With the task column beside the session there is no list on the right to show (工单 #195).
           canToggleInspector: !listed,
           grant: s.createdBy,
@@ -38,15 +44,13 @@ export function useCommands(listed = false) {
           project: s.projectId,
         }
       : null,
-    sidebar: layoutOf({ ...st, listed }).sidebar !== "hidden",
+    sidebar: layoutOf(st, { listed }).sidebar !== "hidden",
     undo: st.toast?.undo !== undefined,
   };
-  const key = JSON.stringify(state);
-  useEffect(() => window.aide?.setMenuState(JSON.parse(key)), [key]);
-  useEffect(() => () => window.aide?.setMenuState({ main: false, session: null, sidebar: true, undo: false }), []);
 }
 
-function selected(st: Store): Session | undefined {
+/** The session open in the window, as far as it is loaded. */
+export function selected(st: Store): Session | undefined {
   const sel = st.selection;
   return sel.kind === "session" ? st.sessions.find((s) => s.sessionId === sel.id) : undefined;
 }
@@ -72,9 +76,9 @@ export function runCommand(st: Store, c: Command, listed = false) {
       return next(st, isActive);
     case "toggleInspector":
       // With the task column beside the session there is no list on the right to show (工单 #193).
-      return s && !listed && setCard(st, layoutOf({ ...st, listed }).card === "hidden", listed);
+      return s && !listed && setCard(st, layoutOf(st, { listed }).card === "hidden", listed);
     case "toggleSidebar":
-      return setSidebar(st, layoutOf({ ...st, listed }).sidebar === "hidden");
+      return setSidebar(st, layoutOf(st, { listed }).sidebar === "hidden");
     case "newGrant":
     case "newSession":
     case "addMachine":

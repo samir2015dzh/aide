@@ -41,7 +41,7 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
   }, [s.sessionId]);
   // The card keeps the conversation clear of it when there is room beside it; over the conversation (no room) it leaves it be.
   // With the task column beside it (listed), the sessions to switch to are there: not listed again on the right (工单 #193).
-  const { card } = layoutOf({ ...st, listed });
+  const { card } = layoutOf(st, { listed });
   const info = !listed && card !== "hidden";
   const [settings, setSettings] = useState(false);
   // The session's changes, over its conversation while asked for (工单 #188); another session opens on its conversation.

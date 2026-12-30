@@ -74,15 +74,20 @@ export function usePersonas(): Persona[] {
   return personaCache;
 }
 
+/** The roster as last worked out, and from what: every part of the window that shows it asks for the same one. */
+let known: { of: unknown[]; roster: Roster } | undefined;
+
 export function useRoster(): Roster {
   const st = useStore();
   const now = useNow(30_000);
   const personas = usePersonas();
-  // While the link to aided is being restored, every bot says so (工单 #87), not what it was last known as.
-  return useMemo(() => {
+  const of = [st.machines, st.clients, st.sessions, now, personas, st.reconnecting];
+  if (!known || of.some((x, i) => x !== known!.of[i])) {
     const r = roster(st.machines, st.clients, st.sessions, now, personas);
-    return st.reconnecting ? whileReconnecting(r) : r;
-  }, [st.machines, st.clients, st.sessions, now, personas, st.reconnecting]);
+    // While the link to aided is being restored, every bot says so (工单 #87), not what it was last known as.
+    known = { of, roster: st.reconnecting ? whileReconnecting(r) : r };
+  }
+  return known.roster;
 }
 
 // Pinned bots (BotArk's tiles at the top of the sidebar): this computer's choice, kept with the window's own.

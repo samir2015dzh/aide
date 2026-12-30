@@ -12,7 +12,7 @@ import { LEAVE_MS } from "../components";
 import { Icon } from "../icons";
 import { Check } from "../Picker";
 import { archive, grantLabel, machineName } from "../Sidebar";
-import { errorText, reasonText, useStore, type Store } from "../store";
+import { errorText, reasonText, useSessions, useStore, type Store } from "../store";
 
 /** How many show before 查看全部. */
 const PREVIEW = 5;
@@ -26,7 +26,8 @@ const PREVIEW = 5;
 export function Unfinished({ now }: { now: Date }) {
   const { t } = useTranslation("overview");
   const st = useStore();
-  const all = useMemo(() => interruptions(st.sessions.map((s) => st.lastKnown(s.sessionId) ?? s)), [st.sessions, st.lastKnown]);
+  const broken = useSessions((x) => interruptions(x.sessions.map((s) => x.lastKnown(s.sessionId) ?? s)).map((i) => i.session));
+  const all = useMemo(() => interruptions(broken), [broken]);
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   // By interruption (continueMessageId): the next one starts without.

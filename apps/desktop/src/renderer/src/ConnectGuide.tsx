@@ -141,9 +141,9 @@ function Agent({ m, agent, line, place }: { m: Machine; agent: string; line: Lin
   const antigravityLoginCmd = agent === "antigravity" ? "aide agent login antigravity" : undefined;
   const seen = seenOut(a) ? a!.signInSeen : undefined;
   const at = dateOf(seen?.at);
-  const state = t(stateKey(d, a, line) as never, { ...v, when: at ? agoText(at, new Date()) : t("state.seenEarlier") });
-  const tc = useTranslation("common").t;
   const now = useNow(30_000);
+  const state = t(stateKey(d, a, line) as never, { ...v, when: at ? agoText(at, now) : t("state.seenEarlier") });
+  const tc = useTranslation("common").t;
   const checkedAt = dateOf(a?.checkedAt);
   return (
     <>

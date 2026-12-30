@@ -133,6 +133,9 @@ export function stateKnown(s: Session, machines: Machine[], limits: StateLimits 
   return link !== SessionLink.LOST && link !== SessionLink.CHECKING;
 }
 
+/** Those sessions as they show while their state is not known: one object each, so a list that has not changed says so. */
+const unknown = new WeakMap<Session, Session>();
+
 /**
  * The sessions as screens show them: one whose state is not known now
  * (stateKnown) has an unspecified status, which every check treats as
@@ -140,5 +143,9 @@ export function stateKnown(s: Session, machines: Machine[], limits: StateLimits 
  */
 export function withKnownState(sessions: Session[], machines: Machine[], limits: StateLimits = defaultStateLimits, now: Date = new Date()): Session[] {
   if (!machines.some((m) => m.unreachable !== "" || m.heardAt !== undefined)) return sessions;
-  return sessions.map((s) => (s.status === SessionStatus.ARCHIVED || stateKnown(s, machines, limits, now) ? s : { ...s, status: SessionStatus.UNSPECIFIED }));
+  return sessions.map((s) => {
+    if (s.status === SessionStatus.ARCHIVED || stateKnown(s, machines, limits, now)) return s;
+    if (!unknown.has(s)) unknown.set(s, { ...s, status: SessionStatus.UNSPECIFIED });
+    return unknown.get(s)!;
+  });
 }

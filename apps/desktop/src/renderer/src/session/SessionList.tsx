@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Session } from "@aide/proto/session";
 import { displayTitle, listTime, projectTitle, sessionsByProject, updatedDate } from "@aide/core";
@@ -46,19 +46,22 @@ export function SessionList({ s }: { s: Session }) {
               <Icon name="folder" className="sm" />
               <span>{title(g.projectId)}</span>
             </div>
-            {g.sessions.map((x) => {
-              const cur = x.sessionId === s.sessionId;
-              return (
-                <button key={x.sessionId} className={`sesslist-row ${cur ? "cur" : ""}`} aria-current={cur || undefined} onClick={() => !cur && st.select(x.sessionId)}>
-                  <StatusDot s={x} />
-                  <span className="sesslist-t">{displayTitle(x)}</span>
-                  <span className="sesslist-time">{listTime(updatedDate(x), now)}</span>
-                </button>
-              );
-            })}
+            {g.sessions.map((x) => <Row key={x.sessionId} s={x} cur={x.sessionId === s.sessionId} now={now} />)}
           </div>
         ))}
       </div>
     </aside>
   );
 }
+
+/** One session, drawn again only when it changed (the list is worked out at every step of a running one). */
+const Row = memo(function Row({ s, cur, now }: { s: Session; cur: boolean; now: Date }) {
+  const st = useStore();
+  return (
+    <button className={`sesslist-row ${cur ? "cur" : ""}`} aria-current={cur || undefined} onClick={() => !cur && st.select(s.sessionId)}>
+      <StatusDot s={s} />
+      <span className="sesslist-t">{displayTitle(s)}</span>
+      <span className="sesslist-time">{listTime(updatedDate(s), now)}</span>
+    </button>
+  );
+});

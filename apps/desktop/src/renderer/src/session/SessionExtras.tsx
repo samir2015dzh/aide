@@ -16,7 +16,7 @@ import { ErrorLine, useAction } from "../sheets/common";
 import { machineName } from "../Sidebar";
 import { shortUsageGroup } from "../composerTelemetry";
 import { usageWindow } from "../plainWords";
-import { errorText, useStore, type Sheet, type Store } from "../store";
+import { errorText, useNow, useStore, type Sheet, type Store } from "../store";
 import { quotaRings, quotaTone, remainingPct } from "./quotaRings";
 
 /** Restarts the underlying coding-agent process in place without clearing session history or unsent draft (#258). */
@@ -34,13 +34,13 @@ export async function restartSessionEngine(st: Store, s: Session): Promise<boole
 }
 
 /** One window in words for the badge's tooltip: "5 小时：剩余 80% · 每小时 0.7% · 约 2 天后耗尽". */
-function quotaLine(w: UsageWindow, t: TFunction<"session">): string {
+function quotaLine(w: UsageWindow, t: TFunction<"session">, now: Date): string {
   const u = usageWindow(w.key);
   const name = [shortUsageGroup(w.label), i18n.t(`common:usageWindow.${u.key}`, { count: u.count, model: u.model })].filter(Boolean).join(" ");
   const parts = [t("extras.quotaLine", { window: name, pct: remainingPct(w.utilization) })];
   if (w.burnRatePerHour > 0) parts.push(t("extras.quotaBurn", { burn: w.burnRatePerHour.toFixed(1) }));
   const at = dateOf(w.estimatedExhaustionAt);
-  if (at) parts.push(t("extras.quotaEta", { eta: durationText(Math.max(0, at.getTime() - Date.now())) }));
+  if (at) parts.push(t("extras.quotaEta", { eta: durationText(Math.max(0, at.getTime() - now.getTime())) }));
   return parts.join(" · ");
 }
 
@@ -68,8 +68,9 @@ export function QuotaBadge({ s }: { s: Session }) {
   const agent = machine?.status?.agents.find((a) => a.name === s.agent);
   const windows = agent?.usage?.windows;
   const { outer, inner } = useMemo(() => quotaRings(windows ?? []), [windows]);
+  const now = useNow(30_000);
   if (!outer && !inner) return null;
-  const tip = [outer, inner].filter((w): w is UsageWindow => !!w).map((w) => quotaLine(w, t));
+  const tip = [outer, inner].filter((w): w is UsageWindow => !!w).map((w) => quotaLine(w, t, now));
   tip.push(t("extras.quotaOpen"));
   const num = (w: UsageWindow, which: "outer" | "inner") => (
     <span className={`qb-n qb-${which} qb-${quotaTone(w)}`}>{remainingPct(w.utilization)}%</span>

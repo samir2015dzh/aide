@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useSyncExternalStore, type CSSProperties } from 'react'
+import { memo, useEffect, useId, useMemo, useRef, useSyncExternalStore, type CSSProperties } from 'react'
 import {
   computeCanvasScale,
   createAppearance,
@@ -164,7 +164,8 @@ export interface GrokBotMarkProps {
   className?: string
 }
 
-export function GrokBotMark({
+/** Drawn again only when what it shows changed: a roster is worked out anew at every step of a running session. */
+export const GrokBotMark = memo(function GrokBotMark({
   seed,
   shape: shapeProp,
   color: colorProp,
@@ -307,4 +308,4 @@ export function GrokBotMark({
       />
     </span>
   )
-}
+})

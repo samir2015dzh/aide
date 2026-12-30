@@ -4,7 +4,7 @@ import { SessionStatus, type ListCheckpointsResponse, type Session } from "@aide
 import { agoText, dateOf, displayTitle } from "@aide/core";
 import { local } from "../api";
 import { Icon } from "../icons";
-import { useStore } from "../store";
+import { useNow, useStore } from "../store";
 import { confirmRollback } from "./actions";
 
 /** The session's checkpoints as its machine lists them, read again as its turns end; undefined until they come. */
@@ -55,6 +55,7 @@ export function CheckpointsLine({ data }: { data: ListCheckpointsResponse }) {
 export function Checkpoints({ s, data, setData }: { s: Session; data: ListCheckpointsResponse; setData: (d: ListCheckpointsResponse) => void }) {
   const { t } = useTranslation("session");
   const st = useStore();
+  const now = useNow(30_000);
   const [busy, setBusy] = useState(false);
 
   const lastTurn = s.progress?.turnCount ?? 0;
@@ -96,7 +97,7 @@ export function Checkpoints({ s, data, setData }: { s: Session; data: ListCheckp
                     <div className="cp-text">
                       <div className="cp-head">
                         <b>{t("checkpoints.turn", { turn: cp.turn })}</b>
-                        {at && <span className="dim"> · {agoText(at, new Date())}</span>}
+                        {at && <span className="dim"> · {agoText(at, now)}</span>}
                         <span className="dim"> · {summary}</span>
                       </div>
                       {cp.promptExcerpt && <div className="dim cp-excerpt" title={cp.promptExcerpt}>{cp.promptExcerpt}</div>}

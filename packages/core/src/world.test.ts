@@ -121,5 +121,6 @@ describe("following Watch", () => {
     expect([r.status, q.status]).toEqual([SessionStatus.UNSPECIFIED, SessionStatus.UNSPECIFIED]);
     expect([isActive(r), needsAttention(q)]).toEqual([false, false]);
     expect(a).toBe(archived); // archived stays archived
+    expect(withKnownState([running, asking], [machine("m_b", "vps", "offline")])[0]).toBe(r); // the same one, so its row is not drawn again
   });
 });

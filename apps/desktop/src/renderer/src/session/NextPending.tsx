@@ -3,7 +3,7 @@ import type { Session } from "@aide/proto/session";
 import { displayTitle, nextPending, pendingQueue } from "@aide/core";
 import { Icon } from "../icons";
 import { keys } from "../platform";
-import { useStore } from "../store";
+import { useStore, useStored } from "../store";
 
 /**
  * 下一个待处理 (工单 #295 条目 3), in the session page's toolbar: the next session the overview's 需要你处理 lists after
@@ -13,9 +13,9 @@ import { useStore } from "../store";
 export function NextPendingButton({ s }: { s: Session }) {
   const { t } = useTranslation("session");
   const st = useStore();
-  const next = nextPending(st.sessions, s.sessionId);
+  const next = useStored((x) => nextPending(x.sessions, s.sessionId));
+  const others = useStored((x) => pendingQueue(x.sessions).filter((o) => o.sessionId !== s.sessionId).length);
   if (!next) return null;
-  const others = pendingQueue(st.sessions).filter((x) => x.sessionId !== s.sessionId).length;
   return (
     <button
       className="tb"

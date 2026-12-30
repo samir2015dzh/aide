@@ -31,8 +31,13 @@ export interface TeamState {
   runningAgents: string[];
 }
 
+/** Lists' states with no request waiting, as worked out: many parts of a screen ask for the same list's. */
+const states = new WeakMap<Session[], TeamState>();
+
 /** The team's state from the sessions the app holds (archived ones are no part of it) and the requests to connect. */
 export function teamState(sessions: Session[], requests = 0): TeamState {
+  const known = requests === 0 ? states.get(sessions) : undefined;
+  if (known) return known;
   const visible = sessions.filter((s) => s.status !== SessionStatus.ARCHIVED);
   const latest = (list: Session[]) => list.sort((a, b) => updatedDate(b).getTime() - updatedDate(a).getTime());
   const waiting = latest(visible.filter((s) => s.status === SessionStatus.WAITING_INPUT));
@@ -45,7 +50,9 @@ export function teamState(sessions: Session[], requests = 0): TeamState {
     : failed.length > 0 ? { kind: "failed", count: failed.length }
     : running.length > 0 ? { kind: "working", count: running.length }
     : { kind: "quiet" };
-  return { waiting, requests, failed, running, finished, tag, runningAgents: [...new Set(running.map((s) => s.agent))] };
+  const state = { waiting, requests, failed, running, finished, tag, runningAgents: [...new Set(running.map((s) => s.agent))] };
+  if (requests === 0) states.set(sessions, state);
+  return state;
 }
 
 /**
