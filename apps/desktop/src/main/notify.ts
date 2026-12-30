@@ -35,6 +35,15 @@ export const world: World = { status: null, sessions: [], clients: [], machines:
 export const worldListeners = new Set<() => void>();
 const changed = () => worldListeners.forEach((f) => f());
 
+let client: { path: string; of: ReturnType<typeof createClient<typeof LocalService>> } | undefined;
+/** aided's service where it is now: a pipe's name changes each time it starts (Windows). */
+function local() {
+  const path = socketPath();
+  if (client?.path !== path)
+    client = { path, of: createClient(LocalService, createConnectTransport({ baseUrl: "http://aided", httpVersion: "1.1", useBinaryFormat: true, nodeOptions: { socketPath: path } })) };
+  return client.of;
+}
+
 /** Updates cached status immediately when an on-demand restart probe confirms aided is back (工单 #120). */
 export function noteDaemonRecovered(status: GetStatusResponse) {
   world.status = status;
@@ -176,11 +185,7 @@ function ackQuestions() {
   const pending = new Set(world.sessions.map((s) => pendingQuestion(s)?.questionId).filter((q) => q !== undefined));
   for (const q of told) if (!pending.has(q)) told.delete(q);
   if (told.size === 0) return;
-  const local = createClient(
-    LocalService,
-    createConnectTransport({ baseUrl: "http://aided", httpVersion: "1.1", useBinaryFormat: true, nodeOptions: { socketPath: socketPath() } }),
-  );
-  for (const a of questionAcks(world.sessions, told, ownerPresent())) local.markSessionSeen(a).catch((e) => console.warn("telling of a question:", e));
+  for (const a of questionAcks(world.sessions, told, ownerPresent())) local().markSessionSeen(a).catch((e) => console.warn("telling of a question:", e));
 }
 
 // Rooms (工单 #69): the owner's machines put the rooms they host in their status; a room its host told of anew, or with
@@ -222,12 +227,8 @@ let wakesDisabledVersion = "";
 async function noticeWakeRequests() {
   if (!world.status?.initialized || world.status.machineOnly || world.status.signedOut || world.status.removed) return;
   if (wakesRetryAt > 0 && Date.now() < wakesRetryAt && world.status.version === wakesDisabledVersion) return;
-  const local = createClient(
-    LocalService,
-    createConnectTransport({ baseUrl: "http://aided", httpVersion: "1.1", useBinaryFormat: true, nodeOptions: { socketPath: socketPath() } }),
-  );
   try {
-    const { requests } = await local.listWakeRequests({});
+    const { requests } = await local().listWakeRequests({});
     wakesRetryAt = 0;
     wakesDisabledVersion = "";
     for (const r of requests) {
@@ -280,14 +281,9 @@ export function watch() {
     signal: new AbortController().signal,
     open: (signal) => {
       w = emptyWorld;
-      // Where aided is now: a pipe's name changes each time it starts (Windows).
-      const local = createClient(
-        LocalService,
-        createConnectTransport({ baseUrl: "http://aided", httpVersion: "1.1", useBinaryFormat: true, nodeOptions: { socketPath: socketPath() } }),
-      );
       // This process's pid: when aided saves power (no window, nothing running), the app's processes give back
       // their idle memory with its own (aide-owner/src/localapi.rs APP_HEADER, docs/resident.md §1.2).
-      return local.watch({}, { signal, headers: { "aide-app-pid": String(process.pid) } });
+      return local().watch({}, { signal, headers: { "aide-app-pid": String(process.pid) } });
     },
     message: (m) => {
       const before = w;
