@@ -189,6 +189,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "aide-fakes"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "aide-identity"
 version = "0.0.0"
 dependencies = [
