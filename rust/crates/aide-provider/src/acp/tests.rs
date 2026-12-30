@@ -4,7 +4,7 @@
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
 use aide_proto::aide::session::v1::FailureKind;
@@ -24,30 +24,9 @@ fn install(to: &str) {
     assert!(std::process::Command::new("cp").arg(fake_bin()).arg(to).status().unwrap().success());
 }
 
-/// `fakeBin`: Go's fakeacp, built once per test process outside the
-/// repository.
+/// `fakeBin`: the scripted ACP agent.
 pub(super) fn fake_bin() -> String {
-    static BIN: OnceLock<String> = OnceLock::new();
-    BIN.get_or_init(|| {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-        // One copy in the temporary folder, each test process building
-        // its own and moving it into place.
-        let dir = std::env::temp_dir().join("aide-fakeacp");
-        std::fs::create_dir_all(&dir).expect("a folder for fakeacp");
-        let built = dir.join(format!("fakeacp-{}", std::process::id()));
-        let out = std::process::Command::new("go")
-            .args(["build", "-o"])
-            .arg(&built)
-            .arg("./internal/provider/acp/fakeacp")
-            .current_dir(&root)
-            .output()
-            .expect("run go build");
-        assert!(out.status.success(), "build fakeacp: {}", String::from_utf8_lossy(&out.stderr));
-        let bin = dir.join("fakeacp");
-        std::fs::rename(&built, &bin).expect("move fakeacp into place");
-        bin.to_string_lossy().into_owned()
-    })
-    .clone()
+    aide_fakes::program("fakeacp")
 }
 
 pub(super) fn environ() -> Vec<String> {

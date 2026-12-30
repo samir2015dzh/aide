@@ -1,5 +1,5 @@
 //! The conformance suite (M1.2's `aide_provider::conformance`) run against
-//! the acp provider, Go's fakeacp the agent, built into a temporary folder.
+//! the acp provider, aide-fakes' fakeacp the agent.
 //!
 //! An ACP check cannot confirm a sign-in (工单 #112), and the suite runs a
 //! provider whose check says it is signed in: the subject below says so
@@ -10,35 +10,15 @@
 
 #![cfg(all(feature = "acp", unix))]
 
-use std::path::Path;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
+use aide_fakes::program;
 use aide_provider::conformance::{self, Subject, Verdict};
 use aide_provider::{Check, Error, Info, StartSpec, Started, acp};
 use async_trait::async_trait;
 
 fn fake_bin() -> String {
-    static BIN: OnceLock<String> = OnceLock::new();
-    BIN.get_or_init(|| {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-        // One copy in the temporary folder, each test process building
-        // its own and moving it into place.
-        let dir = std::env::temp_dir().join("aide-fakeacp");
-        std::fs::create_dir_all(&dir).expect("a folder for fakeacp");
-        let built = dir.join(format!("fakeacp-{}", std::process::id()));
-        let out = std::process::Command::new("go")
-            .args(["build", "-o"])
-            .arg(&built)
-            .arg("./internal/provider/acp/fakeacp")
-            .current_dir(&root)
-            .output()
-            .expect("run go build");
-        assert!(out.status.success(), "build fakeacp: {}", String::from_utf8_lossy(&out.stderr));
-        let bin = dir.join("fakeacp");
-        std::fs::rename(&built, &bin).expect("move fakeacp into place");
-        bin.to_string_lossy().into_owned()
-    })
-    .clone()
+    program("fakeacp")
 }
 
 /// The acp provider of fakeacp, its state in a folder of its own.

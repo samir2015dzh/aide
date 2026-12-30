@@ -1,46 +1,23 @@
 //! The conformance suite (Go's providertest) against the claude provider:
-//! with testdata/scriptclaude, a Go stand-in Claude Code that runs the
+//! with aide-fakes' scriptclaude, a stand-in Claude Code that runs the
 //! suite's scripts over the stream-json protocol, as its CLI; and, with
-//! AIDE_REAL_CLI=1, against the Claude Code on PATH. Then Go's own
-//! fakeclaude (internal/provider/claude/fakeclaude), the stand-in the
+//! AIDE_REAL_CLI=1, against the Claude Code on PATH. Then
+//! fakeclaude, the stand-in the
 //! end-to-end tests sign in and run sessions with.
 #![cfg(all(unix, feature = "claude"))]
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use std::time::Duration;
 
+use aide_fakes::program;
 use aide_provider::claude::Provider;
 use aide_provider::conformance::{self, Subject, Verdict, environ};
 use aide_provider::{Check, Event, EventKind, Events, Input, Provider as _, Session, StartSpec};
 
-fn go_build(name: &str, pkg: &str) -> PathBuf {
-    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let out = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
-    let st = Command::new("go")
-        .current_dir(&repo)
-        .args(["build", "-o"])
-        .arg(&out)
-        .arg(pkg)
-        .status()
-        .expect("go is needed for the claude conformance tests");
-    assert!(st.success(), "go build {pkg} failed");
-    out
-}
-
-fn scriptclaude() -> &'static Path {
-    static BIN: OnceLock<PathBuf> = OnceLock::new();
-    BIN.get_or_init(|| go_build("scriptclaude", "./rust/crates/aide-provider/tests/testdata/scriptclaude"))
-}
-
-fn fakeclaude() -> &'static Path {
-    static BIN: OnceLock<PathBuf> = OnceLock::new();
-    BIN.get_or_init(|| go_build("fakeclaude", "./internal/provider/claude/fakeclaude"))
-}
-
 fn scripted() -> Subject {
-    Subject::new(Arc::new(Provider::with_binary(scriptclaude().to_string_lossy())), true)
+    Subject::new(Arc::new(Provider::with_binary(program("scriptclaude"))), true)
 }
 
 #[tokio::test]
@@ -212,7 +189,7 @@ impl Run {
 }
 
 fn fake_provider(home: &Path) -> Provider {
-    let p = Provider::with_binary(fakeclaude().to_string_lossy());
+    let p = Provider::with_binary(program("fakeclaude"));
     aide_provider::Homed::set_home(&p, &home.to_string_lossy());
     p
 }

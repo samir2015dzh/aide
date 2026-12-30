@@ -285,6 +285,7 @@ dependencies = [
  "aide-base",
  "aide-catalog",
  "aide-cli",
+ "aide-fakes",
  "aide-identity",
  "aide-local",
  "aide-peer",
@@ -483,6 +484,7 @@ version = "0.0.0"
 dependencies = [
  "aes-gcm",
  "aide-base",
+ "aide-fakes",
  "aide-net",
  "aide-proc",
  "aide-proto",

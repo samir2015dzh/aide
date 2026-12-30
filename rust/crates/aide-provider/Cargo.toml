@@ -79,6 +79,7 @@ windows-sys = { version = "0.61", features = [
 ] }
 
 [dev-dependencies]
+aide-fakes = { path = "../aide-fakes" }
 # The crate's own tests run with the test kit (the fake and the
 # conformance suite), so a plain `cargo test` runs them too.
 aide-provider = { path = ".", features = ["testkit"] }

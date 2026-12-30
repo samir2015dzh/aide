@@ -1,6 +1,6 @@
 [package]
 name = "aide-fakes"
-description = "Scripted stand-ins of the coding agents Aide drives, for its tests (工单 #320 S4): fakeacp, fakeclaude and fakecodex"
+description = "Scripted stand-ins of the coding agents Aide drives, for its tests (工单 #320 S4): fakeacp, fakeclaude and fakecodex for the end-to-end ones, scriptclaude, scriptcodex and scriptpi for the providers' conformance suite"
 version = "0.0.0"
 edition.workspace = true
 rust-version.workspace = true

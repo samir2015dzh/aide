@@ -51,6 +51,7 @@ async-trait = "0.1.95"
 libc = "0.2"
 
 [dev-dependencies]
+aide-fakes = { path = "../aide-fakes" }
 async-trait = "0.1.95"
 aide-provider = { path = "../aide-provider", features = ["codex", "fake", "testkit"] }
 tempfile = "3.27.0"
