@@ -173,10 +173,6 @@ class LocalApi(port: Long, token: String) {
         call<DeletePersonaRequest, JsonElement>("DeletePersona", DeletePersonaRequest(id))
     }
 
-    /** Its session goes on, or one starts on its machine (which may take a while to answer). */
-    suspend fun talkToPersona(id: String, text: String, key: String): TalkToPersonaResponse =
-        call("TalkToPersona", TalkToPersonaRequest(id, text, key), timeoutSeconds = 60)
-
     /** Starts a task: an agent on a machine, in one of its projects (工单 #41: no contact needed first). */
     suspend fun startSession(
         machineId: String,

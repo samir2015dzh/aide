@@ -1212,17 +1212,6 @@ data class Persona(
 @Serializable data class SavePersonaRequest(val persona: Persona)
 @Serializable data class SavePersonaResponse(val persona: Persona? = null)
 @Serializable data class DeletePersonaRequest(val personaId: String)
-@Serializable data class TalkToPersonaRequest(val personaId: String, val text: String, val idempotencyKey: String = "")
-
-@Serializable
-data class TalkToPersonaResponse(
-    val session: Session? = null,
-    /** A new session was started; else the message went to the one it talks in. */
-    val started: Boolean = false,
-    /** Why it was started: first, archived, gone, changed. */
-    val reason: String = "",
-    val persona: Persona? = null,
-)
 
 // Rooms (ROOMS-DESIGN-2026-11-22, G2-a): the owner's conversation with a personal agent, kept on a host machine.
 @Serializable data class RoomMember(val botKey: String = "", val address: String = "", val name: String = "", val agent: String = "", val projectId: String = "", val sessionId: String = "", val machineId: String = "")
