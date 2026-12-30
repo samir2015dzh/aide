@@ -1153,6 +1153,8 @@ impl Sessions {
         self.store_draft(l); // a reply cut short stays as far as it got
         let Some(s) = self.arc() else { return false };
         let Ok(rt) = tokio::runtime::Handle::try_current() else { return false };
+        // The retry starts once its error is recorded, however short the wait.
+        let (told, was_told) = tokio::sync::oneshot::channel();
         let (n, wait, budget, retry_at) = {
             let mut st = l.mu.lock().unwrap();
             let n = st.retries;
@@ -1179,6 +1181,7 @@ impl Sessions {
             let l2 = l.clone();
             let task = rt.spawn(async move {
                 tokio::time::sleep(wait).await;
+                let _ = was_told.await;
                 let st = l2.mu.lock().unwrap();
                 // Nor while it is being finished (工单 #239 S-L01): the turn
                 // ended, or a message started the retry.
@@ -1216,6 +1219,7 @@ impl Sessions {
         pf.reset_source = ResetSource::RESET_SOURCE_RETRY.into(); // 工单 #293
         let ev = ErrorEvent { message: msg, failure: MessageField::some(pf), ..Default::default() };
         self.emit(l, event(Kind::Error(Box::new(ev))));
+        let _ = told.send(());
         true
     }
 
