@@ -2,52 +2,58 @@
 
 Goal: with 1000–5000 sessions running at the same time on a single machine, the latency, CPU and memory of aided (and the relay) must stay under control, and the cost of every stage must be traceable. This document records the load-testing method, the instrumentation design, the bottlenecks found in each round and the results of the optimizations, as well as the limitations that remain.
 
-Test machine: Apple Silicon, 12 cores, 64 GB memory, macOS 27, Go 1.27.
+Test machine: Apple Silicon, 12 cores, 64 GB memory, macOS 27, Go 1.27. The findings and results below (§3 on) are those of the Go programs and the Go load test, kept as history; the load test described here is the Rust one, which measures the Rust programs.
 
 ## 1. Load-testing method
 
 ### Components
 
-- **bench/fakecodex**: an agent that simulates Codex, implementing a JSON-RPC subset of `codex app-server` (initialize, thread/start, thread/resume, turn/start, turn/interrupt). The shape of a turn is controlled by environment variables: duration, number of commands, output size per command, number of intermediate agent messages, number of text deltas, number of file writes, resident memory. It lets us measure Aide's own overhead without spending tokens and without model latency getting in the way.
-- **bench**: a load-test driver that goes through the real full path.
-  - **Network setup:** builds the relay and aided and starts them as separate processes (`--debug-addr` exposes `/metrics` and pprof). The owner role issues certificates in-process with a software root key, and sets up N agent identities through the real pairing flow.
+- **fakecodex** (`rust/crates/aide-fakes`, shared with the end-to-end tests): an agent that simulates Codex, implementing a JSON-RPC subset of `codex app-server` (initialize, thread/start, thread/resume, turn/start, turn/interrupt). The shape of a turn is controlled by environment variables: duration, number of commands, output size per command, number of intermediate agent messages, number of text deltas, number of file writes, resident memory. It lets us measure Aide's own overhead without spending tokens and without model latency getting in the way.
+- **aide-bench** (`rust/crates/aide-e2e/src/bench`): a load-test driver that goes through the real full path, built on the end-to-end tests' own helpers.
+  - **Programs:** by default this tree's, built as a release has them (`--profile programs` for aided, `--release` for the relay) but for this system: on Linux a release is static (musl), with another memory allocator. `-bin-dir <dir>` measures the `aide-relay`, `aided` and `fakecodex` of a folder instead (a release's names, such as `aided-linux-amd64`, do too); those it has not are built. Run it once per folder to compare two versions, or to measure exactly what `scripts/build-programs.sh` made.
+  - **Network setup:** starts the relay, the owner's aided (as the app runs it) and, as a process of its own, the aided under test, which runs only the machine. N agent identities log in with the owner's account.
   - **Traffic:** agents establish E2E TLS tunnels through the relay and run Connect RPC over HTTP/2, the same path the real CLI takes.
-  - **Scenario parameters:**
+  - **Scenario parameters** (`-h` lists them all):
 
     | Parameter | Meaning |
     |---|---|
     | `-sessions` | Total number of sessions |
     | `-concurrency` | Number of concurrent workers |
+    | `-turns` | Turns per session |
     | `-turn-ms` | Duration of a single turn |
     | `-commands` | Number of commands per turn |
     | `-output-bytes` | Output size per command |
     | `-messages` | Number of intermediate agent messages |
     | `-deltas` | Number of text deltas |
     | `-writes` | Number of file writes |
+    | `-ballast-mb` | Resident memory of each agent process |
     | `-watchers` | Extra event subscribers per session (simulating the app watching progress) |
     | `-no-worktree` | Don't create git worktrees; measure only the daemon itself |
-    | `-hold` | How long to hold after everything is ready before cancelling all at once |
+    | `-hold` | How long to hold after everything is ready before archiving all at once |
+    | `-bin-dir` | The folder of the programs to measure |
 
-  - **Flow:** each worker runs StartSession → subscribes to the event stream until IDLE; when the hold ends, everything is cancelled at once, and it waits until all agent processes have exited.
-- **Output**: `bench-results/<time>-<label>/`, including:
-  - `report.md`: conclusions, per-stage latency, server-side histograms, resource table, per-second timeline;
+  - **Flow:** each worker runs StartSession → subscribes to the event stream until IDLE; when the hold ends, everything is archived at once, and it waits until all agent processes have exited. Without a hold, each session is archived right after its turns.
+- **Output**: `bench-results/<time>-<label>/` (the time in UTC), including:
+  - `report.md`: conclusions, per-stage latency, server-side histograms, resource table (with the CPU used while holding), CPU seconds of the load per session, memory (RSS and PSS) before the load, while holding and after it, per-second timeline;
   - `samples.json`;
-  - `/metrics` snapshots from both ends;
-  - CPU profile and goroutine dump from the middle of the load, and an optional execution trace (`-trace 2s`);
-  - heap and goroutine profiles during the hold.
+  - `/metrics` snapshots and logs of both ends.
+
+CPU and memory come from `/proc`; on macOS from `ps`, which knows no PSS and no threads. Linux counts a process's CPU in steps of 10 ms, so an agent process that did little counts as none; the row "ended processes of aided" has what git and the archived agents took, to the full (Linux only: on macOS the spawn helpers start them). The programs serve `/metrics` but no pprof, so the Go tool's `-profile` and `-trace` are gone, and with them its goroutine counts and heap profiles.
 
 ### Common scenarios
 
+In `rust/`:
+
 ```bash
-go run ./bench -sessions 5000 -concurrency 1000 -hold 5s -no-worktree -label spawn
+cargo run --release -p aide-e2e --bin aide-bench -- -sessions 5000 -concurrency 1000 -hold 5s -no-worktree -label spawn
 ```
 
 ```bash
-go run ./bench -sessions 1000 -concurrency 500 -hold 5s -label git
+cargo run --release -p aide-e2e --bin aide-bench -- -sessions 1000 -concurrency 500 -hold 5s -label git
 ```
 
 ```bash
-go run ./bench -sessions 5000 -concurrency 5000 -agents 5 -turn-ms 60000 -commands 40 -messages 10 -output-bytes 2048 -writes 0 -watchers 1 -no-worktree -label stream
+cargo run --release -p aide-e2e --bin aide-bench -- -sessions 5000 -concurrency 5000 -agents 5 -turn-ms 60000 -commands 40 -messages 10 -output-bytes 2048 -writes 0 -watchers 1 -no-worktree -label stream
 ```
 
 These correspond, in order, to three kinds of scenario:
@@ -62,22 +68,26 @@ Principle: every stretch of queueing and every stretch of actual work gets its o
 
 | Location | Metrics | Question answered |
 |---|---|---|
-| Client | `start_rpc`, `turn1_to_running`, `turn1_first_event`, `turn1_turn_total`, `cancel_rpc` | Latency as the user perceives it |
+| Client | `start_rpc`, `turn1_to_running`, `turn1_first_event`, `turn1_turn_total`, `archive_rpc`; `send_rpc` and `turnN_…` for the later turns | Latency as the user perceives it |
 | Client | `event_lag` / `watcher_event_lag` (timestamp the machine puts on an event → received by the subscriber), events per second and maximum latency per second | How real-time the real-time progress really is; at what moments stalls happen |
 | RPC | `aide_machine_rpc_seconds{method}`, `handshake_seconds` | Server-side handling time |
 | Scheduling | `queue_wait_seconds`, `provider_start_seconds`, `aide_provider_spawn_seconds`, `first_event_seconds`, `turn_seconds` | Whether a session is stuck in the queue, in spawning the process, or in the agent itself |
 | git | `git_seconds{cmd}`, `git_wait_seconds`, `worktree_create_seconds`, `snapshot_seconds` | Cost of the git commands themselves and of queueing for them |
-| Persistence | `write_enqueue_seconds` (backpressure), `write_begin_seconds` (waiting for the write connection), `write_commit_seconds`, `write_batch_seconds`, `start_commit_seconds`, `wal_checkpoint_seconds`, `wal_bytes` | Whether SQLite is the bottleneck, and at exactly which step it gets stuck |
+| Persistence | `write_enqueue_seconds` (backpressure), `write_begin_seconds` (waiting for the write connection), `write_commit_seconds`, `write_batch_seconds`, `start_commit_seconds`, `wal_checkpoint_seconds` | Whether SQLite is the bottleneck, and at exactly which step it gets stuck |
 | relay | `admission_seconds`, `tunnel_open_seconds`, `tunnels_active`, `tunnel_bytes_total` | The relay's overhead |
-| Processes | ps sampling every second: CPU and RSS of the relay, aided, spawn helpers, all agents, and the whole machine; goroutine count, fd count, `process_open_fds` | How resources grow with the number of sessions; marginal memory per session |
+| Processes | sampling every second: CPU, RSS and threads of the relay, aided, the owner's aided, spawn helpers, all agents, and the whole machine's CPU; aided's `process_open_fds`; the size of its WAL | How resources grow with the number of sessions; marginal memory per session |
 
-A pprof CPU profile only shows time spent "on CPU". So when wall-clock time is far larger than CPU time, three other tools have to fill in:
+To see where the CPU goes on Linux, attach `perf` to a program: the load test prints their process ids. A release's programs are stripped, so build them with their symbols first; in a virtual machine without hardware counters, sample the `cpu-clock`:
 
-- goroutine dumps (to see what it is waiting for);
-- `-pprof=syscall/sched` on an execution trace (to see system calls and scheduling latency);
-- macOS's `sample <pid>` (to see kernel-mode thread stacks).
+```bash
+CARGO_PROFILE_PROGRAMS_STRIP=none cargo run --release -p aide-e2e --bin aide-bench -- -sessions 1000 -concurrency 200 -label perf
+```
 
-Most of the key findings this time came from these three tools.
+```bash
+perf record -e cpu-clock -F 199 -p <pid> -- sleep 10 && perf report
+```
+
+A CPU profile only shows time spent "on CPU". When wall-clock time is far larger than CPU time, the histograms above say which stage waits; `strace -c -f -p <pid>` on Linux and `sample <pid>` on macOS show the threads in the kernel. In §3, most of the key findings came from what the Go programs offered for that: goroutine dumps, `-pprof=syscall/sched` on an execution trace, and `sample`.
 
 ## 3. Findings and optimizations (in chronological order)
 

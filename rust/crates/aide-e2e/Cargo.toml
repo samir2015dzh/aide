@@ -7,6 +7,7 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 build = "build.rs"
+default-run = "aide-e2e"
 
 [lib]
 doctest = false
@@ -17,6 +18,11 @@ doctest = false
 name = "aide-e2e"
 path = "src/main.rs"
 test = false
+
+# The load test (docs/perf.md).
+[[bin]]
+name = "aide-bench"
+path = "src/bench/main.rs"
 
 [dependencies]
 aide-agy = { path = "../aide-agy" }

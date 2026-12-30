@@ -57,15 +57,15 @@ impl Joined {
         iv1::Credentials { root_chain: self.answer.root_chain.clone(), subject: Some(subject), ..Default::default() }
     }
 
-    /// Connects to the relay as what it is.
-    pub fn dial(&self, relay_url: &str) -> Result<RelayConn, aide_peer::Error> {
+    /// How it connects to the relay, as what it is.
+    pub fn dialer(&self, relay_url: &str) -> Dialer {
         let role = match self.kind {
             JoinKind::JOIN_KIND_MACHINE => Role::ROLE_MACHINE,
             JoinKind::JOIN_KIND_DEVICE => Role::ROLE_OWNER,
             _ => Role::ROLE_CLIENT,
         };
         let creds = self.creds();
-        let d = Dialer {
+        Dialer {
             relay_url: relay_url.into(),
             role,
             key: self.key.clone(),
@@ -74,7 +74,10 @@ impl Joined {
             pipeline: false,
             local: None,
             link: None,
-        };
-        block(d.dial())
+        }
+    }
+
+    pub fn dial(&self, relay_url: &str) -> Result<RelayConn, aide_peer::Error> {
+        block(self.dialer(relay_url).dial())
     }
 }

@@ -327,6 +327,29 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Options, String> {
     Ok(o)
 }
 
+/// Has a panic told as a test's failure; the end of a test is none.
+fn tell_panics() {
+    std::panic::set_hook(Box::new(|p| {
+        if p.payload().is::<Ended>() {
+            return;
+        }
+        let at = p.location().map(|l| (l.file(), l.line())).unwrap_or(("?", 0));
+        out(&format!("    {}:{}: panic: {}\n", at.0, at.1, said(p.payload())));
+        if std::env::var_os("RUST_BACKTRACE").is_some() {
+            out(&format!("{}\n", std::backtrace::Backtrace::force_capture()));
+        }
+    }));
+}
+
+/// Runs f outside the table of tests, with a test's helpers and cleanups;
+/// whether it went well (aide-bench).
+pub fn alone(name: &str, f: impl FnOnce(&T)) -> bool {
+    tell_panics();
+    let t = T::new(name.into(), None);
+    t.go(f);
+    !t.failed()
+}
+
 /// Runs the tests the command line names; the program's exit status. setup
 /// runs before the first one, and what it returns is dropped after the last.
 pub fn main<S>(tests: &[Test], setup: impl FnOnce() -> S) -> i32 {
@@ -343,16 +366,7 @@ pub fn main<S>(tests: &[Test], setup: impl FnOnce() -> S) -> i32 {
         }
         return 0;
     }
-    std::panic::set_hook(Box::new(|p| {
-        if p.payload().is::<Ended>() {
-            return;
-        }
-        let at = p.location().map(|l| (l.file(), l.line())).unwrap_or(("?", 0));
-        out(&format!("    {}:{}: panic: {}\n", at.0, at.1, said(p.payload())));
-        if std::env::var_os("RUST_BACKTRACE").is_some() {
-            out(&format!("{}\n", std::backtrace::Backtrace::force_capture()));
-        }
-    }));
+    tell_panics();
     let _state = setup();
     static NOW: Mutex<&str> = Mutex::new("");
     let limit = o.timeout;
