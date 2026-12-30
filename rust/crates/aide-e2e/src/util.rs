@@ -74,7 +74,6 @@ pub fn exists(path: &str) -> bool {
 /// Writes a script at path that can be run. Another process writes it: a
 /// program this one still held open as it started another can't be run
 /// ("text file busy").
-#[cfg(unix)]
 #[track_caller]
 pub fn write_script(t: &T, path: &str, text: &str) {
     let mut sh = Command::new("sh");
