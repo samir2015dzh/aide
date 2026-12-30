@@ -692,7 +692,7 @@ impl Store {
 
     /// `WriteBatch`: persists events and the latest version of each session
     /// row in one transaction. Its statements can be run again.
-    pub(crate) fn write_batch<L>(&self, ops: &[WriteOp<L>]) -> Result<()> {
+    pub(crate) fn write_batch<L>(&self, ops: &[Box<WriteOp<L>>]) -> Result<()> {
         #[cfg(test)]
         let _held = self.batches.lock().unwrap();
         let begin = Instant::now();

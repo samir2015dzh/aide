@@ -104,7 +104,7 @@ pub(crate) const WRITE_RETRIES: [Duration; 3] =
 
 /// What stores a batch (Store.write_batch, whose statements can be run
 /// again).
-pub(crate) type WriteFn<L> = Box<dyn Fn(&[WriteOp<L>]) -> Result<()> + Send>;
+pub(crate) type WriteFn<L> = Box<dyn Fn(&[Box<WriteOp<L>>]) -> Result<()> + Send>;
 /// What hands a committed event on.
 pub(crate) type DeliverFn<L> = Box<dyn Fn(Option<&Arc<L>>, SessionEvent) + Send>;
 /// What is told of each session row committed.
@@ -115,7 +115,7 @@ pub(crate) struct Writer<L> {
     /// The queue; None once closed (closeMu orders put against close:
     /// writes after close, from session tasks still finishing at shutdown,
     /// are dropped).
-    ch: RwLock<Option<SyncSender<WriteOp<L>>>>,
+    ch: RwLock<Option<SyncSender<Box<WriteOp<L>>>>>,
     thread: Mutex<Option<JoinHandle<()>>>,
 }
 
@@ -123,7 +123,7 @@ impl<L: Send + Sync + 'static> Writer<L> {
     /// `newWriter`: a writer storing into st.
     pub(crate) fn new(st: Arc<Store>, log: Log, deliver: DeliverFn<L>, stored: StoredFn) -> Writer<L> {
         Writer::with(
-            Box::new(move |ops: &[WriteOp<L>]| st.write_batch(ops)),
+            Box::new(move |ops: &[Box<WriteOp<L>>]| st.write_batch(ops)),
             log,
             deliver,
             stored,
@@ -139,6 +139,8 @@ impl<L: Send + Sync + 'static> Writer<L> {
         stored: StoredFn,
         retries: Vec<Duration>,
     ) -> Writer<L> {
+        // The queue has all its places from the start, and an op takes 3 KB:
+        // it holds them by their address.
         let (tx, rx) = sync_channel(8192);
         let thread = std::thread::Builder::new()
             .name("aide-machine-writer".into())
@@ -156,7 +158,7 @@ impl<L: Send + Sync + 'static> Writer<L> {
             }
             return;
         };
-        match ch.try_send(op) {
+        match ch.try_send(Box::new(op)) {
             Ok(()) => {}
             Err(TrySendError::Full(op)) => {
                 let start = Instant::now();
@@ -204,14 +206,14 @@ impl<L> Drop for Writer<L> {
 }
 
 fn run<L>(
-    rx: Receiver<WriteOp<L>>,
+    rx: Receiver<Box<WriteOp<L>>>,
     write: WriteFn<L>,
     log: Log,
     deliver: DeliverFn<L>,
     stored: StoredFn,
     retries: Vec<Duration>,
 ) {
-    let mut batch: Vec<WriteOp<L>> = Vec::with_capacity(MAX_BATCH);
+    let mut batch: Vec<Box<WriteOp<L>>> = Vec::new();
     while let Ok(op) = rx.recv() {
         batch.push(op);
         while batch.len() < MAX_BATCH {
@@ -270,7 +272,7 @@ fn run<L>(
 }
 
 /// `stores`: whether a batch has anything to store (not only drafts).
-fn stores<L>(batch: &[WriteOp<L>]) -> bool {
+fn stores<L>(batch: &[Box<WriteOp<L>>]) -> bool {
     batch.iter().any(|op| op.draft.is_none())
 }
 
