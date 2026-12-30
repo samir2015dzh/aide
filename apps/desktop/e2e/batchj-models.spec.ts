@@ -67,7 +67,7 @@ test("Claude Code: each model in the list is its specific one, the chosen one ru
   await app.close();
 });
 
-test("DSH: a model choice as Claude's, its models as DSH names them here, each once, a custom provider's too; another one, on the bot's page or in the conversation, starts a new conversation on it", async () => {
+test("DSH: a model choice as Claude's, its models as DSH names them here, each once, a custom provider's too; another one, on the bot's page starts a new conversation on it, in the conversation goes on in it", async () => {
   const { app, page } = await launch();
   await page.setViewportSize({ width: 1440, height: 900 });
   const roster = page.getByRole("region", { name: "Bot" });
@@ -111,18 +111,18 @@ test("DSH: a model choice as Claude's, its models as DSH names them here, each o
   const log = page.getByRole("log", { name: "对话" });
   await expect(log).toContainText("config: magpie/group/deepseek-v4.1", { timeout: 30_000 });
 
-  // In the conversation itself (工单 #98 补充): its model can be changed there too; the next message starts a new
-  // conversation on the one picked, said before and after, which runs it and reads it back.
+  // In the conversation itself (工单 #98 补充): its model can be changed there too, and as DSH changes it in a session
+  // (工单 #296), the conversation stays: said at once, and the next message runs on the one picked.
   const mbox = page.locator(".mbox");
   await runs(mbox, "magpie · deepseek-v4.1", "Magpie");
   await pickParam(mbox, ["模型", /^DeepSeek · deepseek-v4-pro/]);
-  await expect(mbox.getByRole("note")).toContainText("换了模型：下一条会开新对话");
+  await expect(page.getByRole("status").filter({ hasText: "模型已改为「DeepSeek · deepseek-v4-pro」" })).toBeVisible();
   await snap(page, "batchj-dsh-in-chat-switch");
   const chatBox = mbox.getByRole("textbox", { name: "发给 DSH 的消息" });
   await chatBox.fill("config");
   await chatBox.press("Enter");
-  await expect(page.getByRole("status").filter({ hasText: "已开新对话：换了模型" })).toBeVisible({ timeout: 30_000 });
   await expect(log).toContainText("config: deepseek/deepseek-v4-pro", { timeout: 30_000 });
+  await expect(log).toContainText("config: magpie/group/deepseek-v4.1"); // the same conversation
   await runs(mbox, "DeepSeek · deepseek-v4-pro", "Pro");
   await expect(mbox.getByRole("note")).toHaveCount(0);
   await snap(page, "batchj-dsh-in-chat-ran");
