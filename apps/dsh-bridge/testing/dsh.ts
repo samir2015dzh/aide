@@ -85,8 +85,12 @@ export class FakeAgent {
     }
   }
 
-  cancel(_cause: unknown, options?: { keepInbox?: boolean }) {
+  /** Why its turn is stopped, as DSH logs it: "user" (a stop button), "disposed" (DSH closing). */
+  private cause = { kind: "user" };
+
+  cancel(cause: { kind?: string }, options?: { keepInbox?: boolean }) {
     if (!options?.keepInbox) this.inbox.nextTurn.length = this.inbox.nextStep.length = 0;
+    this.cause = { kind: cause.kind ?? "user" };
     this.abort.abort();
   }
 
@@ -108,11 +112,15 @@ export class FakeAgent {
       this.turn++;
       this.append("turn/start", { turn: this.turn });
       const text = this.take("nextTurn");
-      let reason: { kind: string; error?: { message: string } } = { kind: "completed" };
+      if (text === "block") {
+        this.append("turn/end", { turn: this.turn, reason: { kind: "blocked" } });
+        continue;
+      }
+      let reason: { kind: string; reason?: { kind: string }; error?: { message: string } } = { kind: "completed" };
       try {
         await this.reply(text);
       } catch (e) {
-        reason = this.abort.signal.aborted ? { kind: "aborted" } : { kind: "error", error: { message: (e as Error).message } };
+        reason = this.abort.signal.aborted ? { kind: "aborted", reason: this.cause } : { kind: "error", error: { message: (e as Error).message } };
       }
       this.append("turn/end", { turn: this.turn, reason });
       if (this.abort.signal.aborted) this.abort = new AbortController();

@@ -726,6 +726,10 @@ class AppModel(private val context: Context) {
         conversations.edit().putString(botKey, v).apply()
     }
 
+    /** Whether its own sessions are folded open on a bot's page, kept on this phone. */
+    fun ownShown(botKey: String): Boolean = conversations.getBoolean("own:$botKey", false)
+    fun showOwn(botKey: String, open: Boolean) = conversations.edit().putBoolean("own:$botKey", open).apply()
+
     /** The direct room with a personal agent; null when it can't be had, why given to failed, for its own page to say (工单 #61). */
     suspend fun openDirectRoomOr(clientId: String, failed: (String) -> Unit): io.aide.android.api.Room? = try {
         api!!.openDirectRoom(clientId).room

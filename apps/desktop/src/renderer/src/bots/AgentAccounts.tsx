@@ -5,8 +5,9 @@ import { codingAgentTitle } from "@aide/core";
 import { AgentAccountSignIn, AgentLoginState, type AgentAccount, type AgentStatus } from "@aide/proto/machine";
 import type { Machine } from "@aide/proto/local";
 import { local } from "../api";
-import { accountName, accountUsage } from "../AgentList";
-import { AgentLogin } from "../Connections";
+import { accountName, UsageLine, usageText } from "../AgentList";
+import { AgentLogin, SignedInRows } from "../Connections";
+import { More, Unfold } from "../Fold";
 import { Icon } from "../icons";
 import { errorText, useNow, useStore } from "../store";
 
@@ -23,6 +24,9 @@ type Change =
  * what new sessions, its checks, its sign-in from here, its models and its plan usage go with; running sessions keep
  * theirs. Adding one makes its folder and starts the agent's own sign-in to it (Codex: the command to run there, as
  * Aide doesn't sign Codex in); removing one deletes that folder and nothing else. Aide never copies a login.
+ *
+ * One section with the account it is signed in to now, and switching that (工单 #238): both are "its account". An older
+ * machine lists no accounts: only that.
  */
 export function AgentAccounts({ m, a }: { m: Machine; a: AgentStatus }) {
   const { t } = useTranslation("common");
@@ -57,19 +61,26 @@ export function AgentAccounts({ m, a }: { m: Machine; a: AgentStatus }) {
     <section aria-label={t("accounts.title")}>
       <div className="bot-sec-h">{t("accounts.title")}</div>
       <div className="fgroup">
-        <div className="frow col">
-          <span className="muted">{t("accounts.means", { agent: name, variable: a.accountVariable })}</span>
-          <span className="muted">{t("accounts.never", { agent: name })}</span>
-        </div>
+        <SignedInRows m={m} a={a} />
+        {a.accounts.length > 0 && (
+          <div className="frow">
+            <More line={t("accounts.short")}>
+              <p>{t("accounts.means", { agent: name, variable: a.accountVariable })}</p>
+              <p>{t("accounts.never", { agent: name })}</p>
+            </More>
+          </div>
+        )}
         {a.accounts.map((x) => (
           <AccountRow key={x.id || "default"} m={m} a={a} x={x} busy={busy} choose={() => choose(x)} run={run} change={change} />
         ))}
-        <form className="frow acct-add" onSubmit={(e) => (e.preventDefault(), add())}>
-          <input className="field" aria-label={t("accounts.label")} placeholder={t("accounts.labelPlaceholder")} value={label} maxLength={40} onChange={(e) => setLabel(e.target.value)} />
-          <button className="btn sm primary" type="submit" disabled={busy || !label.trim() || !(m.online || m.local)}>
-            {t("accounts.add")}
-          </button>
-        </form>
+        {a.accounts.length > 0 && (
+          <form className="frow acct-add" onSubmit={(e) => (e.preventDefault(), add())}>
+            <input className="field" aria-label={t("accounts.label")} placeholder={t("accounts.labelPlaceholder")} value={label} maxLength={40} onChange={(e) => setLabel(e.target.value)} />
+            <button className="btn sm primary" type="submit" disabled={busy || !label.trim() || !(m.online || m.local)}>
+              {t("accounts.add")}
+            </button>
+          </form>
+        )}
         {error && (
           <div className="frow">
             <span className="err" role="alert">{error}</span>
@@ -147,7 +158,7 @@ function AccountRow({ m, a, x, busy, choose, run, change }: {
           <button className="btn sm" disabled={busy} onClick={remove}>{t("accounts.remove")}</button>
         )}
       </div>
-      {editing && (
+      <Unfold show={editing}>
         <form
           className="acct-rename"
           onSubmit={(e) => (e.preventDefault(), rename())}
@@ -157,10 +168,20 @@ function AccountRow({ m, a, x, busy, choose, run, change }: {
           <button className="btn sm primary" type="submit" disabled={busy || !renaming.trim()}>{t("accounts.save")}</button>
           <button className="btn sm" type="button" onClick={cancel}>{t("accounts.cancel")}</button>
         </form>
-      )}
+      </Unfold>
       {/* Its own name and usage, read only (工单 #294). */}
       {accountName(a.name, x, t) && <span className="mono acct-as">{accountName(a.name, x, t)}</span>}
-      {accountUsage(x, t, tf, now) && <span className="mono acct-use">{accountUsage(x, t, tf, now)}</span>}
+      {x.noUsage ? (
+        <span className="mono acct-use">{t("accounts.noUsage")}</span>
+      ) : (
+        // The one in use whose usage could not be read: said, with why, in 套餐用量 above, not here again.
+        usageText(x, tf, now) &&
+        !(active && !x.usage?.windows.length) && (
+          <span className="acct-use">
+            <UsageLine a={x} now={now} />
+          </span>
+        )
+      )}
       {x.dir && <span className="muted mono acct-dir">{x.dir}</span>}
       {x.loginCommand && x.signIn !== AgentAccountSignIn.SIGNED_IN && (
         <div className="acct-cmd">

@@ -10,6 +10,7 @@ import { projectsFor, whyBroken } from "./AgentList";
 import { AgentConnection } from "./Connections";
 import { local } from "./api";
 import { agentOf, detect, fixes, formOf, formProblem, installs, lines, looksSecret, needs, notLoggedIn, seenOut, stateKey, terminalCommand, type CustomForm, type Line } from "./connectGuideLogic";
+import { More, Unfold } from "./Fold";
 import { Icon } from "./icons";
 import { needsUpdate } from "./skew";
 import { errorText, useNow, useStore } from "./store";
@@ -77,7 +78,7 @@ export function ConnectGuide({ line, place }: { line: Line; place: Place }) {
   const m = online.find((x) => x.machineId === chosen) ?? online.find((x) => x.local) ?? online[0];
   if (!m) return <p className="cg-note">{t("noMachine")}</p>;
   return (
-    <div className="cg" key={`${line}:${m.machineId}`}>
+    <div className="cg swap" key={`${line}:${m.machineId}`}>
       <p className="cg-intro">{t(`${line}.intro`)}</p>
       {online.length > 1 && (
         <div className="cg-machine">
@@ -187,14 +188,13 @@ function Agent({ m, agent, line, place }: { m: Machine; agent: string; line: Lin
       {/* A trial run is what confirms an ACP agent's sign-in (工单 #112): offered while it is unconfirmed too, and while
           only what its last run said keeps it signed out (工单 #180); not before (工单 #193: the status says why). */}
       {(d === "ready" || d === "unconfirmed" || !!seen) && <Verify m={m} agent={agent} line={line} place={place} />}
-      <Steps
-        title={t("where")}
-        items={[
-          ...(line === "custom" ? [] : [t(`${line}.where1`)]),
-          ...(line === "deepseek" ? [t("deepseek.where2"), t("deepseek.where3")] : []),
-          ...(line === "claude" ? [t("claude.where2"), t("claude.where3")] : []),
-        ]}
-      />
+      {line !== "custom" && (
+        <More label={t("where")}>
+          {["where1", ...(line === "deepseek" || line === "claude" ? ["where2", "where3"] : [])].map((k) => (
+            <p key={k}>{t(`${line}.${k}` as never)}</p>
+          ))}
+        </More>
+      )}
       {line === "deepseek" && (
         <div className="cg-acts">
           <button className="btn" onClick={place.openDSH}>
@@ -527,7 +527,9 @@ function Customs({ m, place }: { m: Machine; place: Place }) {
             ))}
           </div>
         )}
-        {removing && <p className="cg-note">{t("custom.removeMessage", { machine: m.machineName })}</p>}
+        <Unfold show={!!removing}>
+          <p className="cg-note">{t("custom.removeMessage", { machine: m.machineName })}</p>
+        </Unfold>
         {!editing && !error && (
           <div className="cg-acts">
             <button className="btn" onClick={() => setEditing("new")}>

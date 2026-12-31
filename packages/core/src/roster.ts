@@ -62,7 +62,7 @@ export function codingBotState(m: Machine, agent: string, now: Date, c: MachineC
   // DSH's plugin out of date (工单 #283): never a silent PARTIAL, but its own word and the way to install the new one —
   // while what DSH's own row says is current (not stale, not away, not paused, not missing).
   const view = agent === "deepseek" && (s.state === "ok" || s.state === "partial") && s.why !== "paused" ? bridgeView(a?.dshBridge) : undefined;
-  // Installed and not up (工单 #307): DSH takes nothing until it is, so its word says so, as the machine works it out.
+  // Installed and not up (工单 #307): its word says so, as the machine works it out.
   const down = view && view in downWord ? downWord[view as keyof typeof downWord] : undefined;
   if (down && (a!.dshBridge!.offline || a!.dshBridge!.installedVersion)) {
     const row = c.rows.find((r) => r.id === "deepseek-bridge")!;

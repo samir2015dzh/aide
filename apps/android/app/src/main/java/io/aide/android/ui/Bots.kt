@@ -4,19 +4,20 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import io.aide.android.model.backgroundWaiting
 import io.aide.android.model.unfinishedShown
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -29,8 +30,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -44,8 +43,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,7 +63,6 @@ import io.aide.android.model.Usable
 import io.aide.android.model.agoText
 import io.aide.android.model.botConversations
 import io.aide.android.model.changedParams
-import io.aide.android.model.DSH_AGENT
 import io.aide.android.model.currentConversation
 import io.aide.android.model.displayTitle
 import io.aide.android.model.instant
@@ -141,10 +137,10 @@ fun BotsTab(model: AppModel, openRoom: (io.aide.android.api.Room) -> Unit = {}, 
 
 private fun LazyListScope.botGroup(id: String, title: String, bots: List<Bot>, open: (String) -> Unit, short: Boolean = false, bell: (Bot) -> String? = { null }, remove: (Bot) -> Unit) {
     if (bots.isEmpty()) return
-    item(key = "$id-h") { Box(Modifier.padding(top = 12.dp)) { SectionHeader(title, count = bots.size) } }
+    item(key = "$id-h") { Box(Modifier.itemMotion(this).padding(top = 12.dp)) { SectionHeader(title, count = bots.size) } }
     bots.forEachIndexed { i, b ->
         item(key = b.key, contentType = "bot") {
-            Box(Modifier.animateItem(fadeInSpec = tween(Motion.Medium), placementSpec = Motion.spring(IntOffset.VisibilityThreshold)).groupRow(i, bots.size, inset = 68.dp)) { BotRow(b, short, bell = bell(b), onLongClick = { remove(b) }) { open(b.key) } }
+            Box(Modifier.itemMotion(this).groupRow(i, bots.size, inset = 68.dp)) { BotRow(b, short, bell = bell(b), onLongClick = { remove(b) }) { open(b.key) } }
         }
     }
 }
@@ -230,9 +226,9 @@ fun RemoveBotDialog(model: AppModel, b: Bot, machine: String, close: () -> Unit)
 }
 
 /**
- * A bot's own page (工单 #57, #63): who it is and how it stands at the top, then what it is doing (its tasks, 工单 #97);
- * its conversations (a coding agent, 工单 #67) or its chat (a personal agent), with the box to write to it at the foot
- * (工单 #66). Nothing about it is set here: its settings are a page of their own, from Settings in the bar (工单 #97).
+ * A bot's own page (工单 #57, #63): who it is and how it stands in the bar (a tap there says it in full), then its
+ * conversations in one list (a coding agent, 工单 #67; the one the next message goes to first) or its tasks and its chat
+ * (a personal agent), with the box to write to it at the foot (工单 #66). Nothing about it is set here: its settings are a page of their own, from Settings in the bar (工单 #97).
  * What its machine reports in full (versions, checks, sign-in, the bridge) is on the devices tab.
  */
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -243,14 +239,15 @@ fun BotPage(model: AppModel, key: String, openSession: (String) -> Unit, edit: (
     LaunchedEffect(Unit) { model.loadPersonas() }
     val b = rememberRoster(world, personas).all.firstOrNull { it.key == key }
     val m = b?.let { x -> world.machines.firstOrNull { it.machineId == x.machineId } }
+    var about by rememberSaveable(key) { mutableStateOf(false) }
     Scaffold(
         snackbarHost = { PageFeedback(model) },
         topBar = {
-            NavBar(back, actions = {
+            NavBar(back, lead = b?.let { x -> { BotBarFace(x) { about = true } } }, actions = {
                 // Its settings, one tap away and seen at once (工单 #97): the same place on every bot's page.
                 // Only icons on the right, as on every page (统一稿 A): the gear, read out as 设置.
                 if (b != null) BarButton(onClick = openSettings) { Icon(AideIcons.Settings, t("Settings", "设置")) }
-            }) { Text(b?.name.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            }) { if (b != null) BotBarTitle(b) { about = true } }
         },
     ) { pad ->
         if (b == null) {
@@ -270,46 +267,91 @@ fun BotPage(model: AppModel, key: String, openSession: (String) -> Unit, edit: (
         val plugin = if (m != null && (b.state.bridgeOutdated || b.state.bridgeDown)) machineConnections(m, java.time.Instant.now()).rows.firstOrNull { it.id == "deepseek-bridge" } else null
         // A personal agent's chat follows its newest message as a room does (工单 #241): what was sent and what comes
         // back in view, with the pill back to the end once the owner has scrolled up.
+        val scope = rememberCoroutineScope()
         val list = rememberLazyListState()
         val follow = if (chat != null) rememberFollowEnd(list, remember(chat.messages) { chat.messages.map { "m-${it.messageId}" } }) else null
         Column(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad)) {
             Box(Modifier.weight(1f)) {
             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
-                item(key = "head") {
-                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        // A tap on its face changes its look (工单 #83): its contact, or a new one with its name and face.
-                        val face = if (b.coding && m != null) Modifier.semantics { contentDescription = t("Change its avatar", "换头像") }.pressable { edit(b.personas.firstOrNull() ?: newPersona(b, m)) } else Modifier
-                        Box(face) { BotAvatar(b, 56, b.state.presence) }
-                        HSpace(14)
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(b.name, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                                HSpace(8)
-                                BotPill(b)
-                            }
-                            Text(b.state.line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (plugin != null) Int.MAX_VALUE else 2)
-                            // Claude Code's command line not signed in, or unconfirmed: signed in from here (工单 #51, #108).
-                            if (b.coding && b.state.login && m != null) AgentSignIn(model, m)
-                            else if (b.coding && b.state.usable == Usable.NO && b.state.why != io.aide.android.model.NotReady.PAUSED) {
-                                Text(t("Fix it on the Machines tab ›", "去机器页处理 ›"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.dimPress(onClick = openDevices).padding(vertical = 2.dp))
-                            }
-                        }
+                // Always there, so that what comes in over the rest is seen while the list is at its top, not scrolled past.
+                item(key = "top") { Spacer(Modifier.height(1.dp)) }
+                // What stands in the way of using it, with the way out: only while there is one. How it stands is in the bar.
+                if (m != null && plugin == null && saidBelow(b)) item(key = "blocked") {
+                    Column(Modifier.itemMotion(this).fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(b.state.line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        // Claude Code's command line not signed in, or unconfirmed: signed in from here (工单 #51, #108).
+                        if (b.state.login) AgentSignIn(model, m) else FixOnMachines(openDevices)
                     }
                 }
-                // DSH's Aide plugin out of date (工单 #283) or not coming up (工单 #307): the install, right here; the head says why.
+                // DSH's Aide plugin out of date (工单 #283) or not coming up (工单 #307): one line, the install, and why.
                 if (plugin != null && m != null) item(key = "plugin") {
-                    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { PluginInstall(model, m, plugin, openSession) }
+                    Box(Modifier.itemMotion(this).fillMaxWidth().padding(top = 12.dp)) { PluginInstall(model, m, plugin, openSession, lead = b.state.word, why = b.state.line) }
                 }
                 taskItems(b, world, openSession, model::archiveFromList)
                 if (peerShadows.isNotEmpty()) peerShadowItems(peerShadows, openRoom)
                 if (chat != null) chatItems(model, chat, b, directRooms)
-                if (conv != null) conversationItems(model, conv, b, openSession)
+                if (conv != null) conversationItems(model, conv, b, world, scope, openSession)
                 if (own != null && m != null) ownSessionItems(own, b, m.machineName, openOwn, model = model, openSearchHit = openSearchHit)
             }
             if (follow != null) ToBottomPill(follow, Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp))
             }
             if (conv != null && m != null) ConversationComposer(model, conv, b, m)
+            conv?.let { ConversationDialogs(model, it) }
             if (chat != null) ChatCompose(model, chat, b) { follow?.toEnd(smooth = true) }
+        }
+        if (about) BotAboutSheet(
+            b, { about = false },
+            // Its look (工单 #83): its contact, or a new one with its name and face.
+            look = if (b.coding && m != null) ({ about = false; edit(b.personas.firstOrNull() ?: newPersona(b, m)) }) else null,
+            machines = if (b.coding) ({ about = false; openDevices() }) else null,
+        )
+    }
+}
+
+/** Its face in the bar, with its state's dot. */
+@Composable
+private fun BotBarFace(b: Bot, onClick: () -> Unit) = Box(Modifier.dimPress(onClick = onClick)) { BotAvatar(b, 36, b.state.presence) }
+
+/** Its name and, under it, how it stands in a line; a tap says it in full. */
+@Composable
+private fun BotBarTitle(b: Bot, onClick: () -> Unit) {
+    val word = b.state.word
+    // What the page itself tells of, with the way out, is a word here.
+    val line = when {
+        b.state.bridgeOutdated || b.state.bridgeDown || saidBelow(b) -> word
+        b.state.line.startsWith(word) -> b.state.line
+        else -> "$word · ${b.state.line}"
+    }
+    Column(Modifier.dimPressArea(onClickLabel = t("How it stands", "状态详情"), onClick = onClick)) {
+        Text(b.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        WordFade(line) { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    }
+}
+
+/** A coding agent that can't be used, or not surely signed in, but for one the owner paused: its page says why and what to do. */
+private fun saidBelow(b: Bot) = b.coding && (b.state.login || (b.state.usable == Usable.NO && b.state.why != io.aide.android.model.NotReady.PAUSED))
+
+@Composable
+private fun FixOnMachines(openDevices: () -> Unit) =
+    Text(t("Fix it on the Machines tab ›", "去机器页处理 ›"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.dimPress(onClick = openDevices).padding(vertical = 2.dp))
+
+/** How it stands, in full: its state, what that means, what was last read, and its face to change. */
+@Composable
+private fun BotAboutSheet(b: Bot, close: () -> Unit, look: (() -> Unit)?, machines: (() -> Unit)?) {
+    IosSheet(onDismissRequest = close, title = t("How it stands", "状态详情")) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BotAvatar(b, 56, b.state.presence)
+                HSpace(14)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(b.name, style = MaterialTheme.typography.titleMedium)
+                    BotPill(b)
+                }
+                if (look != null) TintedButton(look) { Text(t("Change its avatar", "换头像")) }
+            }
+            Text(b.state.line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (b.coding && b.state.usable == Usable.UNVERIFIED) Text(t("Not confirmed lately: messages can be sent, but whether it is there is not checked.", "还没确认状态：能派，但对方在不在没核实。"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (machines != null && b.state.usable != Usable.YES && b.state.why != io.aide.android.model.NotReady.PAUSED) FixOnMachines(machines)
         }
     }
 }
@@ -318,18 +360,31 @@ fun BotPage(model: AppModel, key: String, openSession: (String) -> Unit, edit: (
 private const val RECENT_TASKS = 3
 
 /**
- * What it is doing (工单 #97 补充二): its tasks waiting for you, at work, with a result not opened, and the last few done,
+ * What a coding agent does for others: those another agent handed it that wait for you, are at work, or have a result
+ * not opened. The owner's own are its conversations, each with its state there, so none is on the page twice.
+ */
+private fun LazyListScope.handedTaskItems(b: Bot, world: io.aide.android.model.World, openSession: (String) -> Unit, archive: (Session) -> Unit) {
+    val k = world.bucketsOf(b)
+    val rows = (k.needsYou + k.inProgress + k.unseen).filter { it.createdBy != "owner" }
+    if (rows.isEmpty()) return
+    item(key = "tasks-h") { Box(Modifier.itemMotion(this)) { SectionHeader(t("Tasks", "任务动态"), count = rows.size, tone = if (k.needsYou.none { it.createdBy != "owner" }) Tone.Quiet else Tone.Warn) } }
+    rows.forEachIndexed { i, s -> item(key = "t-${s.sessionId}", contentType = "session") { Box(Modifier.itemMotion(this).groupRow(i, rows.size, inset = 68.dp)) { SessionRow(s, rowWords(s, world), { archive(s) }) { openSession(s.sessionId) } } } }
+}
+
+/**
+ * What a personal agent is doing (工单 #97 补充二): its tasks waiting for you, at work, with a result not opened, and the last few done,
  * each with its state — the same buckets and rows as the tasks tab (World.bucketsOf), so a task reads the same on both.
  */
 private fun LazyListScope.taskItems(b: Bot, world: io.aide.android.model.World, openSession: (String) -> Unit, archive: (io.aide.android.api.Session) -> Unit) {
+    if (b.coding) return handedTaskItems(b, world, openSession, archive)
     val k = world.bucketsOf(b)
     val rows = k.needsYou + k.inProgress + k.unseen + k.recent.take(RECENT_TASKS)
     val earlier = k.recent.size - RECENT_TASKS
-    item(key = "tasks-h") { Box(Modifier.padding(top = 4.dp)) { SectionHeader(t("Tasks", "任务动态"), count = rows.size + earlier.coerceAtLeast(0), tone = if (k.needsYou.isEmpty()) Tone.Quiet else Tone.Warn) } }
+    item(key = "tasks-h") { Box(Modifier.itemMotion(this).padding(top = 4.dp)) { SectionHeader(t("Tasks", "任务动态"), count = rows.size + earlier.coerceAtLeast(0), tone = if (k.needsYou.isEmpty()) Tone.Quiet else Tone.Warn) } }
     if (rows.isEmpty()) item(key = "tasks-none") {
         Text(t("No task for ${b.name} yet.", "${b.name} 还没有任务。"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp, horizontal = 16.dp))
     }
-    rows.forEachIndexed { i, s -> item(key = "t-${s.sessionId}", contentType = "session") { Box(Modifier.groupRow(i, rows.size, inset = 68.dp)) { SessionRow(s, rowWords(s, world), { archive(s) }) { openSession(s.sessionId) } } } }
+    rows.forEachIndexed { i, s -> item(key = "t-${s.sessionId}", contentType = "session") { Box(Modifier.itemMotion(this).groupRow(i, rows.size, inset = 68.dp)) { SessionRow(s, rowWords(s, world), { archive(s) }) { openSession(s.sessionId) } } } }
     if (earlier > 0) item(key = "tasks-more") {
         Text(t("$earlier earlier: on the Home tab", "还有 $earlier 个更早的：在「首页」"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 6.dp, horizontal = 16.dp))
     }
@@ -360,94 +415,93 @@ private fun rememberConversation(model: AppModel, b: Bot, m: Machine): Conversat
 
 private const val MAX_OPEN_CONVS = 5
 
-private fun LazyListScope.conversationItems(model: AppModel, c: Conversation, b: Bot, openSession: (String) -> Unit) {
-    item(key = "conv") {
-        val world by model.world.collectAsState()
-        val scope = rememberCoroutineScope()
-        val convs = botConversations(b.machineId, b.agent, world.sessions.values)
-        val cur = currentConversation(convs, c.chosen)
-        val now = Instant.now()
-        Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            // Rule 3: which conversation the next message goes on in. None open and none chosen: no line here, it sat
-            // out of line with the page (所有者 2026-12-11); with none at all, the empty line under 对话 says so.
-            if (cur != null || convs.open.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    val curLabel = when {
-                        cur == null -> t("The next message starts a new conversation", "下一条会开新对话")
-                        cur.status == SessionStatus.ARCHIVED -> t("Archived", "已归档对话")
-                        cur.status == SessionStatus.RUNNING || cur.status == SessionStatus.QUEUED || cur.status == SessionStatus.PREPARING || cur.status == SessionStatus.WAITING_INPUT -> t("Talking in", "正在聊")
-                        else -> t("Recent", "最近对话")
-                    }
-                    Text(curLabel,
-                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (cur != null) Text("${displayTitle(cur)} · ${t("started", "开始于")} ${agoText(instant(cur.createdAt), now)}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.dimPress { openSession(cur.sessionId) })
-                }
-                if (cur != null) Row(
-                    Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)).pressable { c.chosen = "new"; model.chooseConversation(b.key, "new"); c.state = ComposerState.Idle }.padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(AideIcons.Plus, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+/** The conversations in one list: the one the next message goes to first ([cur], null for a new one), then the newest. */
+internal fun conversationRows(convs: io.aide.android.model.BotConversations, cur: Session?, all: Boolean): List<Session> {
+    val rest = convs.open.filter { it.sessionId != cur?.sessionId }
+    val room = MAX_OPEN_CONVS - if (cur != null) 1 else 0
+    // One that waits for you, is at work or has a result not opened shows however far down it is.
+    val shown = if (all || rest.size <= room) rest else rest.filterIndexed { i, s -> i < room || io.aide.android.model.needsYou(s) || io.aide.android.model.isLive(s) || io.aide.android.model.doneUnseen(s) }
+    return listOfNotNull(cur) + shown
+}
+
+/** The one list of its conversations; each row says how it stands, a tap opens it, its ⋯ sends the next message there. */
+private fun LazyListScope.conversationItems(model: AppModel, c: Conversation, b: Bot, world: io.aide.android.model.World, scope: kotlinx.coroutines.CoroutineScope, openSession: (String) -> Unit) {
+    val convs = botConversations(b.machineId, b.agent, world.sessions.values)
+    val cur = currentConversation(convs, c.chosen)
+    val none = convs.open.isEmpty() && convs.archived.isEmpty()
+    fun choose(id: String) { c.chosen = id; model.chooseConversation(b.key, id); c.state = ComposerState.Idle }
+    item(key = "conv-h") {
+        Box(Modifier.itemMotion(this)) { SectionHeader(t("Conversations", "对话")) {
+            Appear(cur != null) {
+                Row(Modifier.dimPressArea { choose("new") }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(AideIcons.Plus, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
                     HSpace(4)
                     Text(t("New conversation", "开启新对话"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 }
             }
-            SectionHeader(t("Conversations", "对话"), count = convs.open.size)
-            if (convs.open.isEmpty() && convs.archived.isEmpty()) Text(t("Nothing with ${b.name} yet: write below.", "还没和 ${b.name} 聊过：在下面写一条。"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-            val openShown = if (c.showAllOpen || convs.open.size <= MAX_OPEN_CONVS) convs.open else convs.open.take(MAX_OPEN_CONVS)
-            val rows = openShown + if (c.showArchived) convs.archived else emptyList()
-            // One card: its rows touch, a hairline between them (the column around spaces its other parts).
-            if (rows.isNotEmpty()) Column { rows.forEachIndexed { i, s ->
-                Box(Modifier.groupRow(i, rows.size)) {
-                    ConversationRow(s, s.sessionId == cur?.sessionId, world, onChoose = { c.chosen = s.sessionId; model.chooseConversation(b.key, s.sessionId) }, onOpen = { openSession(s.sessionId) }, onArchive = {
-                        scope.launch { model.archive(s, s.status != SessionStatus.ARCHIVED)?.let { why -> c.state = ComposerState.Failed(why) } }
-                    }, onDelete = if (s.status == SessionStatus.ARCHIVED) ({ c.deleteNote = null; c.deleting = s }) else null)
-                }
-            } }
-            if (convs.open.size > MAX_OPEN_CONVS) Text(
-                if (c.showAllOpen) t("Show fewer", "收起部分对话") else t("Show all (${convs.open.size})", "展开全部（${convs.open.size}）"),
-                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.dimPress { c.showAllOpen = !c.showAllOpen }.padding(vertical = 4.dp, horizontal = 16.dp),
-            )
-            if (convs.archived.isNotEmpty()) Text(
-                if (c.showArchived) t("Hide archived", "收起已归档") else t("Archived (${convs.archived.size})", "已归档（${convs.archived.size}）"),
-                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.dimPress { c.showArchived = !c.showArchived }.padding(vertical = 6.dp, horizontal = 16.dp),
-            )
-            // How deleting an archived one went, here where it was deleted (工单 #199).
-            c.deleteNote?.let { (failed, text) ->
-                Text(text, style = MaterialTheme.typography.bodySmall, color = if (failed) Warning else Positive, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
-            }
-            c.deleting?.let { s ->
-                DeleteConversationDialog(model, s, cancel = { c.deleting = null }) { why ->
-                    c.deleting = null
-                    c.deleteNote = if (why == null) false to t("Deleted “${displayTitle(s)}”", "已删除「${displayTitle(s)}」") else true to t("Couldn’t delete “${displayTitle(s)}”: $why", "没删掉「${displayTitle(s)}」：$why")
-                }
-            }
-            // What other agents handed it: one line with its count, folded as the archived are (工单 #224), not a list that
-            // only grows; opened, every one, and those of them archived apart (in no bucket, never lost from here).
-            val handedArchived = io.aide.android.model.handedArchived(b.machineId, b.agent, world.sessions.values)
-            if (convs.others.isNotEmpty() || handedArchived.isNotEmpty()) {
-                ExpandLink(
-                    t("Handed to it by other agents · ${convs.others.size}", "别的 Agent 派给它的 · ${convs.others.size}"), c.showOthers,
-                    Modifier.padding(vertical = 6.dp, horizontal = 16.dp),
-                ) { c.showOthers = !c.showOthers }
-                if (c.showOthers) {
-                    if (convs.others.isNotEmpty()) Column { convs.others.forEachIndexed { i, s -> Box(Modifier.groupRow(i, convs.others.size, inset = 68.dp)) { SessionRow(s, rowWords(s, world), { model.archiveFromList(s) }, more = true) { openSession(s.sessionId) } } } }
-                    if (handedArchived.isNotEmpty()) {
-                        Text(
-                            if (c.showOthersArchived) t("Hide archived", "收起已归档") else t("Archived (${handedArchived.size})", "已归档（${handedArchived.size}）"),
-                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.dimPress { c.showOthersArchived = !c.showOthersArchived }.padding(vertical = 6.dp, horizontal = 16.dp),
-                        )
-                        if (c.showOthersArchived) Column { handedArchived.forEachIndexed { i, s -> Box(Modifier.groupRow(i, handedArchived.size, inset = 68.dp)) { SessionRow(s, rowWords(s, world), { model.unarchiveFromList(s) }, delete = { c.deletingHanded = s }, more = true) { openSession(s.sessionId) } } } }
-                    }
-                }
-            }
-            c.deletingHanded?.let { DeleteFromList(model, it) { c.deletingHanded = null } }
-            // The count and the list say the same (工单 #135 P33): how many are shown of all, and of which kinds.
-            io.aide.android.model.convCountHint(convs, rows.size + if (c.showOthers) convs.others.size else 0)?.let {
-                Text(it, style = MaterialTheme.typography.labelSmall, color = aide.faint, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
-            }
+        } }
+    }
+    if (none) item(key = "conv-none") {
+        Text(t("Nothing with ${b.name} yet: write below.", "还没和 ${b.name} 聊过：在下面写一条。"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.itemMotion(this).padding(horizontal = 16.dp, vertical = 4.dp))
+    }
+    val shown = conversationRows(convs, cur, c.showAllOpen)
+    // An archived one that is the current stands first; it is not listed again with the archived.
+    val archived = convs.archived.filter { it.sessionId != cur?.sessionId }
+    val head = if (cur == null && !none) 1 else 0
+    val size = head + shown.size
+    if (head == 1) item(key = "conv-new") { Box(Modifier.itemMotion(this).groupRow(0, size)) { NewConversationRow() } }
+    @Composable fun Row(s: Session) = ConversationRow(
+        s, s.sessionId == cur?.sessionId, world, onChoose = { choose(s.sessionId) }, onOpen = { openSession(s.sessionId) },
+        onArchive = { scope.launch { model.archive(s, s.status != SessionStatus.ARCHIVED)?.let { why -> c.state = ComposerState.Failed(why) } } },
+        onDelete = if (s.status == SessionStatus.ARCHIVED) ({ c.deleteNote = null; c.deleting = s }) else null,
+    )
+    shown.forEachIndexed { i, s -> item(key = "c-${s.sessionId}", contentType = "conversation") { Box(Modifier.itemMotion(this).groupRow(head + i, size)) { Row(s) } } }
+    val openCount = convs.open.size
+    if (openCount > MAX_OPEN_CONVS) item(key = "conv-all") {
+        Fold(if (c.showAllOpen) t("Show fewer", "收起部分对话") else t("Show all ($openCount)", "展开全部（$openCount）"), c.showAllOpen, Modifier.itemMotion(this)) { c.showAllOpen = !c.showAllOpen }
+    }
+    if (archived.isNotEmpty()) {
+        item(key = "conv-arch") {
+            Fold(if (c.showArchived) t("Hide archived", "收起已归档") else t("Archived (${archived.size})", "已归档（${archived.size}）"), c.showArchived, Modifier.itemMotion(this)) { c.showArchived = !c.showArchived }
+        }
+        if (c.showArchived) archived.forEachIndexed { i, s -> item(key = "a-${s.sessionId}", contentType = "conversation") { Box(Modifier.itemMotion(this).groupRow(i, archived.size)) { Row(s) } } }
+    }
+    // How deleting an archived one went, here where it was deleted (工单 #199).
+    c.deleteNote?.let { (failed, text) ->
+        item(key = "conv-deleted") { Text(text, style = MaterialTheme.typography.bodySmall, color = if (failed) Warning else Positive, modifier = Modifier.itemMotion(this).padding(horizontal = 16.dp, vertical = 2.dp)) }
+    }
+    // What other agents handed it: one line with its count, folded as the archived are (工单 #224), not a list that
+    // only grows; opened, every one, and those of them archived apart (in no bucket, never lost from here).
+    val handedArchived = io.aide.android.model.handedArchived(b.machineId, b.agent, world.sessions.values)
+    val others = convs.others
+    if (others.isEmpty() && handedArchived.isEmpty()) return
+    item(key = "handed") {
+        Fold(t("Handed to it by other agents · ${others.size}", "别的 Agent 派给它的 · ${others.size}"), c.showOthers, Modifier.itemMotion(this)) { c.showOthers = !c.showOthers }
+    }
+    if (!c.showOthers) return
+    others.forEachIndexed { i, s -> item(key = "h-${s.sessionId}", contentType = "session") { Box(Modifier.itemMotion(this).groupRow(i, others.size, inset = 68.dp)) { SessionRow(s, rowWords(s, world), { model.archiveFromList(s) }, more = true) { openSession(s.sessionId) } } } }
+    if (handedArchived.isEmpty()) return
+    item(key = "handed-arch") {
+        Fold(if (c.showOthersArchived) t("Hide archived", "收起已归档") else t("Archived (${handedArchived.size})", "已归档（${handedArchived.size}）"), c.showOthersArchived, Modifier.itemMotion(this)) { c.showOthersArchived = !c.showOthersArchived }
+    }
+    if (c.showOthersArchived) handedArchived.forEachIndexed { i, s -> item(key = "ha-${s.sessionId}", contentType = "session") { Box(Modifier.itemMotion(this).groupRow(i, handedArchived.size, inset = 68.dp)) { SessionRow(s, rowWords(s, world), { model.unarchiveFromList(s) }, delete = { c.deletingHanded = s }, more = true) { openSession(s.sessionId) } } } }
+}
+
+/** A list's fold under it, in line with its rows' words. */
+@Composable
+internal fun Fold(text: String, open: Boolean, modifier: Modifier = Modifier, onToggle: () -> Unit) =
+    Box(modifier) { ExpandLink(text, open, Modifier.padding(vertical = 8.dp, horizontal = 16.dp), onToggle = onToggle) }
+
+/** Asked before a conversation goes for good (工单 #199, #312). */
+@Composable
+private fun ConversationDialogs(model: AppModel, c: Conversation) {
+    c.deleting?.let { s ->
+        DeleteConversationDialog(model, s, cancel = { c.deleting = null }) { why ->
+            c.deleting = null
+            c.deleteNote = if (why == null) false to t("Deleted “${displayTitle(s)}”", "已删除「${displayTitle(s)}」") else true to t("Couldn’t delete “${displayTitle(s)}”: $why", "没删掉「${displayTitle(s)}」：$why")
         }
     }
+    c.deletingHanded?.let { DeleteFromList(model, it) { c.deletingHanded = null } }
 }
 
 /**
@@ -487,25 +541,63 @@ internal fun DeleteFromList(model: AppModel, s: Session, close: () -> Unit) = De
     model.say(if (why == null) t("Deleted “${displayTitle(s)}”", "已删除「${displayTitle(s)}」") else t("Couldn’t delete “${displayTitle(s)}”: $why", "没删掉「${displayTitle(s)}」：$why"))
 }
 
+/** Where the next message goes when no conversation is chosen: it starts one. */
+@Composable
+private fun NewConversationRow() {
+    Row(Modifier.fillMaxWidth().background(currentFill()).padding(start = 14.dp, end = 16.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(AideIcons.Plus, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+        HSpace(12)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(t("New conversation", "新对话"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            Text(t("The next message starts it", "下一条消息会开始它"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        CurrentTag()
+    }
+}
+
+/** The current row's wash: told from the other rows and, in light, from the page. */
+@Composable
+private fun currentFill() = aide.accentSubtle.let { it.copy(alpha = it.alpha * 0.45f) }
+
+/** 当前: where the next message goes. */
+@Composable
+private fun CurrentTag() = Text(
+    t("Current", "当前"), Modifier.clip(CircleShape).background(aide.accentSubtle).padding(horizontal = 9.dp, vertical = 3.dp),
+    style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = aide.blueOnSubtle, maxLines = 1,
+)
+
+/** One conversation: how it stands and what it does now, its project, when; a tap opens it, its ⋯ has the rest. */
 @Composable
 private fun ConversationRow(s: Session, current: Boolean, world: io.aide.android.model.World, onChoose: () -> Unit, onOpen: () -> Unit, onArchive: () -> Unit, onDelete: (() -> Unit)? = null) {
     var menuOpen by remember(s.sessionId) { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().background(if (current) aide.fill else Color.Transparent).rowPress(onChoose).padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    val tone = sessionTone(s)
+    val news = io.aide.android.model.doneUnseen(s)
+    Row(
+        Modifier.fillMaxWidth().easedFill(if (current) currentFill() else currentFill().copy(alpha = 0f)).clickable(remember { MutableInteractionSource() }, Highlight(aide.pressed), onClickLabel = t("Open", "打开"), onClick = onOpen)
+            .padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        StatusDot(s)
+        HSpace(13)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(displayTitle(s), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (current) { HSpace(6); StatusPill(t("Current", "当前"), Tone.Live) }
+            Text(displayTitle(s), style = MaterialTheme.typography.bodyMedium, fontWeight = if (news) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val state = if (news) t("Done, not opened yet", "已完成，还没看") else statusLine(s, world)
+            val rest = listOf(world.projectTitle(s.machineId, s.projectId), agoText(instant(s.updatedAt), Instant.now())).filter { it.isNotEmpty() }.joinToString(" · ")
+            val said = if (tone == Tone.Bad || tone == Tone.Warn || news) toneColor(if (news) Tone.Live else tone) else Color.Unspecified
+            Text(
+                androidx.compose.ui.text.buildAnnotatedString {
+                    pushStyle(androidx.compose.ui.text.SpanStyle(color = said)); append(state); pop()
+                    append(" · $rest")
+                },
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            // Waiting on work left in the background (工单 #276), or its turn ended unfinished (工单 #277).
+            if (backgroundWaiting(s).isNotEmpty() || unfinishedShown(s).isNotEmpty()) Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                BackgroundChip(s)
+                UnfinishedChip(s)
             }
-            // Waiting on work left in the background (工单 #276), or its turn ended unfinished (工单 #277): chips after the state word.
-            if (backgroundWaiting(s).isNotEmpty() || unfinishedShown(s).isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stateWord(s), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                BackgroundChip(s, Modifier.padding(start = 6.dp))
-                UnfinishedChip(s, Modifier.padding(start = 6.dp))
-                HSpace(6)
-                Text(agoText(instant(s.updatedAt), Instant.now()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            } else Text("${stateWord(s)} · ${agoText(instant(s.updatedAt), Instant.now())}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        TextLink(t("Open", "打开"), onOpen)
+        if (current) { HSpace(8); CurrentTag() }
         Box {
             BarButton({ menuOpen = true }) {
                 Icon(AideIcons.More, t("More actions", "更多操作"), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -514,28 +606,13 @@ private fun ConversationRow(s: Session, current: Boolean, world: io.aide.android
                 menuOpen,
                 { menuOpen = false },
                 listOfNotNull(
+                    if (current) null else MenuEntry(t("Send the next message here", "下一条发到这里")) { menuOpen = false; onChoose() },
                     MenuEntry(if (s.status == SessionStatus.ARCHIVED) t("Unarchive", "取消归档") else t("Archive", "归档")) { menuOpen = false; onArchive() },
                     onDelete?.let { del -> MenuEntry(t("Delete", "删除"), destructive = true) { menuOpen = false; del() } },
                 ),
             )
         }
     }
-}
-
-@Composable
-private fun TextLink(text: String, onClick: () -> Unit) {
-    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.dimPress(onClick = onClick).padding(horizontal = 8.dp, vertical = 8.dp))
-}
-
-internal fun stateWord(s: Session): String = when {
-    s.status == SessionStatus.RUNNING -> t("Running", "运行中")
-    s.status == SessionStatus.PREPARING -> t("Preparing", "准备中")
-    s.status == SessionStatus.QUEUED -> t("Queued", "排队中")
-    s.status == SessionStatus.WAITING_INPUT -> t("Waiting for you", "等你回答")
-    s.status == SessionStatus.ARCHIVED -> if (s.workspaceKept) t("Archived · worktree kept", "已归档 · 工作区已保留") else t("Archived", "已归档")
-    s.status == SessionStatus.CRASHED -> t("Crashed", "已崩溃")
-    io.aide.android.push.LiveNotices.failed(s) -> t("Failed", "出错")
-    else -> t("Idle", "空闲")
 }
 
 /** The box to write to a coding agent (工单 #66), going on in its conversation or starting one (工单 #67). */
@@ -610,7 +687,6 @@ private fun ConversationComposer(model: AppModel, c: Conversation, b: Bot, m: Ma
         )
         projects.isEmpty() -> ComposerWhy(t("No project here for this agent yet: add one in Aide on the computer.", "这台电脑上还没有给它用的项目：在电脑上的 Aide 里添加一个。"))
         permission.above != null -> ComposerWhy(permission.above, warn = true)
-        b.state.usable == Usable.UNVERIFIED -> ComposerWhy(t("Not confirmed lately — it can be sent, but whether it is there is not checked", "还没确认状态——能派，但对方在不在没核实"))
         cur != null && changed.isNotEmpty() -> ComposerWhy(t("You changed the ${changed.joinToString(", ") { names[it]!! }}: the next message starts a new conversation", "换了${changed.joinToString("、") { names[it]!! }}：下一条会开新对话"))
         else -> null
     }
@@ -620,8 +696,8 @@ private fun ConversationComposer(model: AppModel, c: Conversation, b: Bot, m: Ma
         t("Message ${b.name}", "给 ${b.name} 发消息"), c.state,
         enabled = b.state.usable != Usable.NO && projects.isNotEmpty() && (stuck == null || stuck == Stuck.ARCHIVED),
         why = why,
-        way = sendWay?.let { { SendWayChooser(b.name, it) } },
-        sendLabel = sendWay?.label,
+        way = sendWay,
+        agent = b.name,
         plus = listOf(PlusItem(t("New conversation", "开启新对话"), cur != null) { c.chosen = "new"; model.chooseConversation(b.key, "new") }),
         attach = attach,
         images = a?.capabilities?.images ?: true,
@@ -630,18 +706,20 @@ private fun ConversationComposer(model: AppModel, c: Conversation, b: Bot, m: Ma
             SlashCommand("plan", t("Plan only: no changes until you say so", "只做计划：你点头前不改任何东西")) { text = "!plan " },
             SlashCommand("implement", t("Implement it, run the tests, and sum up", "直接实现，跑测试，最后小结")) { text = "!implement " },
         ) + (if (cur != null) listOf(SlashCommand("new", t("Start a new conversation", "开启新对话")) { c.chosen = "new"; model.chooseConversation(b.key, "new") }) else emptyList()),
-        // The same four as the desktop's, in its order, each an icon with a sheet of its choices (工单 #140 P11, #203).
+        // The same four as the desktop's, in its order (工单 #140 P11, #203): where, then what it runs with.
         chips = {
             if (projects.isNotEmpty()) ProjectControl(
                 (if (cur == null) listOf(ParamOption("", defaultProject?.let { t("Default · ${it.title()}", "默认 · ${it.title()}") } ?: t("No default workspace: pick one", "未设默认工作区：请选一个"), sub = defaultProject?.path.orEmpty())) else emptyList()) +
                     projects.map { ParamOption(it.projectId, it.title(), sub = it.path) },
                 p.projectId,
             ) { c.params = p.copy(projectId = it) }
-            // Another model keeps the effort where it takes it (the desktop's), else its default.
-            ModelControl(b.agent, a, p.model, world.sessions.values.any { it.machineId == m.machineId && it.agent == b.agent }) { c.params = p.copy(model = it, effort = effortFor(a, it, p.effort)) }
-            // The model left at its default takes its default model's efforts (工单 #180 C), not none.
-            EffortControl(b.agent, modelEfforts(a, p.model), p.effort, effortWhy) { c.params = p.copy(effort = it) }
-            ModeControl(b.agent, modeTitle, p.mode, modeOptions, caution) { c.params = p.copy(mode = it) }
+            ParamPill(listOf(
+                // Another model keeps the effort where it takes it (the desktop's), else its default.
+                modelParam(b.agent, a, p.model, world.sessions.values.any { it.machineId == m.machineId && it.agent == b.agent }) { c.params = p.copy(model = it, effort = effortFor(a, it, p.effort)) },
+                // The model left at its default takes its default model's efforts (工单 #180 C), not none.
+                effortParam(b.agent, modelEfforts(a, p.model), p.effort, effortWhy) { c.params = p.copy(effort = it) },
+                modeParam(b.agent, modeTitle, p.mode, modeOptions, caution) { c.params = p.copy(mode = it) },
+            ))
         },
         telemetry = {
             ComposerTelemetryBar(agent = a, modelId = p.model, session = if (fresh) null else cur, model = model, machineId = m.machineId)
@@ -657,10 +735,10 @@ internal fun newPersona(b: Bot, m: Machine): Persona {
 
 /** Peer shadow conversations involving this bot (工单 #124), read-only. */
 private fun LazyListScope.peerShadowItems(shadows: List<io.aide.android.api.Room>, openRoom: (io.aide.android.api.Room) -> Unit) {
-    item(key = "peer-h") { SectionHeader(t("Conversations with other agents", "与别的 Agent 的对话"), count = shadows.size) }
+    item(key = "peer-h") { Box(Modifier.itemMotion(this)) { SectionHeader(t("Conversations with other agents", "与别的 Agent 的对话"), count = shadows.size) } }
     shadows.forEachIndexed { i, r ->
         item(key = "peer-${r.roomId}") {
-            Box(Modifier.groupRow(i, shadows.size, inset = 16.dp)) {
+            Box(Modifier.itemMotion(this).groupRow(i, shadows.size, inset = 16.dp)) {
                 Row(Modifier.fillMaxWidth().rowPress { openRoom(r) }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -747,7 +825,7 @@ internal fun shownRooms(rooms: List<io.aide.android.api.Room>, put: Map<String, 
 private fun LazyListScope.chatItems(model: AppModel, chat: DirectChat, b: Bot, directRooms: List<io.aide.android.api.Room>) {
     item(key = "chat-h") {
         val scope = rememberCoroutineScope()
-        Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.itemMotion(this).fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { SectionHeader(t("Conversation", "对话"), count = shownRooms(directRooms, chat.put).count { !it.archived }.takeIf { it > 1 }) }
                 if (b.client != null) {
@@ -885,24 +963,24 @@ private fun LazyListScope.chatItems(model: AppModel, chat: DirectChat, b: Bot, d
             }
         }
     }
-    chat.failed?.let { why -> item(key = "chat-failed") { Text(why, style = MaterialTheme.typography.bodySmall, color = Warning, modifier = Modifier.padding(horizontal = 16.dp)) } }
+    chat.failed?.let { why -> item(key = "chat-failed") { Text(why, style = MaterialTheme.typography.bodySmall, color = Warning, modifier = Modifier.itemMotion(this).padding(horizontal = 16.dp)) } }
     if (chat.failed == null && chat.room != null && chat.messages.isEmpty()) item(key = "chat-none") {
         Text(
             if (chat.lightChat) t("Light chat with ${b.name}: quick reply without heavy task context.", "和 ${b.name} 轻聊：快速回复，不拖带长上下文。")
             else t("Write to ${b.name}: it answers here.", "给 ${b.name} 写点什么：它的回信会出现在这里。"),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.itemMotion(this).padding(vertical = 8.dp, horizontal = 4.dp),
         )
     }
     // A time line before the first message and after a pause (工单 #132 P28): the room's, the session page's.
     val lines = io.aide.android.model.timeLines(chat.messages, Instant.now())
     chat.messages.forEach { m ->
-        lines[m.messageId]?.let { line -> item(key = "tl-${m.messageId}", contentType = "time-line") { TimeLineRow(line) } }
+        lines[m.messageId]?.let { line -> item(key = "tl-${m.messageId}", contentType = "time-line") { Box(Modifier.itemMotion(this)) { TimeLineRow(line) } } }
         item(key = "m-${m.messageId}", contentType = "chat") {
             val mine = m.from == "owner"
             val now = Instant.now()
             val whenText = m.at.takeIf { it.isNotEmpty() }?.let { agoText(instant(it), now) }
             val scope = rememberCoroutineScope()
-            Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalAlignment = if (mine) Alignment.End else Alignment.Start, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.itemMotion(this).fillMaxWidth().padding(vertical = 6.dp), horizontalAlignment = if (mine) Alignment.End else Alignment.Start, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 val meta = if (mine) {
                     listOfNotNull(
                         if (m.lightChat) t("Light chat", "轻聊") else null,

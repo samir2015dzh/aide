@@ -57,25 +57,26 @@ fun dshJustSent(events: List<SessionEvent>, queue: List<DSHQueuedMessage>, just:
 }
 
 @Composable
-private fun WaitingBubble(text: String, files: Int, steering: Boolean, says: String, ground: Color, ink: Color) {
+private fun WaitingBubble(text: String, files: Int, ground: Color, says: (@Composable () -> Unit)? = null) {
     val shape = RoundedCornerShape(topStart = Radius.Bubble, topEnd = Radius.Bubble, bottomStart = Radius.Bubble, bottomEnd = Radius.BubbleTail)
     Column(Modifier.widthIn(max = 310.dp).background(ground, shape).padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         val words = userWords(text, files)
         if (words.isNotBlank()) Text(words, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
         if (files > 0) Text(t("$files attachment(s)", "$files 个附件"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Icon(if (steering) AideIcons.Bolt else AideIcons.Clock, null, Modifier.size(13.dp), tint = ink)
-            Text(says, style = MaterialTheme.typography.labelSmall, color = ink)
-        }
+        says?.invoke()
     }
 }
 
 private fun steeredIn() = t("Steered in · DSH sees it at its next step", "已插话 · DSH 走到下一步就会看到")
 
-/** The message just sent, until DSH shows it. */
+/** The message just sent, until DSH shows it: how it went, over it, as over a message of Aide's own sessions. */
 @Composable
 fun DSHJustSentRow(m: DSHJustSent) = Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalAlignment = Alignment.End) {
-    WaitingBubble(m.text, m.files, m.steered, if (m.steered) steeredIn() else t("Handed to DSH", "已交给 DSH"), aide.accentSubtle, aide.blueOnSubtle)
+    Row(Modifier.padding(end = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        Icon(if (m.steered) AideIcons.Bolt else AideIcons.Clock, null, Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(if (m.steered) steeredIn() else t("Handed to DSH", "已交给 DSH"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    WaitingBubble(m.text, m.files, ground = aide.accentSubtle)
 }
 
 /**
@@ -112,15 +113,19 @@ fun DSHWaitingRow(model: AppModel, machineId: String, sessionId: String, q: DSHQ
             val by = q.fromName.ifEmpty { q.from }
             Text(if (by.isEmpty()) t("Typed in DSH", "在 DSH 里输入") else t("$by via Aide", "$by 经 Aide 发送"), Modifier.padding(end = 6.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        WaitingBubble(
-            q.text, q.attachments.size, q.steering && running,
-            when {
-                running && q.steering -> steeredIn()
-                running -> t("Queued · goes with the next turn", "排队中 · 下一轮发出")
-                else -> t("Waiting: no turn runs · Send Now to go on", "等待中：现在没有在运行的一轮 · 点「直接发送」继续")
-            },
-            aide.orangeSubtle, aide.orangeText,
-        )
+        WaitingBubble(q.text, q.attachments.size, aide.orangeSubtle) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Icon(if (q.steering && running) AideIcons.Bolt else AideIcons.Clock, null, Modifier.size(13.dp), tint = aide.orangeText)
+                Text(
+                    when {
+                        running && q.steering -> steeredIn()
+                        running -> t("Queued · goes with the next turn", "排队中 · 下一轮发出")
+                        else -> t("Waiting: no turn runs · Send Now to go on", "等待中：现在没有在运行的一轮 · 点「直接发送」继续")
+                    },
+                    style = MaterialTheme.typography.labelSmall, color = aide.orangeText,
+                )
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (q.editable) TintedButton(onClick = { error = null; editing = q.text }, enabled = !busy) { Text(t("Edit", "修改")) }
             if (!(q.steering && running)) TintedButton(onClick = { act("DSH_QUEUE_ACTION_SEND_NOW") }, enabled = !busy) { Text(t("Send Now", "直接发送")) }

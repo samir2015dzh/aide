@@ -30,9 +30,9 @@ export function backgroundTipNote(): string {
   return t("background.tipNote");
 }
 
-/** The line over a turn the session began by itself as the work ended. */
-export function wokenTitle(turn: number): string {
-  return t("background.woken", { turn });
+/** The line over a turn nobody here asked for: the session began it as the work ended, or DSH ran it (by says so). */
+export function wokenTitle(turn: number, by = ""): string {
+  return t(by.startsWith("DSH Desktop") ? "background.wokenDSH" : "background.woken", { turn });
 }
 
 /** The card's title when the work stopped with its process. */

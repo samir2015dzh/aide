@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Workspace } from "@aide/proto/identity";
 import type { Project } from "@aide/proto/local";
 import { codingAgentIds, codingAgentTitle, defaultScope, projectTitle, scopeComplete, scopeOfClient, scopeSpec, ttlChoices, type ScopeChoice } from "@aide/core";
+import { Unfold } from "../Fold";
 import { i18n } from "../../../shared/i18n";
 import { local } from "../api";
 import { Icon } from "../icons";
@@ -73,7 +74,9 @@ export function ScopeRows({ scope, onChange, open: initialOpen = "" }: { scope: 
         <span className="v">{v}</span>
         <button className="link" onClick={() => setOpen(open === id ? "" : id)}>{open === id ? t("scope.ok") : t("scope.change")}</button>
       </div>
-      {open === id && <div className="opts">{opts}</div>}
+      <Unfold show={open === id}>
+        <div className="opts">{opts}</div>
+      </Unfold>
     </div>
   );
   return (

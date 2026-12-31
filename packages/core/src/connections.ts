@@ -177,7 +177,7 @@ export function bridgeReminders(machines: readonly Machine[]): BridgeReminder[] 
 
 /**
  * The machines whose DSH plugin does not come up in an open DSH Desktop (bridgeView "silent", 工单 #307), and what that
- * means: no task for DSH goes out until it is installed again, so 需要你处理 lists it (所有者 2026-12-22), without a
+ * means: tasks for DSH run outside it, by a DSH of Aide's own, until it is installed again, so 需要你处理 lists it (所有者 2026-12-22), without a
  * notification. Not where the owner paused DSH, nor what mends without the owner (starting) or is not known.
  */
 export function bridgesSilent(machines: readonly Machine[]): { machine: Machine; text: string }[] {

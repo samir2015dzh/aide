@@ -443,10 +443,6 @@
   color: var(--l1);
 }
 
-.chat-cmds-bar .chip.ghost {
-  border-style: dashed;
-}
-
 .mbox-diff-notes {
   display: inline-flex;
   align-items: center;
@@ -579,16 +575,37 @@
   flex-wrap: wrap;
   padding: 6px 24px;
   border-bottom: 1px solid var(--sep);
+  animation: fold-in var(--duration-normal) var(--ease-fluent);
+}
+
+.room-topics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.room-topic-new {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  animation: fold-in var(--duration-normal) var(--ease-fluent);
+}
+
+.room-topic-new .field {
+  height: 28px;
+  width: 170px;
+  font-size: 12px;
 }
 
 /* A room's topics as the composer's @member chips (工单 #270 §7): a thin edge, no fill, grey; the one open in the accent
-   tint, 新话题 with a dashed edge. */
+   tint. */
 .room-topics-bar .chip {
   border: 1px solid var(--sep);
   background: none;
   font: inherit;
   font-size: 12px;
   color: var(--l2);
+  transition: background-color var(--duration-fast) var(--ease-fluent), color var(--duration-fast) var(--ease-fluent);
 }
 
 .room-topics-bar .chip:hover {
@@ -603,6 +620,3 @@
   font-weight: 600;
 }
 
-.room-topics-bar .chip.ghost {
-  border-style: dashed;
-}

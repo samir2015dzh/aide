@@ -1,11 +1,11 @@
-import { useTranslation } from "react-i18next";
 import type { ChatCommand } from "@aide/proto/local";
+import type { AgentModel } from "@aide/proto/machine";
 import { SessionStatus, type Session } from "@aide/proto/session";
 import { codingAgentTitle, isArchivable, isInterruptible, modelTitle } from "@aide/core";
 import { i18n } from "../../../shared/i18n";
 import type { SlashCommand } from "../bots/Composer";
 import { runCommand } from "../commands";
-import { useStore, type Store } from "../store";
+import type { Store } from "../store";
 import { restartSessionEngine } from "./SessionExtras";
 
 // What a session's composer offers (工单 #92): the commands typing / lists, and the choices it runs with under it.
@@ -44,23 +44,10 @@ export function sessionCommands(
   ];
 }
 
-/**
- * The model and effort the session runs with, under its composer on the right (工单 #92): a session keeps them, so
- * they are told. What the agent does not tell follows its own setting. withModel false: its model is picked beside
- * it (another one starts a new conversation, 工单 #98 补充), only its effort is told.
- */
-export function SessionParams({ s, withModel = true, withEffort = true }: { s: Session; withModel?: boolean; withEffort?: boolean }) {
-  const { t } = useTranslation(["session", "firstrun"]);
-  const st = useStore();
-  const models = st.machines.find((m) => m.machineId === s.machineId)?.status?.agents.find((a) => a.name === s.agent)?.models;
-  const same = t("inspector.sameAs", { agent: codingAgentTitle(s.agent) });
-  const model = s.model === "" ? same : modelTitle(s.model, models);
-  const effort = s.effort === "" ? "" : t(`firstrun:prepare.efforts.${s.effort}`, { defaultValue: s.effort });
-  const text = [withModel ? model : "", withEffort ? effort : ""].filter(Boolean).join(" · ");
-  if (!text) return null;
-  return (
-    <span className="composer-param" title={t("inspector.context")}>
-      {text}
-    </span>
-  );
+/** The model and effort the session runs with, in words (工单 #92), told where they are not chosen; an agent that does not tell its model follows its own setting. */
+export function sessionParams(s: Session, models?: AgentModel[]): { model: string; effort: string } {
+  return {
+    model: s.model === "" ? i18n.t("session:inspector.sameAs", { agent: codingAgentTitle(s.agent) }) : modelTitle(s.model, models),
+    effort: s.effort === "" ? "" : i18n.t(`firstrun:prepare.efforts.${s.effort}`, { defaultValue: s.effort }),
+  };
 }

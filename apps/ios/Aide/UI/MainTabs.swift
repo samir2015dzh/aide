@@ -114,6 +114,8 @@ struct NewTaskView: View {
                 .disabled(!canStart)
             }
         }
+        .animation(Motion.spring, value: failure)
+        .animation(Motion.spring, value: machines.isEmpty)
         .navigationTitle(t("New Task", "派活"))
         .onAppear(perform: pickDefaults)
         .onChange(of: model.world.machines) { _ in pickDefaults() }
@@ -167,6 +169,7 @@ struct MachinesView: View {
                 }
             }
         }
+        .animation(Motion.spring, value: model.world.machines)
         .navigationTitle(t("Machines", "机器"))
     }
 
@@ -201,6 +204,7 @@ struct SettingsView: View {
                 row(t("Server", "服务器"), login?.server ?? model.world.status.relayUrl ?? "")
                 row(t("Connection", "连接"), model.world.status.isConnected ? t("Connected", "已连接") : t("Reconnecting…", "正在重连…"))
             }
+            MotionSetting()
             Section(t("About", "关于")) {
                 row(t("Version", "版本"), model.world.status.version ?? "")
             }

@@ -3,6 +3,7 @@ package io.aide.android.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,9 +33,12 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.aide.android.api.AgentStatus
@@ -46,33 +50,24 @@ import io.aide.android.model.modelChoices
 import io.aide.android.model.modelMaker
 import io.aide.android.model.modelTag
 
-// The composer's choices on a phone (工单 #203 B: a phone has not the desktop's room for their words): the project,
-// the model, the reasoning effort and the permission (mode) a new conversation starts with, each an icon people know —
-// a folder, the model maker's own logo with a very short name beside it, a gauge with the effort's mark, a shield with a
-// dot once it is not the default — in one line under the box, which keeps its width. A tap opens a sheet with every
-// choice in full words and the current one ticked; a choice closes it. What Aide can't choose for the agent opens too,
-// saying it follows the agent's own setting and where to change it (the desktop's, 工单 #140 P11, #180 C). The desktop
-// keeps its chips with words.
+// The composer's choices on a phone (工单 #203 B: a phone has not the desktop's room for their words): the project a new
+// conversation starts in, a folder with its name, and in one pill (所有者 2026-12-30: four buttons in a row were too
+// many) the model, the reasoning effort and the permission: the model maker's own logo with a very short name, the
+// effort's word, a shield with a dot once it is not the default. A tap opens a sheet with every choice in full words
+// and the current one ticked; a choice closes it. What Aide can't choose for the agent is there too, saying it follows
+// the agent's own setting and where to change it (the desktop's, 工单 #140 P11, #180 C). The desktop keeps its chips.
 
-/** A choice in a control's sheet: what is picked, its words, and its detail under them. */
-data class ParamOption(val value: String, val label: String, val sub: String = "")
+/** A choice in a control's sheet: what is picked, its words, and its detail under them; short: its word side by side with the others; wide: allows everything. */
+data class ParamOption(val value: String, val label: String, val sub: String = "", val short: String = label, val wide: Boolean = false)
 
 /**
- * One control: its icon and mark, tinted once it is not the default (tuned) or allows more than the project (caution),
- * read out whole (described) as the icon says nothing to a screen reader.
+ * One control: its icon and mark, tinted once it is not the default (tuned), read out whole (described) as the icon says
+ * nothing to a screen reader.
  */
 @Composable
-internal fun ParamButton(described: String, tuned: Boolean, caution: Boolean = false, onClick: () -> Unit, content: @Composable () -> Unit) {
-    val fg = when {
-        caution -> Warning
-        tuned -> aide.blueOnSubtle
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    val bg = when {
-        caution -> aide.orangeSubtle
-        tuned -> aide.accentSubtle
-        else -> aide.fill
-    }
+internal fun ParamButton(described: String, tuned: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
+    val fg = if (tuned) aide.blueOnSubtle else MaterialTheme.colorScheme.onSurfaceVariant
+    val bg = if (tuned) aide.accentSubtle else aide.fill
     Row(
         Modifier.heightIn(min = 30.dp).clip(RoundedCornerShape(Radius.Md)).background(bg)
             .semantics(mergeDescendants = true) { contentDescription = described }
@@ -138,80 +133,109 @@ fun ProjectControl(projects: List<ParamOption>, value: String, onChange: (String
 }
 
 /**
+ * One thing a conversation runs with: what it is now (shown), its choices, and its mark in the pill. pick null: nothing
+ * to choose here, the notes say why.
+ */
+internal class Param(
+    val title: String, val shown: String, val value: String, val options: List<ParamOption>, val notes: List<String> = emptyList(),
+    val pick: ((String) -> Unit)? = null, val mark: @Composable () -> Unit,
+)
+
+/**
+ * What a conversation runs with, in one pill beside + ("Opus · 高" and the permission's shield): one state, not three
+ * buttons in a row (所有者 2026-12-30). A tap opens every choice of each, in words, on one sheet; a choice closes it.
+ */
+@Composable
+internal fun ParamPill(params: List<Param>) {
+    if (params.isEmpty()) return
+    var open by remember { mutableStateOf(false) }
+    val now = params.joinToString(t(", ", "，")) { t("${it.title}: ${it.shown}", "${it.title}：${it.shown}") }
+    ParamButton(if (params.any { it.pick != null }) t("$now. Tap to change", "$now，点按可更换") else t("$now. Tap for more", "$now，点按查看"), tuned = false, onClick = { open = true }) {
+        params.forEach { it.mark() }
+    }
+    if (open) IosSheet(onDismissRequest = { open = false }, title = t("What it runs with", "用什么跑"), whole = true) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            params.forEach { p -> ParamChoices(p) { open = false } }
+        }
+    }
+}
+
+/** One part of the pill's sheet: short choices side by side where they fit, a long list folded to what is picked until asked for. */
+@Composable
+private fun ParamChoices(p: Param, close: () -> Unit) {
+    fun choose(v: String) {
+        if (v != p.value) p.pick?.invoke(v)
+        close()
+    }
+    var all by remember { mutableStateOf(p.options.size <= FOLD_OVER) }
+    val unfold = { all = true }
+    Text(p.title, Modifier.padding(start = 4.dp, top = 8.dp).semantics { heading() }, style = IosType.Footnote, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val measure = rememberTextMeasurer()
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // The words' widest and the segment's own edges, as Segmented draws them.
+        val each = with(LocalDensity.current) { p.options.maxOf { measure.measure(it.short, IosType.Subheadline.copy(fontWeight = FontWeight.SemiBold)).size.width }.toDp() } + 8.dp
+        if (p.options.size > 2 && p.options.all { it.sub.isEmpty() && it.short.length <= SHORT_WORD } && each * p.options.size <= maxWidth - 6.dp) {
+            Segmented(p.options.map { it.value to it.short }, p.value) { choose(it) }
+        } else Swap(all) { all -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            GroupRows(if (all) p.options else p.options.filter { it.value == p.value }.ifEmpty { p.options.take(1) }) { o ->
+                CheckRow(o.label, o.value == p.value, o.sub, if (o.wide) aide.orangeText else Color.Unspecified) { choose(o.value) }
+            }
+            if (!all) TintedButton(onClick = unfold, Modifier.fillMaxWidth()) { Text(t("All ${p.options.size} choices", "全部 ${p.options.size} 个")) }
+        } }
+    }
+    p.notes.forEach { Text(it, Modifier.padding(horizontal = 4.dp), style = IosType.Footnote, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+}
+
+/** A list longer than this opens folded, so that what comes after it on the sheet is seen. */
+private const val FOLD_OVER = 6
+private const val SHORT_WORD = 10
+
+/**
  * The model (工单 #98, #99, as the desktop's modelOptions): its maker's logo and a very short name ("Carbon", "Opus"),
  * the sheet listing each model's specific one, the default naming the one it runs. An ACP agent (DSH) says its models
  * only in a session: until its first here (ranHere) the sheet says so; one whose sessions offer none says that. An
  * agent that lists none and lets Aide choose none (Claude Code or Codex not read yet) follows its own setting, said so.
- * onChange null: shown, not chosen here.
  */
-@Composable
-fun ModelControl(agent: String, a: AgentStatus?, value: String, ranHere: Boolean, onChange: ((String) -> Unit)?) {
-    var open by remember { mutableStateOf(false) }
+internal fun modelParam(agent: String, a: AgentStatus?, value: String, ranHere: Boolean, onChange: (String) -> Unit): Param {
     val name = agentTitle(agent)
+    val title = t("Model", "模型")
     val models = a?.models.orEmpty()
     val later = if (models.isEmpty() && a?.allModels != true) {
         if (ranHere) t("$name's sessions offer no choice of model: it runs as its own settings say", "$name 的会话没有提供模型选项：按它自己的设置运行")
         else t("$name names its models only in a session: send the first message with the default model, then its models on this machine are listed here", "$name 只在会话里告诉可用的模型：先用默认模型发出第一条，之后这里列出它在这台机器上的实际模型")
     } else null
-    val fixed = models.isEmpty() && later == null
     val def = defaultModelChoice(a)
     val choices = modelChoices(agent, models, value)
     val picked = if (value.isEmpty()) def else choices.firstOrNull { it.value == value }
-    val defTitle = def?.let { t("Default · ${it.title}", "默认 · ${it.title}") } ?: t("Default model", "默认模型")
-    val shown = when {
-        fixed -> t("as $name is set", "跟随 $name")
-        value.isEmpty() -> defTitle
-        else -> picked?.title ?: value
-    }
     val maker = picked?.let { modelMaker(listOf(it.value, it.detail, it.title).joinToString(" ")) }
+    val fixed = models.isEmpty() && later == null
     val tag = picked?.let { modelTag(it.title, choices.map { c -> c.title }) }.orEmpty().ifEmpty { if (fixed) "" else t("Default", "默认") }
-    ParamButton(
-        if (fixed || onChange == null) t("Model: $shown. Tap for more", "模型：$shown，点按查看") else t("Model: $shown. Tap to change", "模型：$shown，点按可更换"),
-        tuned = value.isNotEmpty(), onClick = { open = true },
-    ) {
+    val mark = @Composable {
         AppFace(maker ?: agent, 16)
         Mark(tag)
     }
-    if (!open) return
-    val unknown = t("specific model unknown", "具体型号未知")
-    if (fixed) {
-        ParamSheet(t("Model", "模型"), "", listOf(ParamOption("", t("$name's own", "跟随 $name"), def?.title.orEmpty())), listOf(notChosenHow(agent, t("model", "模型"))), null) { open = false }
-        return
-    }
+    if (fixed) return Param(title, t("as $name is set", "跟随 $name"), "", listOf(ParamOption("", t("$name's own", "跟随 $name"), def?.title.orEmpty())), listOf(notChosenHow(agent, t("model", "模型"))), mark = mark)
+    val defTitle = def?.let { t("Default · ${it.title}", "默认 · ${it.title}") } ?: t("Default model", "默认模型")
     val options = listOf(ParamOption("", defTitle, def?.detail.orEmpty())) +
-        choices.map { ParamOption(it.value, it.title, it.detail.ifEmpty { if (it.unknown) unknown else "" }) }
-    ParamSheet(t("Model", "模型"), value, options, listOfNotNull(later), onChange) { open = false }
+        choices.map { ParamOption(it.value, it.title, it.detail.ifEmpty { if (it.unknown) t("specific model unknown", "具体型号未知") else "" }) }
+    return Param(title, if (value.isEmpty()) defTitle else picked?.title ?: value, value, options, listOfNotNull(later), onChange, mark)
 }
 
 /**
- * The reasoning effort (工单 #180 C, #197, #203 A): a gauge with the effort's mark, the sheet the efforts of the model
- * chosen (the default model's when none is). A model that takes none: followed by the agent's own, with why (a model
- * that takes one is the way, when there is one). onChange null: what a conversation runs with, shown, not chosen here.
+ * The reasoning effort (工单 #180 C, #197, #203 A): its word, the sheet the efforts of the model chosen (the default
+ * model's when none is). A model that takes none: followed by the agent's own, with why (a model that takes one is the
+ * way, when there is one).
  */
-@Composable
-fun EffortControl(agent: String, efforts: List<String>, value: String, why: String? = null, onChange: ((String) -> Unit)?) {
-    var open by remember { mutableStateOf(false) }
+internal fun effortParam(agent: String, efforts: List<String>, value: String, why: String? = null, onChange: (String) -> Unit): Param {
     val name = agentTitle(agent)
-    val what = t("Reasoning effort", "推理强度")
-    val fixed = onChange != null && efforts.isEmpty()
-    val shown = when {
-        value.isNotEmpty() -> effortLabel(value)
-        fixed -> t("as $name is set", "跟随 $name")
-        else -> t("Default effort", "默认强度")
-    }
-    ParamButton(
-        if (onChange == null || fixed) t("$what: $shown. Tap for more", "$what：$shown，点按查看") else t("$what: $shown. Tap to change", "$what：$shown，点按可更换"),
-        tuned = value.isNotEmpty(), onClick = { open = true },
-    ) {
-        Icon(GaugeIcon, null, Modifier.size(18.dp))
-        Mark(effortMark(value))
-    }
-    if (!open) return
-    when {
-        onChange == null -> ParamSheet(what, value, listOf(ParamOption(value, shown)), listOf(t("A conversation's effort is chosen as it starts: for another, start a new one from its agent's page", "推理强度在开对话时选定：要换，到它的 Agent 页开新对话时选")), null) { open = false }
-        fixed -> ParamSheet(what, "", listOf(ParamOption("", t("$name's own", "跟随 $name"))), listOf(why ?: notChosenHow(agent, t("reasoning effort", "推理强度"))), null) { open = false }
-        else -> ParamSheet(what, value, listOf(ParamOption("", t("Default effort", "默认强度"))) + efforts.map { ParamOption(it, effortLabel(it)) }, emptyList(), onChange) { open = false }
-    }
+    val title = t("Reasoning effort", "推理强度")
+    val mark = @Composable { if (value.isNotEmpty()) Mark("· " + effortMark(value)) }
+    if (efforts.isEmpty()) return Param(title, if (value.isNotEmpty()) effortLabel(value) else t("as $name is set", "跟随 $name"), "", listOf(ParamOption("", t("$name's own", "跟随 $name"))), listOf(why ?: notChosenHow(agent, t("reasoning effort", "推理强度"))), mark = mark)
+    val def = t("Default effort", "默认强度")
+    return Param(title, if (value.isNotEmpty()) effortLabel(value) else def, value, listOf(ParamOption("", def, short = t("Default", "默认"))) + efforts.map { ParamOption(it, effortLabel(it)) }, pick = onChange, mark = mark)
 }
 
 /**
@@ -219,36 +243,21 @@ fun EffortControl(agent: String, efforts: List<String>, value: String, why: Stri
  * caution colour when it allows more than the project or full access. options: its default first; none, the agent's
  * own, said so.
  */
-@Composable
-fun ModeControl(agent: String, label: String, value: String, options: List<ParamOption>, caution: Boolean, onChange: (String) -> Unit) {
-    var open by remember { mutableStateOf(false) }
+internal fun modeParam(agent: String, title: String, value: String, options: List<ParamOption>, caution: Boolean, onChange: (String) -> Unit): Param {
     val name = agentTitle(agent)
-    val fixed = options.isEmpty()
-    val shown = if (fixed) t("as $name is set", "跟随 $name") else options.firstOrNull { it.value == value }?.label ?: value
-    ParamButton(
-        if (fixed) t("$label: $shown. Tap for more", "$label：$shown，点按查看") else t("$label: $shown. Tap to change", "$label：$shown，点按可更换"),
-        tuned = value.isNotEmpty(), caution = caution, onClick = { open = true },
-    ) {
-        Box {
-            Icon(ShieldIcon, null, Modifier.size(18.dp))
-            if (value.isNotEmpty() || caution) {
-                Box(Modifier.align(Alignment.TopEnd).size(6.dp).clip(CircleShape).background(if (caution) Warning else aide.accent))
-            }
+    val mark = @Composable {
+        val color = if (caution) Warning else if (value.isNotEmpty()) aide.blueOnSubtle else LocalContentColor.current
+        Box(Modifier.padding(start = 2.dp)) {
+            Icon(ShieldIcon, null, Modifier.size(17.dp), tint = color)
+            if (value.isNotEmpty() || caution) Box(Modifier.align(Alignment.TopEnd).size(6.dp).clip(CircleShape).background(color))
         }
     }
-    if (!open) return
-    if (fixed) ParamSheet(label, "", listOf(ParamOption("", t("$name's own", "跟随 $name"))), listOf(notChosenHow(agent, label)), null) { open = false }
-    else ParamSheet(label, value, options, emptyList(), onChange) { open = false }
+    if (options.isEmpty()) return Param(title, t("as $name is set", "跟随 $name"), "", listOf(ParamOption("", t("$name's own", "跟随 $name"))), listOf(notChosenHow(agent, title)), mark = mark)
+    return Param(title, options.firstOrNull { it.value == value }?.label ?: value, value, options.map { if (it.value == "danger-full-access" || it.value == "bypassPermissions") it.copy(wide = true) else it }, pick = onChange, mark = mark)
 }
 
 private fun icon(name: String, path: String): ImageVector =
     ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).addPath(addPathNodes(path), fill = SolidColor(Color.Black)).build()
-
-/** Material's speed gauge: the reasoning effort. */
-private val GaugeIcon: ImageVector = icon(
-    "Gauge",
-    "M20.38,8.57l-1.23,1.85a8,8 0,0 1,-0.22 7.58H5.07A8,8 0,0 1,15.58 6.85l1.85,-1.23A10,10 0,0 0,3.35 19a2,2 0,0 0,1.72 1h13.85a2,2 0,0 0,1.74 -1a10,10 0,0 0,-0.27 -10.44zM10.59,15.41a2,2 0,0 0,2.83 0l5.66,-8.49 -8.49,5.66a2,2 0,0 0,0 2.83z",
-)
 
 /** Material's shield: the permission. */
 private val ShieldIcon: ImageVector = icon("Shield", "M12,1L3,5v6c0,5.55 3.84,10.74 9,12c5.16,-1.26 9,-6.45 9,-12V5L12,1z")

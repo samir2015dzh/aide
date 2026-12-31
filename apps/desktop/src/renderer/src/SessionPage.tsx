@@ -9,7 +9,7 @@ import { AgySessionStatsPanel } from "./agy/AgySessions";
 import { local } from "./api";
 import { PopMenu, StatusDot, useFocusTrap, useLeaving, type MenuEntry } from "./components";
 import { Icon } from "./icons";
-import { ContextStrip, SessionHead } from "./SessionHead";
+import { ReadOnlyTag, SessionHead } from "./SessionHead";
 import { continuable, pickMachine } from "./ContinueOn";
 import { layoutOf, setCard } from "./layout";
 import { keys, ownKeys } from "./platform";
@@ -50,6 +50,7 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
   // The 更多 menu, under its button while open (统一稿 A: the app's one menu, PopMenu).
   const [more, setMore] = useState<{ anchor: HTMLElement; keyboard: boolean } | null>(null);
   const moreOpen = more !== null;
+  const moreRef = useRef<HTMLButtonElement>(null);
   const [restarting, setRestarting] = useState(false);
   const dmainRef = useRef<HTMLDivElement>(null);
   // The file a deliverable's tag asked the changes to show (工单 #248).
@@ -99,6 +100,14 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
         setTodosOf(showTodos ? "" : s.sessionId);
       },
     },
+    // Continue On (工单 #250): the machines it can go on on, in a menu in this one's place.
+    ...(continuable(st, s)
+      ? [{ id: "continue", icon: "devices", label: t("page.continueOn"), run: () => {
+          const back = moreRef.current!;
+          const r = back.getBoundingClientRect();
+          pickMachine(s, { x: r.right, y: r.bottom + 4, align: "right", key: true, back });
+        } }]
+      : []),
     { id: "restart", icon: "retry", label: t("extras.restartTitle"), disabled: restarting, run: () => void onRestart() },
     { id: "forward", icon: "reply", label: t("extras.forwardTitle"), run: () => st.set({ sheet: { kind: "forward", s, ...latestMessage(events) } }) },
     { id: "handoff", icon: "branch", label: t("extras.handoffTitle"), run: () => st.set({ sheet: { kind: "handoff", s } }) },
@@ -111,12 +120,12 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
   const background = backgroundWaiting(s);
   const stateWord =
     isFailed(s) && s.status !== SessionStatus.CRASHED ? tc("status.failed") : background.length > 0 && s.status === SessionStatus.IDLE ? backgroundState(background.length) : statusTitle(s.status);
-  const line = [stateWord, s.model ? modelTitle(s.model, agentModels) : "", s.projectId].filter(Boolean).join(" · ");
+  const line = [stateWord, s.createdBy !== "owner" && s.model ? modelTitle(s.model, agentModels) : "", s.projectId].filter(Boolean).join(" · ");
   return (
     <>
       <div className="ctool drag">
         {/* 会话顶栏（统一稿 B）：头像带状态角点、标题、「状态 · 模型 · 项目」、机器标签；右侧只放 32px 纯图标按钮（统一稿 A），
-            顺序固定：下一个待处理（工单 #295）→ 面板开关（改动 / 统计）→ 在…上继续 → 设置 → 更多 → 侧栏。
+            顺序固定：下一个待处理（工单 #295）→ 面板开关（改动 / 统计）→ 设置 → 更多 → 侧栏；在…上继续收在「更多」里。
             Its empty parts move the window, as the title bar above does (审计 B); its buttons stay buttons (.drag button). */}
         <SessionHead
           className="ctitle-wrap"
@@ -125,6 +134,8 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
           title={displayTitle(s)}
           line={line}
           lineTitle={[line, codingAgentShort(s.agent)].join(" · ")}
+          path={project?.path}
+          tag={archived && <ReadOnlyTag />}
           machineId={s.machineId}
         >
           <QuotaBadge s={s} />
@@ -156,21 +167,6 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
             <Icon name="pulse" />
           </button>
         )}
-        {/* Continue On (工单 #250): the machines it can go on on, in a menu under the button. */}
-        {continuable(st, s) && (
-          <button
-            className="tb"
-            title={t("page.continueOn")}
-            aria-label={t("page.continueOn")}
-            aria-haspopup="menu"
-            onClick={(e) => {
-              const r = e.currentTarget.getBoundingClientRect();
-              pickMachine(s, { x: r.right, y: r.bottom + 4, align: "right", key: e.detail === 0, back: e.currentTarget });
-            }}
-          >
-            <Icon name="devices" />
-          </button>
-        )}
         {/* The session's settings, in a menu (工单 #90): open only when asked for. */}
         <button
           className={`tb ${settings ? "on" : ""}`}
@@ -184,6 +180,7 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
           <Icon name="gear" />
         </button>
         <button
+          ref={moreRef}
           className={`tb ${moreOpen || showTodos ? "on" : ""}`}
           title={t("inspector.more")}
           aria-label={t("inspector.more")}
@@ -208,7 +205,6 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
         </button>}
         {more && <PopMenu label={t("inspector.more")} items={moreItems} anchor={more.anchor} keyboard={more.keyboard} align="right" onClose={() => setMore(null)} />}
       </div>
-      {(project?.path || archived) && <ContextStrip project={s.projectId} path={project?.path ?? ""} tag={archived ? tc("readOnly.tag") : undefined} />}
       {background.length > 0 && <BackgroundTip tasks={background} />}
       <UnfinishedTip s={s} />
       <div className={`dwrap ${docked ? "dock" : ""}`}>

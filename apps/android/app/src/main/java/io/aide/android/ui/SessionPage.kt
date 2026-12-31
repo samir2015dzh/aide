@@ -1,5 +1,6 @@
 package io.aide.android.ui
 
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -8,6 +9,7 @@ import io.aide.android.model.stepSummary
 import io.aide.android.model.unnamed
 import io.aide.android.model.backgroundStoppedLine
 import io.aide.android.model.compactedNote
+import io.aide.android.model.dshRunsNote
 import io.aide.android.model.backgroundStoppedTitle
 import io.aide.android.model.backgroundTip
 import io.aide.android.model.backgroundTipNote
@@ -27,21 +29,16 @@ import io.aide.android.api.ReceiptDelivery
 import io.aide.android.api.ReceiptRecipient
 import io.aide.android.api.UnfinishedReason
 import io.aide.android.model.World
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -63,7 +60,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -76,7 +72,6 @@ import androidx.compose.material3.Text
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.ui.unit.sp
 import io.aide.android.api.AttachmentInfo
 import io.aide.android.model.humanError
 import io.aide.android.model.AttachKind
@@ -117,8 +112,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.onLongClick
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -362,7 +355,7 @@ fun SessionPage(
                 }
                 if (s != null) {
                     val project = world.projects.firstOrNull { it.machineId == s.machineId && it.projectId == s.projectId }
-                    AnimatedVisibility(!bar.collapsed, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                    Reveal(!bar.collapsed) {
                         SessionContextStrip(subLine(project?.title().orEmpty(), project?.path.orEmpty()))
                     }
                 }
@@ -372,16 +365,25 @@ fun SessionPage(
             if (s != null) {
                 val q = s.progress?.pendingQuestion
                 val sendWay = rememberSendWay(s)
+                // A session the owner started takes the owner's messages, here, as on the desktop.
+                val writes = q == null && s.createdBy == "owner" && s.status != SessionStatus.ARCHIVED
                 Column(
                     Modifier.windowInsetsPadding(
                         androidx.compose.foundation.layout.WindowInsets.navigationBars.union(androidx.compose.foundation.layout.WindowInsets.ime),
                     ),
                 ) {
-                    when {
-                        q != null -> QuestionPanel(model, s, q)
-                        isLive(s) -> CompositionLocalProvider(LocalScrolling provides list.isScrollInProgress) { RunBar(statusLine(s, world), { scope.launch { model.interrupt(s) } }) }
+                    // Each in the other's place: a question asked, answered, the turn's end.
+                    val foot = when {
+                        q != null -> Foot.Question
+                        isLive(s) && !writes -> Foot.Run
+                        s.status == SessionStatus.ARCHIVED && s.workspaceKept && s.continuedToSessionId.isEmpty() -> Foot.Kept
+                        else -> Foot.None
+                    }
+                    Swap(foot to q, Modifier.fillMaxWidth(), Alignment.BottomCenter, key = { it.first }) { (foot, q) -> when (foot) {
+                        Foot.Question -> if (q != null) QuestionPanel(model, s, q)
+                        Foot.Run -> CompositionLocalProvider(LocalScrolling provides list.isScrollInProgress) { RunBar(statusLine(s, world), { scope.launch { model.interrupt(s) } }) }
                         // Archived with its worktree kept (Session.workspace_kept): said here, as on the desktop.
-                        s.status == SessionStatus.ARCHIVED && s.workspaceKept && s.continuedToSessionId.isEmpty() -> Column(Modifier.background(aide.bar)) {
+                        Foot.Kept -> Column(Modifier.background(aide.bar)) {
                             Hairline()
                             Text(
                                 t("Archived: read-only. Its worktree is kept: it had uncommitted changes, not in the last turn's snapshot. Unarchiving goes on with them.",
@@ -390,12 +392,12 @@ fun SessionPage(
                                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                    }
+                        Foot.None -> Box(Modifier.fillMaxWidth())
+                    } }
                     if (s.agent == "antigravity" && s.status != SessionStatus.ARCHIVED) {
                         AntigravityCacheBar(model, s)
                     }
-                    // A session the owner started takes the owner's messages, here, as on the desktop.
-                    if (q == null && s.createdBy == "owner" && s.status != SessionStatus.ARCHIVED) SessionComposer(model, s, open, sendWay, feedTel, lastSeq = { feed.lastSeq })
+                    Reveal(writes) { CompositionLocalProvider(LocalScrolling provides list.isScrollInProgress) { SessionComposer(model, s, open, sendWay, feedTel, lastSeq = { feed.lastSeq }) } }
                 }
             }
         },
@@ -423,7 +425,7 @@ fun SessionPage(
         rollback?.let { ask -> if (s != null) RollbackSheet(model, s, ask) { rollback = null } }
         if (s != null && continuing) ContinueSheet(model, s) { continuing = false }
         Column(Modifier.fillMaxSize().padding(pad)) {
-            if (s != null) ContinueStrip(model, s, world, open)
+            if (s != null) Column(Modifier.easeSize()) { ContinueStrip(model, s, world, open) }
             // The notes over the talk, folded into one line on a short screen (工单 #288 #34).
             if (s != null) {
                 val notes = buildList {
@@ -448,9 +450,7 @@ fun SessionPage(
                 }
                 PageNotes(notes)
             }
-            if (checklist != null) {
-                StageChecklistCard(checklist)
-            }
+            RevealOf(checklist) { StageChecklistCard(it) }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 val outboxAll by model.outbox.collectAsState()
                 val memoryOnly by model.outboxMemoryOnly.collectAsState()
@@ -487,14 +487,17 @@ fun SessionPage(
                     if (waitMs > 0L) delay(waitMs)
                     model.reconcileOutboxIdle(sid, true, t("Not delivered", "未送达"), graceMs)
                 }
-                if (loading && items.isEmpty() && queued.isEmpty()) {
-                    ActivityIndicator(Modifier.align(Alignment.Center), size = 28.dp)
-                } else if (items.isEmpty() && queued.isEmpty() && (feedError != null || (s == null && world.watched))) {
+                val blank = items.isEmpty() && queued.isEmpty()
+                // Read, not there, or its messages: each fades in for the other.
+                Swap(if (loading && blank) 0 else if (blank && (feedError != null || (s == null && world.watched))) 1 else 2, Modifier.fillMaxSize()) { shows ->
+                if (shows == 0) {
+                    Centered { ActivityIndicator(size = 28.dp) }
+                } else if (shows == 1) {
                     // Nothing to show, and why: not a blank page. The feed keeps retrying by itself (SessionFeed's backoff).
                     FeedEmptyNote(
                         if (feedError != null) t("Couldn't load this session: $feedError. Retrying…", "加载这个会话失败：$feedError。正在重试…")
                         else t("This session isn't here. It may have been deleted, or not synced yet.", "找不到这个会话。它可能已被删除，或还没有同步过来。"),
-                        Modifier.align(Alignment.Center),
+                        Modifier.fillMaxSize().wrapContentHeight(),
                     )
                 } else {
                     // Its last failure not signed in, while Claude Code still is not: signed in from here (工单 #51, #108).
@@ -527,7 +530,7 @@ fun SessionPage(
                         LazyColumn(state = list, modifier = Modifier.fillMaxSize().nestedScroll(bar), contentPadding = PaddingValues(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(items, key = { it.key }, contentType = { it::class }) {
                                 val userTurn = userTurnOrdinal[it.key] ?: 0
-                                Column(Modifier.animateItem(fadeInSpec = tween(Motion.Medium), placementSpec = Motion.spring(IntOffset.VisibilityThreshold))) {
+                                Column(Modifier.itemMotion(this)) {
                                     ItemView(
                                         it,
                                         turn = turns[it.key],
@@ -585,6 +588,7 @@ fun SessionPage(
                         }
                     }
                 }
+                }
                 EarlierPill(earlier, near = from > 0 && !follow.following, list, Modifier.align(Alignment.TopCenter).padding(top = 10.dp)) { feed.loadEarlier() }
                 // Over the list's foot, above the composer (the bottom bar): never over it (工单 #241).
                 ToBottomPill(follow, Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp), streaming = s != null && isLive(s))
@@ -592,6 +596,9 @@ fun SessionPage(
         }
     }
 }
+
+/** What stands at the foot of a session over its message box. */
+private enum class Foot { Question, Run, Kept, None }
 
 /** Under the header while the session waits on work its agent left running in the background (工单 #276). */
 @Composable
@@ -615,11 +622,11 @@ internal class PageNote(val summary: String, val show: @Composable () -> Unit)
  * so the talk keeps its room (工单 #288 #34); elsewhere each shows in full, as before.
  */
 @Composable
-internal fun PageNotes(notes: List<PageNote>) {
-    if (notes.isEmpty()) return
+internal fun PageNotes(notes: List<PageNote>) = Column(Modifier.easeSize()) {
+    if (notes.isEmpty()) return@Column
     if (!shortScreen()) {
         notes.forEach { it.show() }
-        return
+        return@Column
     }
     var open by remember { mutableStateOf(false) }
     Row(
@@ -634,11 +641,7 @@ internal fun PageNotes(notes: List<PageNote>) {
         )
         ExpandLink(if (open) t("Fold", "收起") else t("Show", "展开"), open, style = MaterialTheme.typography.labelSmall) { open = !open }
     }
-    androidx.compose.animation.AnimatedVisibility(
-        open,
-        enter = androidx.compose.animation.expandVertically(tween(if (reducedMotion()) 0 else Motion.Medium)),
-        exit = androidx.compose.animation.shrinkVertically(tween(if (reducedMotion()) 0 else Motion.Short)),
-    ) { Column { notes.forEach { it.show() } } }
+    if (open) notes.forEach { it.show() }
 }
 
 /** A one-line note that names another session, opened on a tap when it is here to open. */
@@ -678,7 +681,7 @@ private fun WokenLine(item: Item.Woken, pad: Modifier) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.weight(1f).height(1.dp).background(aide.separator))
             Icon(AideIcons.Woken, null, Modifier.size(13.dp), tint = aide.blueOnSubtle)
-            Text(wokenTitle(item.turn), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = aide.blueOnSubtle, textAlign = TextAlign.Center)
+            Text(wokenTitle(item.turn, item.by), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = aide.blueOnSubtle, textAlign = TextAlign.Center)
             Box(Modifier.weight(1f).height(1.dp).background(aide.separator))
         }
         if (item.by.isNotEmpty()) Text(item.by, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
@@ -731,7 +734,7 @@ internal fun StageChecklistCard(checklist: StageChecklist) {
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(AideIcons.ChevronRight, null, Modifier.size(16.dp).rotate(turn), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(AideIcons.ChevronRight, null, Modifier.size(16.dp).graphicsLayer { rotationZ = turn }, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.width(6.dp))
                 Text(t("Stage Checklist", "阶段清单"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                 HSpace(8)
@@ -750,11 +753,7 @@ internal fun StageChecklistCard(checklist: StageChecklist) {
                     modifier = Modifier.weight(1f),
                 )
             }
-            AnimatedVisibility(
-                expanded,
-                enter = expandVertically(Motion.spring(IntSize.VisibilityThreshold)) + fadeIn(tween(Motion.Short)),
-                exit = shrinkVertically(Motion.snappy(IntSize.VisibilityThreshold)) + fadeOut(tween(Motion.Short)),
-            ) {
+            Reveal(expanded) {
                 Column(
                     Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp).heightIn(max = if (short) 96.dp else 180.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -951,50 +950,45 @@ private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit,
             SlashCommand("archive", t("Archive this session", "归档这个会话")) { scope.launch { model.archive(s, true)?.let { state = ComposerState.Failed(it) } } },
         ),
         why = why,
-        way = sendWay?.let { { SendWayChooser(agentTitle(s.agent), it) } },
-        sendLabel = sendWay?.label,
+        way = sendWay,
+        agent = agentTitle(s.agent),
+        running = isLive(s),
+        interrupt = if (isLive(s)) ({ scope.launch { model.interrupt(s) } }) else null,
         chips = {
-            if (canPickModel || efforts.isNotEmpty() || modeOptions.isNotEmpty()) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (canPickModel) {
-                        ModelControl(s.agent, a, chosenModel, ranHere = true) {
-                            if (switchInPlace && it.isNotEmpty() && chosenModel == runsModel && chosenEffort == runsEffort) {
-                                if (it != runsModel) setInPlace(it, effortFor(a, it, chosenEffort), t("Model is now $it: the next turn runs on it, in this session", "模型已改为 $it：下一轮起按它跑，仍在本会话"))
-                            } else {
-                                chosenModel = it
-                                chosenEffort = effortFor(a, it, chosenEffort)
-                            }
-                        }
+            if (!canPickModel) Text(sessionParams(s), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (canPickModel || efforts.isNotEmpty() || modeOptions.isNotEmpty()) ParamPill(listOfNotNull(
+                if (canPickModel) modelParam(s.agent, a, chosenModel, ranHere = true) {
+                    if (switchInPlace && it.isNotEmpty() && chosenModel == runsModel && chosenEffort == runsEffort) {
+                        if (it != runsModel) setInPlace(it, effortFor(a, it, chosenEffort), t("Model is now $it: the next turn runs on it, in this session", "模型已改为 $it：下一轮起按它跑，仍在本会话"))
                     } else {
-                        Text(sessionParams(s), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        chosenModel = it
+                        chosenEffort = effortFor(a, it, chosenEffort)
                     }
-                    EffortControl(s.agent, efforts, chosenEffort, effortWhy) {
-                        if (switchInPlace && it.isNotEmpty() && chosenModel == runsModel && chosenEffort == runsEffort) {
-                            if (it != runsEffort) setInPlace("", it, t("Reasoning effort is now ${effortLabel(it)}: the next turn runs with it, in this session", "推理强度已改为 ${effortLabel(it)}：下一轮起按它跑，仍在本会话"))
-                        } else {
-                            chosenEffort = it
-                        }
+                } else null,
+                effortParam(s.agent, efforts, chosenEffort, effortWhy) {
+                    if (switchInPlace && it.isNotEmpty() && chosenModel == runsModel && chosenEffort == runsEffort) {
+                        if (it != runsEffort) setInPlace("", it, t("Reasoning effort is now ${effortLabel(it)}: the next turn runs with it, in this session", "推理强度已改为 ${effortLabel(it)}：下一轮起按它跑，仍在本会话"))
+                    } else {
+                        chosenEffort = it
                     }
-                    if (modeOptions.isNotEmpty()) {
-                        ModeControl(s.agent, modeTitle, chosenMode, modeOptions, caution) { nextMode ->
-                            val prevMode = chosenMode
-                            chosenMode = nextMode
-                            if (canLiveMode && chosenModel == runsModel && chosenEffort == runsEffort && nextMode.isNotEmpty() && nextMode != s.mode) {
-                                scope.launch {
-                                    val label = modeOptions.firstOrNull { it.value == nextMode }?.label ?: nextMode
-                                    val err = model.setMode(s, nextMode)
-                                    if (err != null) {
-                                        if (chosenMode == nextMode) chosenMode = prevMode
-                                        model.say(err)
-                                    } else {
-                                        model.say(t("Mode is now $label", "权限档已改为 $label"))
-                                    }
-                                }
+                },
+                if (modeOptions.isNotEmpty()) modeParam(s.agent, modeTitle, chosenMode, modeOptions, caution) { nextMode ->
+                    val prevMode = chosenMode
+                    chosenMode = nextMode
+                    if (canLiveMode && chosenModel == runsModel && chosenEffort == runsEffort && nextMode.isNotEmpty() && nextMode != s.mode) {
+                        scope.launch {
+                            val label = modeOptions.firstOrNull { it.value == nextMode }?.label ?: nextMode
+                            val err = model.setMode(s, nextMode)
+                            if (err != null) {
+                                if (chosenMode == nextMode) chosenMode = prevMode
+                                model.say(err)
+                            } else {
+                                model.say(t("Mode is now $label", "权限档已改为 $label"))
                             }
                         }
                     }
-                }
-            } else Text(sessionParams(s), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else null,
+            ))
         },
         telemetry = {
             ComposerTelemetryBar(agent = a, modelId = chosenModel, session = if (other) null else s, feedTelemetry = if (other) null else feedTel, model = model, machineId = s.machineId)
@@ -1515,6 +1509,7 @@ internal fun ItemView(
             NotePill(if (at != null) "$what · ${agoText(at, Instant.now())}" else what, pad)
         }
         is Item.Compacted -> NotePill(compactedNote(), pad)
+        is Item.DshRuns -> NotePill(dshRunsNote(item.inDesktop), pad)
         is Item.Rollback -> NotePill(
             t("Rolled back to turn ${item.turn}: turns ${item.turn + 1} to ${item.lastTurn} above were discarded.", "已回滚到第 ${item.turn} 轮：上面第 ${item.turn + 1}–${item.lastTurn} 轮已丢弃。"),
             pad,
@@ -1741,13 +1736,9 @@ private fun FailureView(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(t("Details", "详情"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-                    Icon(AideIcons.ChevronRight, null, Modifier.size(16.dp).rotate(turn), tint = MaterialTheme.colorScheme.primary)
+                    Icon(AideIcons.ChevronRight, null, Modifier.size(16.dp).graphicsLayer { rotationZ = turn }, tint = MaterialTheme.colorScheme.primary)
                 }
-                AnimatedVisibility(
-                    open,
-                    enter = expandVertically(Motion.spring(IntSize.VisibilityThreshold)) + fadeIn(tween(Motion.Medium)),
-                    exit = shrinkVertically(Motion.snappy(IntSize.VisibilityThreshold)) + fadeOut(tween(Motion.Short)),
-                ) {
+                Reveal(open) {
                     Surface(color = aide.inset, shape = RoundedCornerShape(Radius.Sm)) {
                         SelectionContainer {
                             Text(raw, Modifier.fillMaxWidth().padding(8.dp), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1769,7 +1760,7 @@ private fun toolIcon(name: String) = when {
 @Composable
 private fun ToolsView(item: Item.Tools) {
     var open by remember { mutableStateOf(false) }
-    val turn by animateFloatAsState(if (open) 90f else 0f, Motion.snappy(), label = "chevron")
+    val turn by animateFloatAsState(if (open) 90f else 0f, tween(Motion.Short, easing = Motion.EaseOut), label = "chevron")
     val groupTrace = item.calls.firstNotNullOfOrNull { autoAllowTraceLabel(it.reason) }
     // One quiet row until opened, as on the desktop (所有者 2026-12-16): a small chip as wide as its words, "使用了 10 个工具",
     // the calls folding out under it into a card as wide as the page. The agent's kind word ("other") is never a name.
@@ -1800,18 +1791,18 @@ private fun ToolsView(item: Item.Tools) {
                         }
                     }
                 }
+                if (item.calls.any { it.unknown }) {
+                    HSpace(6)
+                    Text(t("Result unknown", "结果未知"), style = MaterialTheme.typography.labelSmall, color = Warning, maxLines = 1)
+                }
                 if (groupTrace != null) {
                     HSpace(6)
                     Text(groupTrace, style = MaterialTheme.typography.labelSmall, color = Positive, maxLines = 1)
                 }
                 HSpace(4)
-                Icon(AideIcons.ChevronRight, null, Modifier.size(16.dp).rotate(turn), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(AideIcons.ChevronRight, null, Modifier.size(16.dp).graphicsLayer { rotationZ = turn }, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            AnimatedVisibility(
-                open,
-                enter = expandVertically(Motion.spring(IntSize.VisibilityThreshold)) + fadeIn(tween(Motion.Medium)),
-                exit = shrinkVertically(Motion.snappy(IntSize.VisibilityThreshold)) + fadeOut(tween(Motion.Short)),
-            ) {
+            Reveal(open) {
                 Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     item.calls.forEach { c ->
                         Hairline()

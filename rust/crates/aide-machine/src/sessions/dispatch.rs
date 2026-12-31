@@ -36,7 +36,7 @@ impl Sessions {
         for l in self.all_live() {
             let st = l.mu.lock().unwrap();
             match st.row.status {
-                s if s == QUEUED => queued.push((st.queued_at, l.clone())),
+                s if s == QUEUED && !st.never_runs => queued.push((st.queued_at, l.clone())),
                 s if s == PREPARING || s == RUNNING || s == WAITING_INPUT => running += 1,
                 _ => {}
             }
@@ -62,7 +62,7 @@ impl Sessions {
             }
             let changed = {
                 let mut st = l.mu.lock().unwrap();
-                if st.row.status != QUEUED {
+                if st.row.status != QUEUED || st.never_runs {
                     continue;
                 }
                 M.queue_wait.since_time(st.queued_at);

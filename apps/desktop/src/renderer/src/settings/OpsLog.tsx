@@ -7,6 +7,7 @@ import { agentName } from "@aide/ui";
 import { i18n } from "../../../shared/i18n";
 import { aidedGone, dedupeLinkEntries, type LinkEntry } from "../../../shared/watchLink";
 import { local } from "../api";
+import { Unfold } from "../Fold";
 import { Icon } from "../icons";
 import { errorText, useNow, useStore } from "../store";
 
@@ -114,7 +115,7 @@ export function OpsLog() {
                     </button>
                   )}
                 </div>
-                {isOpen && (
+                <Unfold show={isOpen}>
                   <div className="ops-detail">
                     <pre className="ops-script sel-text">{r.command}</pre>
                     <div className="ops-detail-foot">
@@ -124,7 +125,7 @@ export function OpsLog() {
                       </button>
                     </div>
                   </div>
-                )}
+                </Unfold>
               </div>
             );
           })}

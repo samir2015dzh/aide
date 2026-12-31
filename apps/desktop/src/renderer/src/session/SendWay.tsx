@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { currentTurn, sendWays, type SendWay } from "@aide/core";
 import { MessageRoute, type Session } from "@aide/proto/session";
 import { Icon } from "../icons";
-import { Segmented } from "../Picker";
+import { Picker } from "../Picker";
 
 type Choice = { ways: NonNullable<ReturnType<typeof sendWays>>; way: SendWay; choose: (w: SendWay) => void; label: string };
 
@@ -23,26 +23,24 @@ export function useSendWay(s: Session | undefined): Choice | undefined {
 }
 
 /**
- * Over the message box while a turn runs (工单 #302): whether this message goes into that turn (插话) or waits for the
- * next one (排队), and what that means, in a sentence. An agent that takes nothing mid-turn has the first greyed, with
- * why. Stopping the turn is the red button over it, not a way to send.
+ * Before the send button's arrow while a turn runs (工单 #302): whether this message goes into that turn (插话) or waits
+ * for the next one (排队), each said in a sentence in its menu. An agent that takes nothing mid-turn has the first
+ * greyed, with why. Stopping the turn is the red button beside it, not a way to send.
  */
 export function SendWayChooser({ agent, ways, way, choose }: { agent: string } & Omit<Choice, "label">) {
   const { t } = useTranslation("session");
   const cannot = ways.steer ? undefined : t(ways.why === "agent" ? "way.agentCannot" : "way.othersTurn", { agent });
   return (
-    <div className="sendway">
-      <Segmented
-        label={t("way.label")}
-        value={way}
-        options={[
-          { value: "steer" as SendWay, label: t("way.steer"), icon: <Icon name="bolt" className="sm" />, title: cannot ?? t("way.steerHint", { agent }), disabled: !ways.steer },
-          { value: "queue" as SendWay, label: t("way.queue"), icon: <Icon name="clock" className="sm" />, title: t("way.queueHint") },
-        ]}
-        onChange={choose}
-      />
-      <span className="sendway-hint" aria-live="polite">{cannot ?? t(way === "steer" ? "way.steerHint" : "way.queueHint", { agent })}</span>
-    </div>
+    <Picker
+      className="sendway"
+      label={t("way.label")}
+      value={way}
+      options={[
+        { value: "steer" as SendWay, label: t("way.steer"), sub: cannot ?? t("way.steerHint", { agent }), disabled: !ways.steer },
+        { value: "queue" as SendWay, label: t("way.queue"), sub: t("way.queueHint") },
+      ]}
+      onChange={choose}
+    />
   );
 }
 

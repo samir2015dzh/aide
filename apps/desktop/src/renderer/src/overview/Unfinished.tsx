@@ -9,6 +9,7 @@ import { i18n } from "../../../shared/i18n";
 import { local } from "../api";
 import { eachOf } from "../bulk";
 import { LEAVE_MS } from "../components";
+import { Glide } from "../glide";
 import { Icon } from "../icons";
 import { Check } from "../Picker";
 import { archive } from "../Sidebar";
@@ -27,6 +28,7 @@ const PREVIEW = 5;
 export function Unfinished({ now }: { now: Date }) {
   const { t } = useTranslation("overview");
   const st = useStore();
+  const list = useRef<HTMLDivElement>(null);
   const broken = useSessions((x) => interruptions(x.sessions.map((s) => x.lastKnown(s.sessionId) ?? s)).map((i) => i.session));
   const all = useMemo(() => interruptions(broken), [broken]);
   const [open, setOpen] = useState(false);
@@ -129,7 +131,8 @@ export function Unfinished({ now }: { now: Date }) {
           )}
         </span>
       </div>
-      <div className="card attn" role="list">
+      <div className="card attn" role="list" ref={list}>
+        <Glide of={list} order={`u ${rows.map((r) => r.item.session.sessionId).join(" ")}`}>
         {rows.map(({ item: i, leaving }) => {
           const s = i.session;
           const id = s.sessionId;
@@ -139,7 +142,7 @@ export function Unfinished({ now }: { now: Date }) {
           const gone = st.sessionsUnreachable.some((u) => u.machineId === s.machineId);
           const detail = [interruptionDetail(i, now), gone && !error ? t("unfinished.unreachable", { machine }) : ""].filter(Boolean).join(" · ");
           return (
-            <div key={id} className={`arow uf ${leaving ? "leaving" : ""}`} role="listitem" inert={leaving}>
+            <div key={id} data-glide={id} className={`arow uf ${leaving ? "leaving" : ""}`} role="listitem" inert={leaving}>
               {pickable.length > 1 && (
                 <span className="uf-pick">
                   {i.continues && <Check on={picked.has(id)} set={(on) => pick(id, on)} label={t("unfinished.select", { title: displayTitle(s) })} disabled={through !== undefined} />}
@@ -181,6 +184,7 @@ export function Unfinished({ now }: { now: Date }) {
             </div>
           );
         })}
+        </Glide>
         {all.length > PREVIEW && (
           <button type="button" className="uf-more" aria-expanded={open} onClick={() => setOpen(!open)}>
             {open ? t("unfinished.showLess") : t("unfinished.showAll", { count: all.length })}

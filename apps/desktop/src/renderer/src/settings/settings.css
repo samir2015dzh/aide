@@ -12,7 +12,15 @@
 html[data-platform=win] .set-top{padding-right:calc(var(--caption) + 8px)}
 .set-top h1{margin:0;font-size:var(--fs-title2);font-weight:var(--font-weight-semibold)}
 .set-back{width:28px;height:28px;margin-left:-6px;border:0;border-radius:var(--radius-control);background:none;display:flex;align-items:center;justify-content:center;color:var(--l2);padding:0}
+/* Which side a page comes from (Settings.tsx). */
+.settings .page-stage.step-on{animation-name:step-on}
+.settings .page-stage.step-back{animation-name:step-back}
+.settings .page-stage.from-above{animation-name:from-above}
+.settings .page-stage.from-below{animation-name:from-below}
+@keyframes from-above{from{opacity:0;transform:translateY(-10px)}}
+@keyframes from-below{from{opacity:0;transform:translateY(10px)}}
 .set-back:hover{background:var(--surface-hover);color:var(--l1)}
+.set-back.step-on{animation-duration:var(--motion-medium)}
 .set-back .ic{transform:rotate(180deg)}
 .set-body{flex:1;min-height:0;overflow-y:auto;padding:24px 36px 40px}
 .settings .form{gap:20px;max-width:var(--size-form-max)}
@@ -41,7 +49,7 @@ html[data-platform=win] .set-top{padding-right:calc(var(--caption) + 8px)}
 .set-more .ic{transition:transform var(--duration-fast) var(--ease-fluent)}
 .set-more.open .ic{transform:rotate(90deg)}
 .set-more-wrap{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin-top:-8px}
-.set-more-wrap>.fgroup{align-self:stretch}
+.set-more-wrap>.unfold{align-self:stretch}
 .settings .sheet .field{height:var(--size-control)}
 
 /* 机器异常提示卡 */
@@ -90,7 +98,8 @@ html[data-platform=win] .set-top{padding-right:calc(var(--caption) + 8px)}
 .ops-outcome.bad{color:var(--red-t);background:var(--red-bg)}
 .ops-toggle{flex:none;border:0;background:none;padding:3px 8px;margin-top:-2px;border-radius:var(--radius-control);font-size:12px;font-weight:500;color:var(--accent-fg,var(--accent));cursor:pointer;white-space:nowrap}
 .ops-toggle:hover{background:var(--surface-hover)}
-.ops-detail{display:flex;flex-direction:column;gap:8px;padding-top:4px;border-top:1px solid var(--sep)}
+.settings .ops-row{gap:0}
+.ops-detail{margin-top:8px;display:flex;flex-direction:column;gap:8px;padding-top:4px;border-top:1px solid var(--sep)}
 .ops-script{margin:0;padding:10px 12px;border-radius:var(--radius-control);background:var(--surface-subtle,var(--fill2));border:1px solid var(--sep);font-family:var(--font-mono);font-size:11.5px;line-height:1.5;max-height:240px;overflow:auto;white-space:pre-wrap;word-break:break-word;color:var(--l1)}
 .ops-detail-foot{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap}
 .ops-detail-meta{flex:1;min-width:0;word-break:break-all}

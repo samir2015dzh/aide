@@ -110,7 +110,7 @@ test("#122 onboarding prompts include keepalive, 3-platform inbox watching, and 
   const inOrder = (text: string, words: string[]) => words.map((w) => text.indexOf(w)).every((i, n, a) => i >= 0 && (n === 0 || i > a[n - 1]));
   assert.ok(inOrder(zhCommon.personal.connectMessage, ["首选 webhook 门铃", "次选", "末选"]));
   assert.ok(inOrder(enCommon.personal.connectMessage, ["First choice, the webhook doorbell", "Otherwise", "Last resort"]));
-  assert.ok(inOrder(zhConnect.assistants.connectedBody, ["首选", "次选", "兜底"]) && inOrder(zhConnect.assistants.mcp3, ["首选", "次选", "兜底"]));
+  assert.ok(inOrder(zhConnect.assistants.connectedBody, ["首选", "次选", "兜底"]) && inOrder(zhConnect.assistants.mcp3Full, ["首选", "次选", "兜底"]));
   assert.ok(zhConnect.assistants.connectedBody.includes("保活") && zhConnect.assistants.connectedBody.includes("信箱盯守"));
   assert.ok(enConnect.assistants.connectedBody.includes("keepalive") && enConnect.assistants.connectedBody.includes("inbox watching"));
 });
@@ -125,14 +125,14 @@ test("#245 onboarding prompts carry token rotation, the doorbell's job kept enab
     assert.ok(enCommon.personal.connectMessage.includes(phrase), `en connectMessage missing ${phrase}`);
   }
   // The owner's own steps, in the words the app shows: a reply in the conversation; online or 已取信 / "took it" don't count.
-  for (const text of [zhConnect.assistants.mcp3, zhConnect.assistants.connectedBody]) {
+  for (const text of [zhConnect.assistants.mcp3Full, zhConnect.assistants.connectedBody]) {
     for (const phrase of ["1 小时", "job", "ack", "看到它的回复", "「已取信」"]) assert.ok(text.includes(phrase), `zh owner copy missing ${phrase}: ${text}`);
   }
-  for (const text of [enConnect.assistants.mcp3, enConnect.assistants.connectedBody]) {
+  for (const text of [enConnect.assistants.mcp3Full, enConnect.assistants.connectedBody]) {
     for (const phrase of ["1-hour access token", "job", "acks", "answer", '"took it"']) assert.ok(text.includes(phrase), `en owner copy missing ${phrase}: ${text}`);
   }
-  assert.ok(zhConnect.assistants.cli3.includes("ack") && zhConnect.assistants.cli3.includes("「已取信」"));
-  assert.ok(enConnect.assistants.cli3.includes("acks") && enConnect.assistants.cli3.includes('"took it"'));
+  assert.ok(zhConnect.assistants.cli3Full.includes("ack") && zhConnect.assistants.cli3Full.includes("「已取信」"));
+  assert.ok(enConnect.assistants.cli3Full.includes("acks") && enConnect.assistants.cli3Full.includes('"took it"'));
 });
 
 // 工单 #282: six-step reusable onboarding standard (install.sh, auth login + env-only password + managed-env browser OAuth,
@@ -181,18 +181,18 @@ test("#282 onboarding prompts carry the six-step keepalive + push-watching stand
   ]) {
     assert.ok(enCommon.personal.connectMessage.includes(phrase), `en connectMessage missing ${phrase}`);
   }
-  for (const text of [zhConnect.assistants.mcp3, zhConnect.assistants.connectedBody]) {
+  for (const text of [zhConnect.assistants.mcp3Full, zhConnect.assistants.connectedBody]) {
     for (const phrase of ["messages.push.uri", "5–15 分钟", "只许一个刷新者", "秒级被唤醒"]) {
       assert.ok(text.includes(phrase), `zh owner copy missing ${phrase}: ${text}`);
     }
   }
-  for (const text of [enConnect.assistants.mcp3, enConnect.assistants.connectedBody]) {
+  for (const text of [enConnect.assistants.mcp3Full, enConnect.assistants.connectedBody]) {
     for (const phrase of ["messages.push.uri", "5–15 minute", "single refresher", "woken within seconds"]) {
       assert.ok(text.includes(phrase), `en owner copy missing ${phrase}: ${text}`);
     }
   }
-  assert.ok(zhConnect.assistants.cli1.includes("OAuth"));
-  assert.ok(enConnect.assistants.cli1.includes("OAuth"));
+  assert.ok(zhConnect.assistants.cli1Full.includes("OAuth"));
+  assert.ok(enConnect.assistants.cli1Full.includes("OAuth"));
 });
 
 test("needs: what must be there first, the same whatever the machine says now; Antigravity's sign-in apart as its owner's (工单 #133, #193)", () => {

@@ -9,7 +9,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
@@ -77,27 +76,26 @@ internal fun MachineHead(m: Machine, devices: List<Device>, modifier: Modifier) 
             HSpace(12)
             Column(Modifier.weight(1f)) {
                 Text(m.machineName, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                m.status?.platform?.takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = aide.faint) }
+                // Its Aide's version is said at the card's foot, with updating it; here only where the foot has no such line.
+                val version = (m.status?.version ?: m.version).takeIf { it.isNotEmpty() && m.status?.selfUpdate == null && !m.online }
+                listOfNotNull(m.status?.platform?.ifEmpty { null }, version?.let { "v$it" }).takeIf { it.isNotEmpty() }?.let { Text(it.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = aide.faint) }
             }
-            when {
-                m.syncing -> StatusPill(t("Updating", "更新中"), Tone.Live)
-                m.online && m.unreachable.isEmpty() -> StatusPill(t("Online", "在线"), Tone.Good)
-                m.online -> StatusPill(t("Unreachable", "不可达"), Tone.Warn)
-                else -> StatusPill(t("Offline", "离线"), Tone.Quiet)
+            // Online is the face's dot (and its words to a screen reader); anything else is said.
+            val (state, tone) = when {
+                m.syncing -> t("Updating", "更新中") to Tone.Live
+                m.online && m.unreachable.isEmpty() -> null to Tone.Good
+                m.online -> t("Unreachable", "不可达") to Tone.Warn
+                else -> t("Offline", "离线") to Tone.Quiet
             }
-        }
-        val s = m.status
-        Row(verticalAlignment = Alignment.CenterVertically) {
+            state?.let { StatusPill(it, tone) }
             // Its load at a glance (安卓重新设计稿 v1): a ring of the sessions running against its limit.
-            s?.takeIf { it.maxSessions > 0 }?.let { LoadRing(it.runningSessions, it.maxSessions); HSpace(10) }
-            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                // "0 running" on an idle machine says nothing: the count shows once something runs, or beside its limit.
-                s?.takeIf { it.runningSessions > 0 || it.maxSessions > 0 }?.let { FactChip(t("${it.runningSessions} running", "${it.runningSessions} 个进行中")) }
-                s?.maxSessions?.takeIf { it > 0 }?.let { FactChip(t("up to $it", "上限 $it 个")) }
-                (s?.version ?: m.version).takeIf { it.isNotEmpty() }?.let { FactChip("v$it") }
-                if (s?.paused == true) FactChip(t("taking no new sessions", "暂停接收新会话"))
-            }
+            m.status?.takeIf { it.maxSessions > 0 }?.let { HSpace(10); LoadRing(it.runningSessions, it.maxSessions) }
         }
+        val facts = listOfNotNull(
+            m.status?.runningSessions?.takeIf { it > 0 && (m.status?.maxSessions ?: 0) == 0 }?.let { t("$it running", "$it 个进行中") },
+            t("taking no new sessions", "暂停接收新会话").takeIf { m.status?.paused == true },
+        )
+        if (facts.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { facts.forEach { FactChip(it) } }
         // The relay's own refusal (工单 #309, aide-relay) in the owner's language.
         val why = if (m.unreachable.startsWith("the server has ")) reasonText("relay_busy", emptyMap(), m.unreachable) else null
         if (m.unreachable.isNotEmpty() && m.online) Text(why ?: m.unreachable, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
@@ -107,11 +105,12 @@ internal fun MachineHead(m: Machine, devices: List<Device>, modifier: Modifier) 
 /** Sessions running of the most a machine takes, as a ring filling as it loads (blue, amber once full). */
 @Composable
 private fun LoadRing(running: Int, max: Int) {
-    val frac by androidx.compose.animation.core.animateFloatAsState((running.toFloat() / max).coerceIn(0f, 1f), androidx.compose.animation.core.tween(600, easing = Motion.EaseOut), label = "load")
+    val frac = androidx.compose.animation.core.animateFloatAsState((running.toFloat() / max).coerceIn(0f, 1f), Motion.smooth(), label = "load")
+    val said = t("$running running, up to $max at once", "$running 个进行中，最多同时 $max 个")
     val track = aide.fill2
     val c = if (running >= max) aide.orange else aide.accent
     // Grows with a large system font, so "10/10" stays inside the ring (工单 #288).
-    Box(Modifier.size(fontScaled(38.dp)).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+    Box(Modifier.size(fontScaled(38.dp)).clearAndSetSemantics { contentDescription = said }, contentAlignment = Alignment.Center) {
         androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
             val w = 3.5.dp.toPx()
             val st = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round)
@@ -119,7 +118,7 @@ private fun LoadRing(running: Int, max: Int) {
             val sz = androidx.compose.ui.geometry.Size(size.width - w, size.height - w)
             val tl = androidx.compose.ui.geometry.Offset(inset, inset)
             drawArc(track, 0f, 360f, false, tl, sz, style = st)
-            if (frac > 0f) drawArc(c, -90f, 360f * frac, false, tl, sz, style = st)
+            if (frac.value > 0f) drawArc(c, -90f, 360f * frac.value, false, tl, sz, style = st)
         }
         Text("$running/$max", style = IosType.Badge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
     }
@@ -219,15 +218,18 @@ fun connTone(s: ConnState): Tone = when (s) {
 
 /**
  * Installing DSH's bridge plugin (工单 #59), for its row p: handed to DSH with one press; its task to open (where the
- * page can) while it works or after. The same wherever the plugin's state shows (工单 #307).
+ * page can) while it works or after. The same wherever the plugin's state shows (工单 #307): one line, [lead] where the
+ * page has not said it, with the button; [why] and how the install works (工单 #283) fold under it.
  */
 @Composable
-internal fun PluginInstall(model: AppModel, m: Machine, p: ConnRow, openSession: ((String) -> Unit)? = null, handed: suspend () -> Unit = {}) {
+internal fun PluginInstall(model: AppModel, m: Machine, p: ConnRow, openSession: ((String) -> Unit)? = null, lead: String? = null, why: String? = null, handed: suspend () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     val task = p.installSession.takeIf { it.isNotEmpty() && openSession != null }
-    if (p.install || task != null) Row(verticalAlignment = Alignment.CenterVertically) {
-        if (p.install && m.online && m.unreachable.isEmpty()) PlainButton(enabled = !busy, contentPadding = PaddingValues(end = 10.dp, top = 8.dp, bottom = 8.dp), onClick = {
+    var open by rememberSaveable(m.machineId) { mutableStateOf(false) }
+    if (!p.install && task == null && lead == null) return
+    @Composable fun Install() {
+        if (p.install && m.online && m.unreachable.isEmpty()) TintedButton(enabled = !busy, onClick = {
             busy = true
             scope.launch {
                 model.installDSHBridge(m.machineId)
@@ -244,16 +246,28 @@ internal fun PluginInstall(model: AppModel, m: Machine, p: ConnRow, openSession:
                 },
             )
         }
-        if (task != null) PlainButton(onClick = { openSession?.invoke(task) }) { Text(t("Open the install task", "看安装任务")) }
     }
-    // Where the install works (工单 #283): Aide's own project, named, and what becomes of it.
-    if (p.install) Text(
-        t(
-            "This uses Aide’s own project aide-dsh-bridge: the aide-bridge folder in the DSH folder (where the plugin’s package and the configuration backups are), and DSH installs it there, in place. The project is not in your list of projects and is removed when the install ends; the folder and the install’s record stay.",
-            "这一单落在 Aide 专用的项目 aide-dsh-bridge：它就是 DSH 目录下的 aide-bridge 文件夹（插件包、配置备份都在那里），DSH 在那里就地安装。这个项目不进你的项目列表，装完自动注销，文件夹和安装记录留着。",
-        ),
-        style = MaterialTheme.typography.labelSmall, color = aide.faint,
-    )
+    // Where the install works: Aide's own project, named, and what becomes of it.
+    val how = if (p.install) t(
+        "This uses Aide’s own project aide-dsh-bridge: the aide-bridge folder in the DSH folder (where the plugin’s package and the configuration backups are), and DSH installs it there, in place. The project is not in your list of projects and is removed when the install ends; the folder and the install’s record stay.",
+        "这一单落在 Aide 专用的项目 aide-dsh-bridge：它就是 DSH 目录下的 aide-bridge 文件夹（插件包、配置备份都在那里），DSH 在那里就地安装。这个项目不进你的项目列表，装完自动注销，文件夹和安装记录留着。",
+    ) else null
+    val more = listOfNotNull(why, how)
+    Column(Modifier.fillMaxWidth()) {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            if (lead != null) Text(lead, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = Warning)
+            Install()
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            if (more.isNotEmpty()) ExpandLink(if (why != null) t("Why", "为什么") else t("How it installs", "怎么装的"), open, Modifier.padding(vertical = 6.dp)) { open = !open }
+            if (task != null) PlainButton(contentPadding = PaddingValues(vertical = 6.dp), onClick = { openSession?.invoke(task) }) { Text(t("Open the install task", "看安装任务")) }
+        }
+        Reveal(open && more.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                more.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+        }
+    }
 }
 
 /**
@@ -504,7 +518,7 @@ internal fun MachineProjects(model: AppModel, m: Machine, projects: List<io.aide
     var merging by remember(m.machineId) { mutableStateOf<Pair<io.aide.android.api.Project, List<io.aide.android.api.Project>>?>(null) }
     var expanded by remember(m.machineId) { mutableStateOf(false) }
     val collapsible = projects.size > 3
-    val shown = if (!collapsible || expanded) projects else projects.take(2)
+    val shown = if (collapsible) projects.take(2) else projects
     Column(Modifier.fillMaxWidth().padding(top = 2.dp)) {
         Row(Modifier.fillMaxWidth().padding(bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             // How many, as every section's heading gives it: a count badge after the name, not "（n）".
@@ -514,15 +528,8 @@ internal fun MachineProjects(model: AppModel, m: Machine, projects: List<io.aide
                 CountBadge(projects.size)
             }
             if (collapsible) {
-                PlainButton(
-                    onClick = { expanded = !expanded },
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                ) {
-                    Text(
-                        if (expanded) t("Collapse", "收起") else t("Show all (${projects.size})", "展开全部（${projects.size}）"),
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                }
+                // The count is beside the heading already.
+                ExpandLink(if (expanded) t("Collapse", "收起") else t("Show all", "展开全部"), expanded, Modifier.padding(horizontal = 6.dp, vertical = 6.dp), MaterialTheme.typography.labelMedium) { expanded = !expanded }
             }
         }
         twins.forEach { g ->
@@ -537,7 +544,7 @@ internal fun MachineProjects(model: AppModel, m: Machine, projects: List<io.aide
                 ) { Text(t("Merge", "合并")) }
             }
         }
-        shown.forEachIndexed { i, p ->
+        @Composable fun ProjectRow(i: Int, p: io.aide.android.api.Project) {
             if (i > 0) Hairline(Modifier.padding(start = 40.dp))
             val autoAllow = io.aide.android.model.normalizeAutoAllow(p.acpAutoAllow)
             Row(
@@ -558,6 +565,8 @@ internal fun MachineProjects(model: AppModel, m: Machine, projects: List<io.aide
                 Chevron()
             }
         }
+        shown.forEachIndexed { i, p -> ProjectRow(i, p) }
+        if (collapsible) Reveal(expanded) { projects.drop(shown.size).forEachIndexed { i, p -> ProjectRow(shown.size + i, p) } }
     }
     opened?.let { p ->
         // Read from the list as it is now, so a change made in the sheet shows there at once.
@@ -714,7 +723,7 @@ internal fun ProjectIgnoreDialog(
             },
         ),
     ) {
-        if (loading) {
+        Swap(loading) { loading -> if (loading) {
             androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
                 ActivityIndicator(size = 22.dp)
             }
@@ -726,7 +735,7 @@ internal fun ProjectIgnoreDialog(
                 placeholder = "node_modules/\ndist/\n*.lock",
                 modifier = Modifier.fillMaxWidth(),
             )
-        }
+        } }
     }
 }
 

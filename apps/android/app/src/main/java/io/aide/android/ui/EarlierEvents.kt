@@ -1,9 +1,5 @@
 package io.aide.android.ui
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -61,12 +57,7 @@ fun KeepPlaceAsEarlierCome(list: LazyListState, items: List<Item>) {
 @Composable
 fun EarlierPill(state: SessionFeed.Earlier, near: Boolean, list: LazyListState, modifier: Modifier = Modifier, retry: () -> Unit) {
     val atTop by remember(list) { derivedStateOf { list.firstVisibleItemIndex < 4 } }
-    AnimatedVisibility(
-        visible = near && atTop && state != SessionFeed.Earlier.Idle,
-        modifier = modifier,
-        enter = fadeIn(tween(Motion.Short)),
-        exit = fadeOut(tween(Motion.Short)),
-    ) {
+    Appear(near && atTop && state != SessionFeed.Earlier.Idle, modifier) {
         val failed = state == SessionFeed.Earlier.Failed
         val look = Modifier
             .shadow(8.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.16f), spotColor = Color.Black.copy(alpha = 0.16f))

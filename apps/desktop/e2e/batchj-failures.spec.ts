@@ -21,7 +21,7 @@ async function failOnDSH(page: Page, words: string): Promise<void> {
   await box.fill(`fail ${words}`);
   await box.press("Enter");
   await expect(bot.locator(".composer-state")).toContainText("已开新对话", { timeout: 30_000 });
-  await bot.locator(".conv-head-t").click();
+  await bot.locator(".bot-stream .conv-row.cur .conv-main").click();
   await expect(page.getByRole("alert")).toBeVisible({ timeout: 30_000 });
 }
 
@@ -96,7 +96,7 @@ test("an earlier turn's failure says what happened in its line, the agent's word
   const box = bot.getByRole("textbox", { name: /^给 DSH/ });
   await box.fill("say 接着来");
   await box.press("Enter");
-  await bot.locator(".conv-head-t").click();
+  await bot.locator(".bot-stream .conv-row.cur .conv-main").click();
   await expect(page.getByRole("log", { name: "对话" })).toContainText("接着来", { timeout: 30_000 });
   const line = page.locator(".qfail.past").first();
   await expect(line).toBeVisible({ timeout: 30_000 });

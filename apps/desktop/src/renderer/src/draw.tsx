@@ -4,11 +4,13 @@ import { I18nextProvider } from "react-i18next";
 import { createRoot } from "react-dom/client";
 import { i18n } from "../../shared/i18n";
 import { releaseWhileHidden } from "./memory";
-import { stillWhileHidden } from "./motion";
+import { followMotion, stillWhileHidden } from "./motion";
 import { platform } from "./platform";
 import "./css";
 
 document.documentElement.dataset.platform = platform;
+// Whether anything moves (motion.ts).
+followMotion();
 // Where the system's scrollbars are not a Mac's overlay ones, the app draws Apple's thin ones (工单 #95, app.css).
 if (window.aide?.platform !== "darwin") document.documentElement.classList.add("own-scrollbars");
 

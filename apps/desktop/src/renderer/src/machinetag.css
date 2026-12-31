@@ -3,7 +3,5 @@
 .mtag.here{color:var(--accent-t);background:var(--fill)} /* 蓝字走加深档（工单 #291 #60） */
 /* A session page's bar: its header (SessionHead.tsx), with action buttons flush right. */
 .ctitle-wrap{flex:1;min-width:0;display:flex;align-items:center;gap:10px}
-/* Where a message or a take-over goes, above the way to write it. */
+/* Where what is written will go, as a session is about to be taken over. */
 .mto{margin:0 0 6px;font-size:12px;color:var(--l2)}
-/* Over the message box of a session, in line with it. */
-.mbox .mto{max-width:var(--conversation-width);margin:0 auto 6px;padding:0 14px;pointer-events:auto}

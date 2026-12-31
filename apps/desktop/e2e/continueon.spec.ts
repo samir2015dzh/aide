@@ -16,8 +16,10 @@ test("a session goes on on another machine from its menu: the machines, one grey
     await row.click();
     await expect(page.locator(".ctitle h2")).toHaveText("迁移我");
 
-    // Its page's toolbar: the same menu, put away with Esc.
-    await page.getByRole("button", { name: "在其他机器上继续…" }).click();
+    // Its page's 更多 menu: the same menu, put away with Esc.
+    const tools = page.getByRole("button", { name: "更多", exact: true }).first();
+    await tools.click();
+    await page.getByRole("menuitem", { name: "在其他机器上继续…" }).click();
     let menu = page.getByRole("menu", { name: "在其他机器上继续" });
     await expect(menu.getByRole("menuitem", { name: /work-mac/ })).toBeEnabled({ timeout: 30_000 });
     await page.keyboard.press("Escape");
@@ -43,7 +45,10 @@ test("a session goes on on another machine from its menu: the machines, one grey
     await expect(moved).toContainText("已在 work-mac 上继续", { timeout: 120_000 });
     await expect(moved).toContainText("这里的任务已归档，只读");
     await expect(page.getByRole("button", { name: "取消归档" })).toHaveCount(0); // it goes on there, not here again
-    await expect(page.getByRole("button", { name: "在其他机器上继续…" })).toHaveCount(0);
+    await tools.click();
+    await expect(page.getByRole("menuitem", { name: "重启引擎进程" })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "在其他机器上继续…" })).toHaveCount(0);
+    await page.keyboard.press("Escape");
     await snap(page, "continue-on-moved");
 
     // The one on work-mac: from where, the conversation as it was, and a turn there.

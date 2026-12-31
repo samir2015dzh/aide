@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import {
   admitAttachments, attachmentKind, attachmentNote, attachmentNotes, freshFiles, longPaste, pasteAttaches, pastedAsText, pastedFileName, pastedType, sizeText, withPasted, type AttachmentKind,
 } from "@aide/core";
-import { PopMenu } from "../components";
+import { PopMenu, Slot } from "../components";
 import { Icon } from "../icons";
 import { dropDraftFiles, readDraft, readDraftFiles, settleSent, writeDraft, writeDraftFiles } from "../session/drafts";
 
@@ -159,7 +159,7 @@ export async function attachmentsOf(files: Draft[]): Promise<{ name: string; med
 const dictation: "mac" | "win" | "" = window.aide?.platform === "darwin" ? "mac" : window.aide?.platform === "win32" ? "win" : "";
 
 export function Composer({
-  value, onChange, onSend, placeholder, ariaLabel, state, disabled = false, readOnly = false, canSend = true, why, way, chips, telemetry, plus, mentions, sendLabel, attach, images = true, commands, actions,
+  value, onChange, onSend, placeholder, ariaLabel, to, state, disabled = false, readOnly = false, canSend = true, why, way, run, chips, telemetry, plus, mentions, sendLabel, attach, images = true, commands,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -168,6 +168,8 @@ export function Composer({
   placeholder: string;
   /** Accessible name for the input when it differs from the current placeholder. */
   ariaLabel?: string;
+  /** The other computer it goes to, said in the placeholder; none on this one. */
+  to?: string;
   state: ComposerState;
   disabled?: boolean;
   /** Held while it sends: the box keeps the focus and its words, but takes no typing (工单 #291 #44). */
@@ -176,9 +178,11 @@ export function Composer({
   canSend?: boolean;
   /** A line over the box: why it can't send, or what the next message does (a new conversation…). */
   why?: { text: string; tone?: "warn" | "quiet"; action?: { label: string; run: () => void } };
-  /** While a turn runs: into it, or the next one (session/SendWay.tsx, 工单 #302). */
+  /** While a turn runs: into it, or the next one (session/SendWay.tsx, 工单 #302); joined to the send button. */
   way?: ReactNode;
-  /** The choices the message goes with, integrated as quiet ghost micro-buttons in the bar. */
+  /** While a turn runs: what is said of it (its time) and the way to stop it, in the box, under the light along its edge. */
+  run?: ReactNode;
+  /** The choices the message goes with: one pill (ParamPill), after the project where it is chosen. */
   chips?: ReactNode;
   /** Live context window, tok/s throughput, and remaining plan quota telemetry under the box. */
   telemetry?: ReactNode;
@@ -192,8 +196,6 @@ export function Composer({
   images?: boolean;
   /** What typing / offers. */
   commands?: SlashCommand[];
-  /** Extra action buttons placed beside the send button (e.g. Interrupt in a taken-over DSH session). */
-  actions?: ReactNode;
 }) {
   const { t } = useTranslation("common");
   const area = useRef<HTMLTextAreaElement>(null);
@@ -292,8 +294,11 @@ export function Composer({
       ? (["image", "file", "audio"] as const).map((k) => ({ id: `attach-${k}`, label: t(`composer.attach.${k}`), icon: k === "image" ? "image" : k === "audio" ? "audio" : "doc", run: () => (attach.blocked ? attach.add([]) : pick.current[k]?.click()) }))
       : []),
     ...(plus ?? []),
+    // The microphone gives way to what is written, and is here meanwhile.
+    ...(dictation && value !== "" ? [{ id: "dictate", label: t("composer.dictate"), icon: "mic" as const, run: listen, disabled }] : []),
   ];
-  const placeholderText = commands?.length ? t("composer.slashPlaceholder") : placeholder;
+  const what = commands?.length ? t("composer.slashPlaceholder") : placeholder;
+  const placeholderText = to ? t("composer.goesTo", { name: to, what }) : what;
   return (
     <form className="composer" onSubmit={submit} aria-busy={busy}>
       {why && (
@@ -302,8 +307,8 @@ export function Composer({
           {why.action && <button type="button" className="link" onClick={why.action.run}>{why.action.label}</button>}
         </div>
       )}
-      {way}
       <div className={`composer-box ${disabled ? "off" : ""} ${over ? "over" : ""}`}>
+        <span className={`composer-edge ${run ? "on" : ""}`} aria-hidden="true" />
         {over && (
           <div className="composer-drop" aria-hidden="true">
             <b>{t("composer.dropTitle")}</b>
@@ -393,15 +398,20 @@ export function Composer({
           {chips && <div className="composer-params">{chips}</div>}
           <span className="composer-gap" />
           <div className="composer-acts">
-            {actions}
-            {dictation && (
-              <button type="button" className="composer-round composer-mic" aria-label={t("composer.dictate")} title={t("composer.dictate")} onClick={listen} disabled={disabled}>
-                <Icon name="mic" />
+            <Slot>{run}</Slot>
+            <Slot>
+              {dictation && value === "" && (
+                <button type="button" className="composer-round composer-mic" aria-label={t("composer.dictate")} title={t("composer.dictate")} onClick={listen} disabled={disabled}>
+                  <Icon name="mic" />
+                </button>
+              )}
+            </Slot>
+            <div className={`composer-split ${way ? "ways" : ""}`}>
+              <Slot>{way}</Slot>
+              <button type="submit" className="composer-round composer-send" disabled={!can} aria-label={sendLabel ?? t("composer.send")} title={sendLabel ?? t("composer.send")}>
+                {busy ? <span className="busy" aria-hidden="true"><i /></span> : <Icon name="arrowUp" />}
               </button>
-            )}
-            <button type="submit" className="composer-round composer-send" disabled={!can} aria-label={sendLabel ?? t("composer.send")} title={sendLabel ?? t("composer.send")}>
-              {busy ? <span className="busy" aria-hidden="true"><i /></span> : <Icon name="arrowUp" />}
-            </button>
+            </div>
           </div>
         </div>
       </div>

@@ -184,3 +184,85 @@ test("what comes in goes the way it came, quicker, and takes no input meanwhile:
   await expect(page.locator(".scrim")).toHaveCount(0);
   await app.close();
 });
+
+/** Runs `act` in the page and says what then moves with the app's own glides (glide.tsx): where, and what of it. */
+async function glides(page: Page, act: () => Promise<unknown>) {
+  await page.evaluate(() => {
+    const w = window as unknown as { glides: { on: string; props: string[] }[] };
+    w.glides = [];
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (this: HTMLElement, frames, o) {
+      if ((o as KeyframeAnimationOptions).id === "glide") w.glides.push({ on: this.dataset.glide ?? this.classList[0], props: Object.keys(frames as object) });
+      return animate.call(this, frames, o);
+    };
+  });
+  await act();
+  await page.waitForTimeout(100);
+  return page.evaluate(() => (window as unknown as { glides: { on: string; props: string[] }[] }).glides);
+}
+
+test("what is chosen glides to its new place, a list's rows make room, and a menu that closes fades as it was", async () => {
+  const { app, page } = await launch();
+  const list = await sessionList(page);
+  await list.getByText("写 hello", { exact: true }).click();
+  await expect(list.locator(".srow.sel .selbar")).toHaveCount(1);
+
+  // The bar of the chosen row goes over to the next one, by a transform alone.
+  let seen = await glides(page, () => list.getByText("崩溃", { exact: true }).click());
+  expect(seen.filter((g) => g.on === "selbar")).toEqual([{ on: "selbar", props: ["transformOrigin", "transform"] }]);
+  await expect(page.locator(".selbar")).toHaveCount(1);
+
+  // A group folds: the rows under it close up, none jumps.
+  for (const where of [".tasks-col", ".side-bots"]) {
+    const group = page.locator(`${where} .grp-h`).first();
+    seen = await glides(page, () => group.click());
+    expect(seen.length, where).toBeGreaterThan(2);
+    for (const g of seen) expect(g.props, g.on).toEqual(["transform"]);
+    await group.click();
+    await expect(group).toHaveAttribute("aria-expanded", "true");
+  }
+
+  // A menu: gone for whoever asks the page, a picture of it fading where it was, then that too.
+  await list.getByRole("listitem").filter({ hasText: "崩溃" }).hover();
+  await list.getByRole("listitem").filter({ hasText: "崩溃" }).getByRole("button", { name: "更多操作" }).click();
+  await expect(page.getByRole("menu", { name: "更多操作" })).toBeVisible();
+  await watchLeaving(page, ".vmenu");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  const menu = await left(page);
+  expect(menu.inert).toBe(true);
+  expect(menu.anims).toEqual([{ name: "menu-out", props: ["opacity", "transform"] }]);
+
+  // Off, nothing glides: it is just there.
+  await page.evaluate(() => (document.documentElement.dataset.motion = "off"));
+  expect(await glides(page, () => list.getByText("写 hello", { exact: true }).click())).toEqual([]);
+  await expect(page.locator(".srow.sel")).toContainText("写 hello");
+  await app.close();
+});
+
+test("动态效果 is one switch: on by default, off stops everything at once in every window, and it rules over the system", async () => {
+  const { app, page } = await launch();
+  const moving = () => page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running" && (a.effect?.getTiming().iterations ?? 1) === Infinity).length);
+  const root = page.locator("html");
+  await expect(root).toHaveAttribute("data-motion", "on");
+  await expect.poll(moving).toBeGreaterThan(0);
+  const [settings] = await Promise.all([app.waitForEvent("window"), page.evaluate(() => window.aide?.openSettings())]);
+  const sw = settings.getByRole("switch", { name: "动态效果" });
+  await expect(sw).toBeChecked();
+  if (process.env.AIDE_SCREENS) await settings.screenshot({ path: `${process.env.AIDE_SCREENS}/motion-switch.png` });
+  await sw.click();
+  await expect(sw).not.toBeChecked();
+  await expect(root).toHaveAttribute("data-motion", "off");
+  await expect.poll(moving).toBe(0);
+  // Chosen here, it is on even where the system asks for less.
+  await sw.click();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(root).toHaveAttribute("data-motion", "on");
+  // Nothing chosen: the system's own setting rules.
+  await page.evaluate(() => localStorage.removeItem("aide-motion"));
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))); // the page has heard of it
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(root).toHaveAttribute("data-motion", "off");
+  await app.close();
+});

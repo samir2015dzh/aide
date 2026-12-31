@@ -1,5 +1,5 @@
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
-import { launch, pick, snap } from "./app";
+import { launch, openParams, paramPill, pickParam, snap } from "./app";
 
 // 工单 #180, as the owner met it on a real machine: no row or chip that does nothing when clicked.
 // A: every agent the "not installed" list shows opens something: its Connect guide, or in place what it is, which
@@ -54,33 +54,23 @@ test("C: Claude Code with the default model: effort and mode open, and a new con
   const roster = page.getByRole("region", { name: "Bot" });
   await roster.getByRole("group", { name: "owner-mac", exact: true }).getByRole("button", { name: /^Claude/ }).click({ timeout: 30_000 });
   const bot = page.getByRole("region", { name: /^Claude/ });
-  const model = bot.getByRole("button", { name: "模型", exact: true });
-  await expect(model.locator(".picker-v")).toHaveText("默认 · Sonnet 5.5", { timeout: 30_000 });
-  // The default model's efforts, not a dead chip.
-  const effort = bot.getByRole("button", { name: "推理强度", exact: true });
-  await expect(effort.locator(".picker-m")).toHaveCount(0); // the default effort: the gauge alone
-  await effort.click();
-  const efforts = page.getByRole("menu", { name: "推理强度" }).getByRole("menuitemradio");
-  await expect(efforts).toHaveText(["默认强度", "低", "中", "高", "超高", "最高"]);
-  await page.keyboard.press("Escape");
+  const pill = paramPill(bot);
+  await expect(pill).toHaveAttribute("title", /^模型：默认 · Sonnet 5\.5$/m, { timeout: 30_000 });
+  await expect(pill.locator(".ppill-w")).toHaveText("Sonnet"); // the default effort: not said
+  // The default model's efforts, not a dead choice.
+  const panel = await openParams(bot);
+  await expect(panel.getByRole("radiogroup", { name: "推理强度" }).getByRole("radio")).toHaveText(["默认强度", "低", "中", "高", "超高", "最高"]);
   // Its modes (工单 #200): its own, auto among them, then the three presets, and in place how its own run here.
-  const mode = bot.getByRole("button", { name: "模式", exact: true });
-  await mode.click();
-  const modes = page.getByRole("menu", { name: "模式" }).getByRole("menuitemradio");
+  const modes = panel.getByRole("radiogroup", { name: "模式" }).getByRole("radio");
   await expect(modes).toHaveText(["默认 · 完全权限", "手动（逐项询问）", "自动接受编辑", "计划模式", "自动模式", "不询问（要问的一律拒绝）", "跳过权限检查", "仅可查看", "工作区内修改", "完全权限", /自动模式要你的 Claude 账号和模型支持/]);
   await expect(modes.last()).toBeDisabled();
   await snap(page, "180-c-modes");
   await page.keyboard.press("Escape");
-  await pick(effort, "高");
-  await pick(mode, "自动模式");
-  await expect(effort.locator(".picker-v")).toHaveText("高");
-  await expect(mode.locator(".picker-v")).toHaveText("自动模式");
-  // As on the phone (工单 #203 B): the gauge with the effort's mark, the shield with a dot once another than the default.
-  await expect(effort.locator(".picker-m")).toHaveText("高");
-  await expect(effort).toHaveAttribute("title", "推理强度 · 高");
-  await expect(mode.locator(".picker-m")).toHaveCount(0);
-  await expect(mode.locator(".picker-ic.dot")).toHaveCount(1);
-  await expect(mode).toHaveAttribute("title", "模式 · 自动模式");
+  await expect(panel).toHaveCount(0);
+  await pickParam(bot, ["推理强度", "高"], ["模式", "自动模式"]);
+  // As on the phone (工单 #203 B): the maker's logo, "Sonnet · 高" and the shield; each in full in the tooltip.
+  await expect(pill.locator(".ppill-w")).toHaveText("Sonnet · 高");
+  await expect(pill).toHaveAttribute("title", "模型：默认 · Sonnet 5.5\n推理强度：高\n模式：自动模式");
   await snap(page, "180-c-chosen");
   const box = bot.getByRole("textbox", { name: /^给 Claude/ });
   await box.fill("hello");

@@ -1,8 +1,5 @@
 package io.aide.android.ui
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -150,7 +147,7 @@ fun WakeSheet(model: AppModel, open: AppModel.WakeOpen) {
     }
     IosSheet(onDismissRequest = { model.closeWake() }, title = title, holdOpen = unkept, onHeld = { leaving = true }) {
         Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 28.dp),
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).easeSize().padding(start = 16.dp, end = 16.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             when (stage) {

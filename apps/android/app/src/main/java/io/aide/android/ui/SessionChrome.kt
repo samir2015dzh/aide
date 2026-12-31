@@ -1,10 +1,5 @@
 package io.aide.android.ui
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +17,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,7 +30,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.aide.android.model.World
 
 // One frame for every kind of session page (安卓 UI 统一稿 B): Aide's own, DSH's and the read-only Claude / Antigravity
@@ -63,7 +61,7 @@ fun CornerDot(color: Color, ring: Boolean = false) {
 fun SessionTitle(title: String, sub: String, world: World, machineId: String, showSub: Boolean = true) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        AnimatedVisibility(showSub, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+        Reveal(showSub) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (sub.isNotEmpty()) Text(
                 sub,
@@ -84,10 +82,10 @@ fun subLine(vararg parts: String): String = parts.filter { it.isNotEmpty() }.joi
 
 /**
  * Under the bar: where the session works, and on its right what can be done with it from here (接管中, 只读).
- * Nothing when neither is known.
+ * Nothing when neither is known. menu: what the tag opens.
  */
 @Composable
-fun SessionContextStrip(path: String, tag: String? = null, tone: Tone = Tone.Quiet) {
+fun SessionContextStrip(path: String, tag: String? = null, tone: Tone = Tone.Quiet, menu: List<MenuEntry> = emptyList()) {
     if (path.isEmpty() && tag == null) return
     Row(
         Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 2.dp)
@@ -109,33 +107,35 @@ fun SessionContextStrip(path: String, tag: String? = null, tone: Tone = Tone.Qui
         )
         if (tag != null) {
             HSpace(8)
-            Text(
-                tag,
-                Modifier.clip(RoundedCornerShape(Radius.Md)).background(if (tone == Tone.Quiet) aide.inset else toneSubtleFill(tone)).padding(horizontal = 8.dp, vertical = 2.dp),
-                style = IosType.Micro,
-                fontWeight = FontWeight.SemiBold,
-                color = toneColor(tone),
-                maxLines = 1,
-            )
+            var open by remember { mutableStateOf(false) }
+            val drawn = Modifier.clip(RoundedCornerShape(Radius.Md)).background(if (tone == Tone.Quiet) aide.inset else toneSubtleFill(tone))
+            Box {
+                Row(
+                    (if (menu.isEmpty()) drawn else Modifier.pressableArea(drawn) { open = true }).padding(start = 8.dp, end = if (menu.isEmpty()) 8.dp else 4.dp, top = 2.dp, bottom = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(tag, style = IosType.Micro, fontWeight = FontWeight.SemiBold, color = toneColor(tone), maxLines = 1)
+                    if (menu.isNotEmpty()) Icon(AideIcons.ChevronDown, null, Modifier.size(13.dp), tint = toneColor(tone))
+                }
+                IosMenu(open, { open = false }, menu.map { e -> e.copy(onClick = { open = false; e.onClick() }) })
+            }
         }
     }
 }
 
 /**
- * Above the bottom while a turn runs: what it does, and 打断 on its right ([interrupt] null: nothing to stop from
- * here; enabled false: greyed, as when the bridge is down).
+ * Above the bottom while a turn runs in a session that takes no message from here: what it does, and 打断 on its right.
+ * With a message box, the box itself shows both.
  */
 @Composable
-fun RunBar(text: String, interrupt: (() -> Unit)?, enabled: Boolean = true) {
+fun RunBar(text: String, interrupt: () -> Unit) {
     Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).aideCard(CircleShape).sweepBar(aide.accent, true)) {
         Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp).heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
             PulseDot(aide.accent, 8.dp)
             HSpace(8)
             Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (interrupt != null) {
-                HSpace(8)
-                TintedButton(onClick = interrupt, enabled = enabled, destructive = true) { Text(t("Interrupt", "打断")) }
-            }
+            HSpace(8)
+            TintedButton(onClick = interrupt, destructive = true) { Text(t("Interrupt", "打断")) }
         }
     }
 }

@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use crate::Machine;
 use crate::dshbridge::{Bridge, BridgeErr};
@@ -27,6 +27,8 @@ pub(crate) struct DshAttacher {
     pub(crate) archive_later: HashMap<String, Instant>,
     pub(crate) discard_later: HashMap<String, Instant>,
     pub(crate) archive_too_old: bool,
+    /// When the log of a session whose turn was cut short was last written, as it was read.
+    pub(crate) logs_read: HashMap<String, SystemTime>,
 }
 
 /// `dshUnplaced`: a DSH session Aide started and DSH Desktop's sidebar does

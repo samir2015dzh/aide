@@ -20,8 +20,10 @@ and signs nothing, and sees every machine's sessions. It is never a machine.
 | A session | Its conversation, live: the owner's messages, the agent's replies (a reply being written shows as it is written), tool calls folded into one line a run, opening to each call and its result, questions and how they were resolved. At the bottom the agent's question to answer (options, multi-select, free text, secrets hidden) or leave to the agent, or Interrupt while it works |
 | Hand work | Sessions' 派活 button: the owner's contacts ([personas.md](personas.md)); one picked, a message to it goes on in its session or starts one with its presets, which then opens. Contacts are added, changed and deleted here too |
 | Needs you | The sessions waiting for an answer |
-| Machines | Each machine: online, unreachable or updating, platform, version, sessions running, its coding agents (version, signed in), Her; Check Agents Again |
-| Settings | The account (§3): its name and server; changing the name or the password, and turning logging in off or on, each with the current password. The devices, each but this phone with Sign Out. This phone: server, account, the app's version with Check for Updates (§6.2), the connection (connected, reconnecting, disconnected), the switch for staying connected in the background, notifications (§4) |
+| A coding agent | How it stands in the bar, under its name; a tap there says it in full (what an unknown state means, its avatar, the way to the Machines tab). Its conversations in one list, each once: the one the next message goes to first, marked Current, then the newest, with what each does now, its project and when; a tap opens one, its ⋯ sends the next message there, archives or deletes it; New conversation is on the heading. Tasks only for what other agents handed it that waits, runs or was not opened. Its own app's sessions fold under their count. What stands in the way (signing in, DSH's plugin) shows only while it does, the plugin as one line with its install and Why |
+| A room | Its messages, opened at the newest. How it is run is one button in the bar: a sheet with the six modes and what each does, a round table's limit and speaking order, a designated speaker. Its members and their states are behind its name, or in the ⋯. A line over the messages only while it runs, is paused, stopped at its limit, or holds back a blind review's answers, with what can be done (pause, stop, resume, reveal). Whom the next message wakes is said in the empty box; members are named from the box's own row |
+| Machines | How many agents are ready, not known or at work (a count of none is not said). Each machine: updating, unreachable or offline (online is the dot on its face), platform, sessions running of its limit, its coding agents (version, signed in), its projects, its Aide's version with updating it, Check Agents Again |
+| Settings | The account (§3): its name and server; changing the name or the password, and turning logging in off or on, each with the current password. The devices, each but this phone with Sign Out. This phone: server, account, the app's version with Check for Updates (§6.2), the connection (connected, reconnecting, disconnected), the switch for staying connected in the background, notifications (§4), Motion (on or off, kept on this phone) |
 | Notifications | Through the app's own connection (§4.1): a new session, a question, a failure, Her; a tap opens what it is about |
 | Her | The machines that run Her (§5) |
 
@@ -70,6 +72,20 @@ rust/crates/aide-mobile/  the core as the phone apps bind it (libaidecore; andro
   with it switched off, the core pauses (`Pause`: no relay), as
   the iPhone does. A change of network (`ConnectivityManager`) connects
   again at once.
+- **Motion.** One set of durations, curves and springs (`Motion` in
+  `ui/Theme.kt`) and one small set of ways to move (`ui/Fx.kt`: a list's row,
+  what folds open, what comes and goes in a line, words that change). One
+  switch decides whether anything moves (`ui/MotionSetting.kt`): the window's
+  composition, its dialogs, sheets and menus with it, runs on its duration
+  scale, so off makes everything arrive at once; what loops asks
+  `reducedMotion()`. Never chosen, Android's "remove animations" counts as
+  off. Nothing loops while a list scrolls, and what moves is read where it is
+  drawn or placed, not where it is composed.
+  What comes, goes or takes another's place does so through `Reveal` or
+  `RevealOf` (the rest moves along), `Appear` (nothing else moves), `Swap`
+  (one in the other's place), `WordFade`, `itemMotion` (every keyed row of a
+  list) and `easedFill` (a state's colour, eased in the drawing alone).
+  Material's sheets and snackbar move as they are, under the same switch.
 - **Data.** `filesDir/aide` (the owner role's), no backup or device
   transfer (`data_extraction_rules.xml`): it holds this phone's device key,
   which another phone must not take over (it logs in itself).

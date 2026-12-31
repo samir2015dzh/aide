@@ -22,14 +22,16 @@ import { local } from "../api";
 import { StatusDot, useStateView } from "../components";
 import { formatCompactTokens } from "../composerTelemetry";
 import { followOutbox, loadNotes, markNotesSent, notesToSend, pendingNotesForMessage, saveNotes } from "../diffNotes";
+import { useGoes } from "../glide";
 import { Icon } from "../icons";
 import { HEAVY_ROWS, releaseAfterLeaving } from "../memory";
 import { keys } from "../platform";
 import { archive, unarchive } from "../Sidebar";
 import { grantLabel, machineName } from "../names";
 import { ContinueBanner, ContinuedFrom } from "../ContinueOn";
-import { WritesTo } from "../MachineTag";
-import { ReadOnlyFoot, StopButton } from "../SessionHead";
+import { useElsewhere } from "../MachineTag";
+import { ReadOnlyFoot, RunNow, StopButton } from "../SessionHead";
+import { ParamPill, type Param } from "../bots/ParamPill";
 import { ClaudeLogin, claudeLoginWaiting } from "../Connections";
 import { Composer, attachmentsOf, useAttachments, type ComposerState } from "../bots/Composer";
 import { useSessionDraft } from "./followDraft";
@@ -41,7 +43,7 @@ import { effortMark, modelFace, modelOptions } from "../modelOptions";
 import { Picker, type PickerOption } from "../Picker";
 import { errorText, useNow, useStore } from "../store";
 import { useSendKey } from "../sendKey";
-import { SessionParams, sessionCommands } from "./compose";
+import { sessionCommands, sessionParams } from "./compose";
 import { ChatCommandsBar, useChatCommands } from "./SessionExtras";
 import { confirmFork, confirmRollback, interrupt } from "./actions";
 import { OpenInChanges } from "./Changes";
@@ -62,6 +64,7 @@ import { rememberSent, retryPictures, usePicture } from "./sentFiles";
 import { Lightbox, PicturesContext, ReplyContext, shownPictures } from "./Picture";
 import { ResetTimes, RetryAt } from "./ResetTimes";
 import { freshModels } from "../agents";
+import { motionOff } from "../motion";
 import { SendWayChooser, WayLabel, useSendWay } from "./SendWay";
 /**
  * The conversation, newest at the bottom, ending with the reply the agent is
@@ -305,7 +308,7 @@ export function Chat({ s, events, drafting, live: liveDraft, failed, earlier }: 
           const rollback = rollable && at !== undefined && at < lastTurn ? () => confirmRollback(st, s.sessionId, displayTitle(s), at, lastTurn, prompt, r.it.seq) : undefined;
           const fork = forkable && at !== undefined && at <= lastTurn ? () => confirmFork(st, s.sessionId, at, prompt, shareWorkspace) : undefined;
           const onEditResend = forkable && at !== undefined && at <= lastTurn && r.it.kind === "user" ? (edited: string) => editResend(at, edited) : undefined;
-          return <Row it={r.it} rowKey={r.key} end={r.end} turn={r.turn} live={r.live} sessionId={s.sessionId} clients={st.clients} grant={who} starter={s.createdBy} previous={r.previous} rollback={rollback} fork={fork} editResend={onEditResend} />;
+          return <Row it={r.it} rowKey={r.key} end={r.end} turn={r.turn} live={r.live} sessionId={s.sessionId} clients={st.clients} grant={r.past ? "" : who} starter={s.createdBy} previous={r.previous} rollback={rollback} fork={fork} editResend={onEditResend} />;
         }}
         foot={
           <>
@@ -316,11 +319,12 @@ export function Chat({ s, events, drafting, live: liveDraft, failed, earlier }: 
             {s.status === SessionStatus.IDLE && !isFailed(s) && !isInterruption(failure) && items.length > 0 && <DoneLine text={mine ? t("chat.turnDoneYou") : t("chat.turnDone", { grant })} />}
           </>
         }
-        control={live ? (onHeight, lift, jumpToEnd) => <ControlArea s={s} grant={grant} events={events} onHeight={onHeight} lift={lift} jumpToEnd={jumpToEnd} /> : undefined}
-        mergeJump={live && !pendingQuestion(s)}
+        live={live}
+        control={live && (!writing || pendingQuestion(s)) ? (onHeight, lift, jumpToEnd) => <ControlArea s={s} grant={grant} events={events} onHeight={onHeight} lift={lift} jumpToEnd={jumpToEnd} boxed={writing} /> : undefined}
+        mergeJump={live && !writing && !pendingQuestion(s)}
         dock={
           writing
-            ? (onHeight) => <MessageBox s={s} events={events} drafting={drafting} onHeight={onHeight} />
+            ? (onHeight) => <MessageBox s={s} events={events} drafting={drafting} live={live} onHeight={onHeight} />
             : s.status === SessionStatus.ARCHIVED && s.continuedToSessionId === ""
               ? (onHeight) => <ArchivedFoot s={s} onHeight={onHeight} />
               : undefined
@@ -338,9 +342,9 @@ export function Chat({ s, events, drafting, live: liveDraft, failed, earlier }: 
  * `head` and `foot`; `unread` in their place while there is nothing to show. It opens at its end and stays there as
  * it grows (or `follow` changes) unless the person scrolled up; scrolled well up, a button takes them back down,
  * counting the messages that came in meanwhile (工单 #241).
- * `control`, while a turn is live, sits over its bottom edge; `dock` (a message box) under it, at the very bottom.
+ * `live`: a turn is. `control`, while one is, sits over its bottom edge; `dock` (a message box) under it, at the very bottom.
  */
-export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top, head, foot, unread, earlier, control, mergeJump = false, dock, follow, sent = 0, jump }: {
+export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top, head, foot, unread, earlier, control, live = control !== undefined, mergeJump = false, dock, follow, sent = 0, jump }: {
   rows: R[];
   initial: Record<string, number>;
   label: string;
@@ -352,6 +356,7 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
   /** What is before the rows, not read yet: asked for as they near the top; `head` shows once there is none. */
   earlier?: Earlier;
   control?: (onHeight: (h: number) => void, lift: number, jumpToEnd: { away: boolean; unread: number; toEnd: () => void }) => ReactNode;
+  live?: boolean;
   /** When true, the live jump-to-bottom button merges into the live control dock instead of stacking a second pill. */
   mergeJump?: boolean;
   dock?: (onHeight: (h: number) => void) => ReactNode;
@@ -360,7 +365,6 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
   sent?: number;
   jump?: { key: string; nonce: number };
 }) {
-  const live = control !== undefined;
   const scroll = useRef<HTMLDivElement>(null);
   // The scroller and the list as elements too, for the window (useVirtualRows): set once, by refs that do not change.
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
@@ -372,7 +376,7 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
   const [ctlHeight, setCtlHeight] = useState(0);
   const [dockHeight, setDockHeight] = useState(0);
   // What sits over the conversation's bottom edge: the control area while a turn is live, over the dock.
-  const bottom = (live ? ctlHeight : 0) + (dock ? dockHeight : 0);
+  const bottom = (control ? ctlHeight : 0) + (dock ? dockHeight : 0);
   const virtual = useVirtualRows({ scroller, list, rows, initial });
 
   // Follow the conversation: open at its end, and stay there as it grows unless the person scrolled up;
@@ -472,15 +476,27 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
       }
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
+        if (atEnd.current) return; // sent back to the end meanwhile: holding the old place would stop the way there
         holdPlace(el);
         lastTop.current = el.scrollTop;
         rememberAnchor();
       });
     });
     observer.observe(body);
-    // A glide cut short (the conversation grew under it) ends where it was meant to.
+    // A glide cut short (the conversation grew under it) goes on to where it was meant to end, for as long as it gets
+    // anywhere.
+    let cutAt = -1;
     const ended = () => {
-      if (!gliding.current) return;
+      if (!gliding.current) {
+        cutAt = -1;
+        return;
+      }
+      if (atEnd.current && el.scrollTop > cutAt && el.scrollHeight - el.scrollTop - el.clientHeight >= AT_END) {
+        cutAt = el.scrollTop;
+        stick(el);
+        return;
+      }
+      cutAt = -1;
       gliding.current = false;
       if (atEnd.current) el.scrollTop = el.scrollHeight;
     };
@@ -515,7 +531,7 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
     const el = scroll.current;
     if (!el) return;
     atEnd.current = true;
-    gliding.current = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    gliding.current = !motionOff();
     setFollowing(true);
     setAway(false);
     glideToEnd(el);
@@ -737,27 +753,28 @@ function previousTurn(items: Step[], i: number): Date | undefined {
  * A row of the list: its item, whether it ends a turn's reply (and then that turn's words), whether it is the reply
  * being written, and the turn before it.
  */
-type ChatRow = VirtualRow & { it: Step; end: boolean; turn?: TurnText; live: boolean; previous: Date | undefined };
+type ChatRow = VirtualRow & { it: Step; end: boolean; turn?: TurnText; live: boolean; previous: Date | undefined; past?: boolean };
 
 /** Each kind's height until rows of it are measured: only how long the scrollbar is depends on it. */
-const rowHeights: Record<string, number> = { agentControl: 30, compacted: 30, turn: 30, user: 64, agent: 220, tools: 32, question: 80, turnEnd: 36, message: 100, error: 36, rollback: 36, rescued: 76, cacheWarmup: 28, backgroundStopped: 56 };
+const rowHeights: Record<string, number> = { agentControl: 30, compacted: 30, dshRuns: 30, turn: 30, user: 64, agent: 220, tools: 32, question: 80, turnEnd: 36, message: 100, error: 36, rollback: 36, rescued: 76, cacheWarmup: 28, backgroundStopped: 56 };
 
 /**
  * The rows the conversation draws, in order: the items but those that draw nothing (a time line within half an hour of
  * the turn before, a question still pending, a turn that went well, the session's current failure, told at the end).
  * partial: earlier items are not read yet (工单 #308); the first turn's time line waits for the turn before it, and the
- * words of a reply whose start is among them are not given as the whole of it.
+ * words of a reply whose start is among them are not given as the whole of it. past: a later turn went on after it.
  */
 function rowsOf(items: Step[], turns: Map<bigint, TurnText>, current: Failure | undefined, partial: boolean): ChatRow[] {
   const out: ChatRow[] = [];
   let begun = !partial; // a turn's start came by
+  const last = items.findLastIndex((it) => it.kind === "turn");
   items.forEach((it, i) => {
     const previous = previousTurn(items, i);
     const first = it.kind === "turn" && !begun;
     if (it.kind === "turn") begun = true;
     if ((first && !it.woken) || !draws(it, previous, current)) return;
     const turn = turns.get(it.seq);
-    out.push({ key: String(it.seq), kind: it.kind, it, end: turn !== undefined, turn: begun ? turn : undefined, live: false, previous });
+    out.push({ key: String(it.seq), kind: it.kind, it, end: turn !== undefined, turn: begun ? turn : undefined, live: false, previous, past: i < last });
   });
   return out;
 }
@@ -843,7 +860,7 @@ function sameStep(a: Step, b: Step): boolean {
       return a.text === (b as typeof a).text;
     case "tools": {
       const c = (b as typeof a).calls;
-      return a.calls.length === c.length && a.calls.every((x, i) => x.call === c[i].call && x.result === c[i].result && x.running === c[i].running);
+      return a.calls.length === c.length && a.calls.every((x, i) => x.call === c[i].call && x.result === c[i].result && x.running === c[i].running && x.unknown === c[i].unknown);
     }
     case "question":
       return a.resolution === (b as typeof a).resolution;
@@ -877,7 +894,7 @@ function RowView({ it, rowKey, end, turn, live, sessionId, clients, grant, start
       return <AgentRowText text={it.text} end={end} turn={turn} at={it.at} live={live} seq={it.seq} />;
     case "tools":
       return it.calls.length === 1 ? (
-        <ToolRow id={String(it.calls[0].seq)} call={it.calls[0].call} result={it.calls[0].result} resultSeq={it.calls[0].resultSeq} running={it.calls[0].running} sessionId={sessionId} />
+        <ToolRow id={String(it.calls[0].seq)} call={it.calls[0].call} result={it.calls[0].result} resultSeq={it.calls[0].resultSeq} running={it.calls[0].running} unknown={it.calls[0].unknown} sessionId={sessionId} />
       ) : (
         <ToolGroup id={rowKey} calls={it.calls} sessionId={sessionId} />
       );
@@ -905,6 +922,8 @@ function RowView({ it, rowKey, end, turn, live, sessionId, clients, grant, start
       return <AgentControlNote action={it.action} name={agentName(clients.find((c) => c.clientId === it.by)?.label || it.byName || it.by)} at={it.at} />;
     case "compacted":
       return <CompactedNote at={it.at} />;
+    case "dshRuns":
+      return <div className="tnote" role="note" data-testid="dsh-runs">{t(it.inDesktop ? "chat.dshInDesktop" : "chat.dshByItself")}</div>;
     case "rescued":
       return <RescuedBanner rescued={it.rescued} />;
     case "cacheWarmup":
@@ -1347,13 +1366,13 @@ function TopCopy({ text }: { text: string }) {
   );
 }
 
-/** A turn stopped on purpose: by you, by one of your agents, or by Aide. */
+/** A turn stopped on purpose: by you, by one of your agents, or by Aide. grant: who can go on with it; "" once a later turn did. */
 function InterruptNote({ failure, clients, grant }: { failure: Failure | undefined; clients: Client[]; grant: string }) {
   const { t } = useTranslation("session");
   const by = interrupter(failure);
-  if (by === "owner") return <div className="tnote">{t("chat.interruptedByYou", { grant })}</div>;
   const label = clients.find((c) => c.clientId === by)?.label;
-  return <div className="tnote">{label ? t("chat.interruptedBy", { name: agentName(label), grant }) : t("chat.interrupted", { grant })}</div>;
+  const what = by === "owner" ? t("chat.interruptedByYou") : label ? t("chat.interruptedBy", { name: agentName(label) }) : t("chat.interrupted");
+  return <div className="tnote">{grant ? t("chat.interruptedOpen", { what, grant }) : what}</div>;
 }
 
 /** One of your agents stopped or archived this session for you (工单 #284): who, and when, so it never just goes quiet. */
@@ -1390,7 +1409,7 @@ function WokenLine({ turn, by }: { turn: number; by: string }) {
   return (
     <div className="wdiv">
       <div className="wdiv-l">
-        <span><Icon name="woken" />{wokenTitle(turn)}</span>
+        <span><Icon name="woken" />{wokenTitle(turn, by)}</span>
       </div>
       {by !== "" && <div className="wdiv-by sel-text">{by}</div>}
     </div>
@@ -1459,7 +1478,7 @@ function ToolGroup({ id, calls, sessionId }: { id: string; calls: Calls; session
   return (
     <ToolFold id={id} summary={stepSummary(calls)} running={calls.some((c) => c.running)}>
       {calls.map((c) => (
-        <ToolRow key={c.call.callId || String(c.seq)} id={String(c.seq)} call={c.call} result={c.result} resultSeq={c.resultSeq} running={c.running} sessionId={sessionId} />
+        <ToolRow key={c.call.callId || String(c.seq)} id={String(c.seq)} call={c.call} result={c.result} resultSeq={c.resultSeq} running={c.running} unknown={c.unknown} sessionId={sessionId} />
       ))}
     </ToolFold>
   );
@@ -1486,7 +1505,7 @@ export function ToolFold({ id, summary, running, children }: { id: string; summa
  * when the conversation holds only its start. Folded until opened, failed
  * ones too; the one running spins.
  */
-function ToolRow({ id, call, result, resultSeq, running, sessionId }: { id: string; call: ToolCall; result: ToolResult | undefined; resultSeq?: bigint; running: boolean; sessionId: string }) {
+function ToolRow({ id, call, result, resultSeq, running, unknown, sessionId }: { id: string; call: ToolCall; result: ToolResult | undefined; resultSeq?: bigint; running: boolean; unknown?: boolean; sessionId: string }) {
   const { t } = useTranslation("session");
   const denied = call.decision === "deny";
   const failed = denied || result?.isError === true;
@@ -1506,6 +1525,7 @@ function ToolRow({ id, call, result, resultSeq, running, sessionId }: { id: stri
       running={running || whole.reading}
       failed={failed}
       output={output}
+      unknown={unknown}
       badge={trace ? t("chat.autoAllowedBadge", { category: trace.category }) : undefined}
       open={open}
       onToggle={() => setOpen(!open)}
@@ -1518,13 +1538,15 @@ function ToolRow({ id, call, result, resultSeq, running, sessionId }: { id: stri
  * opened (`output`; nothing to open without one). The one at work spins; a failed one is red. prose: its output is
  * words, not a program's (a thought).
  */
-export function ToolLine({ verb, object, title, shell, running, failed, output, badge, open, onToggle, prose = false }: {
+export function ToolLine({ verb, object, title, shell, running, failed, unknown = false, output, badge, open, onToggle, prose = false }: {
   verb: string;
   object: string;
   title: string;
   shell: boolean;
   running: boolean;
   failed: boolean;
+  /** Cut short before it answered. */
+  unknown?: boolean;
   output: string;
   badge?: string;
   open: boolean;
@@ -1544,6 +1566,7 @@ export function ToolLine({ verb, object, title, shell, running, failed, output, 
         ) : (
           <span className="sm2" title={title}>{object}</span>
         )}
+        {unknown && <span className="tool-unknown">{t("chat.toolUnknown")}</span>}
         {badge && <span className="tool-trace-pill" data-testid="tool-auto-allow-pill">{badge}</span>}
         {output && <Icon name="caret" className="chev" />}
       </button>
@@ -1742,7 +1765,10 @@ function ArchivedFoot({ s, onHeight }: { s: Session; onHeight: (h: number) => vo
   );
 }
 
-/** The bottom of a live turn: a pending question above, what runs now, merged jump-to-bottom, and Interrupt below. */
+/**
+ * The bottom of a live turn: a pending question above, what runs now, merged jump-to-bottom, and Interrupt below.
+ * boxed: over the session's message box, which says what runs and stops it: the question alone.
+ */
 function ControlArea({
   s,
   grant,
@@ -1750,6 +1776,7 @@ function ControlArea({
   onHeight,
   lift,
   jumpToEnd,
+  boxed,
 }: {
   s: Session;
   grant: string;
@@ -1757,13 +1784,15 @@ function ControlArea({
   onHeight: (h: number) => void;
   lift: number;
   jumpToEnd?: { away: boolean; unread: number; toEnd: () => void };
+  boxed: boolean;
 }) {
   const { t } = useTranslation("session");
   const st = useStore();
   const q = pendingQuestion(s);
   const showMergedJump = !q && Boolean(jumpToEnd?.away);
+  if (boxed) return <ControlBar panel={q && <QuestionPanel key={q.questionId} s={s} q={q} />} onHeight={onHeight} lift={lift} />;
   return (
-    <ControlBar panel={q && <QuestionPanel key={q.questionId} s={s} q={q} />} onHeight={onHeight} lift={lift}>
+    <ControlBar key={q ? "asks" : "runs"} panel={q && <QuestionPanel key={q.questionId} s={s} q={q} />} onHeight={onHeight} lift={lift}>
       <LiveStatus s={s} grant={grant} events={events} />
       {showMergedJump && (
         <>
@@ -1781,12 +1810,14 @@ function ControlArea({
  * The bottom of a live turn, over the conversation: what is asked (`panel`) above, the row of what runs now and how
  * to stop it below; `lift` px higher while a message box is under it.
  */
-export function ControlBar({ panel, onHeight, lift = 0, children }: { panel?: ReactNode; onHeight: (h: number) => void; lift?: number; children: ReactNode }) {
+export function ControlBar({ panel, onHeight, lift = 0, children }: { panel?: ReactNode; onHeight: (h: number) => void; lift?: number; children?: ReactNode }) {
   const { t } = useTranslation("session");
   const ref = useRef<HTMLDivElement>(null);
+  useGoes(ref);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
+    onHeight(el.offsetHeight); // at once: one that takes another's place leaves the conversation where it is
     const ro = new ResizeObserver(() => onHeight(el.offsetHeight));
     ro.observe(el);
     return () => {
@@ -1797,7 +1828,7 @@ export function ControlBar({ panel, onHeight, lift = 0, children }: { panel?: Re
   return (
     <div className={`cbar ${panel ? "q" : "run"}`} role="region" aria-label={t("control.label")} ref={ref} style={lift ? { bottom: lift + 8 } : undefined}>
       {panel}
-      <div className="cbar-row">{children}</div>
+      {children && <div className="cbar-row">{children}</div>}
     </div>
   );
 }
@@ -1819,7 +1850,7 @@ function LiveTelemetry(props: Omit<Parameters<typeof ComposerTelemetry>[0], "dra
  * The message box; drawn again when the session, its events or whether a reply is being written change, not with
  * each word of that reply (工单 #291 #26). Its own text is its own state: typing draws the box, not the conversation.
  */
-function MessageBoxView({ s, events, onHeight }: { s: Session; events: SessionEvent[]; drafting: boolean; onHeight: (h: number) => void }) {
+function MessageBoxView({ s, events, live, onHeight }: { s: Session; events: SessionEvent[]; drafting: boolean; live: boolean; onHeight: (h: number) => void }) {
   const { t } = useTranslation("session");
   const st = useStore();
   // What is being written, and the files, kept per conversation while the owner looks elsewhere (工单 #291 #7).
@@ -1940,6 +1971,7 @@ function MessageBoxView({ s, events, onHeight }: { s: Session; events: SessionEv
   };
 
   const sendWay = useSendWay(other ? undefined : s);
+  const elsewhere = useElsewhere(s.machineId);
 
   // Those the next message carries: not delivered, nor riding on one still queued (工单 #291 #9).
   const notesNow = () => notesToSend(loadNotes(s.sessionId), (id) => desktopOutbox().queued(id)).length;
@@ -2015,9 +2047,28 @@ function MessageBoxView({ s, events, onHeight }: { s: Session; events: SessionEv
       setState({ kind: "error", text: errorText(e), retry: () => void send(overrideText) });
     }
   };
+  const told = sessionParams(s, a?.models);
+  const params: Param[] = [
+    hasModelPicker
+      ? { id: "model", label: tc("composer.param.model"), icon: <AgentLogo agent={face.logo} size={14} />, mark: face.tag || tc("composer.defaultMark"), value: model, options: modelOptions(tc, a, runs), onChange: onPickModel }
+      : { id: "model", label: tc("composer.param.model"), icon: <AgentLogo agent={s.agent} size={14} />, mark: told.model, value: s.model, said: told.model, options: [], onChange: () => {} },
+    ...(efforts.length > 0
+      ? [{ id: "effort", label: tc("composer.param.effort"), mark: effortMark(tc, effort), value: effort, options: effortChoices, onChange: onPickEffort, row: true }]
+      : told.effort ? [{ id: "effort", label: tc("composer.param.effort"), mark: told.effort, value: s.effort, said: told.effort, options: [], onChange: () => {} }] : []),
+    ...(hasModes
+      ? [{ id: "mode", label: modeLabelText, icon: <Icon name="shield" className="sm" />, caution: isFullAccess, value: effectiveMode, options: modeOpts, onChange: onPickMode }]
+      : []),
+    ...(isAcp && (effectiveMode === "workspace-write" || s.acpAutoAllow !== "")
+      ? [{ id: "auto", label: t("chat.autoAllowChip"), row: true, value: autoAllow, options: [
+          { value: "off", label: t("inspector.autoAllowOff") },
+          { value: "once", label: t("inspector.autoAllowOnce") },
+          { value: "session", label: t("inspector.autoAllowSession") },
+        ], onChange: onPickAutoAllow }]
+      : []),
+  ];
   return (
     <div className="mbox" ref={ref}>
-      <WritesTo machineId={s.machineId} />
+      {live && <LiveNotes s={s} />}
       {pendingNotesCount > 0 && (
         <div className="mbox-diff-notes" data-testid="pending-diff-notes">
           <Icon name="diff" className="sm" />
@@ -2025,9 +2076,7 @@ function MessageBoxView({ s, events, onHeight }: { s: Session; events: SessionEv
         </div>
       )}
       <ChatCommandsBar
-        projectId={s.projectId}
         commands={chatCommands}
-        reload={reloadCommands}
         onFill={(p) => setText((cur) => (cur ? `${cur}\n${p}` : p))}
         onSendDirect={(p) => void send(p)}
       />
@@ -2036,6 +2085,13 @@ function MessageBoxView({ s, events, onHeight }: { s: Session; events: SessionEv
         onChange={(v) => (setText(v), state.kind === "error" && setState({ kind: "idle" }))}
         onSend={() => void send()}
         placeholder={t("composer.label", { agent })}
+        to={elsewhere}
+        run={live && (
+          <RunNow word={s.status === SessionStatus.RUNNING ? t("control.working", { agent }) : statusTitle(s.status)} onStop={() => interrupt(st, s)} keys={keys("CmdOrCtrl+.")} asks={!!pendingQuestion(s)}>
+            <RunClock s={s} events={events} />
+          </RunNow>
+        )}
+        plus={[{ id: "commands", label: t("extras.commandsManage"), icon: "bolt", run: () => st.set({ sheet: { kind: "chatCommands", projectId: s.projectId, reload: reloadCommands } }) }]}
         way={sendWay && <SendWayChooser agent={agent} {...sendWay} />}
         sendLabel={sendWay?.label}
         state={state}
@@ -2049,70 +2105,32 @@ function MessageBoxView({ s, events, onHeight }: { s: Session; events: SessionEv
               ? { text: tc("conv.willStartNew", { what: whatChanged }), tone: "quiet" }
               : undefined
         }
-        chips={
-          <>
-            {hasModelPicker && (
-              <Picker
-                chip
-                size="sm"
-                mark={face.tag || tc("composer.defaultMark")}
-                leadIcon={<AgentLogo agent={face.logo} size={14} />}
-                label={tc("composer.param.model")}
-                value={model}
-                options={modelOptions(tc, a, runs)}
-                onChange={onPickModel}
-                onOpen={() => freshModels(m)}
-              />
-            )}
-            {efforts.length > 0 && (
-              <Picker
-                chip
-                size="sm"
-                mark={effortMark(tc, effort)}
-                leadIcon={<Icon name="gauge" className="sm" />}
-                className={effort ? "is-tuned" : ""}
-                label={tc("composer.param.effort")}
-                value={effort}
-                options={effortChoices}
-                onChange={onPickEffort}
-              />
-            )}
-            {hasModes && (
-              <Picker
-                chip
-                size="sm"
-                mark=""
-                dot={Boolean(effectiveMode) || isFullAccess}
-                leadIcon={<Icon name="shield" className="sm" />}
-                className={isFullAccess ? "is-caution" : effectiveMode ? "is-tuned" : ""}
-                label={modeLabelText}
-                value={effectiveMode}
-                options={modeOpts}
-                onChange={onPickMode}
-              />
-            )}
-            {isAcp && (effectiveMode === "workspace-write" || s.acpAutoAllow !== "") && (
-              <Picker
-                chip
-                size="sm"
-                className={autoAllow !== "off" ? "is-tuned" : ""}
-                label={t("chat.autoAllowChip")}
-                value={autoAllow}
-                options={[
-                  { value: "off", label: t("inspector.autoAllowOff") },
-                  { value: "once", label: t("inspector.autoAllowOnce") },
-                  { value: "session", label: t("inspector.autoAllowSession") },
-                ]}
-                onChange={onPickAutoAllow}
-              />
-            )}
-            <SessionParams s={s} withModel={!hasModelPicker} withEffort={efforts.length === 0} />
-          </>
-        }
+        chips={<ParamPill params={params} onOpen={() => freshModels(m)} />}
         telemetry={<LiveTelemetry machineId={s.machineId} agent={a} modelId={model} session={other ? undefined : s} events={other ? undefined : events} />}
       />
     </div>
   );
+}
+
+/** How long the turn has run, or, before it does, what it is at: ticks by itself, so the box is not drawn each second. */
+function RunClock({ s, events }: { s: Session; events: SessionEvent[] }) {
+  const now = useNow(1000);
+  if (s.status === SessionStatus.RUNNING) return <span className="el">{clockText(elapsedSeconds(turnStart(s, events), now))}</span>;
+  return <span className="el">{statusTitle(s.status)}</span>;
+}
+
+/** Over the message box, what the edge light and the clock can't say of the turn: a phase of its start, quiet too long, its machine out of touch. */
+function LiveNotes({ s }: { s: Session }) {
+  const v = useStateView(s);
+  const phase = phaseText(s);
+  const note =
+    s.status === SessionStatus.UNSPECIFIED ? stateLine(v)
+    : s.status === SessionStatus.RUNNING ? (v.link === SessionLink.STALLED ? coreT("link.quiet", { ago: durationText(v.quietMs) }) : "")
+    : s.status !== SessionStatus.WAITING_INPUT && phase !== statusTitle(s.status) ? phase
+    : "";
+  const spans = LostSpans({ s });
+  if (!note && !spans) return null;
+  return <div className="mbox-live">{note && <span>{note}</span>}{spans}</div>;
 }
 
 function LiveStatus({ s, grant, events }: { s: Session; grant: string; events: SessionEvent[] }) {

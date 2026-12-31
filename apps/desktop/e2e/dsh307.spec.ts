@@ -11,7 +11,7 @@ import { showSidebar } from "./sessions";
 
 test.describe.configure({ timeout: 240_000 });
 
-const why = "装的是 0.3.0，配套的是 0.10.0，可能太旧，在现在的 DSH 里跑不起来。重启解决不了，点「重新安装／更新插件」换上新版";
+const why = "装的是 0.3.0，配套的是 0.10.1，可能太旧，在现在的 DSH 里跑不起来。重启解决不了，点「重新安装／更新插件」换上新版";
 const reinstall = { name: "重新安装／更新插件" };
 
 test("a plugin that never comes up: said so on every page, installed again from there, then a restart asked for", async () => {
@@ -45,7 +45,7 @@ test("a plugin that never comes up: said so on every page, installed again from 
   // A taken-over session of DSH's own: why nothing goes, and the same way out.
   await bot.getByRole("button", { name: /全部对话/ }).click();
   await bot.getByRole("region", { name: "它自己的会话" }).getByRole("button", { name: /看一下 README/ }).click({ timeout: 30_000 });
-  await page.getByRole("switch", { name: "接管" }).click();
+  await page.getByRole("button", { name: "接管这个会话" }).click();
   await page.getByRole("dialog", { name: "开启接管？" }).getByRole("button", { name: "开启接管" }).click();
   const dock = page.locator(".dsh-dock");
   await expect(dock.getByRole("status").filter({ hasText: why })).toBeVisible({ timeout: 30_000 });
@@ -58,7 +58,10 @@ test("a plugin that never comes up: said so on every page, installed again from 
   const settings = await openSettings("connect");
   const plugin = settings.getByRole("main", { name: "连接" }).getByRole("region", { name: "状态" }).getByRole("group", { name: "DSH 的 Aide 插件" });
   await expect(plugin).toContainText("已安装，但没上线", { timeout: 30_000 });
-  await expect(plugin).toContainText(why);
+  // Its state and the button; why, behind 为什么….
+  await expect(plugin.getByText(why)).toBeHidden();
+  await plugin.getByText("为什么…").click();
+  await expect(plugin.getByText(why)).toBeVisible();
   await expect(plugin.getByRole("button", reinstall)).toBeVisible();
   await plugin.scrollIntoViewIfNeeded();
   await snap(settings, "307-connect-silent");

@@ -1,4 +1,4 @@
-import { memo, type ReactNode } from "react";
+import { memo, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Machine } from "@aide/proto/local";
 import { SessionStatus, type Session } from "@aide/proto/session";
@@ -6,6 +6,7 @@ import { clockText, elapsedSeconds, createdDate, dateOf, displayTitle, failureTi
 import { Mark, type GrantLook } from "@aide/ui";
 import { i18n } from "../../../shared/i18n";
 import { GrantFaceAt, StatusDot } from "../components";
+import { Glide } from "../glide";
 import { Icon } from "../icons";
 import { sessionMenu } from "../Sidebar";
 import { grantLabel, machineName } from "../names";
@@ -22,6 +23,7 @@ import { liveOnMap, sessionKeys } from "./Map";
 export function Working({ pick, onClear }: { pick: string; onClear: () => void }) {
   const { t } = useTranslation("overview");
   const st = useStore();
+  const box = useRef<HTMLDivElement>(null);
   // Those that ask or failed are in "Needs You" above (工单 #193): said there, not here again.
   const live = useSessions((x) => x.sessions.filter((s) => liveOnMap(s) && isActive(s)));
   const running = live.length;
@@ -40,8 +42,8 @@ export function Working({ pick, onClear }: { pick: string; onClear: () => void }
       ) : cards.length === 0 ? (
         <div className="card wnone">{t("working.noneThrough")}</div>
       ) : (
-        <div className="wcards" role="list">
-          {cards.map((s) => <Card key={s.sessionId} s={s} pick={pick} />)}
+        <div className="wcards" role="list" ref={box}>
+          <Glide of={box} order={`w ${cards.map((s) => s.sessionId).join(" ")}`}>{cards.map((s) => <Card key={s.sessionId} s={s} pick={pick} />)}</Glide>
         </div>
       )}
     </section>
@@ -87,7 +89,7 @@ const Card = memo(function Card({ s, pick }: { s: Session; pick: string }) {
   return (
     // The list's item holds the card, so the card stays a button for screen readers (工单 #291 #52).
     <div className="wcard-li" role="listitem">
-    <button className={`wcard ${tone}`} onClick={() => st.select(s.sessionId)} onContextMenu={(e) => (e.preventDefault(), void sessionMenu(st, s))}>
+    <button className={`wcard ${tone}`} data-glide={s.sessionId} onClick={() => st.select(s.sessionId)} onContextMenu={(e) => (e.preventDefault(), void sessionMenu(st, s))}>
       <span className="wc-top">
         <Status s={s} />
         <Worked s={s} />

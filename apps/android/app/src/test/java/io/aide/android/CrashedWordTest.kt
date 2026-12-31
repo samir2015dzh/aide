@@ -4,7 +4,6 @@ import io.aide.android.api.Failure
 import io.aide.android.api.Session
 import io.aide.android.api.SessionProgress
 import io.aide.android.api.SessionStatus
-import io.aide.android.ui.stateWord
 import io.aide.android.ui.statusText
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -22,14 +21,12 @@ class CrashedWordTest {
 
     @Test
     fun crashedIsCrashedOnHomeHeaderAndBotPage() {
-        assertEquals("已崩溃", statusText(crashed)) // home card and session header
-        assertEquals("已崩溃", stateWord(crashed)) // the Bot page's list
+        assertEquals("已崩溃", statusText(crashed)) // home card, session header and the agent page's list
     }
 
     @Test
     fun failedIsChuCuoEverywhere() {
         assertEquals("出错", statusText(failed))
-        assertEquals("出错", stateWord(failed))
     }
 
     @Test

@@ -52,7 +52,14 @@ sealed interface Item {
     data class Controlled(override val key: String, val archived: Boolean, val name: String, val ts: String) : Item
     /** Its agent compacted its context here, the conversation so far now a summary of it (工单 #292): when (ts). */
     data class Compacted(override val key: String, val ts: String) : Item
+    /** Where DSH runs the session from here on: a DSH of Aide's own while DSH Desktop can't; there again. */
+    data class DshRuns(override val key: String, val inDesktop: Boolean) : Item
 }
+
+/** What a session's conversation says of where DSH runs it, as the desktop's (chat.dshByItself, dshInDesktop). */
+fun dshRunsNote(inDesktop: Boolean): String =
+    if (inDesktop) t("DSH Desktop is open again and runs this session.", "DSH Desktop 已经打开，这个会话已切回去跑。")
+    else t("DSH Desktop can't be used right now, so a separate DSH started by Aide (ACP) runs this session. It moves back once DSH Desktop is open.", "DSH Desktop 现在用不了，这个会话先由 Aide 另外启动的 DSH（ACP）来跑。打开 DSH Desktop 后会自动切回去。")
 
 /** What a compaction of the agent's context says in the conversation, as the desktop's (session.json chat.compacted). */
 fun compactedNote(): String = t(
@@ -60,7 +67,9 @@ fun compactedNote(): String = t(
     "上下文已压缩：前面的对话已由 Agent 概括成摘要，之后按摘要接着做",
 )
 
-data class Tool(val callId: String, val name: String, val summary: String, val result: String? = null, val isError: Boolean = false, val title: String = "", val reason: String = "", val decision: String = "", val kind: String = "") {
+data class Tool(val callId: String, val name: String, val summary: String, val result: String? = null, val isError: Boolean = false, val title: String = "", val reason: String = "", val decision: String = "", val kind: String = "",
+    /** Its turn was cut short before it answered, so nobody can say whether it took effect (工单 #323). */
+    val unknown: Boolean = false) {
     /**
      * The line it shows by: the machine's title, else its summary when that reads as one (Aide's own
      * sessions), never raw arguments spread across the row (a machine from before titles): "" then,
@@ -143,6 +152,7 @@ class Transcript(turn: Int = 0) {
             e.backgroundStopped != null -> items += Item.Stopped(key, e.backgroundStopped)
             // Status changes are the page's head's to show, but for a compaction of the agent's context: said where it happened.
             e.status?.reason == "compacted" -> items += Item.Compacted(key, e.ts)
+            e.status?.reason == "dsh_by_itself" || e.status?.reason == "dsh_desktop" -> items += Item.DshRuns(key, e.status.reason == "dsh_desktop")
             e.agentControl != null && (e.agentControl.action == "interrupt" || e.agentControl.action == "archive") ->
                 items += Item.Controlled(key, e.agentControl.action == "archive", e.agentControl.byName.ifEmpty { e.agentControl.by }, e.ts)
             e.error != null -> items += Item.Error(key, e.error.message.ifEmpty { e.error.failure?.message.orEmpty() }, e.error.failure?.kind.orEmpty(), e.error.failure?.provider.orEmpty(),
@@ -153,10 +163,19 @@ class Transcript(turn: Int = 0) {
                     val kept = e.turnCompleted.shown.associateBy { it.path }
                     items.replaceAll { if (it is Item.Agent && it.turnId == e.turnId) it.copy(kept = kept) else it }
                 }
+                if (e.turnCompleted.isError) cutShort()
                 val f = e.turnCompleted.failure
                 if (e.turnCompleted.isError || f != null) items += Item.TurnEnd(key, true, f?.message?.ifEmpty { null } ?: e.turnCompleted.result, f?.kind.orEmpty(), f?.provider.orEmpty(),
                     f?.resetsAt.orEmpty(), f?.resetSource.orEmpty())
             }
+        }
+    }
+
+    /** The turn ended before its last calls answered. */
+    private fun cutShort() {
+        val from = items.indexOfLast { it is Item.User || it is Item.Woken || it is Item.TurnEnd }
+        for (i in from + 1..items.lastIndex) (items[i] as? Item.Tools)?.let { g ->
+            items[i] = g.copy(calls = g.calls.map { if (it.result == null && it.decision != "deny") it.copy(unknown = true) else it })
         }
     }
 

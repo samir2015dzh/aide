@@ -143,7 +143,7 @@ pub struct Provider {
     /// The account's folder its checks and sessions run with (工单 #191).
     pub home: Home,
     /// How a session of DSH's is to run in DSH Desktop itself (工单
-    /// #303); None, or answering None: by a process of its own.
+    /// #303); None: by a process of its own.
     pub native: Option<Arc<dyn NativeSessions>>,
     seen: Mutex<Seen>,
     greeted: Mutex<handshake::Kept>,
@@ -179,12 +179,27 @@ pub struct Native {
     pub workspace_title: String,
 }
 
+/// How a session of DSH's is to run.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DshRun {
+    /// By a DSH of Aide's own (`dsh --profile acp`): it was never to run in
+    /// DSH Desktop.
+    Own,
+    /// By one of Aide's own, as DSH Desktop can't take it now, and why.
+    Instead(String),
+    Desktop(Native),
+}
+
+/// `EventKind::RunsIn`: DSH Desktop's own Host runs the session; or a DSH of
+/// Aide's own does, as DSH Desktop can't now.
+pub const IN_DESKTOP: &str = "dsh_desktop";
+pub const BY_ITSELF: &str = "dsh_by_itself";
+
 /// `Provider.Native`: how DSH's sessions run, the machine's to say (M5.3).
 #[async_trait]
 pub trait NativeSessions: Send + Sync {
-    /// How the session spec starts runs in DSH Desktop; None: by a process
-    /// of its own. An error fails the start.
-    async fn native(&self, spec: &StartSpec) -> Result<Option<Native>, Error>;
+    /// How the session spec starts runs. An error fails the start.
+    async fn native(&self, spec: &StartSpec) -> Result<DshRun, Error>;
 
     /// Whether a session would run in DSH Desktop at all (Go's ModesFixed
     /// asks Native with an empty spec: neither None nor an error).

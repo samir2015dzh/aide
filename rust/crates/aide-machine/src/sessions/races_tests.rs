@@ -21,7 +21,7 @@ fn block_until(what: &str, mut ok: impl FnMut() -> bool) {
         let deadline = Instant::now() + Duration::from_secs(30);
         while !ok() {
             assert!(Instant::now() < deadline, "waiting for {what}");
-            std::thread::sleep(Duration::from_millis(5));
+            std::thread::sleep(Duration::from_millis(1));
         }
     });
 }
@@ -601,9 +601,31 @@ async fn interrupt_as_a_turn_is_requeued_stops_it() {
                 }
             });
         }
+        // The turn before may be dispatching still, and would take the one
+        // queued again before the interrupt comes: kept from it until then,
+        // once the message's own start, if any, is dispatched.
+        let held = (!dispatching).then(|| {
+            let (s, d, c, l, (tx, rx)) =
+                (h.n.sessions.clone(), done.clone(), calls.clone(), l.clone(), std::sync::mpsc::channel());
+            let t = std::thread::spawn(move || {
+                block_until("the start", || {
+                    retry || c.load(AtomicOrdering::SeqCst) > 0 && l.mu.lock().unwrap().row.status != QUEUED
+                });
+                let _g = s.dispatch_mu.lock().unwrap();
+                let _ = tx.send(());
+                block_until("the interrupt", || d.load(AtomicOrdering::SeqCst));
+            });
+            if retry {
+                rx.recv().unwrap();
+            }
+            t
+        });
         // The first starts the retry now.
         h.send(&id, if retry { "say two" } else { "refuse-resume\nsay resumed" }).await;
         wait_for("the interrupt as the turn is queued again", || done.load(AtomicOrdering::SeqCst)).await;
+        if let Some(t) = held {
+            t.join().unwrap();
+        }
         h.wait(&id, IDLE).await;
         // What goes on past the interrupt: the requeue, a start.
         wait_for("the starts to end", || h.s().preparing.is_empty()).await;

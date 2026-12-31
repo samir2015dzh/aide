@@ -110,6 +110,11 @@ export class Timeline {
       const m = e.messageReceived;
       const from = m.fromName !== '' ? m.fromName : t('an agent', '某个 agent');
       this.items.push(item(NOTE, id, t(`From ${from}: `, `来自 ${from}：`) + m.text));
+    } else if (e.status !== null && e.status.reason === 'dsh_by_itself') {
+      // DSH Desktop can't run it now; and there again (docs/dsh-takeover.md §7.4).
+      this.items.push(item(NOTE, id, t('DSH Desktop can\'t be used right now, so a separate DSH started by Aide (ACP) runs this session. It moves back once DSH Desktop is open.', 'DSH Desktop 现在用不了，这个会话先由 Aide 另外启动的 DSH（ACP）来跑。打开 DSH Desktop 后会自动切回去。')));
+    } else if (e.status !== null && e.status.reason === 'dsh_desktop') {
+      this.items.push(item(NOTE, id, t('DSH Desktop is open again and runs this session.', 'DSH Desktop 已经打开，这个会话已切回去跑。')));
     } else if (e.questionAsked !== null && e.questionAsked.question !== null) {
       const q = e.questionAsked.question;
       this.resolvedIds.delete(q.questionId);
@@ -123,6 +128,14 @@ export class Timeline {
     } else if (e.turnCompleted !== null) {
       this.finishDraft();
       if (e.turnCompleted.isError) {
+        // Cut short before they answered: nobody can say whether they took effect (工单 #323).
+        this.tools.forEach((at: number) => {
+          if (this.items[at].done) return;
+          const it = this.copy(this.items[at]);
+          it.done = true;
+          it.result = t('Result unknown', '结果未知');
+          this.items[at] = it;
+        });
         const it = item(NOTE, id, failureWords(e.turnCompleted.failure));
         it.bad = true;
         this.items.push(it);

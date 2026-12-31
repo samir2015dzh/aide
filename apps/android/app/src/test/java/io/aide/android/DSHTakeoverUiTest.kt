@@ -9,10 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertIsOff
-import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -84,7 +81,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * End-to-end UI tests for Android DSH takeover (unified Fluent Composer, TakeoverChip, model/permission sheets,
+ * End-to-end UI tests for Android DSH takeover (the message box, the takeover tag, model/permission sheets,
  * stop action) and native Claude session page alignment.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -195,6 +192,10 @@ class DSHTakeoverUiTest {
         val entry = DSHSessionEntry("m1", "workstation", DSHSession("d1", "整理发版检查清单", cwd = "/repo/aide", state = "DSH_SESSION_STATE_IDLE", takeover = true))
         show { DSHSessionPage(model, entry) {} }
         rule.waitUntil(5_000) { rule.onAllNodesWithText("重新安装／更新插件").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("DSH 的 Aide 插件 · 已安装，但没上线").assertExists()
+        rule.onAllNodesWithText("配置备份都在那里", substring = true).assertCountEquals(0)
+        rule.onNodeWithText("为什么").performClick()
+        rule.waitForIdle()
         rule.onNodeWithText("装的是 0.3.0，配套的是 0.7.0，可能太旧", substring = true).assertExists()
         rule.onNodeWithText("配置备份都在那里", substring = true).assertExists()
         rule.onNodeWithText("重新安装／更新插件").performClick()
@@ -218,6 +219,9 @@ class DSHTakeoverUiTest {
             settings = page
             rule.waitForIdle()
             rule.onAllNodesWithText(if (page) "已安装，但没上线" else "插件没上线").onFirst().assertExists()
+            // On DSH's page its why folds under the one line.
+            if (!page) rule.onNodeWithText("为什么").performClick()
+            rule.waitForIdle()
             rule.onAllNodesWithText("重启解决不了", substring = true).onFirst().assertExists()
             rule.onNodeWithText("重新安装／更新插件").performClick()
             rule.waitUntil(5_000) { synchronized(asked) { asked["InstallDSHBridge"].orEmpty().size } == if (page) 2 else 1 }
@@ -303,22 +307,24 @@ class DSHTakeoverUiTest {
         show { DSHSessionPage(model, entry) {} }
         rule.waitUntil(5_000) { rule.onAllNodesWithText("检查安卓构建脚本").fetchSemanticsNodes().isNotEmpty() }
 
-        // Starts read-only: switch is off, cwd strip shown, MachineTag shown once in header.
-        rule.onNode(isToggleable()).assertIsOff()
+        // Starts read-only: one button, no box; cwd strip shown, MachineTag shown once in header.
+        rule.onNodeWithText("只读").assertExists()
+        rule.onAllNodes(hasSetTextAction()).assertCountEquals(0)
         assertTrue(rule.onAllNodesWithText("/repo/aide").fetchSemanticsNodes().isNotEmpty())
         assertEquals(1, rule.onAllNodesWithText("workstation").fetchSemanticsNodes().size)
 
         // Toggle Take Over -> confirmation dialog -> confirm.
-        rule.onNode(isToggleable()).performClick()
+        rule.onNodeWithText("接管这个会话").performClick()
         rule.waitForIdle()
         rule.onNodeWithText("开启接管？").assertExists()
         rule.onNodeWithText("开启接管").performClick()
         rule.waitUntil(5_000) {
             rule.onAllNodesWithContentDescription("模型：", substring = true).fetchSemanticsNodes().isNotEmpty()
         }
-        rule.onNode(isToggleable()).assertIsOn()
-        // Its run bar: one session's state, 「运行中」 (所有者 2026-12-11).
-        rule.onNodeWithText("运行中 · 新消息排在这一轮之后").assertExists()
+        rule.onNodeWithText("接管中").assertExists()
+        // Its state is in the title; the box has the way to stop it, and says where a message goes with this plugin.
+        rule.onNodeWithText("运行中", substring = true).assertExists()
+        rule.onNodeWithText("会话正在运行：这条消息会排到这一轮之后").assertExists()
 
         // The effort has its own control (工单 #226): the model's efforts, its default first.
         rule.onNodeWithContentDescription("推理强度：", substring = true).performClick()
@@ -334,7 +340,7 @@ class DSHTakeoverUiTest {
         rule.onNodeWithText("OpenRouter · Sonnet 4").performClick()
         rule.waitForIdle()
 
-        // Pick Full access permission via the ModeControl sheet.
+        // Pick Full access permission via the sheet of what it runs with.
         rule.onNodeWithContentDescription("权限：", substring = true).performClick()
         rule.waitForIdle()
         rule.onNodeWithText("完全权限").performClick()
@@ -356,7 +362,7 @@ class DSHTakeoverUiTest {
         assertEquals("danger-full-access", sent["permission"]?.jsonPrimitive?.content)
 
         // Stop button inside Composer actions interrupts running session.
-        rule.onNodeWithText("打断").performClick()
+        stop()
         rule.waitUntil(5_000) { synchronized(asked) { asked["InterruptDSHSession"] != null } }
         rule.waitUntil(5_000) { rule.onAllNodesWithText("已打断这一轮。").fetchSemanticsNodes().isNotEmpty() }
     }
@@ -368,12 +374,25 @@ class DSHTakeoverUiTest {
         shows("检查安卓构建脚本")
         type("继续", "发送")
         rule.waitUntil(5_000) { synchronized(asked) { asked["SendDSHMessage"] != null } }
-        rule.onNodeWithText("打断").performClick()
+        stop()
         rule.waitUntil(5_000) { synchronized(asked) { asked["InterruptDSHSession"] != null } }
         val answered = System.nanoTime() + 1_000_000_000
         rule.waitUntil(5_000) { System.nanoTime() > answered }
         held.countDown()
         shows("已打断这一轮。")
+    }
+
+    /** 所有者 2026-12-30: the tag under the title ends the takeover, and the box goes with it. */
+    @Test fun theTagUnderTheTitleStopsTakingOver() {
+        dshState = "DSH_SESSION_STATE_IDLE"
+        show { DSHSessionPage(model, takenOver()) {} }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("给 workstation 上的会话发消息").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("接管中").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("停止接管").performClick()
+        shows("接管这个会话")
+        rule.onAllNodes(hasSetTextAction()).assertCountEquals(0)
+        assertTrue("true" !in synchronized(asked) { asked.getValue("SetDSHTakeover").single() })
     }
 
     private fun takenOver() = DSHSessionEntry("m1", "workstation", DSHSession("d1", "整理发版检查清单", cwd = "/repo/aide", state = "DSH_SESSION_STATE_IDLE", takeover = true))
@@ -439,6 +458,13 @@ class DSHTakeoverUiTest {
         rule.waitUntil(5_000) { synchronized(asked) { asked["SendDSHMessage"] != null } }
     }
 
+    /** The red square in the box; it lets a second tap of sending pass for a moment after the box empties. */
+    private fun stop() {
+        val at = System.nanoTime() + 800_000_000
+        rule.waitUntil(5_000) { System.nanoTime() > at }
+        rule.onNodeWithContentDescription("打断").performClick()
+    }
+
     private fun type(words: String, send: String) {
         rule.onAllNodes(hasSetTextAction()).onLast().performTextReplacement(words)
         rule.waitForIdle()
@@ -455,8 +481,8 @@ class DSHTakeoverUiTest {
         bridge = QUEUES
         machineSays(DSHBridge("DSH_BRIDGE_STATE_RUNNING", "0.10.0", latestVersion = "0.10.0", attachments = true, queue = true))
         show { DSHSessionPage(model, takenOver().let { it.copy(session = it.session.copy(state = dshState)) }) {} }
-        shows("插话", substring = false) // the choice, not a hint that speaks of it
-        rule.onAllNodesWithText("运行中 · 新消息排在这一轮之后").assertCountEquals(0)
+        rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("打断").fetchSemanticsNodes().isNotEmpty() }
+        rule.onAllNodesWithText("会话正在运行：这条消息会排到这一轮之后").assertCountEquals(0)
 
         // Into the turn, unless chosen otherwise.
         type("先别动数据库", "插话发送")
@@ -466,9 +492,13 @@ class DSHTakeoverUiTest {
         // Already going there: only to be changed or taken back.
         rule.onAllNodesWithText("直接发送").assertCountEquals(0)
 
+        rule.onAllNodes(hasSetTextAction()).onLast().performTextReplacement("跑完发个版")
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("这条消息怎么送：插话").performClick()
+        rule.waitForIdle()
         rule.onNodeWithText("排队").performClick()
         rule.waitForIdle()
-        type("跑完发个版", "排队发送")
+        rule.onNodeWithContentDescription("排队发送").performClick()
         shows("排队中 · 下一轮发出")
         assertEquals(1, rule.onAllNodesWithText("跑完发个版").fetchSemanticsNodes().size)
         rule.onAllNodesWithText("修改").onLast().performClick()
@@ -483,7 +513,7 @@ class DSHTakeoverUiTest {
         }
 
         // Stopped: what waits stays, and goes when the owner says so.
-        rule.onNodeWithText("打断").performClick()
+        stop()
         shows("等待中：现在没有在运行的一轮")
         rule.onAllNodesWithText("直接发送").onLast().performClick()
         rule.waitUntil(5_000) { synchronized(asked) { asked["UpdateDSHQueue"]?.size == 2 } }

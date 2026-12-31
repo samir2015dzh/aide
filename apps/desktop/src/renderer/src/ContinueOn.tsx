@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import type { ListContinueTargetsResponse } from "@aide/proto/local";
 import { SessionStatus, type Session } from "@aide/proto/session";
@@ -6,6 +6,7 @@ import { displayTitle } from "@aide/core";
 import { local } from "./api";
 import { cancellable, stageLine, stepped, whyNot, type Move } from "./continueView";
 import { menuKeys } from "./components";
+import { growFrom, useGoes } from "./glide";
 import { Icon } from "./icons";
 import { machineName } from "./names";
 import { errorText, useStore, type Store } from "./store";
@@ -91,7 +92,8 @@ function PickerMenu({ s, at, onClose }: { s: Session; at: At; onClose: () => voi
   const { t } = useTranslation("common");
   const st = useStore();
   const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState({ left: -9999, top: at.y });
+  const [pos, setPos] = useState<CSSProperties>({ left: -9999, top: at.y });
+  useGoes(ref);
   const [res, setRes] = useState<ListContinueTargetsResponse | { error: string }>();
   useEffect(() => {
     let gone = false;
@@ -106,7 +108,8 @@ function PickerMenu({ s, at, onClose }: { s: Session; at: At; onClose: () => voi
     let left = at.align === "right" ? at.x - el.offsetWidth : at.x;
     if (left + el.offsetWidth > innerWidth - 8) left = innerWidth - 8 - el.offsetWidth;
     const top = at.y + el.offsetHeight > innerHeight - 8 ? Math.max(8, innerHeight - 8 - el.offsetHeight) : at.y;
-    setPos({ left: Math.max(8, left), top });
+    left = Math.max(8, left);
+    setPos({ left, top, transformOrigin: growFrom(el, left, top, at.x, at.y) });
     (at.key ? el.querySelector<HTMLElement>("[role=menuitem]:not(:disabled)") : el)?.focus();
   }, [at, res]);
   useEffect(() => {

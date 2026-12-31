@@ -23,9 +23,9 @@ test("the Claude app's sessions: listed by title with their repository, opened r
   // No takeover; but the owner can go on with it in Aide (工单 #181).
   const opened = page.locator(".own-session");
   await expect(opened.getByRole("switch")).toHaveCount(0);
-  // Read only, as every read-only page says it (统一稿 B): 只读 in the context strip, the line at its foot, with the
+  // Read only, as every read-only page says it (统一稿 B): 只读 beside its state, the line at its foot, with the
   // way to go on in Aide in it; the header: its face with the state's dot, 「状态 · 模型 · 项目」 under the title.
-  await expect(opened.locator(".ctx-strip")).toContainText("只读");
+  await expect(opened.locator(".ctx-tag")).toContainText("只读");
   await expect(opened.locator(".shead-line")).toHaveText(/^已完成 · .*octo\/site$/);
   await expect(opened.locator(".shead-face .dsh-dot.idle")).toHaveCount(1);
   const foot = opened.getByRole("note").filter({ hasText: "只读：在电脑上的 Claude 里继续" });

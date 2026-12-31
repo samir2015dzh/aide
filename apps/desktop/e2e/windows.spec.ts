@@ -26,7 +26,7 @@ test("a PC's words, type and corners, and Ctrl shortcuts, the menu button, the n
   await overview.click();
   expect(await page.evaluate(() => getComputedStyle(document.body).fontSize)).toBe("14px");
   expect(await overview.evaluate((e) => getComputedStyle(e).borderRadius)).toBe("12px");
-  expect(await overview.evaluate((e) => getComputedStyle(e, "::before").content)).toBe('""');
+  await expect(overview.locator(".selbar")).toHaveCSS("width", "3px");
   await expect.poll(() => app.evaluate(() => (globalThis as unknown as { aideTest: Hook }).aideTest.tray().view.state)).toBe("ok");
   await snap(page, "windows");
   await app.evaluate(() => (globalThis as unknown as { aideTest: Hook }).aideTest.mainWindow()?.close());

@@ -297,7 +297,11 @@ export function sessionSections(
     : view.group === "project" ? keys.sort((a, b) => a.localeCompare(b))
     : view.group === "agent" ? keys.sort((a, b) => codingAgentTitle(a).localeCompare(codingAgentTitle(b)))
     : keys.sort((a, b) => at(a) - at(b) || a.localeCompare(b));
-  const sorted = (list: Session[]) => list.sort((a, c) => (view.newestFirst ? 1 : -1) * byNewest(updatedDate(a), updatedDate(c)));
+  // Oldest first is newest first turned around, also for sessions of one second (their times are kept to it).
+  const sorted = (list: Session[]) => {
+    list.sort((a, c) => byNewest(updatedDate(a), updatedDate(c)));
+    return view.newestFirst ? list : list.reverse();
+  };
   // By status, the running section stays while nothing runs, empty, so the sidebar always shows it (docs/her-team.md §16).
   const keep = o.alwaysActive && view.group === "status" && by.size > 0;
   const out: SessionSection[] = order.filter((k) => by.has(k) || (keep && k === "active")).map((k) => ({ grouping: view.group, key: k, sessions: sorted(by.get(k) ?? []) }));

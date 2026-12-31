@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { Session } from "@aide/proto/session";
 import { displayTitle, listTime, projectTitle, sessionsByProject, updatedDate } from "@aide/core";
 import { StatusDot } from "../components";
+import { Thumb } from "../glide";
 import { Icon } from "../icons";
 import { Picker } from "../Picker";
 import { useNow, useStore } from "../store";
@@ -59,6 +60,7 @@ const Row = memo(function Row({ s, cur, now }: { s: Session; cur: boolean; now: 
   const st = useStore();
   return (
     <button className={`sesslist-row ${cur ? "cur" : ""}`} aria-current={cur || undefined} onClick={() => !cur && st.select(s.sessionId)}>
+      {cur && <Thumb group="sesslist" className="selbar" />}
       <StatusDot s={s} />
       <span className="sesslist-t">{displayTitle(s)}</span>
       <span className="sesslist-time">{listTime(updatedDate(s), now)}</span>

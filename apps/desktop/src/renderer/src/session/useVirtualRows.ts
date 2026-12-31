@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { motionOff } from "../motion";
 import { KindMeans, parts, positions, segments, windowOf, type Part } from "./virtual";
 
 // A long conversation draws the rows within a screen of what is in sight, and stands in for the
@@ -158,7 +159,7 @@ export function useVirtualRows({ scroller, list, rows, initial }: {
     if (!jump || !scroller) return;
     kept.jump = null;
     const far = Math.abs(el.getBoundingClientRect().top - scroller.getBoundingClientRect().top) > 3 * scroller.clientHeight;
-    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const still = motionOff();
     el.scrollIntoView({ block: jump.block, behavior: jump.smooth && !far && !still ? "smooth" : "auto" });
     jump.then?.(el);
     clearTimeout(kept.unpin);

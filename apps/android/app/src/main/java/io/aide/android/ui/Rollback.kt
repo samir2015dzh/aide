@@ -223,7 +223,7 @@ private fun LazyListScope.files(key: String, files: List<RollbackFile>, count: I
         val shown = if (open) sorted else sorted.take(FOLDED_FILES)
         val more = count - files.size
         val rows = shown.size + (if (!open || more > 0) 1 else 0)
-        Column(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().easeSize()) {
             shown.forEachIndexed { i, f -> FileRow(f, fresh, Modifier.groupRow(i, rows)) }
             if (!open) {
                 val rest = count - shown.size

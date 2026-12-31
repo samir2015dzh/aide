@@ -335,6 +335,9 @@ pub(crate) struct LiveState {
     /// The agent process row.background is of; bg_stop, why it is being
     /// let go while that work goes on ("idle", "released"; 工单 #276).
     pub(crate) bg_proc: Option<Arc<dyn aide_provider::Session>>,
+    /// A DSH of Aide's own ran it last, as DSH Desktop could not
+    /// (dshnative.rs).
+    pub(crate) dsh_by_itself: bool,
     pub(crate) bg_stop: String,
     /// `draftShown`: what the subscribers have been sent of the reply the
     /// agent is still writing (Stream starts a stream with it).
@@ -346,6 +349,9 @@ pub(crate) struct LiveState {
     /// `stop`: why an interrupt stopped the start being prepared (M1.6's
     /// prepare reads it).
     pub(crate) stop: Option<Failure>,
+    /// An interrupt has stopped the turn that waits queued: it never
+    /// starts, while that is recorded.
+    pub(crate) never_runs: bool,
     /// `prepCancel`: cuts the start being prepared short.
     pub(crate) prep_cancel: Option<tokio_util::sync::CancellationToken>,
     /// `heldMemory`: kept queued while the system is short of memory.
@@ -447,11 +453,13 @@ impl LiveState {
             warming: false,
             warm_done: None,
             bg_proc: None,
+            dsh_by_itself: false,
             bg_stop: String::new(),
             draft: String::new(),
             last_user_at: now,
             subs: HashMap::new(),
             stop: None,
+            never_runs: false,
             prep_cancel: None,
             held_memory: false,
             last_commit: String::new(),

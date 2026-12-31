@@ -1,5 +1,7 @@
 package io.aide.android.ui
 
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.remember
 import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.graphicsLayer
@@ -41,7 +43,6 @@ import io.aide.android.model.botCounts
 import io.aide.android.model.instantOrNull
 import io.aide.android.model.machineAgents
 import io.aide.android.model.manyMachines
-import io.aide.android.model.roster
 import java.time.Instant
 
 // The devices (工单 #63): what left the Bot tab — the counts at the top, and each machine as a device: online, version,
@@ -84,17 +85,22 @@ fun DevicesTab(model: AppModel, openSettings: (String) -> Unit = {}, openSession
         }) {
         CompositionLocalProvider(LocalScrolling provides list.isScrollInProgress) {
             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp)) {
+                // Always there, so that what comes in over the rest is seen while the list is at its top.
+                item(key = "top") { Spacer(Modifier.height(1.dp)) }
                 // What can be updated, above all (所有者 2026-12-16, 样式 A).
                 val ups = io.aide.android.model.pendingUpdates(world.machines)
-                if (ups.isNotEmpty()) item(key = "updates") { UpdatesBanner(model, ups) }
-                if (r.all.isNotEmpty()) item(key = "counts") {
-                    // The counts (工单 #56), of the same state as each bot: ready over all, the unknown apart.
-                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val running = r.all.sumOf { it.running }
-                        StatTile(t("Ready", "可以用"), "${counts.ready}", Modifier.weight(1f).riseIn("tile-ready", 0), of = "${counts.total}", tone = if (counts.ready > 0) Tone.Good else Tone.Quiet, icon = AideIcons.CheckCircle)
-                        StatTile(t("Unknown", "未知"), "${counts.unknown}", Modifier.weight(1f).riseIn("tile-unknown", 1), icon = AideIcons.Question)
-                        StatTile(t("Running", "进行中"), "$running", Modifier.weight(1f).riseIn("tile-running", 2), tone = Tone.Live, icon = AideIcons.Bolt, live = running > 0)
-                    }
+                if (ups.isNotEmpty()) item(key = "updates") { Box(Modifier.itemMotion(this)) { UpdatesBanner(model, ups) } }
+                // The counts (工单 #56), of the same state as each bot: ready over all, the unknown apart; a count of none
+                // is not said (所有者 2026-12-30).
+                val running = r.all.sumOf { it.running }
+                val tiles = listOf(counts.ready, counts.unknown, running).count { it > 0 }
+                if (tiles > 0) item(key = "counts") {
+                    // Another tile, or one less: the row changes as a whole.
+                    Swap(Triple(counts, running, tiles), Modifier.itemMotion(this), key = { (c, n) -> Triple(c.ready > 0, c.unknown > 0, n > 0) }) { (counts, running, tiles) -> Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (counts.ready > 0) StatTile(t("Ready", "可以用"), "${counts.ready}", Modifier.weight(1f).riseIn("tile-ready", 0), of = "${counts.total}", tone = Tone.Good, icon = AideIcons.CheckCircle, alone = tiles == 1)
+                        if (counts.unknown > 0) StatTile(t("Unknown", "未知"), "${counts.unknown}", Modifier.weight(1f).riseIn("tile-unknown", 1), icon = AideIcons.Question, alone = tiles == 1)
+                        if (running > 0) StatTile(t("Running", "进行中"), "$running", Modifier.weight(1f).riseIn("tile-running", 2), tone = Tone.Live, icon = AideIcons.Bolt, live = true, alone = tiles == 1)
+                    } }
                 }
                 if (world.machines.isEmpty() && world.watched) item(key = "none") {
                     Text(t("No machine yet: open Aide on a computer and log in with this account.", "还没有机器：在电脑上打开 Aide，用这个账号登录。"), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 12.dp))
@@ -108,7 +114,7 @@ fun DevicesTab(model: AppModel, openSettings: (String) -> Unit = {}, openSession
                     var idx = 0
                     val headIdx = idx++
                     item(key = "h-${m.machineId}", contentType = "machine-head") {
-                        Box(Modifier.padding(top = 12.dp)) { MachineHead(m, world.devices, Modifier.groupRow(headIdx, totalRows)) }
+                        Box(Modifier.itemMotion(this).padding(top = 12.dp)) { MachineHead(m, world.devices, Modifier.groupRow(headIdx, totalRows)) }
                     }
                     val agents = machineAgents(m, now)
                     codingBots.forEach { b ->
@@ -118,7 +124,7 @@ fun DevicesTab(model: AppModel, openSettings: (String) -> Unit = {}, openSession
                             // Which coding agents the machine has, a row each (所有者 2026-12-16): its name without the
                             // machine, its version, its state; the rest (its parts, sign-in, updating it) on its page.
                             Row(
-                                Modifier.groupRow(rowIdx, totalRows).rowPress { openSettings(b.key) }.padding(horizontal = 16.dp, vertical = 10.dp),
+                                Modifier.itemMotion(this).groupRow(rowIdx, totalRows).rowPress { openSettings(b.key) }.padding(horizontal = 16.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 BotAvatar(b, 30, still = true)
@@ -144,26 +150,26 @@ fun DevicesTab(model: AppModel, openSettings: (String) -> Unit = {}, openSession
                     clients.forEach { c ->
                         val rowIdx = idx++
                         item(key = "cl-${m.machineId}-${c.client.clientId}", contentType = "machine-client") {
-                            Box(Modifier.groupRow(rowIdx, totalRows).padding(horizontal = 12.dp, vertical = 6.dp)) { AideClientRow(c, now) }
+                            Box(Modifier.itemMotion(this).groupRow(rowIdx, totalRows).padding(horizontal = 12.dp, vertical = 6.dp)) { AideClientRow(c, now) }
                         }
                     }
                     if (projects.isNotEmpty()) {
                         val rowIdx = idx++
                         item(key = "pr-${m.machineId}", contentType = "machine-projects") {
-                            Box(Modifier.groupRow(rowIdx, totalRows).padding(horizontal = 12.dp, vertical = 8.dp)) {
+                            Box(Modifier.itemMotion(this).groupRow(rowIdx, totalRows).padding(horizontal = 12.dp, vertical = 8.dp)) {
                                 MachineProjects(model, m, projects)
                             }
                         }
                     }
                     val footIdx = idx
                     item(key = "f-${m.machineId}", contentType = "machine-foot") {
-                        Box(Modifier.groupRow(footIdx, totalRows)) { MachineFoot(model, m, empty = g.bots.isEmpty()) }
+                        Box(Modifier.itemMotion(this).groupRow(footIdx, totalRows)) { MachineFoot(model, m, empty = g.bots.isEmpty()) }
                     }
                 }
                 val elsewhere = r.aside.filter { a -> a.machineId.isEmpty() || world.machines.none { it.machineId == a.machineId } }
                 if (elsewhere.isNotEmpty()) {
-                    item(key = "clients-h") { Box(Modifier.padding(top = 12.dp)) { SectionHeader(t("Aide clients", "Aide 客户端连接"), count = elsewhere.size) } }
-                    elsewhere.forEachIndexed { i, a -> item(key = "c-${a.client.clientId}") { Box(Modifier.groupRow(i, elsewhere.size).padding(horizontal = 16.dp, vertical = 8.dp)) { AideClientRow(a, now) } } }
+                    item(key = "clients-h") { Box(Modifier.itemMotion(this).padding(top = 12.dp)) { SectionHeader(t("Aide clients", "Aide 客户端连接"), count = elsewhere.size) } }
+                    elsewhere.forEachIndexed { i, a -> item(key = "c-${a.client.clientId}") { Box(Modifier.itemMotion(this).groupRow(i, elsewhere.size).padding(horizontal = 16.dp, vertical = 8.dp)) { AideClientRow(a, now) } } }
                 }
             }
         }

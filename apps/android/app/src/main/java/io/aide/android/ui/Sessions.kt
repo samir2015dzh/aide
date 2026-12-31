@@ -20,7 +20,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -29,7 +28,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.material3.Card
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -94,8 +92,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.animation.core.VisibilityThreshold
 
 /** Every machine's sessions: those that need you, those at work, the rest. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
@@ -157,7 +153,7 @@ fun SessionsTab(model: AppModel, openBot: (String) -> Unit = {}, open: (String) 
             scope.launch { model.answer(s, listOf(Answer(item.id, listOf(label), "")), decline = false) }
         }
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp)) {
-            item(key = "overview") { Column {
+            item(key = "overview") { Column(Modifier.easeSize()) {
                 if (picked == null) HomeLinkCard(rememberRoster(world, personas), world.sessions.values, Modifier.padding(top = 6.dp).riseIn("link", 0), connected = link == io.aide.android.connection.Link.Connected)
                 SectionHeader(t("Overview", "概览"))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -192,7 +188,7 @@ fun SessionsTab(model: AppModel, openBot: (String) -> Unit = {}, open: (String) 
                     Text(
                         if (showAllRecent) t("Show fewer", "收起") else t("Show all ${rest.recent.size}", "查看全部 ${rest.recent.size} 个"),
                         style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.dimPress { showAllRecent = !showAllRecent }.padding(vertical = 10.dp, horizontal = 16.dp),
+                        modifier = Modifier.itemMotion(this).dimPress { showAllRecent = !showAllRecent }.padding(vertical = 10.dp, horizontal = 16.dp),
                     )
                 }
             }
@@ -201,27 +197,27 @@ fun SessionsTab(model: AppModel, openBot: (String) -> Unit = {}, open: (String) 
                     Text(
                         if (showArchived) t("Hide archived", "收起已归档") else t("Archived (${archived.size})", "已归档（${archived.size}）"),
                         style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.dimPress { showArchived = !showArchived }.padding(vertical = 10.dp, horizontal = 16.dp),
+                        modifier = Modifier.itemMotion(this).dimPress { showArchived = !showArchived }.padding(vertical = 10.dp, horizontal = 16.dp),
                     )
                 }
                 if (showArchived) section(t("Archived", "已归档"), archived, world, open, Tone.Quiet, model::unarchiveFromList, delete = { deleting = it })
             }
             // A year of tokens by coding agent or by machine, last as on the desktop's overview (工单 #142).
-            item(key = "usage") { UsageCard(model, openSession = open, showSilentBurns = false) }
+            item(key = "usage") { Box(Modifier.itemMotion(this)) { UsageCard(model, openSession = open, showSilentBurns = false) } }
             val shownEmpty = b.needsYou.isEmpty() && b.unseen.isEmpty() && b.inProgress.isEmpty() && b.recent.isEmpty()
             if (shownEmpty && world.watched) {
-                item {
+                item(key = "empty") {
                     Text(
                         if (picked != null && world.sessions.isNotEmpty()) t("No active sessions on this machine.", "这台机器还没有进行中或最近的会话。")
                         else t("No sessions yet.", "还没有会话。"),
-                        Modifier.padding(16.dp),
+                        Modifier.itemMotion(this).padding(16.dp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
             if (world.next != null) {
-                item {
-                    PlainButton(onClick = { scope.launch { model.loadOlder() } }, modifier = Modifier.padding(8.dp)) { Text(t("Load older sessions", "加载更早的会话")) }
+                item(key = "older") {
+                    PlainButton(onClick = { scope.launch { model.loadOlder() } }, modifier = Modifier.itemMotion(this).padding(8.dp)) { Text(t("Load older sessions", "加载更早的会话")) }
                 }
             }
         }
@@ -250,9 +246,9 @@ fun NeedsYouTab(model: AppModel, open: (String) -> Unit) {
         CompositionLocalProvider(LocalScrolling provides list.isScrollInProgress) {
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
             // Doorbells first (工单 #228, #229): one to approve, one that doesn't get through.
-            if (doorbells.count > 0 && picked == null) item(key = "doorbells") { DoorbellAlerts(model) }
+            if (doorbells.count > 0 && picked == null) item(key = "doorbells") { Box(Modifier.itemMotion(this)) { DoorbellAlerts(model) } }
             if (sessions.isEmpty() && (doorbells.count == 0 || picked != null)) {
-                item { Text(t("Nothing waits for you.", "没有需要你处理的事。"), Modifier.padding(top = 16.dp, start = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                item(key = "nothing") { Text(t("Nothing waits for you.", "没有需要你处理的事。"), Modifier.itemMotion(this).padding(top = 16.dp, start = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             } else if (sessions.isNotEmpty()) {
                 section(t("Tasks waiting for you", "需要你处理"), sessions, world, open, Tone.Warn, model::archiveFromList, quick)
             }
@@ -308,9 +304,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.section(
     openBot: (String) -> Unit = {},
 ) {
     if (sessions.isEmpty() && bridges.isEmpty()) return
-    item(key = "h-$title", contentType = "heading") { SectionHeader(title, count = total, tone = tone) }
+    item(key = "h-$title", contentType = "heading") { Box(Modifier.itemMotion(this)) { SectionHeader(title, count = total, tone = tone) } }
     items(bridges, key = { "bridge-${it.machineId}" }, contentType = { "bridge" }) { m ->
-        Box(Modifier.padding(bottom = 8.dp)) {
+        Box(Modifier.itemMotion(this).padding(bottom = 8.dp)) {
             DoorbellCard(
                 title = t("DSH’s Aide plugin on ${m.machineName} is not up", "${m.machineName} 上 DSH 的 Aide 插件没上线"),
                 detail = bridgeSilentText(m.status?.agents?.firstOrNull { it.name == "deepseek" }?.dshBridge),
@@ -319,7 +315,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.section(
         }
     }
     itemsIndexed(sessions, key = { _, s -> s.sessionId }, contentType = { _, _ -> "session" }) { i, s ->
-        Column(Modifier.animateItem(fadeInSpec = tween(Motion.Medium), placementSpec = Motion.spring(IntOffset.VisibilityThreshold), fadeOutSpec = tween(Motion.Short)).groupRow(i, sessions.size, inset = 68.dp)) {
+        Column(Modifier.itemMotion(this).groupRow(i, sessions.size, inset = 68.dp)) {
             SessionRow(s, rowWords(s, world), archive?.let { a -> { a(s) } }, quickAnswer?.let { qa -> { item, label -> qa(s, item, label) } }, pin?.let { p -> { p(s) } }, delete?.let { d -> { d(s) } }) { open(s.sessionId) }
         }
     }
@@ -486,19 +482,17 @@ fun StatusDot(s: Session) {
         sessionTone(s) == Tone.Good -> aide.green
         else -> aide.disabled
     }
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    // Read once, not on every composition (a call into the system's settings, 工单 #55).
-    val still = remember(ctx) { android.provider.Settings.Global.getFloat(ctx.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
+    val still = reducedMotion()
     // While the list scrolls, the ring stops: nothing moves by itself then (工单 #55 §4).
     val scrolling = LocalScrolling.current
     Box(Modifier.size(12.dp), contentAlignment = Alignment.Center) {
         if (isLive(s) && !still && !scrolling) {
-            val ping by androidx.compose.animation.core.rememberInfiniteTransition(label = "live").animateFloat(
-                0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(2000, easing = Motion.EaseOut)), label = "ping",
+            val ping = androidx.compose.animation.core.rememberInfiniteTransition(label = "live").animateFloat(
+                0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(Motion.Pulse, easing = Motion.EaseOut)), label = "ping",
             )
-            Box(Modifier.size(10.dp).graphicsLayer { scaleX = 1f + ping * 1.3f; scaleY = 1f + ping * 1.3f; alpha = 0.45f * (1f - ping) }.background(color, CircleShape))
+            Box(Modifier.size(10.dp).graphicsLayer { scaleX = 1f + ping.value * 1.3f; scaleY = scaleX; alpha = 0.45f * (1f - ping.value) }.background(color, CircleShape))
         }
-        Box(Modifier.size(12.dp).background(aide.card, CircleShape).padding(2.dp).background(color, CircleShape))
+        Box(Modifier.size(12.dp).background(aide.card, CircleShape).padding(2.dp).easedFill(color, CircleShape))
     }
 }
 
@@ -550,7 +544,7 @@ fun LazyListState.collapsed(): Boolean {
 fun PageTitle(text: String, summary: String? = null, collapsed: Boolean = false) {
     AnimatedContent(
         collapsed,
-        transitionSpec = { (fadeIn(tween(Motion.Short)) togetherWith fadeOut(tween(Motion.Short))) using SizeTransform(clip = false) { _, _ -> Motion.snappy() } },
+        transitionSpec = { (fadeIn(tween(Motion.Medium, easing = Motion.EaseOut)) togetherWith fadeOut(tween(Motion.Short, easing = Motion.EaseOut))) using SizeTransform(clip = false) { _, _ -> Motion.snappy() } },
         label = "title",
     ) { small ->
         if (small) Text(
@@ -565,15 +559,19 @@ fun PageTitle(text: String, summary: String? = null, collapsed: Boolean = false)
 
 /**
  * An inset group's header (HIG Lists and tables): Footnote in the secondary label colour above the card, its words in
- * line with the rows' words, its count beside it.
+ * line with the rows' words, its count beside it, and at its [end] what can be done with the group.
  */
 @Composable
-fun SectionHeader(text: String, color: Color = MaterialTheme.colorScheme.onSurfaceVariant, count: Int? = null, tone: Tone = Tone.Quiet) {
+fun SectionHeader(text: String, color: Color = MaterialTheme.colorScheme.onSurfaceVariant, count: Int? = null, tone: Tone = Tone.Quiet, end: (@Composable () -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 16.dp, top = 22.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.2.sp), color = color)
         count?.let {
             HSpace(6)
             CountBadge(it, tone)
+        }
+        end?.let {
+            Spacer(Modifier.weight(1f))
+            it()
         }
     }
 }

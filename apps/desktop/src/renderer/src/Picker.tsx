@@ -1,7 +1,8 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { i18n } from "../../shared/i18n";
 import { menuKeys, useLeaving } from "./components";
+import { growFrom, Thumb } from "./glide";
 import { Icon } from "./icons";
 
 // The app's own pop-up button (工单 #68): the label of what is chosen with ⌃⌄ beside it, and on a click a menu of the
@@ -11,7 +12,7 @@ import { Icon } from "./icons";
 export type PickerOption<T extends string | number> = { value: T; label: string; sub?: string; icon?: ReactNode; disabled?: boolean } | null;
 
 export function Picker<T extends string | number>({
-  value, options, onChange, label, disabled = false, size = "", className = "", chip = false, placeholder = "", showLabel = false, onOpen, leadIcon, footer, mark, dot = false, id,
+  value, options, onChange, label, disabled = false, size = "", className = "", chip = false, placeholder = "", showLabel = false, onOpen, leadIcon, mark, id,
 }: {
   /** The button's id, for a <label htmlFor> beside it (工单 #291 #51). */
   id?: string;
@@ -33,21 +34,17 @@ export function Picker<T extends string | number>({
   onOpen?: () => void;
   /** Quiet leading glyph when the chosen option carries no icon of its own. */
   leadIcon?: ReactNode;
-  /** Optional inline footer control group rendered below the menu options (e.g. reasoning effort slider inside Model menu). */
-  footer?: ReactNode;
   /**
    * Given, the chip shows its icon and this short mark only ("" none), as the phone's composer does (工单 #203 B): the
    * choice in full stays in its menu, its tooltip, and (hidden) in the button, so a long model name never wraps the row.
    */
   mark?: ReactNode;
-  /** With mark: a dot on the icon, as the phone's shield once another than the default is chosen. */
-  dot?: boolean;
 }) {
   const [open, setOpen] = useState<false | "mouse" | "key">(false);
   const menuAnim = useLeaving(open ? open : null);
   const btn = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
-  const [at, setAt] = useState({ left: -9999, top: 0, minWidth: 0 });
+  const [at, setAt] = useState<CSSProperties>({ left: -9999, top: 0, minWidth: 0 });
   const chosen = options.find((o) => o && o.value === value);
   // Its name stays what it picks; what is chosen is read after it, as its description (工单 #291 #51).
   const valueId = useId();
@@ -57,7 +54,9 @@ export function Picker<T extends string | number>({
     const h = menu.current.offsetHeight;
     const w = Math.max(menu.current.offsetWidth, r.width);
     const below = r.bottom + 4 + h <= innerHeight - 8;
-    setAt({ left: Math.max(8, Math.min(r.left, innerWidth - 8 - w)), top: below ? r.bottom + 4 : Math.max(8, r.top - 4 - h), minWidth: r.width });
+    const left = Math.max(8, Math.min(r.left, innerWidth - 8 - w));
+    const top = below ? r.bottom + 4 : Math.max(8, r.top - 4 - h);
+    setAt({ left, top, minWidth: r.width, transformOrigin: growFrom(menu.current, left, top, (r.left + r.right) / 2, r.top) });
     const items = [...menu.current.querySelectorAll<HTMLElement>("[role=menuitemradio]:not(:disabled)")];
     (open === "key" ? (items.find((x) => x.getAttribute("aria-checked") === "true") ?? items[0]) : menu.current)?.focus();
   }, [open]);
@@ -100,7 +99,7 @@ export function Picker<T extends string | number>({
       >
         {mark !== undefined ? (
           <>
-            <span className={`picker-ic ${dot ? "dot" : ""}`}>{chosen?.icon ?? leadIcon}</span>
+            <span className="picker-ic">{chosen?.icon ?? leadIcon}</span>
             {mark !== "" && <span className="picker-m" aria-hidden="true">{mark}</span>}
             <span className="picker-v" id={valueId}>{chosen?.label ?? placeholder}</span>
           </>
@@ -140,12 +139,6 @@ export function Picker<T extends string | number>({
               ) : (
                 <div key={`sep${i}`} className="msep" role="separator" />
               ),
-            )}
-            {footer && (
-              <>
-                <div className="msep" role="separator" />
-                <div className="picker-foot">{footer}</div>
-              </>
             )}
           </div>,
           document.body,
@@ -191,6 +184,7 @@ export function Segmented<T extends string | number>({
   className?: string;
 }) {
   const box = useRef<HTMLDivElement>(null);
+  const id = useId();
   const open = options.filter((o) => !o.disabled);
   const stop = open.some((o) => o.value === value) ? value : open[0]?.value;
   const onKeyDown = (e: ReactKeyboardEvent) => {
@@ -219,6 +213,7 @@ export function Segmented<T extends string | number>({
             title={o.title}
             onClick={() => !on && onChange(o.value)}
           >
+            {on && <Thumb group={id} className="seg-thumb" />}
             {o.icon}
             {o.label}
             {o.count !== undefined && <span className="seg-n">{o.count}</span>}

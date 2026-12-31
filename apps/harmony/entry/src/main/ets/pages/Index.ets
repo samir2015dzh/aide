@@ -12,7 +12,10 @@ import { NewTaskView } from '../view/NewTaskView';
 import { SessionPage } from '../view/SessionPage';
 import { SessionsView } from '../view/SessionsView';
 import { SettingsView } from '../view/SettingsView';
+import { keepMotion, MOTION_KEY } from '../view/Motion';
 import { BODY, PAD, TINY } from '../view/Style';
+
+keepMotion();
 
 class Tab {
   title: string;
@@ -31,6 +34,7 @@ struct Index {
   @Provide('stack') stack: NavPathStack = new NavPathStack();
   @Provide('tab') tab: number = 0;
   @Provide('selected') selected: string = '';
+  @StorageProp(MOTION_KEY) motion: boolean = true;
   @State signingIn: boolean = false;
   @State signInError: string = '';
   private tabs: Tab[] = [
@@ -84,6 +88,7 @@ struct Index {
     }
     .barHeight(56)
     .scrollable(false)
+    .animationDuration(this.motion ? 300 : 0)
     .barBackgroundColor($r('app.color.surface_sunken'))
     .divider({ strokeWidth: 1, color: $r('app.color.divider') })
     .onChange((i: number) => { this.tab = i; })

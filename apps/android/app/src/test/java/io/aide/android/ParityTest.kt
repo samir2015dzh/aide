@@ -10,14 +10,12 @@ import io.aide.android.api.RoomDelivery
 import io.aide.android.api.RoomMessage
 import io.aide.android.api.Session
 import io.aide.android.api.SessionStatus
-import io.aide.android.model.BotConversations
 import io.aide.android.model.ConnRow
 import io.aide.android.model.ConnState
 import io.aide.android.model.Dot
 import io.aide.android.model.DotHue
 import io.aide.android.model.Presence
 import io.aide.android.model.codingBotState
-import io.aide.android.model.convCountHint
 import io.aide.android.model.machineConnections
 import io.aide.android.model.personalBotState
 import io.aide.android.model.presenceDot
@@ -205,18 +203,5 @@ class ParityTest {
             now, ZoneOffset.UTC,
         )
         assertEquals(mapOf("a" to "昨天 20:00", "c" to "今天 09:00"), lines)
-    }
-
-    // P33: the count and the list say the same.
-
-    @Test
-    fun theCountSaysWhatIsShownOfAll() {
-        fun s(id: String, status: String = SessionStatus.IDLE) = Session(sessionId = id, status = status)
-        assertNull(convCountHint(BotConversations(listOf(s("1")), emptyList(), emptyList()), 1))
-        assertNull(convCountHint(BotConversations(emptyList(), emptyList(), emptyList()), 0))
-        assertEquals("当前展示 1 条，共 2 条（1 条未归档 · 1 条已归档）", convCountHint(BotConversations(listOf(s("1")), listOf(s("2", SessionStatus.ARCHIVED)), emptyList()), 1))
-        assertEquals("当前展示 4 条，共 4 条（2 条未归档 · 1 条已归档 · 1 条由别的 Agent 派发）", convCountHint(BotConversations(listOf(s("1"), s("2")), listOf(s("3", SessionStatus.ARCHIVED)), listOf(s("4"))), 4))
-        Locale.setDefault(Locale.ENGLISH)
-        assertEquals("Showing 1 of 2 (1 open · 1 archived)", convCountHint(BotConversations(listOf(s("1")), listOf(s("2", SessionStatus.ARCHIVED)), emptyList()), 1))
     }
 }

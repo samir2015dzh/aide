@@ -283,6 +283,7 @@ impl Sessions {
     /// `setStatusLocked`: changes the status (mu held); the caller then
     /// calls status_changed when it reports a change.
     pub(crate) fn set_status_locked(&self, st: &mut LiveState, s: SessionStatus) -> bool {
+        st.never_runs = false; // the stop is recorded, or a new turn waits
         if st.row.status == s || is_terminal(st.row.status) {
             return false;
         }

@@ -58,6 +58,15 @@ fn wait_text(d: Duration) -> String {
 /// cut short and nothing is said (an interrupt before anything ran).
 type StartFailure = Option<Failure>;
 
+/// What a turn cut short says of the calls its agent never got a result of
+/// (工单 #323).
+fn unknown_outcome(calls: impl Iterator<Item = String>) -> String {
+    let calls: Vec<String> =
+        calls.map(|c| aide_provider::truncate(c.trim_start_matches("other: ").trim(), 200).0).collect();
+    let n = calls.len();
+    format!("; {n} tool call(s) had not answered yet, so whether they took effect is unknown: {}", calls.join("; "))
+}
+
 impl Sessions {
     /// `sessionProject`: the project a session's start
     /// goes on in: its own, or the one it was merged into on the way
@@ -467,21 +476,23 @@ impl Sessions {
         }
         drop(steering);
         let any_left = !left.is_empty();
-        {
+        // An interrupt that came after the check above, while the session
+        // was still preparing, had nothing to cancel: it stops the turn
+        // now, and leaves nothing to stop the next start (工单 #239 S-05).
+        // Taken before the agent is heard: a resume it refuses starts the
+        // turn again, and an interrupt from then on is that start's.
+        let stop = {
             let mut st = l.mu.lock().unwrap();
             left.append(&mut st.follow_ups);
             st.follow_ups = left;
             self.save_unsent(&mut st, &id);
-        }
+            st.stop.take()
+        };
         if any_left {
             self.store_quietly(&l); // its queued messages changed
         }
         go(self.clone().pump(l.clone(), ps.clone(), started.events));
-        // An interrupt that came after the check above, while the session
-        // was still preparing, had nothing to cancel: it stops the turn
-        // now, and leaves nothing to stop the next start (工单 #239 S-05).
-        let f = l.mu.lock().unwrap().stop.take();
-        if let Some(f) = f {
+        if let Some(f) = stop {
             self.stop_turn(&l, Some(ps), f, IDLE);
         }
     }
@@ -696,6 +707,10 @@ impl Sessions {
                 if wc.is_none() {
                     self.agent_title(l, &e).await;
                 }
+                return;
+            }
+            EventKind::RunsIn => {
+                self.dsh_runs_in(l, &e.text);
                 return;
             }
             EventKind::Compacted => {
@@ -1293,7 +1308,7 @@ impl Sessions {
     /// `finishTurn`: the worktree's snapshot, the turn recorded, and the
     /// session moved to status (IDLE, or CRASHED when the turn was cut
     /// short).
-    pub(crate) async fn finish_turn(&self, l: &Arc<Live>, e: Event, status: SessionStatus) {
+    pub(crate) async fn finish_turn(&self, l: &Arc<Live>, mut e: Event, status: SessionStatus) {
         self.store_draft(l); // a reply cut short stays as far as it got
         self.drop_questions(l);
         let (id, turn, repo, agent, account, model, agent_model, shown, work_dir, in_place, edits, turn_started) = {
@@ -1308,7 +1323,14 @@ impl Sessions {
             // owner's.
             let edits = st.may_have_edits && !self.ws_none() && !in_place;
             st.may_have_edits = false;
-            st.tools.clear();
+            let open = std::mem::take(&mut st.tools);
+            if let Some(f) = &mut e.failure
+                && f.kind == FailureKind::FAILURE_KIND_AGENT_CRASHED
+                && !open.is_empty()
+            {
+                f.message += &unknown_outcome(open.into_values());
+                e.text = f.message.clone();
+            }
             (
                 st.row.id.clone(),
                 st.turn,

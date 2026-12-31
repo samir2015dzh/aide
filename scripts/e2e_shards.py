@@ -28,7 +28,12 @@ import sys
 from pathlib import Path
 
 TIMES = Path(__file__).with_name("e2e_shard_times.json")
-DESKTOP_TIMES = Path(__file__).with_name("windows_desktop_times.json")
+# The desktop app's specs: Windows runs the ones TestDesktop names, Linux every one but these
+# (Windows's own, and the Mac's process limit).
+DESKTOP_TIMES = {"windows": Path(__file__).with_name("windows_desktop_times.json"),
+                 "linux": Path(__file__).with_name("linux_desktop_times.json")}
+NOT_LINUX = {"windows", "tray", "health"}
+DESKTOP_SPECS = Path(__file__).resolve().parent.parent / "apps/desktop/e2e"
 DESKTOP_TEST = Path(__file__).resolve().parent.parent / "rust/crates/aide-e2e/src/cases/desktop.rs"
 RESULT = re.compile(r"^--- (PASS|FAIL|SKIP): (Test\w*) \(([0-9.]+)s\)$")
 DESKTOP_RESULT = re.compile(r"^\s*--- (PASS|FAIL|SKIP): TestDesktop/([A-Za-z0-9_-]+) \(([0-9.]+)s\)$")
@@ -122,6 +127,7 @@ def main():
     for name in ("desktop-run-pattern", "desktop-plan", "desktop-ledger"):
         p = sub.add_parser(name)
         p.add_argument("--of", type=int, required=True, help="number of shards")
+        p.add_argument("--os", choices=sorted(DESKTOP_TIMES), default="windows")
         p.add_argument("--desktop-test", default=str(DESKTOP_TEST), help="path to TestDesktop's source")
         if name == "desktop-run-pattern":
             p.add_argument("--shard", type=int, required=True, help="1-based shard")
@@ -133,9 +139,12 @@ def main():
 
     is_desktop = a.cmd.startswith("desktop-")
     if is_desktop:
-        tests = read_specs(a.desktop_test, "WINDOWS_SPECS")
+        if a.os == "linux":
+            tests = sorted({p.name.removesuffix(".spec.ts") for p in DESKTOP_SPECS.glob("*.spec.ts")} - NOT_LINUX)
+        else:
+            tests = read_specs(a.desktop_test, "WINDOWS_SPECS")
         serial_specs = read_specs(a.desktop_test, "CLIPBOARD_SPECS")  # one at a time
-        times_path = DESKTOP_TIMES
+        times_path = DESKTOP_TIMES[a.os]
         rx = DESKTOP_RESULT
         prefix = "TestDesktop$/^"
     else:
@@ -210,8 +219,7 @@ def main():
     print(f"\nlisted {len(tests)}, ran once each: {sum(1 for t in tests if len(ran.get(t, [])) == 1)}; "
           + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())))
     fresh = {"seconds": {t: round(ran[t][0][1][1], 2) for t in sorted(ran)}}
-    label = "scripts/windows_desktop_times.json" if is_desktop else f"scripts/{Path(times_path).name}"
-    print(f"\nmeasured times ({label}):")
+    print(f"\nmeasured times (scripts/{Path(times_path).name}):")
     print(json.dumps(fresh, indent=1))
     sys.exit(0 if ok else 1)
 

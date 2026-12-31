@@ -42,6 +42,7 @@ describe("background work", () => {
 
   test("the turn it began by itself, and the work stopped with its process, each reason", () => {
     expect(wokenTitle(2)).toBe("后台任务结束，自动续跑 · 第 2 轮");
+    expect(wokenTitle(2, "DSH Desktop: 接着做")).toBe("在 DSH Desktop 里接着做了 · 第 2 轮");
     expect(backgroundStoppedTitle()).toBe("后台任务随进程停止，不会再唤醒会话");
     expect(backgroundStoppedLine(["verify at 21:00"], "idle")).toBe("verify at 21:00 · 空闲超过 2 小时，进程已收回。要继续就发一条消息。");
     expect(backgroundStoppedLine(["a", "b"], "released")).toBe("a、b · 进程已停止。要继续就发一条消息。");

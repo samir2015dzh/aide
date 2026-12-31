@@ -4,20 +4,20 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
-import android.provider.Settings
 import android.view.View
 import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import io.aide.android.model.AppModel
 import io.aide.android.model.Notice
 import io.aide.android.push.Push
 import io.aide.android.ui.AideTheme
+import io.aide.android.ui.MotionSetting
 import io.aide.android.ui.Root
+import io.aide.android.ui.setAideContent
 import io.aide.android.ui.t
 
-/** Whether the splash leaves with its animation: not with the system's animations off (animator duration scale 0, 工单 #297). */
+/** Whether the splash leaves with its animation: not with motion off (MotionSetting: scale 0, 工单 #297). */
 internal fun splashExitAnimated(animatorScale: Float): Boolean = animatorScale > 0f
 
 /** The app's one window. */
@@ -29,7 +29,7 @@ class MainActivity : ComponentActivity() {
         holdSplash()
         leaveSplash()
         enableEdgeToEdge()
-        setContent { AideTheme { Root(model) } }
+        setAideContent { AideTheme { Root(model) } }
         if (savedInstanceState == null) handle(intent)
         // A newer release, looked for at most once a day (update/Updater.kt); only a new version is said.
         model.updates.checkQuietly { r ->
@@ -58,12 +58,12 @@ class MainActivity : ComponentActivity() {
 
     /**
      * The splash leaves (工单 #297): its mark shrinks a little as the splash fades, a quarter of a second, onto the first
-     * screen; at once with the system's animations off.
+     * screen; at once with motion off.
      */
     private fun leaveSplash() {
         if (Build.VERSION.SDK_INT < 31) return
         splashScreen.setOnExitAnimationListener { view ->
-            if (!splashExitAnimated(Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f))) {
+            if (!splashExitAnimated(MotionSetting.scale.scaleFactor)) {
                 view.remove()
                 return@setOnExitAnimationListener
             }

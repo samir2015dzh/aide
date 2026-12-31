@@ -60,9 +60,12 @@ test("DSH's plugin out of date: 插件过旧 on its bot, one reminder, the insta
   const bot = page.getByRole("region", { name: /^DSH/ });
   const alert = bot.getByRole("region", { name: "插件过旧" });
   await expect(alert).toBeVisible();
-  await expect(bot.locator("header").first()).toContainText("DSH 的 Aide 插件过旧（0.3.0，最新 0.10.0）");
+  await expect(bot.locator("header").first()).toContainText("DSH 的 Aide 插件过旧（0.3.0，最新 0.10.1）");
   const card = alert.getByRole("region", { name: "安装 Aide 插件" });
-  await expect(card).toContainText("这一单落在 Aide 专用的项目 aide-dsh-bridge");
+  // One line and its button; where it works, behind 说明….
+  await expect(card.getByText("这一单落在 Aide 专用的项目 aide-dsh-bridge")).toBeHidden();
+  await card.getByText("说明…").click();
+  await expect(card.getByText("这一单落在 Aide 专用的项目 aide-dsh-bridge")).toBeVisible();
   await expect(card).toContainText("不进你的项目列表，装完自动注销");
   await snap(page, "283-bot-install-card");
 
@@ -97,7 +100,7 @@ test("DSH's plugin out of date: 插件过旧 on its bot, one reminder, the insta
   // the way to the new one above the box, and none is taken, so none is lost without a word. Words still go.
   await bot.getByRole("button", { name: /全部对话/ }).click();
   await bot.getByRole("region", { name: "它自己的会话" }).getByRole("button", { name: /看一下 README/ }).click({ timeout: 30_000 });
-  await page.getByRole("switch", { name: "接管" }).click();
+  await page.getByRole("button", { name: "接管这个会话" }).click();
   await page.getByRole("dialog", { name: "开启接管？" }).getByRole("button", { name: "开启接管" }).click();
   const dock = page.locator(".dsh-dock");
   await expect(dock.getByRole("region", { name: "安装 Aide 插件" })).toBeVisible({ timeout: 30_000 });

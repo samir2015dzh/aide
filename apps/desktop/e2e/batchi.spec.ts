@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { launch, navTo, openFromSearch, sessionList, snap } from "./app";
+import { launch, navTo, openFromSearch, paramPill, sessionList, snap } from "./app";
 
 // 批 I, the session page (工单 #90–#92): its right side lists the sessions to switch to, by project, its settings in a
 // menu; the box to write in is Claude's — + for images, files and audio, / for commands, what it runs with under it —
@@ -87,7 +87,7 @@ test("the box to write in: + attaches images, files and audio (pasted, dropped o
   await expect(box).toHaveAttribute("placeholder", "输入 / 以使用命令");
   await expect(composer.getByRole("button", { name: "更多" })).toBeVisible();
   await expect(composer.getByRole("button", { name: "发送" })).toBeDisabled();
-  await expect(composer.locator(".composer-params")).toContainText("Gemini CLI");
+  await expect(paramPill(composer)).toHaveAttribute("title", /Gemini CLI/);
   // This computer has no dictation the app can start (Linux): no microphone button that would do nothing.
   if (process.platform === "linux") await expect(composer.getByRole("button", { name: "语音输入" })).toHaveCount(0);
   // What Chromium's own speech recognition does here, for the record (工单 #92: Electron builds lack its service).
@@ -123,7 +123,7 @@ test("the box to write in: + attaches images, files and audio (pasted, dropped o
   // + offers images, files and audio (and the files go with the message).
   await composer.getByRole("button", { name: "更多" }).click();
   // The app's one menu, drawn over the window (工单 #291 #47).
-  await expect(page.getByRole("menu", { name: "更多" }).getByRole("menuitem")).toHaveText(["图片", "文件", "音频"]);
+  await expect(page.getByRole("menu", { name: "更多" }).getByRole("menuitem")).toHaveText(["图片", "文件", "音频", "自定义聊天指令"]);
   await composer.getByRole("button", { name: "更多" }).click();
   // Picked: a text file and a recording (no format kept out); pasted: a screenshot; one more, then taken off.
   await composer.locator('input[data-attach="file"]').setInputFiles([{ name: "notes.txt", mimeType: "text/plain", buffer: notes }, { name: "junk.bin", mimeType: "application/octet-stream", buffer: Buffer.from("x") }]);

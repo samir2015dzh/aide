@@ -208,7 +208,7 @@ class UiAuditFixesTest {
         assertEquals(0, count("核心项目 5"))
 
         // Expanding reveals all 5 projects.
-        rule.onNodeWithText("展开全部（5）").performClick()
+        rule.onNodeWithText("展开全部").performClick()
         rule.waitForIdle()
         scrollTo("核心项目 5")
         rule.onNodeWithText("核心项目 5").assertIsDisplayed()
@@ -342,10 +342,12 @@ class UiAuditFixesTest {
     @Test fun roomPageRoundtableLimitSitsBelowSegmented() {
         world.value = multiMachineWorld()
         show { RoomPage(model, "m1", "r1", openSession = {}, back = {}) }
-        rule.waitUntil(5_000) { count("轮次上限：最多 6 轮") > 0 }
+        rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("讨论方式：圆桌 · 6 轮").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithContentDescription("讨论方式：圆桌 · 6 轮").performClick()
+        rule.waitForIdle()
         val segBounds = rule.onNodeWithText("自主圆桌").getUnclippedBoundsInRoot()
         val limitBounds = rule.onNodeWithText("轮次上限：最多 6 轮").getUnclippedBoundsInRoot()
-        assertTrue("Round limit row should sit below Segmented control (${limitBounds.top} >= ${segBounds.bottom})", limitBounds.top >= segBounds.bottom)
+        assertTrue("Round limit row should sit below its mode (${limitBounds.top} >= ${segBounds.bottom})", limitBounds.top >= segBounds.bottom)
     }
 
     @Test fun newRoomGroupsByMachineAndUsesSheetOverFourProjects() {

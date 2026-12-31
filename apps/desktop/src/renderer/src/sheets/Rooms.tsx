@@ -199,7 +199,7 @@ export function NewRoomSheet() {
           </span>
         </div>
       </div>
-      <p className="sheet-note muted">
+      <p key={mode} className="sheet-note muted swap">
         {t(
           mode === RoomMode.ROUNDTABLE
             ? "rooms.tableNote"

@@ -49,7 +49,7 @@ fun codingBotState(m: Machine, agent: String, now: Instant, c: MachineConnection
     // DSH's plugin out of date (工单 #283, as core roster.ts): never a silent PARTIAL, but its own word and the install.
     val b = a?.dshBridge
     val view = if (agent == "deepseek" && (s.state == ConnState.OK || s.state == ConnState.PARTIAL) && s.why != NotReady.PAUSED) bridgeView(b) else null
-    // Installed and not up (工单 #307): DSH takes nothing until it is, so its word says so, as the machine works it out.
+    // Installed and not up (工单 #307): its word says so, as the machine works it out.
     val down = when (view) {
         BridgeView.SILENT -> t("Plugin not online", "插件没上线")
         BridgeView.INSTALLING -> t("Installing the plugin", "正在装插件")

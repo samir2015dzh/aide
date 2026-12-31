@@ -233,6 +233,10 @@ impl Machine {
                         self.attach_dsh_sessions(&mut b, &mut placing).await;
                         self.archive_dsh_sessions(&mut b, &mut placing).await;
                         self.discard_dsh_shells(&mut b, &mut placing).await;
+                        self.sessions.catch_up_dsh(&home, &mut placing).await;
+                        if b.hello.has("native") {
+                            self.sessions.release_dsh_by_itself();
+                        }
                         if b.hello.has("outbox") {
                             self.follow_dsh_outbox(&ctx, &mut b, &home, &mut stamp, &mut placing).await;
                         }
@@ -280,6 +284,10 @@ impl Machine {
                 self.attach_dsh_sessions(b, placing).await;
                 self.archive_dsh_sessions(b, placing).await;
                 self.discard_dsh_shells(b, placing).await;
+                self.sessions.catch_up_dsh(home, placing).await;
+                if b.hello.has("native") {
+                    self.sessions.release_dsh_by_itself();
+                }
                 self.release_bridge_project();
             }
             first = false;

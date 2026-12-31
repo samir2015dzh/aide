@@ -98,6 +98,7 @@
     "missing": "没有安装的 Agent",
     "signedIn": "已登录",
     "notSignedIn": "还没登录",
+    "unconfirmed": "未确认",
     "checking": "正在检查…",
     "projects_other": "{{count}} 个项目",
     "noProjects": "还没有项目",
@@ -161,11 +162,10 @@
     "usage5h": "5h",
     "usageWeek": "周",
     "usageDay": "日",
-    "usageNone": "套餐用量还没读到",
-    "usageNoneDetail": "套餐用量还没读到（{{detail}}）",
+    "usageNone": "用量没读到",
     "usageReadAt": "{{when}}读数",
     "usageLastRead": "上次读数 · {{when}}",
-    "usageRefreshFailed": "刷新失败：{{detail}}",
+    "usageRefreshFailed": "刷新失败",
     "usageRefresh": "刷新",
     "usageRefreshing": "刷新中…",
     "autoAllowHead": "只读工具自动放行（ACP 工作区内修改）：",
@@ -258,7 +258,8 @@
       "acp_update": "任务中途更新",
       "none": "未知",
       "other": "其他"
-    }
+    },
+    "usageWhy": "原因…"
   },
   "erased": {
     "done": "Aide 已全部清空",

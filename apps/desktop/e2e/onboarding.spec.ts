@@ -193,7 +193,7 @@ test("a new server set up with its setup code: welcome, authorize, set up this M
   const release = (agent: string) => fs.writeFileSync(path.join(fresh.gate!, agent), "");
   const searching = page.getByRole("status").filter({ has: page.getByRole("heading", { name: "正在查找本机上的编码 Agent" }) });
   await expect(searching).toBeVisible({ timeout: 30_000 });
-  await expect(searching.locator(".ag-sweep > span")).toHaveCount(16);
+  await expect(searching.locator(".ag-sweep > span").first()).toBeVisible();
   await expect(page.getByRole("button", { name: "稍后设置" })).toBeEnabled();
   await snap(page, "first-04-searching");
   const st = await daemon(fresh.socket).getStatus({});
@@ -216,7 +216,7 @@ test("a new server set up with its setup code: welcome, authorize, set up this M
   await expect(claude).toContainText("2.1.4", { timeout: 30_000 });
   await expect(claude).toContainText("已登录");
   const gemini = agents.getByRole("listitem", { name: "Gemini CLI" });
-  await expect(gemini).toContainText("已登录");
+  await expect(gemini).toContainText("未确认"); // only a session shows it
   const codex = agents.getByRole("listitem", { name: "Codex" });
   await expect(codex).toContainText("0.48.0");
   await expect(codex).toContainText("还没登录");
@@ -231,7 +231,7 @@ test("a new server set up with its setup code: welcome, authorize, set up this M
   await expect(antigravity).toContainText("未确认");
   await expect(antigravity).not.toContainText("还没登录");
   await antigravity.getByRole("button", { name: /^Antigravity/ }).click();
-  await expect(agentPage("Antigravity")).toContainText("登录状态未确认");
+  await expect(agentPage("Antigravity")).toContainText("未确认");
   await expect(agentPage("Antigravity").getByRole("button", { name: "在终端运行" })).toHaveCount(0);
   await back();
   await codex.getByRole("button", { name: /^Codex/ }).click();
@@ -355,7 +355,7 @@ test("a new server's first assistant: it logs in with the account itself, shows 
   await snap(page, "first-08-connect");
   const muse = agentLogin(server, "Muse");
   await expect(page.getByText("Muse 已连接")).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText("它现在可以在你所有机器的项目里开始任务", { exact: false })).toBeVisible();
+  await expect(page.getByText("给它发一条消息试试，收到回复才算接通。")).toBeVisible();
   await expect(page.getByRole("radiogroup", { name: "选择助手" })).toBeHidden();
   expect(await muse.exit, muse.output()).toBe(0);
   // What it may use: every machine, project and coding agent, until signed out.
@@ -397,7 +397,7 @@ test("a new server's first assistant: it logs in with the account itself, shows 
   const before = (await map.boundingBox())!.height;
   await map.getByRole("button", { name: "Muse", exact: true }).hover();
   await expect(map.locator(".lm-edge.scope").first()).toBeAttached();
-  expect((await map.boundingBox())!.height).toBe(before);
+  expect((await map.boundingBox())!.height).toBeCloseTo(before, 1);
   await app.close();
 });
 

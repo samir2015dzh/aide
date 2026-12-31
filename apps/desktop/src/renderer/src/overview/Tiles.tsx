@@ -3,6 +3,7 @@ import { teamState } from "@aide/core";
 import { Icon } from "../icons";
 import { useStore, useStored } from "../store";
 import { needsYou } from "./Attention";
+import { motionOff } from "../motion";
 
 /**
  * The overview's four numbers at the top (design/aide in the handover): what needs the owner, what is done, what
@@ -19,7 +20,7 @@ export function Tiles({ now }: { now: Date }) {
   const goSection = (id: string, fallback?: () => void) => {
     const el = document.getElementById(id);
     if (el) {
-      el.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+      el.scrollIntoView({ behavior: motionOff() ? "auto" : "smooth", block: "start" });
       return;
     }
     fallback?.();

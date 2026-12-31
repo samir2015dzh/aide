@@ -70,7 +70,10 @@ pub fn TestDesktop(t: &T) {
         let w = world(t, name);
         app.spec(t, name, &w.fixture, &[], &args);
     };
-    let here = |name: &String| WINDOWS_SPECS.contains(&name.as_str()) == cfg!(windows) || !only_windows(name);
+    let here = |name: &String| match name.as_str() {
+        "health" => cfg!(target_os = "macos"), // the Mac's process limit
+        n => WINDOWS_SPECS.contains(&n) == cfg!(windows) || !only_windows(n),
+    };
     let files = std::fs::read_dir(join(&[&app.dir, "e2e"])).or_fatal(t, "the specs").flatten();
     let names = files.filter_map(|f| Some(f.file_name().to_str()?.strip_suffix(".spec.ts")?.to_string()));
     let mut names: Vec<String> = names.filter(here).collect();
@@ -130,8 +133,9 @@ fn world(t: &T, name: &str) -> World {
                 format!("AIDE_ACP_REGISTRY_URL={}", super::antigravityinstall::registry(t, false).0),
             ])
         }
-        // Claude Code listing its models with their efforts (工单 #180 C).
-        "batch180" => vec![models_claude(t)],
+        // Claude Code signed in, listing its models with their efforts (工单
+        // #180 C): one of the test's own, whatever this computer has.
+        "agentsettings" | "batch180" | "batchd" | "batchg" | "link" => vec![models_claude(t)],
         // DSH on this Mac: for its bot page and its settings page (工单 #97),
         // failing its turns (工单 #105), and saying how large its context is,
         // as it does of the owner's own model (工单 #287).
@@ -878,12 +882,12 @@ fn logged_out_codex(t: &T, dir: &str, first: &str) -> String {
 fn fresh_owner(t: &T, i: usize) -> Value {
     let (tmp, relay) = (t.temp_dir(), RelayServer::start(t));
     let gate = if i == 0 { join(&[&tmp, "gate"]) } else { String::new() };
-    let env = if i == 8 {
-        let mut names = strings(&["claude", "codex"]);
-        names.extend(aide_provider::acp::AGENTS.iter().map(|a| a.name.to_string()));
-        let missing = join(&[&tmp, "not-installed"]);
-        names.iter().map(|n| format!("AIDE_{}_BIN={missing}", n.to_uppercase())).collect()
-    } else {
+    // This computer's own agents are none of its (a workflow's runner has some).
+    let mut names = strings(&["claude", "codex"]);
+    names.extend(aide_provider::acp::AGENTS.iter().map(|a| a.name.to_string()));
+    let missing = join(&[&tmp, "not-installed"]);
+    let mut env: Vec<String> = names.iter().map(|n| format!("AIDE_{}_BIN={missing}", n.to_uppercase())).collect();
+    if i != 8 {
         let wait = |agent: &str| match gate.as_str() {
             "" => String::new(),
             gate => format!("[ \"$1\" = --version ] && while [ ! -e '{gate}/{agent}' ]; do sleep 0.1; done\n"),
@@ -898,15 +902,15 @@ fn fresh_owner(t: &T, i: usize) -> Value {
         };
         let acp = format!("exec '{}' \"$@\"", fake(t, "fakeacp"));
         let claude = r#"case "$1" in --version) echo "2.1.4 (Claude Code)";; auth) echo '{"loggedIn":true}';; esac"#;
-        vec![
+        env.extend([
             stub("claude", claude),
             stub("gemini", &acp),
             stub("antigravity", &acp),
             format!("AIDE_CODEX_BIN={}", logged_out_codex(t, &tmp, &wait("codex"))),
             format!("FAKE_ACP_STATE={}", join(&[&tmp, "fakeacp"])),
             format!("GEMINI_HOME={}", join(&[&tmp, "gemini"])),
-        ]
-    };
+        ]);
+    }
     let sock = join(&[&program::short_temp(t), "o.sock"]);
     let args = ["run", "--owner", "--data-dir", &join(&[&tmp, "owner"]), "--socket", &sock];
     let aided = start(t, &format!("fresh-{i} owner"), &env, &program(&bin_dir(t), "aided"), &args);

@@ -17,4 +17,4 @@
 .is-working{animation:aide-work var(--motion-work) var(--motion-ease) infinite;transform-origin:50% 50%}
 /* Hidden or minimized: nothing moves (motion.ts pauses the rest). */
 .window-hidden *,.window-hidden *::before,.window-hidden *::after{animation-play-state:paused!important}
-@media (prefers-reduced-motion:reduce){.is-working{animation:none}}
+:root[data-motion=off]{.is-working{animation:none}}

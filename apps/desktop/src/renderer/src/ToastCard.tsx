@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLeaving } from "./components";
 import { Icon } from "./icons";
@@ -20,8 +20,18 @@ export function ToastCard({ toast, leaving, className = "" }: { toast: Toast; le
   useEffect(() => {
     holdToast(hover || focus);
   }, [hover, focus, holdToast, toast.id]);
+  // Over a message box or what stands in its place, never on it: it is what is written next, and its buttons are there.
+  const ref = useRef<HTMLDivElement>(null);
+  const [over, setOver] = useState<number>();
+  useLayoutEffect(() => {
+    const me = ref.current!.getBoundingClientRect();
+    const tops = [...document.querySelectorAll(".content :is(.composer,.cbar)")].map((el) => el.getBoundingClientRect()).filter((r) => r.height > 0 && r.bottom > me.top && r.top > innerHeight / 3).map((r) => r.top);
+    if (!className) setOver(tops.length ? innerHeight - Math.min(...tops) + 10 : undefined);
+  }, [toast.id, className]);
   return (
     <div
+      ref={ref}
+      style={{ bottom: over }}
       className={`toast ${look.cls} ${className} ${leaving ? "leaving" : ""}`}
       inert={leaving}
       role={look.role}

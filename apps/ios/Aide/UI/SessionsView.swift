@@ -37,6 +37,8 @@ struct SessionsView: View {
                     }
                 }
             }
+            .animation(Motion.spring, value: [g.needsYou, g.working, g.recent].map { $0.map(\.sessionId) })
+            .animation(Motion.spring, value: model.world.status.isConnected)
             .listStyle(.insetGrouped)
             .navigationTitle(t("Sessions", "会话"))
             .navigationDestination(for: String.self) { id in SessionView(sessionId: id).id(id) }

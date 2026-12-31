@@ -8,6 +8,7 @@ import io.aide.android.api.QuestionAsked
 import io.aide.android.api.QuestionResolved
 import io.aide.android.api.RolledBack
 import io.aide.android.api.SessionEvent
+import io.aide.android.api.StatusChanged
 import io.aide.android.api.ToolCall
 import io.aide.android.api.ToolResult
 import io.aide.android.api.TurnCompleted
@@ -111,5 +112,24 @@ class TranscriptTest {
         t.add(SessionEvent(seq = 1, userMessage = UserMessage(text = "看这张\n\n$list", attachments = listOf(shot))))
         t.add(SessionEvent(seq = 2, userMessage = UserMessage(text = list, attachments = listOf(shot))))
         assertEquals(listOf(Item.User("e1", "看这张", files = listOf(shot)), Item.User("e2", "", files = listOf(shot))), t.items())
+    }
+
+    // 工单 #323: a call its failed turn left without a result is unknown; one that answered is not.
+    @Test fun aTurnCutShortInATool() {
+        val t = Transcript()
+        t.add(SessionEvent(seq = 1, toolCall = ToolCall(callId = "c1", name = "bash")))
+        t.add(SessionEvent(seq = 2, toolResult = ToolResult(callId = "c1", summary = "ok")))
+        t.add(SessionEvent(seq = 3, toolCall = ToolCall(callId = "c2", name = "bash")))
+        val unknown = { t.items().filterIsInstance<Item.Tools>().flatMap { it.calls }.map { it.unknown } }
+        assertEquals(listOf(false, false), unknown())
+        t.add(SessionEvent(seq = 4, turnCompleted = TurnCompleted(isError = true, failure = Failure(message = "DSH stopped"))))
+        assertEquals(listOf(false, true), unknown())
+    }
+
+    @Test fun whereDshRunsTheSession() {
+        val t = Transcript()
+        t.add(SessionEvent(seq = 1, status = StatusChanged(reason = "dsh_by_itself")))
+        t.add(SessionEvent(seq = 2, status = StatusChanged(reason = "dsh_desktop")))
+        assertEquals(listOf(false, true), t.items().map { (it as Item.DshRuns).inDesktop })
     }
 }

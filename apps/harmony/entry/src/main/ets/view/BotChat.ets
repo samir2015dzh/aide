@@ -9,6 +9,7 @@ import { Room, RoomDelivery, RoomMessage, RoomMode } from '../core/gen/machine';
 import { model, SendKey, WORLD_KEY } from '../model/AppModel';
 import { clientName, deliveryWords, mine, reachedNobody, resendable, Words2 } from '../model/World';
 import { t } from '../model/Words';
+import { MOTION_KEY, rise } from './Motion';
 import { BODY, CARD_RADIUS, PAD, SMALL, TINY } from './Style';
 
 function deliveryKey(d: RoomDelivery): string {
@@ -19,6 +20,7 @@ function deliveryKey(d: RoomDelivery): string {
 export struct BotChat {
   clientId: string = '';
   @StorageProp(WORLD_KEY) @Watch('onWorldChange') tick: number = 0;
+  @StorageProp(MOTION_KEY) motion: boolean = true;
   @State room: Room | null = null;
   @State messages: RoomMessage[] = [];
   @State text: string = '';
@@ -267,6 +269,7 @@ export struct BotChat {
         })
         if (this.failure !== '') {
           Text(this.failure).fontSize(SMALL).fontColor($r('app.color.error_text')).width('100%').padding({ left: PAD, right: PAD })
+            .transition(rise(this.motion))
         }
         if (!this.mailable()) {
           Text(t(`${this.name()} can't take messages yet (its inbox isn't set up).`, `${this.name()} 还收不了消息（它的收件箱还没开通）。`))

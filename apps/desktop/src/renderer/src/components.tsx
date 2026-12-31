@@ -4,13 +4,14 @@ import { useNow, useStore } from "./store";
 import { AgentLogo, AgentTile, kindNamed, type GrantLook, type PersonalAgentKind } from "@aide/ui";
 import { botLook, grantLook, type BotLook, type BotMood } from "@aide/core/avatar";
 import { BotAvatarEditor, GrokBotMark } from "@aide/ui/grok";
-import { Component, useCallback, useEffect, useLayoutEffect, useRef, useState, type InputHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
+import { Component, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type InputHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { growFrom, useGoes } from "./glide";
 import { Icon } from "./icons";
+import { LEAVE_MS } from "./motion";
 
-/** How long a sheet, the search or a toast takes to go (`.leaving` in app.css), drawn as it was. */
-export const LEAVE_MS = 140;
+export { LEAVE_MS };
 
 /**
  * `value` while it is there, and its last value for LEAVE_MS more once it goes (`leaving`),
@@ -26,6 +27,17 @@ export function useLeaving<T>(value: T | null | undefined): { shown: T | null; l
     return () => clearTimeout(id);
   }, [leaving]);
   return { shown: value ?? last, leaving };
+}
+
+/** Something in a row that comes and goes: it opens its place and fades in, and closes it again, so its neighbours glide instead of jumping. */
+export function Slot({ children }: { children: ReactNode }) {
+  const { shown, leaving } = useLeaving(children || null);
+  if (!shown) return null;
+  return (
+    <span className={`slot ${leaving ? "gone" : ""}`} inert={leaving}>
+      <span>{shown}</span>
+    </span>
+  );
 }
 
 /**
@@ -273,13 +285,14 @@ export function menuKeys(e: ReactKeyboardEvent, box: HTMLElement | null, close: 
  */
 export function PopMenu({ label, items, anchor, keyboard, onClose, align = "left" }: { label: string; items: MenuEntry[]; anchor: HTMLElement; keyboard: boolean; onClose: () => void; align?: "left" | "right" }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState({ left: -9999, top: 0 });
+  const [pos, setPos] = useState<CSSProperties>({ left: -9999, top: 0 });
+  useGoes(ref);
   useLayoutEffect(() => {
     const el = ref.current!;
     const r = anchor.getBoundingClientRect();
     const top = r.bottom + 4 + el.offsetHeight > innerHeight - 8 ? r.top - 4 - el.offsetHeight : r.bottom + 4;
-    const left = align === "right" ? r.right - el.offsetWidth : r.left;
-    setPos({ left: Math.max(8, Math.min(left, innerWidth - 8 - el.offsetWidth)), top });
+    const left = Math.max(8, Math.min(align === "right" ? r.right - el.offsetWidth : r.left, innerWidth - 8 - el.offsetWidth));
+    setPos({ left, top, transformOrigin: growFrom(el, left, top, (r.left + r.right) / 2, r.top) });
     (keyboard ? el.querySelector<HTMLElement>("[role=menuitem]:not(:disabled)") : el)?.focus();
   }, [anchor, keyboard, align]);
   useEffect(() => {

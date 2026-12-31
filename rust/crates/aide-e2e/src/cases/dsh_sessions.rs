@@ -6,8 +6,8 @@ use aide_e2e::*;
 /// each in its workspace, titled, at work, with the model, effort and
 /// permissions asked for; one takes a message mid-turn, the other is stopped;
 /// the owner goes on with one in DSH Desktop and Aide follows. While DSH
-/// Desktop is closed a message fails and says so, and goes through once it
-/// is open.
+/// Desktop is closed a DSH of Aide's own runs a session, which says so (所有者
+/// 2026-12-31), and DSH Desktop takes them again once it is open.
 pub fn TestDSHSessionsInDesktopHost(t: &T) {
     let model = r#"["magpie","group/deepseek-v4.1"]"#;
     let efforts = format!("FAKE_ACP_EFFORTS={model}=low|high");
@@ -105,22 +105,21 @@ pub fn TestDSHSessionsInDesktopHost(t: &T) {
     types("typed in DSH");
     said("what it said there, in Aide", "you said: typed in DSH");
 
-    // DSH Desktop closed: said, not lost, and no DSH of Aide's own instead.
+    // DSH Desktop closed: run by a DSH of Aide's own, and said.
     host.stop();
-    let ask = ["--agent", "deepseek", "--wait", "--prompt", "cwd"];
-    let (_, r) = w.start_session(MINUTE, &ask);
-    let why = match cfg!(target_os = "linux") {
-        // Whether it runs can't be told there (工单 #307).
-        true => "the Aide plugin in DSH Desktop does not answer: open DSH Desktop",
-        false => "DSH Desktop is not running: open it",
+    let ask = ["--agent", "deepseek", "--wait", "--prompt", "say here"];
+    let told = |id: &str| {
+        let of = |e: &&Value| e["type"] == "status" && text(&e["reason"]).starts_with("dsh_");
+        w.events(id).iter().filter(of).map(|e| text(&e["reason"]).to_string()).collect::<Vec<_>>()
     };
-    if r.code == 0 || !r.both().contains(why) {
-        fatal!(t, "a session with DSH Desktop closed: {r:?}");
+    let (s, r) = w.start_session(MINUTE, &ask);
+    if r.code != 0 || s.agent_session_id.is_empty() || told(&s.session_id) != ["dsh_by_itself"] {
+        fatal!(t, "a session with DSH Desktop closed: {r:?} {:?}", told(&s.session_id));
     }
     let host = desktop_host(t, &home);
     let (s, r) = w.start_session(MINUTE, &ask);
-    if r.code != 0 || !s.result.contains("cwd: ") {
-        fatal!(t, "a session once it is open again: {r:?}");
+    if r.code != 0 || !told(&s.session_id).is_empty() {
+        fatal!(t, "a session once it is open again: {r:?} {:?}", told(&s.session_id));
     }
     host.sidebar(t, "the new one", within, |rows| !rows[&s.agent_session_id].is_null());
 }

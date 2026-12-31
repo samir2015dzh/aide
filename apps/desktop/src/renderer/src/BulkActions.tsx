@@ -4,12 +4,11 @@ import type { Session } from "@aide/proto/session";
 import { displayTitle, interruptions } from "@aide/core";
 import { local } from "./api";
 import { eachOf, finished, readable, someNames, stillUnread } from "./bulk";
-import { Icon } from "./icons";
 import { i18n } from "../../shared/i18n";
 import { errorText, useStore, type Store } from "./store";
 
 /**
- * 全部标为已读 and 归档全部已完成 (工单 #242), above a list of sessions: what finished well is marked read in one click,
+ * 全部已读 and 归档已完成 (工单 #242), two links in a list's heading, each there while it has something to do: what finished well is marked read in one click,
  * the count going to nothing there and then; what finished goes to the archive, said with an undo and where to find
  * it again. A turn at work, a question waiting or a failure is never taken (bulk.ts).
  */
@@ -52,14 +51,16 @@ export function BulkActions({ sessions }: { sessions: readonly Session[] }) {
 
   return (
     <div className="bulk-acts" role="group" aria-label={t("bulk.label")}>
-      <button type="button" className="btn sm" data-testid="bulk-read" disabled={busy !== "" || toRead.length === 0} onClick={() => void markRead()}>
-        <Icon name="check" className="sm" />
-        {busy === "read" ? t("bulk.readingOf", { n: through.n, of: through.of }) : <>{t("bulk.read")}<span className="btn-n">{toRead.length}</span></>}
-      </button>
-      <button type="button" className="btn sm" data-testid="bulk-archive" disabled={busy !== "" || toArchive.length === 0} onClick={() => void archiveAll()}>
-        <Icon name="archive" className="sm" />
-        {busy === "archive" ? t("bulk.archivingOf", { n: through.n, of: through.of }) : <>{t("bulk.archive")}<span className="btn-n">{toArchive.length}</span></>}
-      </button>
+      {(toRead.length > 0 || busy === "read") && (
+        <button type="button" className="link" data-testid="bulk-read" disabled={busy !== ""} onClick={() => void markRead()}>
+          {busy === "read" ? t("bulk.readingOf", { n: through.n, of: through.of }) : <>{t("bulk.read")} {toRead.length}</>}
+        </button>
+      )}
+      {(toArchive.length > 0 || busy === "archive") && (
+        <button type="button" className="link" data-testid="bulk-archive" disabled={busy !== ""} onClick={() => void archiveAll()}>
+          {busy === "archive" ? t("bulk.archivingOf", { n: through.n, of: through.of }) : <>{t("bulk.archive")} {toArchive.length}</>}
+        </button>
+      )}
     </div>
   );
 }

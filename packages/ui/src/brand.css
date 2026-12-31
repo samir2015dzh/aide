@@ -219,8 +219,8 @@
   opacity: 0.45;
 }
 
-/* Reduce Motion: nothing moves; things fade instead. */
-@media (prefers-reduced-motion: reduce) {
+/* Motion off (the app's switch, or the system's): nothing moves; things fade instead. */
+:root[data-motion="off"] {
   .hm-seq .hm-orbit,
   .hm-pulse .hm-orbit,
   .hm-pulse .hm-core,

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { Device, LocalCLI } from "@aide/proto/local";
 import { deviceKind, platformTitle } from "@aide/core";
 import { DeviceFace } from "@aide/ui";
+import { Unfold } from "../Fold";
 import { local } from "../api";
 import { herDataLeft } from "../herLegacy";
 import { Icon } from "../icons";
@@ -262,7 +263,7 @@ function AccountLogin() {
     <div>
       <div className="fhead">{t("account.login.title")}</div>
       <div className="fgroup">
-        {!form && (
+        <Unfold show={!form}>
           <SRow
             title={info.convert ? t("account.login.convertTitle") : t("account.login.account", { account: info.account })}
             desc={info.convert ? t("account.login.convertDesc") : info.off ? t("account.login.offDesc") : t("account.login.onDesc", { server: info.server })}
@@ -282,9 +283,9 @@ function AccountLogin() {
               </>
             )}
           </SRow>
-        )}
-        {form && (
-          <form
+        </Unfold>
+        <Unfold show={!!form}>
+          {form && <form
             className="pw-form"
             // Return before it's complete goes on to the next field still needed (工单 #291 #41).
             onSubmit={(e) => {
@@ -339,8 +340,8 @@ function AccountLogin() {
                 </button>
               </span>
             </div>
-          </form>
-        )}
+          </form>}
+        </Unfold>
       </div>
       <p className="set-note">{t("account.login.cost")}</p>
     </div>

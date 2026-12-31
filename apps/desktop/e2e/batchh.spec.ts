@@ -42,7 +42,7 @@ test("a coding agent's conversations: on in the current one, a new one, back to 
   const box = composer.getByRole("textbox", { name: "给 Gemini CLI 发消息" });
   const send = composer.getByRole("button", { name: "发送" });
   const stream = bot.locator(".bot-stream");
-  const current = stream.locator(".conv-current-card");
+  const current = stream.locator(".conv-row.cur:not(.conv-next)");
   const allBtn = bot.locator(".conv-all-btn");
   const flyout = bot.locator(".conv-flyout");
   // The box (工单 #92): + at its foot on the left, the project as a chip under it, the send button lit only with something to send.
@@ -63,22 +63,24 @@ test("a coding agent's conversations: on in the current one, a new one, back to 
   // A new conversation first (rule 2): the next message starts one, said at the top.
   if (await bot.locator(".conv-new").isEnabled()) {
     await bot.locator(".conv-new").click();
-    await expect(bot.locator(".conv-head")).toContainText("下一条会开新对话");
-  } else await expect(bot.locator(".conv-head")).toContainText("写第一条");
+    await expect(stream.locator(".conv-row.cur")).toContainText("下一条会开新对话");
+  } else await expect(stream.locator(".conv-row.cur")).toContainText("写第一条");
   await box.fill("say 第一条");
   await expect(send).toBeEnabled();
   await box.press("Enter");
   await expect(bot.locator(".composer-state")).toHaveText("已开新对话", { timeout: 30_000 });
-  // It is the current one, by its title and when it started (rule 3).
+  // It is the first of the page's one list, lit, and says the next message goes there (rule 3); when it started is its tip.
   await expect(current).toHaveCount(1, { timeout: 30_000 });
-  // While its turn runs it is "正在聊"; done, "最近对话" (#135 P03): which one depends on how fast the agent answers.
-  await expect(bot.locator(".conv-head")).toContainText(/正在聊：|最近对话：/);
-  const firstTitle = (await current.locator(".conv-current-top b").textContent())!;
+  await expect(stream.getByRole("listitem").first()).toHaveAttribute("aria-current", "true");
+  await expect(current.locator(".conv-badge")).toHaveText("下一条发到这里");
+  await expect(current.locator(".conv-main")).toHaveAttribute("title", /^打开完整对话 · .*开始/);
+  const firstTitle = (await current.locator(".conv-t b").textContent())!;
   // The next message goes on in it (rule 1): no new conversation.
   await expect(current).not.toContainText("进行中", { timeout: 60_000 });
-  // Its turn done, the head says so, by its title (审计 B: the either-or above alone would pass whatever it said).
-  await expect(bot.locator(".conv-head")).toContainText(`最近对话：${firstTitle}`);
-  await expect(bot.locator(".conv-head")).not.toContainText("正在聊：");
+  // Its turn done, its row says so, and its title stands on the page once (审计 B; the owner's clean-up of 2026-12-30).
+  await expect(current.locator(".sdot.d")).toHaveCount(1);
+  await expect(bot.locator(".conv-head")).not.toContainText(firstTitle);
+  await expect(stream.locator(".conv-t b").filter({ hasText: firstTitle })).toHaveCount(1);
   await box.fill("say 第二条");
   await box.press("Enter");
   await expect(bot.locator(".composer-state")).toContainText("已发到", { timeout: 30_000 });
@@ -92,6 +94,21 @@ test("a coding agent's conversations: on in the current one, a new one, back to 
   await box.fill("say 另起一条");
   await box.press("Enter");
   await expect(current).not.toContainText(firstTitle, { timeout: 30_000 });
+  // The first is under it now; its ⋯, by keyboard, makes it the one the next message goes to, and back again.
+  const under = stream.locator(".conv-row:not(.cur)", { hasText: firstTitle });
+  await expect(under.locator(".conv-badge")).toHaveCount(0);
+  const secondTitle = (await current.locator(".conv-t b").textContent())!;
+  for (const [row, title] of [[under, firstTitle], [stream.locator(".conv-row:not(.cur)", { hasText: secondTitle }), secondTitle]] as const) {
+    await row.getByRole("button", { name: "更多" }).focus();
+    await page.keyboard.press("Enter");
+    const menu = page.getByRole("menu", { name: "更多" });
+    await expect(menu.getByRole("menuitem")).toHaveText(["打开完整对话", "接着聊这条", "归档"]);
+    await expect(menu.getByRole("menuitem", { name: "打开完整对话" })).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(current.locator(".conv-t b")).toHaveText(title);
+    await expect(stream.getByRole("listitem").first()).toHaveAttribute("aria-current", "true");
+  }
 
   // Back to the first (rule 5): chosen from "全部对话" flyout, it is current again, and the next message goes on in it.
   await expect(current).not.toContainText("进行中", { timeout: 60_000 });
@@ -109,12 +126,18 @@ test("a coding agent's conversations: on in the current one, a new one, back to 
 
   // Archived (rule 6): the machine's own archive, apart in its group; going on in it unarchives it first.
   await expect(current).not.toContainText("进行中", { timeout: 60_000 });
-  await current.getByRole("button", { name: "归档" }).click();
+  await current.getByRole("button", { name: "更多" }).click();
+  await page.getByRole("menu", { name: "更多" }).getByRole("menuitem", { name: "归档" }).click();
   await expect(bot.locator(".composer-state")).toContainText("已归档", { timeout: 30_000 });
   await allBtn.click();
   await expect(flyRows).toHaveCount(n + 1, { timeout: 30_000 });
   await expect(flyout.getByRole("button", { name: /^已归档 · \d+/ })).toBeVisible();
   await snap(page, "batchh-archived");
+  await flyout.getByRole("button", { name: "关闭对话列表" }).click();
+
+  // A row opens the whole conversation.
+  await stream.locator(".conv-main").first().click();
+  await expect(page.getByRole("log", { name: "对话" })).toBeVisible();
 });
 
 test("deleting a room says what becomes of its members' sessions, and lets the owner choose (工单 #73)", async () => {
@@ -127,7 +150,8 @@ test("deleting a room says what becomes of its members' sessions, and lets the o
   await sheet.getByRole("checkbox", { name: "Gemini CLI" }).click();
   await sheet.getByRole("button", { name: "建房间" }).click();
   const room = page.getByRole("region", { name: "要删的房间" });
-  await room.getByRole("group", { name: "点名" }).getByRole("button", { name: "@Gemini CLI" }).click();
+  await room.getByRole("button", { name: "点名" }).click();
+  await room.getByRole("option", { name: "@Gemini CLI" }).click();
   await room.getByRole("textbox", { name: "在房间里说…" }).fill("say 在");
   await room.getByRole("button", { name: "发送" }).click();
   await expect(room.getByRole("log", { name: "时间线" }).getByText("Gemini CLI 已回复")).toBeVisible({ timeout: 60_000 });

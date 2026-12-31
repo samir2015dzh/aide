@@ -25,8 +25,8 @@ use super::banner::{backend_failure, maybe_banner, streamed_failure};
 use super::classify::{ToolCall, ToolCallWire, classify, decision_sig, has_input};
 use super::config::{SessionConfig, SetPlan};
 use super::{
-    CallError, PERM_ALLOW_ONCE, PERM_ALLOW_SESSION, PERM_DENY, Provider, RpcError, base64, classified, file_uri,
-    go_quote, lock, resume_error,
+    BY_ITSELF, CallError, DshRun, IN_DESKTOP, PERM_ALLOW_ONCE, PERM_ALLOW_SESSION, PERM_DENY, Provider, RpcError,
+    base64, classified, file_uri, go_quote, lock, resume_error,
 };
 use crate::{
     AutoAllowSetter, Backgrounder, Decision, Diagnosis, Done, DoneSignal, Error, Event, EventKind, EventSender, Events,
@@ -1559,6 +1559,11 @@ impl Inner {
             "cancelled" => {
                 e.is_error = true;
                 e.text = "interrupted".into();
+                if self.native {
+                    // Aide's own stop has ended the turn already: this one
+                    // came from one of DSH's windows (工单 #323).
+                    e.failure = Some(Failure::new(FailureKind::FAILURE_KIND_INTERRUPTED, e.text.clone()));
+                }
             }
             reason => {
                 // max_tokens, max_turn_requests, refusal
@@ -1997,14 +2002,32 @@ impl Drop for StopOnDrop {
 mod tests;
 
 /// `Provider.Start`.
-pub(crate) async fn start(p: &Provider, mut spec: StartSpec) -> Result<Started, Error> {
-    let name = p.agent.name.clone();
-    let native = match &p.native {
+pub(crate) async fn start(p: &Provider, spec: StartSpec) -> Result<Started, Error> {
+    let name = &p.agent.name;
+    let run = match &p.native {
         Some(n) => {
             n.native(&spec).await.map_err(|e| fail(FailureKind::FAILURE_KIND_START_FAILED, format!("{name}: {e}")))?
         }
-        None => None,
+        None => DshRun::Own,
     };
+    match run {
+        DshRun::Own => start_in(p, spec, None, "").await,
+        DshRun::Desktop(n) => start_in(p, spec, Some(n), IN_DESKTOP).await,
+        DshRun::Instead(why) => start_in(p, spec, None, BY_ITSELF).await.map_err(|e| {
+            e.with_suffix(format!("a DSH of Aide's own was started, as DSH Desktop can't take the session: {why}"))
+        }),
+    }
+}
+
+/// Starts it in DSH Desktop (native), or by a process of its own; runs_in,
+/// if not "", is told.
+async fn start_in(
+    p: &Provider,
+    mut spec: StartSpec,
+    native: Option<super::Native>,
+    runs_in: &str,
+) -> Result<Started, Error> {
+    let name = p.agent.name.clone();
     // DSH's own process: its preset and providers are set as it starts.
     let own = p.agent.dsh_presets && native.is_none();
     let (mut bin, pre, mut env) = p.command();
@@ -2132,6 +2155,9 @@ pub(crate) async fn start(p: &Provider, mut spec: StartSpec) -> Result<Started, 
         conn.set_catalog(Arc::new(move |data: &[u8], initial: bool| {
             cats.observe(&key, &scope, "acp_session", data, initial);
         }));
+    }
+    if !runs_in.is_empty() {
+        conn.0.emit(Event { kind: EventKind::RunsIn, text: runs_in.into(), ..Default::default() });
     }
     let r = open(p, &conn, &mut spec, presets.as_ref(), native.as_ref()).await;
     drop(overlays);

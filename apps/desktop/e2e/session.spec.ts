@@ -395,10 +395,20 @@ test("a question waits in the control area; the owner picks an option by key and
   await expect(ctl).toContainText("可选");
   await expect(answer).toBeEnabled();
   await snap(page, "session-question-chosen");
+  // Answered, it fades as it was, out of everyone's way.
+  await page.evaluate(() => {
+    const seen = new MutationObserver(() => {
+      const el = document.querySelector<HTMLElement>(".cbar.q.leaving");
+      if (el) document.documentElement.dataset.asked = `${el.inert} ${el.getAnimations().map((a) => (a as CSSAnimation).animationName)}`;
+    });
+    seen.observe(document.body, { childList: true, subtree: true });
+  });
   await page.keyboard.press("Enter");
 
   await expect(page.getByRole("status")).toContainText("已回答，Gemini CLI 继续工作");
   await expect(ctl.getByText("选哪个颜色")).toHaveCount(0);
+  await expect(page.locator("html")).toHaveAttribute("data-asked", "true cbar-out");
+  await expect(page.locator(".cbar.leaving")).toHaveCount(0);
   await expect.poll(() => status("选颜色")).not.toBe("waiting_input");
   const log = page.getByRole("log", { name: "对话" });
   await expect(log).toContainText("你回答：红");
@@ -441,9 +451,8 @@ test("a running session shows what it does, and 打断 stops the turn", async ()
   await expect(card).not.toContainText("运行中");
   // Neither its model nor its effort known (the agent tells neither): no context card.
   await expect(page.getByRole("complementary", { name: "上下文" })).toHaveCount(0);
-  // The agent that works is shown by its own logo, not the Aide mark.
-  await expect(ctl.locator(".live-logo img")).toBeVisible();
-  await expect(ctl.locator(".hm-mark")).toHaveCount(0);
+  // It is in the message box itself where there is one (所有者 2026-12-30): a light along its edge, the time, 打断.
+  await expect(page.locator(".mbox .composer-edge.on")).toHaveCount(await page.locator(".mbox").count());
   // What it is doing is the running tool call in the conversation, not repeated in the bar.
   await expect(ctl).not.toContainText("sleep 1800");
   await expect(ctl).toContainText(/\d+:\d\d/);
@@ -458,7 +467,14 @@ test("a running session shows what it does, and 打断 stops the turn", async ()
   await expect(page.getByRole("log", { name: "对话" })).toContainText("你打断了这一轮。任务还在，bot 再发消息就会接着做。");
   await expect(titleLine(page, "跑很久")).toHaveText("跑很久");
   await expect(page.getByText("这一轮做完了。", { exact: false })).toHaveCount(0);
+  // What its command did is not known (工单 #323).
+  await expect(page.getByRole("log", { name: "对话" }).getByText("结果未知")).toBeVisible();
   await snap(page, "session-interrupted");
+  // Gone on with since: only that it was interrupted.
+  await cli("session", "send", fixture.sessions["跑很久"], "--wait", "--message", "say 接着做完了");
+  const log = page.getByRole("log", { name: "对话" });
+  await expect(log).toContainText("接着做完了");
+  await expect(log.getByText(/^你打断了这一轮。$/)).toBeVisible();
   await app.close();
 });
 

@@ -5,12 +5,25 @@ import { pickLanguage } from "@aide/core";
 import { Mark } from "@aide/ui";
 import type { Appearance, LoginItem, Preferences } from "../../../shared/bridge";
 import { languages, resolveLanguage, type LanguageChoice } from "../../../shared/i18n";
+import { Unfold } from "../Fold";
+import { motionChosen, setMotion, useMotionOff } from "../motion";
 import { useUpdate } from "../update";
 import { SRow, Switch } from "./common";
 import { QuotaAndCliSection } from "./QuotaAndCliSection";
 
 /** The preferences that are switches. */
 type Flag = { [K in keyof Preferences]: Preferences[K] extends boolean ? K : never }[keyof Preferences];
+
+/** Whether the app moves (motion.ts): on until turned off here or, with nothing chosen, by the system's own setting. */
+function Motion() {
+  const { t } = useTranslation("settings");
+  const off = useMotionOff();
+  return (
+    <SRow title={t("motion.title")} desc={t(off && !motionChosen() ? "motion.bySystem" : "motion.desc")}>
+      <Switch on={!off} label={t("motion.title")} set={setMotion} />
+    </SRow>
+  );
+}
 
 /** General: which version this is, the appearance and language, start at login, notifications, the menu bar, updates. */
 export function General({ open = "" }: { open?: string }) {
@@ -42,6 +55,7 @@ export function General({ open = "" }: { open?: string }) {
             options={(["system", "light", "dark"] as Appearance[]).map((a) => ({ value: a, label: t(`appearance.${a}`) }))}
           />
         </SRow>
+        <Motion />
       </div>
       <Language prefs={prefs} setPrefs={setPrefs} />
       <div>
@@ -149,14 +163,14 @@ function About() {
         </div>
         <button className="btn" disabled={busy} onClick={() => window.aide?.checkForUpdates()}>{t("about.check")}</button>
       </div>
-      {said && (
+      <Unfold show={said !== ""}>
         <div className="frow about-said" role="status" aria-label={t("about.status")} data-state={u?.state}>
-          <span className="ft">{said}</span>
+          <span key={u?.state} className="ft swap">{said}</span>
           {details && <button className="link" onClick={() => window.aide?.openUpdates()}>{t(u?.state === "error" ? "about.errorDetails" : "about.details")}</button>}
           {/* 已下载好：就地重新启动以更新（工单 #291 #36） */}
           {u?.state === "ready" && <button className="btn sm primary" onClick={() => window.aide?.installUpdate()}>{tu("restart")}</button>}
         </div>
-      )}
+      </Unfold>
       <SRow title={t("update.autoDownload")} desc={t("update.autoDownloadDesc")}>
         <Switch label={t("update.autoDownload")} on={info?.autoDownload ?? true} disabled={!info || info.update.state === "unsupported"} set={(on) => { void window.aide?.setAutoDownload(on); }} />
       </SRow>

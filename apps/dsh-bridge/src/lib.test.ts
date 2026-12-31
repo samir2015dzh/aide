@@ -14,3 +14,8 @@ test("lib/ is the build of src/", () => {
   assert.deepEqual(readdirSync(join(here, "lib")).sort(), built);
   for (const f of built) assert.equal(readFileSync(join(here, "lib", f), "utf8"), readFileSync(join(out, f), "utf8"), `lib/${f} is stale: run pnpm build`);
 });
+
+test("the plugin says the version it is packed as", async () => {
+  const { version } = JSON.parse(readFileSync(join(import.meta.dirname, "..", "package.json"), "utf8"));
+  assert.match(readFileSync(join(import.meta.dirname, "index.ts"), "utf8"), new RegExp(`VERSION = "${version.replaceAll(".", "\\.")}"`));
+});

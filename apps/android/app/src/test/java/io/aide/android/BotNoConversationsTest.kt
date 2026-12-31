@@ -38,7 +38,7 @@ import java.util.Locale
 
 /**
  * 所有者 2026-12-11: a coding agent's page with no conversation yet shows no 「写第一条，就开始和它的对话」 (it sat out of
- * line with the page); 对话 says it is empty, its line in line with the page's other empty line (任务动态's).
+ * line with the page); 对话 says it is empty, its line in line with its heading.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = android.app.Application::class, qualifiers = "zh-rCN-w392dp-h850dp-port-xxhdpi")
@@ -76,8 +76,10 @@ class BotNoConversationsTest {
         rule.waitForIdle()
         rule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("聊过：在下面写一条。", substring = true))
         assertEquals(0, rule.onAllNodesWithText("写第一条", substring = true).fetchSemanticsNodes().size)
+        // The page's own headings are in line with it, and no task is told of where there is none.
+        assertEquals(0, rule.onAllNodesWithText("还没有任务。", substring = true).fetchSemanticsNodes().size)
         val conversations = rule.onNodeWithText("聊过：在下面写一条。", substring = true).fetchSemanticsNode().boundsInRoot.left
-        val tasks = rule.onNodeWithText("还没有任务。", substring = true).fetchSemanticsNode().boundsInRoot.left
-        assertEquals(tasks, conversations, 0.5f)
+        val heading = rule.onNodeWithText("对话").fetchSemanticsNode().boundsInRoot.left
+        assertEquals("near the heading's line", heading, conversations, 8f)
     }
 }

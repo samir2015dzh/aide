@@ -291,7 +291,9 @@
     "turnStopped": "This turn was interrupted.",
     "turnCut": "DSH's process exited before this turn ended, so the turn was cut short; tool calls it had not finished have unknown results.",
     "turnCutResumed": "DSH started again and carried on: the next turn is below.",
-    "takeover": "Take Over",
+    "takeoverThis": "Take Over This Session",
+    "takeoverWhy": "Then you can message it and stop it from here",
+    "takeoverEnd": "Stop Taking Over",
     "takeoverAsk": "Take over this session?",
     "takeoverNote1": "You can send this session messages and stop its turn from Aide. They go to DSH through the Aide plugin in DSH Desktop and show there too.",
     "takeoverNote2": "While a turn runs, a message goes into that turn or waits for the next one, as you choose; one that waits can be changed, sent now or deleted.",
@@ -372,14 +374,13 @@
       },
       "where": "This uses Aide’s own project aide-dsh-bridge: the aide-bridge folder in the DSH folder (where the plugin’s package and the configuration backups are), and DSH installs it there, in place. The project is not in your list of projects and is removed when the install ends; the folder and the install’s record stay.",
       "copy_win": "Copy",
-      "copied_win": "Copied"
+      "copied_win": "Copied",
+      "short": "DSH installs it, restarts itself and tells you when it is done.",
+      "why": "Why…"
     },
-    "takeoverToSend": "Turn on Take Over to send this session messages",
     "toolArgs": "Arguments",
     "toolResult": "Result",
-    "toolFailed": "failed",
-    "runBar": "Running",
-    "runBarQueued": "Running · new messages wait for this turn"
+    "toolFailed": "failed"
   },
   "machineTag": {
     "here": "{{name}} (this computer)",
@@ -619,7 +620,18 @@
     "emptyLight": "Light chat: the bots you name answer; name none and every member answers briefly.",
     "mention": "Name",
     "placeholder": "Say something in the room…",
-    "wakes": "Wakes: {{names}}",
+    "modeIs": "Run as: {{mode}}",
+    "does": {
+      "manual": "Wakes only the bots you name",
+      "designated": "Naming no one, the default speaker answers",
+      "parallel": "Naming no one, all answer at once, each for itself",
+      "table": "They hand on by @, else take turns in order",
+      "independent": "Each answers unseen by the others, then all are shown",
+      "light": "Chat only, no tasks; naming no one, each answers briefly"
+    },
+    "placeholderAt": "Say something in the room… (@ names a bot)",
+    "placeholderWakes": "Say something in the room… (@ names a bot; now wakes {{names}})",
+    "unmention": "Don’t name {{name}}",
     "wakesNone": "Just saying it: wakes no one",
     "late": "came late: hands nothing on",
     "handedOn": "handed on to {{names}}",
@@ -844,6 +856,9 @@
       "effort": "effort",
       "mode": "mode"
     },
+    "params": "Model and permission",
+    "paramIs": "{{what}}: {{value}}",
+    "goesTo": "To {{name}} · {{what}}",
     "slashPlaceholder": "Type / for commands",
     "commands": "Commands",
     "attached": "Attached",
@@ -929,13 +944,16 @@
   "conv": {
     "list": "Conversations",
     "currentIs": "Talking in:",
-    "selectedIs": "Recent:",
     "archivedIs": "Archived:",
     "startedAt": "started {{when}}",
     "nextIsNew": "The next message starts a new conversation",
     "firstIsNew": "Write the first message to start talking to it",
     "new": "New conversation",
     "current": "Current",
+    "tip": "A row opens it; archiving is in its ⋯",
+    "nextHere": "Next message goes here",
+    "goOn": "Go on in this one",
+    "more": "More",
     "goOnTip": "Go on in this conversation",
     "open": "Open the whole conversation",
     "archive": "Archive",
@@ -953,11 +971,6 @@
     "stuckAgent": "This agent is no longer on that machine: read only.",
     "newWithContext": "Start a new one with its context",
     "willStartNew": "You changed the {{what}}: the next message starts a new conversation",
-    "recentSwitch": "Other recent conversations",
-    "countHint": "Showing {{shown}} of {{total}} ({{detail}})",
-    "partOpen": "{{count}} open",
-    "partArchived": "{{count}} archived",
-    "partOthers": "{{count}} handed over",
     "delete": "Delete",
     "deleted": "Deleted “{{title}}”",
     "deleteFailed": "Couldn’t delete “{{title}}”: {{why}}",
@@ -979,22 +992,21 @@
     "retry": "Try again"
   },
   "agentSettings": {
-    "canUse": "What it can use",
-    "machine": "Machine",
-    "machineValue": "{{machine}} (where it runs)",
+    "machineValue": "Runs on {{machine}}",
     "rename": "Name and avatar",
     "hide": "Hide from the List",
     "hideMessage": "It leaves Aide's lists; nothing on {{machine}} is uninstalled or deleted, and its history stays. A rescan of the machine (Devices) shows it again.",
     "personalMeans": "Listed with your personal agents; it still runs on its machine, and work for it goes there.",
     "usage": "Plan usage",
-    "hidden": "Hid {{name}} from the list"
+    "hidden": "Hid {{name}} from the list",
+    "hideShort": "Only off the lists: nothing on {{machine}} is deleted."
   },
   "agy": {
     "noApp": "{{name}}: no Antigravity app data found.",
     "unreadable": "this version's format can't be read yet",
     "unreadableNote": "Aide can't read the way this version of Antigravity keeps its conversations yet, so it is only listed, its content not shown (rather than shown garbled). Why: {{why}}",
     "fromTranscript": "read from its plain log",
-    "readOnly": "Read only. A conversation in the Antigravity app can't go on in Aide itself: Aide's sessions with Antigravity go through its ACP server, which keeps its conversations elsewhere. To go on with it, use Remote Control below, or the Antigravity app.",
+    "readOnly": "Read only. A conversation in the Antigravity app can't go on in Aide itself: Aide's sessions with Antigravity go through its ACP server, which keeps its conversations elsewhere. To go on with it, use Remote Control here, or the Antigravity app.",
     "turns_one": "{{count}} message",
     "turns_other": "{{count}} messages",
     "tools_one": "{{count}} tool",
@@ -1059,15 +1071,18 @@
         "cleared": "Cleared ({{gap}})",
         "dropped": "Dropped ({{gap}})",
         "missed": "Missed ({{gap}})"
-      }
-    }
+      },
+      "open": "Details…"
+    },
+    "rcHow": "How it works…"
   },
   "kickoffPack": {
     "title": "Startup Snapshot & Stage Checklist Pack",
     "means": "Injects a lightweight workspace snapshot and stage-checklist guidance on turn 1 so Antigravity skips redundant orientation scans and reports live step progress.",
     "viewGuidance": "View injected guidance prompt",
     "on": "Enabled startup kickoff pack",
-    "off": "Disabled startup kickoff pack"
+    "off": "Disabled startup kickoff pack",
+    "short": "Gives it a workspace snapshot and a stage checklist on turn 1."
   },
   "quotaWarmup": {
     "title": "Automatic warm-up",
@@ -1113,14 +1128,19 @@
       "reset": "at its reset",
       "catch_up": "caught up after sleep",
       "daily": "daily time"
-    }
+    },
+    "short": "Sends one “hi” the moment a usage window may start, so it counts from then."
   },
   "clientName": {
     "title": "Connect as T3 Code",
     "means": "Antigravity's ACP server offers Claude, GPT and its other non-Gemini models only to the clients it knows (T3 Code, Zed, JetBrains and others), by the name a client gives when it connects; Aide gives its own, so it gets Gemini only. On, Aide connects to Antigravity on this machine as \"t3-code\", as T3 Code does, and asks again for its models.",
     "cost": "What it costs: Google sees T3 Code, not Aide; it may stop working if Google narrows that list or checks who connects; it keeps the list to \"clients that show these models right\", so run a few turns on a non-Gemini model to see they show right. Running sessions keep what they have; new ones take it. Off goes back.",
     "on": "Antigravity is now connected to as T3 Code; asking for its models again",
-    "off": "Antigravity is connected to as Aide again"
+    "off": "Antigravity is connected to as Aide again",
+    "short": "Has it offer Claude, GPT and other models too.",
+    "ask": "Connect as T3 Code?",
+    "go": "Turn it on",
+    "back": "Not now"
   },
   "accounts": {
     "title": "Accounts",
@@ -1154,7 +1174,8 @@
     "unnamed": "names no account",
     "unsaid": "account not named",
     "noUsage": "this agent gives no usage",
-    "usageList": "Usage by account"
+    "usageList": "Usage by account",
+    "short": "A folder for each account; the agent signs in to each itself."
   },
   "relogin": {
     "title": "Signed-in account",
@@ -1178,7 +1199,10 @@
     "modelGone": "The default model {{model}} isn't offered by the new account: new tasks that name no model will fail to start until it's changed.",
     "clearModel": "Use the new account's own default",
     "manualAntigravity": "The Antigravity ACP server on this machine has no sign-out (ACP logout), so Aide can't switch its account. To switch: update the Antigravity ACP server on the Connect page first, then come back; or send /logout in an Antigravity task on {{where}}, then sign in here.",
-    "manual": "Aide can't sign {{agent}} out: sign it out of its account in a terminal on {{where}}, then come back to sign it in."
+    "manual": "Aide can't sign {{agent}} out: sign it out of its account in a terminal on {{where}}, then come back to sign it in.",
+    "unsaidShort": "{{agent}} doesn't say which account it is signed in to.",
+    "manualShort": "Aide can't switch {{agent}}'s account.",
+    "manualHow": "How to switch…"
   },
   "bulk": {
     "label": "Act on all",
@@ -1187,7 +1211,7 @@
     "readDone_other": "Marked {{count}} finished sessions read",
     "readSome_one": "Marked {{count}} read; {{failed}} didn't go ({{which}}): {{why}}",
     "readSome_other": "Marked {{count}} read; {{failed}} didn't go ({{which}}): {{why}}",
-    "archive": "Archive All Finished",
+    "archive": "Archive Finished",
     "archiveDone_one": "Archived {{count}} finished session; Show Archived at the end of All Tasks brings it back",
     "archiveDone_other": "Archived {{count}} finished sessions; Show Archived at the end of All Tasks brings them back",
     "archiveSome_one": "Archived {{count}}; {{failed}} didn't go ({{which}}): {{why}}",
@@ -1237,6 +1261,8 @@
     "allowAllAsk_one": "This turns {{count}} closed direction on this machine back on. Go ahead?",
     "allowAllAsk_other": "This turns {{count}} closed directions on this machine back on. Go ahead?"
   },
+  "pathCopy": "Click to copy the path",
+  "pathCopy_win": "Click to copy the path",
   "readOnly": {
     "tag": "Read only",
     "takenOver": "Taken over",
@@ -1247,6 +1273,7 @@
   "pageRetry": "Show it again",
   "copied": "Copied",
   "copyFailed": "Could not copy",
+  "explain": "More…",
   "confirmInline": {
     "cancel": "Cancel"
   },

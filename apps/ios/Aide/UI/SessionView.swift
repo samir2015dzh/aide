@@ -29,11 +29,14 @@ struct SessionView: View {
                         failure = await model.answer(sessionId, qid, answers, decline: decline)
                     }
                     .id(qid)
+                    .transition(.rise)
                 }
             }
+            .animation(Motion.spring, value: timeline.question?.questionId)
             if let failure {
                 Label(failure, systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(Fluent.danger)
                     .padding(.horizontal, 16).padding(.top, 6)
+                    .transition(.rise)
             }
             if canSend {
                 composer
@@ -46,6 +49,8 @@ struct SessionView: View {
                     .background(.bar)
             }
         }
+        .animation(Motion.spring, value: failure)
+        .animation(Motion.spring, value: canSend)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: session?.progress?.pendingQuestion) { q in
@@ -110,6 +115,7 @@ struct SessionView: View {
                 } label: { Image(systemName: "stop.circle.fill").font(.title) }
                     .keyboardShortcut(".", modifiers: .command)
                     .accessibilityLabel(t("Stop", "打断"))
+                    .transition(.scale.combined(with: .opacity))
             } else {
                 Button {
                     let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -125,8 +131,10 @@ struct SessionView: View {
                     .disabled(sending || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     .keyboardShortcut(.return, modifiers: .command)
                     .accessibilityLabel(t("Send", "发送"))
+                    .transition(.scale.combined(with: .opacity))
             }
         }
+        .animation(Motion.spring, value: working && text.isEmpty)
         .padding(.horizontal, 12).padding(.vertical, 8)
         .background(.bar)
     }
@@ -227,6 +235,7 @@ struct QuestionCard: View {
                 Button(t("Answer", "回答")) { go(decline: false) }.buttonStyle(.borderedProminent).disabled(busy || !ready)
             }
         }
+        .animation(Motion.quick, value: picked)
         .padding(14)
         .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14))
     }

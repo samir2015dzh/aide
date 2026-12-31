@@ -36,6 +36,11 @@
     "light": "Light",
     "dark": "Dark"
   },
+  "motion": {
+    "title": "Motion",
+    "desc": "Pages, menus and states that move as they change, and faces that live",
+    "bySystem": "Your system asks for less motion, so it is off; turned on here, this setting rules"
+  },
   "language": {
     "title": "Language",
     "system": "System ({{name}})",

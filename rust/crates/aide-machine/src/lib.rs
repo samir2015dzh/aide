@@ -246,6 +246,7 @@ mod dshattach;
 pub mod dshbridge;
 pub mod dshbridgeinstall;
 pub mod dshbridgeoffline;
+mod dshcatchup;
 mod dshinstall;
 mod dshmail;
 pub mod dshnative;

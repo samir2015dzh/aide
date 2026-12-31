@@ -146,12 +146,20 @@ async function installed(): Promise<{ app: ElectronApplication; home: string }> 
     const state = globalThis.feed = { latest: "1.0.0", fails: false, requests: 0 };
     autoUpdater.setFeedURL = () => {};
     autoUpdater.checkForUpdates = () => {};
+    // The feed is signed (the release key's, of the test's own here).
+    const crypto = require("node:crypto");
+    const keys = crypto.generateKeyPairSync("ec", { namedCurve: "P-256" });
+    const verify = crypto.verify;
+    crypto.verify = (alg, body, key, sig) => verify(alg, body, keys.publicKey, sig);
+    let feed = "";
     const fetch = net.fetch.bind(net);
     net.fetch = async (url, ...args) => {
       if (!String(url).includes("/RELEASES-")) return fetch(url, ...args);
+      if (String(url).endsWith(".sig")) return new Response(crypto.sign("sha256", Buffer.from(feed), keys.privateKey));
       state.requests++;
       const zh = { improvements: ["在 Aide 中检查更新。"], fixes: [] };
-      return new Response(JSON.stringify({ currentRelease: state.latest, aideNotes: [{ version: state.latest, summary: { en: zh, "zh-CN": zh } }] }), { status: state.fails ? 503 : 200 });
+      feed = JSON.stringify({ currentRelease: state.latest, aideNotes: [{ version: state.latest, summary: { en: zh, "zh-CN": zh } }] });
+      return new Response(feed, { status: state.fails ? 503 : 200 });
     };
     require("node:module").syncBuiltinESMExports();
     import(require("node:url").pathToFileURL(${JSON.stringify(entry)}).href);

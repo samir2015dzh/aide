@@ -32,7 +32,7 @@ test("a turn's deliverables are tags that open it in the changes, read by direct
 
     // ① The tags: the two files and the page linked, in order; not the picture, nor what is in code.
     const tags = reply.getByRole("list", { name: "这一轮交付的文件和链接" });
-    await expect(tags.getByRole("button")).toHaveText(["plan.md", "demo.html", "#12"]);
+    await expect(tags.locator(".am-dlv-i")).toHaveText(["plan.md", "demo.html", "#12"]);
     await expect(tags.getByRole("button", { name: "#12" })).toHaveAttribute("title", "https://example.com/org/repo/pull/12");
     await expect(tags.getByRole("button", { name: "plan.md" })).toHaveAttribute("title", "在改动里打开 docs/plan.md");
     await expect(log.locator(".am:not(.end)").getByRole("list", { name: "这一轮交付的文件和链接" })).toHaveCount(0);
@@ -58,7 +58,7 @@ test("a turn's deliverables are tags that open it in the changes, read by direct
     // A file not among the changes: the panel says so and offers its path.
     await page.getByRole("button", { name: /^改动/ }).click();
     await expect(changes).toBeHidden();
-    await tags.getByRole("button", { name: "demo.html" }).click();
+    await tags.locator(".am-dlv-i", { hasText: "demo.html" }).click();
     await expect(changes.getByRole("status")).toContainText("「demo.html」不在这个任务的改动里");
     await changes.getByRole("button", { name: sys("拷贝路径", "复制路径") }).click();
     await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe("out/demo.html");

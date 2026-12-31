@@ -1,9 +1,11 @@
 package io.aide.android.ui
 
+import androidx.compose.ui.geometry.CornerRadius
 import android.os.Build
 import android.view.WindowManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.MutableTransitionState
@@ -94,7 +96,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -108,14 +109,12 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
@@ -251,22 +250,23 @@ fun NavBar(back: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}, l
 @Composable
 fun IosSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true, interaction: MutableInteractionSource = remember { MutableInteractionSource() }) {
     val pressed by interaction.collectIsPressedAsState()
-    val pos by animateFloatAsState(if (checked) 1f else 0f, tween(Motion.Short, easing = Motion.EaseOut), label = "switch")
-    val stretch by animateDpAsState(if (pressed && enabled) 4.dp else 0.dp, tween(Motion.Short, easing = Motion.EaseOut), label = "knob")
-    val trackBg = lerp(Color.Transparent, aide.accent, pos)
-    val trackBorder = lerp(aide.controlStrong, aide.accent, pos)
-    val knobColor = lerp(aide.controlStrong, Color.White, pos)
+    val pos = animateFloatAsState(if (checked) 1f else 0f, tween(Motion.Short, easing = Motion.EaseOut), label = "switch")
+    val stretch = animateDpAsState(if (pressed && enabled) 4.dp else 0.dp, tween(Motion.Short, easing = Motion.EaseOut), label = "knob")
+    val accent = aide.accent
+    val off = aide.controlStrong
     Box(
         modifier.size(40.dp, 20.dp).graphicsLayer { alpha = if (enabled) 1f else 0.45f }.clip(CircleShape)
-            .background(trackBg).border(1.dp, trackBorder, CircleShape)
+            // Track, edge and knob in one drawing, read there: sliding composes nothing.
+            .drawBehind {
+                val p = pos.value
+                val edge = 1.dp.toPx()
+                drawRect(lerp(accent.copy(alpha = 0f), accent, p))
+                drawRoundRect(lerp(off, accent, p), Offset(edge / 2, edge / 2), Size(size.width - edge, size.height - edge), CornerRadius(size.height / 2), Stroke(edge))
+                val knob = 12.dp.toPx() + stretch.value.toPx()
+                drawRoundRect(lerp(off, Color.White, p), Offset(4.dp.toPx() + (size.width - 8.dp.toPx() - knob) * p, 4.dp.toPx()), Size(knob, 12.dp.toPx()), CornerRadius(6.dp.toPx()))
+            }
             .then(if (onCheckedChange != null) Modifier.toggleable(value = checked, interactionSource = interaction, indication = null, enabled = enabled, role = Role.Switch, onValueChange = { onCheckedChange(it) }) else Modifier),
-    ) {
-        val knob = 12.dp + stretch
-        Box(
-            Modifier.offset { IntOffset(((4.dp + (40.dp - 8.dp - knob) * pos).toPx()).toInt(), 4.dp.roundToPx()) }
-                .size(knob, 12.dp).background(knobColor, CircleShape),
-        )
-    }
+    )
 }
 
 /**
@@ -299,7 +299,7 @@ fun RoundCheck(on: Boolean) {
 
 /** One choice of a list: 48dp touch row, 3dp blue left indicator when picked, checkmark on the right. */
 @Composable
-fun CheckRow(text: String, checked: Boolean, sub: String? = null, onClick: () -> Unit) {
+fun CheckRow(text: String, checked: Boolean, sub: String? = null, color: Color = Color.Unspecified, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp)
             .then(if (checked) Modifier.background(aide.accentSubtle) else Modifier)
@@ -308,7 +308,7 @@ fun CheckRow(text: String, checked: Boolean, sub: String? = null, onClick: () ->
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(text, style = IosType.Body)
+            Text(text, style = IosType.Body, color = color)
             sub?.takeIf { it.isNotEmpty() }?.let { Text(it, style = IosType.Footnote, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         if (checked) Icon(CheckMark, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
@@ -453,13 +453,13 @@ fun ActivityIndicator(modifier: Modifier = Modifier, size: Dp = 20.dp, color: Co
     val angle by transition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing)),
+        animationSpec = infiniteRepeatable(tween(Motion.Turn, easing = LinearEasing)),
         label = "angle",
     )
     val sweep by transition.animateFloat(
         initialValue = 50f,
         targetValue = 220f,
-        animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        animationSpec = infiniteRepeatable(tween(Motion.Flow, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "sweep",
     )
     val track = color.copy(alpha = 0.16f)
@@ -566,8 +566,8 @@ fun IosAlert(onDismissRequest: () -> Unit, title: String, actions: List<AlertAct
         CompositionLocalProvider(LocalAideTokens provides k) {
             AnimatedVisibility(
                 shown,
-                enter = scaleIn(tween(Motion.Medium, easing = Motion.EaseOut), initialScale = 0.96f) + fadeIn(tween(Motion.Short)),
-                exit = scaleOut(tween(Motion.Short), targetScale = 0.96f) + fadeOut(tween(Motion.Short)),
+                enter = scaleIn(Motion.smooth(), initialScale = 0.94f) + fadeIn(tween(Motion.Short, easing = Motion.EaseOut)),
+                exit = scaleOut(Motion.snappy(), targetScale = 0.96f) + fadeOut(tween(Motion.Short, easing = Motion.EaseOut)),
             ) {
                 Column(Modifier.widthIn(min = 296.dp, max = 340.dp).clip(shape).background(k.menu).border(1.dp, k.cardEdge, shape).padding(20.dp)) {
                     Column(
@@ -604,15 +604,20 @@ fun IosAlert(onDismissRequest: () -> Unit, title: String, actions: List<AlertAct
     }
 }
 
-/** One item of a menu. */
-data class MenuEntry(val text: String, val enabled: Boolean = true, val checked: Boolean = false, val destructive: Boolean = false, val onClick: () -> Unit)
+/** One item of a menu; sub: what it does, under it. */
+data class MenuEntry(val text: String, val enabled: Boolean = true, val checked: Boolean = false, val destructive: Boolean = false, val sub: String = "", val onClick: () -> Unit)
 
 /** Under the anchor, its leading edge on the anchor's (kept on screen), or over it when there is no room under. */
 private class UnderAnchor(private val gap: Int, private val margin: Int) : PopupPositionProvider {
+    /** The anchor's middle on the menu's near edge: where the menu grows from. */
+    var origin by mutableStateOf(TransformOrigin(0.15f, 0f))
+        private set
+
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
         val x = anchorBounds.left.coerceAtMost(windowSize.width - popupContentSize.width - margin).coerceAtLeast(margin)
         val below = anchorBounds.bottom + gap
         val y = if (below + popupContentSize.height <= windowSize.height - margin) below else (anchorBounds.top - gap - popupContentSize.height).coerceAtLeast(margin)
+        if (popupContentSize.width > 0) origin = TransformOrigin(((anchorBounds.center.x - x).toFloat() / popupContentSize.width).coerceIn(0f, 1f), if (y == below) 0f else 1f)
         return IntOffset(x, y)
     }
 }
@@ -628,12 +633,10 @@ fun IosMenu(expanded: Boolean, onDismissRequest: () -> Unit, entries: List<MenuE
     if (!state.currentState && !state.targetState) return
     val density = LocalDensity.current
     val position = remember(density) { with(density) { UnderAnchor(6.dp.roundToPx(), 8.dp.roundToPx()) } }
-    Popup(popupPositionProvider = position, onDismissRequest = onDismissRequest, properties = PopupProperties(focusable = true)) {
-        AnimatedVisibility(
-            state,
-            enter = scaleIn(tween(Motion.Medium, easing = Motion.EaseOut), initialScale = 0.94f, transformOrigin = TransformOrigin(0.15f, 0f)) + fadeIn(tween(Motion.Short)),
-            exit = scaleOut(tween(Motion.Short), targetScale = 0.96f, transformOrigin = TransformOrigin(0.15f, 0f)) + fadeOut(tween(Motion.Short)),
-        ) {
+    // Closing, it takes no more touches: what is under it answers at once.
+    Popup(popupPositionProvider = position, onDismissRequest = onDismissRequest, properties = PopupProperties(focusable = expanded)) {
+        AnimatedVisibility(state, enter = fadeIn(tween(Motion.Short, easing = Motion.EaseOut)), exit = fadeOut(tween(Motion.Short, easing = Motion.EaseOut))) {
+            val grown = transition.animateFloat({ Motion.smooth() }, label = "menu") { if (it == EnterExitState.Visible) 1f else 0.9f }
             val shape = RoundedCornerShape(Radius.Lg)
             val rowShape = RoundedCornerShape(Radius.Md)
             val ticks = entries.any { it.checked }
@@ -641,7 +644,7 @@ fun IosMenu(expanded: Boolean, onDismissRequest: () -> Unit, entries: List<MenuE
             // its last entry reachable: it was cut off at the window's edge.
             val tallest = (LocalConfiguration.current.screenHeightDp * 0.6f).dp
             Column(
-                Modifier.padding(12.dp).widthIn(min = 200.dp, max = 290.dp)
+                Modifier.graphicsLayer { scaleX = grown.value; scaleY = grown.value; transformOrigin = position.origin }.padding(12.dp).widthIn(min = 200.dp, max = 290.dp)
                     .shadow(20.dp, shape, ambientColor = Color.Black.copy(alpha = 0.24f), spotColor = Color.Black.copy(alpha = 0.24f))
                     .clip(shape).background(aide.menu).border(1.dp, aide.cardEdge, shape)
                     .heightIn(max = tallest).verticalScroll(rememberScrollState()).padding(6.dp),
@@ -658,11 +661,14 @@ fun IosMenu(expanded: Boolean, onDismissRequest: () -> Unit, entries: List<MenuE
                         Box(Modifier.width(3.dp).height(18.dp).clip(CircleShape).background(if (e.checked) aide.accent else Color.Transparent))
                         Spacer(Modifier.width(9.dp))
                         if (ticks) Box(Modifier.width(22.dp)) { if (e.checked) Icon(CheckMark, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.primary) }
-                        Text(e.text, style = IosType.Subheadline, color = when {
-                            !e.enabled -> aide.disabled
-                            e.destructive -> aide.redText
-                            else -> MaterialTheme.colorScheme.onSurface
-                        })
+                        Column {
+                            Text(e.text, style = IosType.Subheadline, color = when {
+                                !e.enabled -> aide.disabled
+                                e.destructive -> aide.redText
+                                else -> MaterialTheme.colorScheme.onSurface
+                            })
+                            if (e.sub.isNotEmpty()) Text(e.sub, style = IosType.Footnote, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
             }

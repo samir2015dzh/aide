@@ -187,8 +187,17 @@ class PageShots {
     @Test fun botPage() = model().let { m -> shot("6-bot-dsh") { BotPage(m, "m:m1/deepseek", openSession = {}, edit = {}) {} } }
     @Test fun personalBotPage() = model().let { m -> shot("7-bot-muse", waitFor = "评审过了") { BotPage(m, "c:c1", openSession = {}, edit = {}) {} } }
     @Test fun settings() = model().let { m -> shot("4-settings") { SettingsTab(m) } }
+    // Motion's switch, under this phone's (所有者 2026-12-30).
+    @Test fun settingsMotion() = model().let { m -> shot("4b-settings-motion", act = { scrollTo("动态效果") }) { SettingsTab(m) } }
+    @Test @Config(qualifiers = "zh-rCN-w392dp-h850dp-port-notnight-xxhdpi") fun settingsMotionLight() = model().let { m -> shot("4c-settings-motion-light", act = { scrollTo("动态效果") }) { SettingsTab(m) } }
     @Test fun devices() = model().let { m -> shot("5-devices") { DevicesTab(m) {} } }
     @Test fun room() = model().let { m -> shot("8-room", waitFor = "可以发版") { RoomPage(m, "m1", "room_2", openSession = {}) {} } }
+    @Test fun roomModes() = model().let { m -> shot("8b-room-modes", waitFor = "可以发版", act = { rule.onNodeWithContentDescription("讨论方式：圆桌 · 6 轮").performClick() }) { RoomPage(m, "m1", "room_2", openSession = {}) {} } }
+    @Test fun roomMembers() = model().let { m -> shot("8c-room-members", waitFor = "可以发版", act = { rule.onNodeWithContentDescription("更多操作").performClick(); rule.waitForIdle(); rule.onNodeWithText("成员和状态").performClick() }) { RoomPage(m, "m1", "room_2", openSession = {}) {} } }
+    @Test @Config(qualifiers = "zh-rCN-w392dp-h850dp-port-notnight-xxhdpi") fun roomLight() = model().let { m -> shot("8d-room-light", waitFor = "可以发版") { RoomPage(m, "m1", "room_2", openSession = {}) {} } }
+    @Test @Config(qualifiers = "zh-rCN-w392dp-h850dp-port-notnight-xxhdpi") fun roomModesLight() = model().let { m -> shot("8e-room-modes-light", waitFor = "可以发版", act = { rule.onNodeWithContentDescription("讨论方式：圆桌 · 6 轮").performClick() }) { RoomPage(m, "m1", "room_2", openSession = {}) {} } }
+    @Test @Config(qualifiers = "zh-rCN-w392dp-h850dp-port-notnight-xxhdpi") fun botPageLight() = model().let { m -> shot("6b-bot-dsh-light") { BotPage(m, "m:m1/deepseek", openSession = {}, edit = {}) {} } }
+    @Test fun botAbout() = model().let { m -> shot("6c-bot-about", act = { rule.onNodeWithText("上次检测", substring = true).performClick() }) { BotPage(m, "m:m1/deepseek", openSession = {}, edit = {}) {} } }
     @Test fun newRoom() = model().let { m -> shot("9-new-room") { NewRoomPage(m, opened = {}) {} } }
     // 工单 #82: a long press on Muse in the roster, asking before it is deleted.
     @Test fun removeBot() = model().let { m ->

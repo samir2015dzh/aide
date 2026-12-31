@@ -25,6 +25,8 @@ struct Timeline {
     private var resolvedIds: Set<String> = []
     private var draft: (index: Int, text: String)?
     private var tools: [String: Int] = [:]
+    /// The calls not answered yet.
+    private var unanswered: Set<String> = []
 
     private mutating func finishDraft() {
         guard let d = draft else { return }
@@ -77,13 +79,19 @@ struct Timeline {
             let title = [c.title, c.name].compactMap { $0 }.first { !$0.isEmpty } ?? t("Tool", "工具")
             let line = [title, c.summary ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
             items.append(.tool(id: id, title: line, result: "", failed: false))
-            if let k = c.callId, !k.isEmpty { tools[k] = items.count - 1 }
+            if let k = c.callId, !k.isEmpty { tools[k] = items.count - 1; unanswered.insert(k) }
         } else if let r = e.toolResult {
             if let k = r.callId, let i = tools[k], case let .tool(tid, title, _, _) = items[i] {
                 items[i] = .tool(id: tid, title: title, result: r.summary ?? "", failed: r.isError ?? false)
+                unanswered.remove(k)
             }
         } else if let m = e.messageReceived {
             items.append(.note(id: id, text: t("From \(m.fromName ?? "an agent"): ", "来自 \(m.fromName ?? "某个 agent")：") + (m.text ?? ""), bad: false))
+        } else if e.status?.reason == "dsh_by_itself" {
+            // DSH Desktop can't run it now; and there again (docs/dsh-takeover.md §7.4).
+            items.append(.note(id: id, text: t("DSH Desktop can't be used right now, so a separate DSH started by Aide (ACP) runs this session. It moves back once DSH Desktop is open.", "DSH Desktop 现在用不了，这个会话先由 Aide 另外启动的 DSH（ACP）来跑。打开 DSH Desktop 后会自动切回去。"), bad: false))
+        } else if e.status?.reason == "dsh_desktop" {
+            items.append(.note(id: id, text: t("DSH Desktop is open again and runs this session.", "DSH Desktop 已经打开，这个会话已切回去跑。"), bad: false))
         } else if let q = e.questionAsked?.question {
             if let qid = q.questionId { resolvedIds.remove(qid) }
             questions.removeAll { $0.questionId == q.questionId }
@@ -94,6 +102,13 @@ struct Timeline {
         } else if let c = e.turnCompleted {
             finishDraft()
             if c.isError ?? false {
+                // Cut short before they answered: nobody can say whether they took effect (工单 #323).
+                for k in unanswered {
+                    if let i = tools[k], case let .tool(tid, title, _, _) = items[i] {
+                        items[i] = .tool(id: tid, title: title, result: t("Result unknown", "结果未知"), failed: false)
+                    }
+                }
+                unanswered = []
                 items.append(.note(id: id, text: failureWords(c.failure), bad: true))
             }
         } else if let x = e.error {

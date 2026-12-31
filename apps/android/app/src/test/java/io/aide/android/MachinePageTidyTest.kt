@@ -93,6 +93,9 @@ class MachinePageTidyTest {
         }
         // An idle machine with no limit doesn't say "0 个进行中".
         assertEquals(0, count("0 个进行中"))
+        // Online is said by the face, once; no tile counts none of something.
+        assertEquals(0, count("在线"))
+        assertEquals(0, count("进行中"))
     }
 
     @Test fun anAgentsPageKeepsItsConnection() {
@@ -108,7 +111,7 @@ class MachinePageTidyTest {
 
     @Test fun projectsShowNoFileNameAndKeepTheirSettingsInASheet() {
         show { DevicesTab(model) {} }
-        rule.onNodeWithText("展开全部（6）").performClick()
+        rule.onNodeWithText("展开全部").performClick()
         rule.waitForIdle()
         assertEquals(0, count(".antigravityignore", substring = true))
         assertEquals(0, count("忽略", substring = true))

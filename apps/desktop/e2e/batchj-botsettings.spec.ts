@@ -52,12 +52,13 @@ test("a coding agent's page has no settings; its settings page has each once, an
   // Its settings: each there once.
   const settings = await openSettings(page, bot, "DSH");
   // Its projects once, in one block with adding and its scope (工单 #193): no 项目 row above, no heading over a heading.
-  for (const name of ["连接", "可以用什么", "类别", "名字和头像", "项目", "暂停", "从列表中隐藏"]) await expect(settings.getByRole("region", { name, exact: true })).toHaveCount(1);
+  for (const name of ["连接", "类别", "名字和头像", "项目", "暂停", "从列表中隐藏"]) await expect(settings.getByRole("region", { name, exact: true })).toHaveCount(1);
   await expect(settings.getByRole("region", { name: "项目与管理", exact: true })).toHaveCount(0);
-  await expect(settings.getByRole("region", { name: "可以用什么" })).not.toContainText("项目");
   await expect(settings.getByText("名字和头像", { exact: true })).toHaveCount(1);
   await expect(settings.getByRole("button", { name: /名字和头像|给它起名字/ })).toHaveCount(1);
-  await expect(settings.getByRole("region", { name: "可以用什么" })).toContainText("owner-mac（它在这台上运行）");
+  // Its machine, which can't be changed, in the page's head.
+  await expect(settings.locator(".bot-head")).toContainText("在 owner-mac 上运行");
+  await expect(settings.getByRole("region", { name: "可以用什么" })).toHaveCount(0);
   await expect(settings.getByRole("region", { name: "项目", exact: true }).getByRole("button", { name: "修改可以用的范围" })).toBeVisible();
   await expect(settings.getByRole("region", { name: "项目", exact: true }).getByRole("button", { name: "添加项目…" })).toBeVisible();
   // Its kind, the app's own picker (its look waits on the Fluent design, 工单 #107).
@@ -70,6 +71,13 @@ test("a coding agent's page has no settings; its settings page has each once, an
   await settings.locator(".bset").evaluate((e) => (e.scrollTop = 0));
   await snap(page, "after-dsh-settings-dark");
   await page.emulateMedia({ colorScheme: "light" });
+
+  // What hiding it does: one line, the rest behind 说明….
+  const hide = settings.getByRole("region", { name: "从列表中隐藏", exact: true });
+  await expect(hide).toContainText("owner-mac 上什么都不会删");
+  await expect(hide.getByText("它的历史也都在")).toBeHidden();
+  await hide.getByText("说明…").click();
+  await expect(hide.getByText("它的历史也都在")).toBeVisible();
 
   // Renamed there: called so on its settings, its page and in the roster.
   await settings.getByRole("button", { name: "给它起名字、换头像" }).click();
@@ -222,7 +230,7 @@ test("the overview is first in the sidebar; a task's state is the same on each o
     // No conversation with it yet, though its board has work: said once, at the top, and true (工单 #193).
     if (name === "Gemini CLI") {
       const gemini = page.getByRole("region", { name, exact: true });
-      await expect(gemini.locator(".conv-head")).toContainText("写第一条");
+      await expect(gemini.locator(".bot-stream .conv-row.cur")).toContainText("写第一条");
       await expect(gemini.getByText(/还没有任务/)).toHaveCount(0);
       await expect(gemini.getByRole("list", { name: "对话" }).locator(".bot-empty")).toHaveCount(0);
     }

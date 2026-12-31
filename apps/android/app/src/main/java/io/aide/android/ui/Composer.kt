@@ -1,6 +1,9 @@
 package io.aide.android.ui
 
 import kotlinx.coroutines.withTimeoutOrNull
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarDuration
 import io.aide.android.model.Notice
@@ -30,10 +33,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -83,7 +84,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.SpanStyle
@@ -450,16 +450,20 @@ fun Composer(
     why: ComposerWhy? = null,
     plus: List<PlusItem> = emptyList(),
     chips: (@Composable () -> Unit)? = null,
-    actions: (@Composable () -> Unit)? = null,
     telemetry: (@Composable () -> Unit)? = null,
     attach: Attachments? = null,
     /** Whether the agent takes images (AgentCapabilities.images): one that does not gets each as a file, said under the box before it is sent (工单 #240). */
     images: Boolean = true,
     commands: List<SlashCommand> = emptyList(),
+    /** Whom to name in a room: in the buttons' row, within the width there is. */
     mentions: (@Composable () -> Unit)? = null,
-    /** While a turn runs: into it, or the next one (SendWay.kt, 工单 #302); the send button's words then. */
-    way: (@Composable () -> Unit)? = null,
-    sendLabel: String? = null,
+    /** While a turn runs: into it, or the next one (SendWay.kt, 工单 #302), on the send button; agent: who gets it, in the menu's words. */
+    way: SendWayChoice? = null,
+    agent: String = "",
+    /** A turn runs: a light along the box's top. interrupt: what stops it, a red square by the send button. */
+    running: Boolean = false,
+    interrupt: (() -> Unit)? = null,
+    canInterrupt: Boolean = true,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -500,9 +504,18 @@ fun Composer(
             tryLaunch(t("No recorder on this phone answers Aide: pick a recording under Audio instead", "这台手机的录音程序不接受调用：可以先录好，再从「音频」里选")) { record.launch(Intent(MediaStore.Audio.Media.RECORD_SOUND_ACTION)) }
         },
     ).map { p -> if (attach.blocked.isEmpty()) p else PlusItem(p.label) { attach.refuse(attach.blocked) } }) + plus
-    Column(Modifier.fillMaxWidth().imePadding().padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        why?.let { w ->
-            Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    // The system's speech input (RecognizerIntent): what was said goes into the line.
+    val dictate = {
+        tryLaunch(t("This phone has no speech input to call: the keyboard's own voice key works too", "这台手机没有可调用的语音输入：也可以用输入法自带的语音键")) {
+            listen.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM))
+        }
+    }
+    val written = value.isNotBlank() || files.isNotEmpty()
+    // Once something is written the line is the send button's: the microphone waits under +, where there is one.
+    val micUnderPlus = written && items.isNotEmpty()
+    Column(Modifier.fillMaxWidth().imePadding().padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 8.dp)) {
+        RevealOf(why) { w ->
+            Row(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(w.text, style = MaterialTheme.typography.labelMedium, color = if (w.warn) Warning else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f, fill = false))
                 w.action?.let { (label, run) ->
                     HSpace(8)
@@ -510,10 +523,9 @@ fun Composer(
                 }
             }
         }
-        way?.invoke()
         // The commands what is typed names, over the box.
-        if (shown.isNotEmpty()) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.Xl)).background(aide.menu).border(1.dp, aide.cardEdge, RoundedCornerShape(Radius.Xl))) {
+        RevealOf(shown.ifEmpty { null }) { shown ->
+            Column(Modifier.padding(bottom = 4.dp).fillMaxWidth().clip(RoundedCornerShape(Radius.Xl)).background(aide.menu).border(1.dp, aide.cardEdge, RoundedCornerShape(Radius.Xl))) {
                 shown.forEach { c ->
                     Row(Modifier.fillMaxWidth().rowPress { onChange(""); c.run() }.padding(horizontal = 16.dp, vertical = 11.dp)) {
                         Text("/" + c.name, fontWeight = FontWeight.SemiBold, modifier = Modifier.widthIn(min = 90.dp))
@@ -533,24 +545,18 @@ fun Composer(
         Column(
             Modifier.fillMaxWidth().clip(boxShape).background(aide.card)
                 .border(if (focused && enabled) 1.5.dp else 1.dp, borderColor, boxShape)
+                .sweepBar(aide.accent, running, top = true)
                 .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 7.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            mentions?.let {
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) { it() }
-            }
-            if (files.isNotEmpty() && attach != null) {
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    files.forEach { d ->
+            RevealOf(if (attach == null) null else files.ifEmpty { null }) { shownFiles ->
+                LazyRow(Modifier.fillMaxWidth().padding(bottom = 4.dp), contentPadding = PaddingValues(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(shownFiles, key = { System.identityHashCode(it) }) { d ->
                         // A long paste put back as words, at the end of what is written (工单 #182).
                         val asText = d.pasted?.takeIf { pastedAsText(it) }?.let { words ->
-                            { attach.remove(d); onChange(withPasted(value, words)); runCatching { focus.requestFocus() }; Unit }
+                            // Once: it is still there for a moment as it leaves.
+                            { if (attach != null && d in attach.files) { attach.remove(d); onChange(withPasted(value, words)); runCatching { focus.requestFocus() } } }
                         }
-                        FileChip(d, asText, images) { attach.remove(d) }
+                        Box(Modifier.itemMotion(this)) { FileChip(d, asText, images) { attach?.remove(d) } }
                     }
                 }
             }
@@ -573,15 +579,17 @@ fun Composer(
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary), maxLines = 6,
                 )
             }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            // The arrow keeps the row's end; the microphone and the square come and go before it, making room as they do.
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (items.isNotEmpty()) {
                     var open by remember { mutableStateOf(false) }
                     Box {
-                        RoundButton(enabled = enabled, filled = false, onClick = { open = true }) { Icon(AideIcons.Plus, t("More", "更多"), Modifier.size(20.dp)) }
-                        IosMenu(open, { open = false }, items.map { p -> MenuEntry(p.label, p.enabled) { open = false; p.run() } })
+                        RoundButton(enabled = enabled, onClick = { open = true }) { Icon(AideIcons.Plus, t("More", "更多"), Modifier.size(20.dp)) }
+                        IosMenu(open, { open = false }, (if (micUnderPlus) items + PlusItem(t("Dictate", "语音输入"), run = dictate) else items).map { p -> MenuEntry(p.label, p.enabled) { open = false; p.run() } })
                     }
                 }
-                Box(Modifier.weight(1f)) {
+                Box(Modifier.weight(1f).padding(start = if (items.isNotEmpty()) 4.dp else 0.dp)) {
+                    mentions?.invoke()
                     chips?.let {
                         Row(
                             Modifier.horizontalScroll(rememberScrollState()),
@@ -590,16 +598,16 @@ fun Composer(
                         ) { it() }
                     }
                 }
-                actions?.invoke()
-                // The system's speech input (RecognizerIntent): what was said goes into the line.
-                RoundButton(enabled = enabled, filled = false, onClick = {
-                    tryLaunch(t("This phone has no speech input to call: the keyboard's own voice key works too", "这台手机没有可调用的语音输入：也可以用输入法自带的语音键")) {
-                        listen.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM))
-                    }
-                }) { Icon(MicIcon, t("Dictate", "语音输入"), Modifier.size(19.dp)) }
-                RoundButton(enabled = can, filled = true, onClick = onSend) {
-                    if (sending) ActivityIndicator(size = 17.dp, color = Color.White)
-                    else Icon(AideIcons.Send, sendLabel ?: t("Send", "发送"), Modifier.size(21.dp))
+                AppearInLine(!micUnderPlus) {
+                    Box(Modifier.padding(start = 4.dp)) { RoundButton(enabled = enabled && !micUnderPlus, onClick = dictate) { Icon(MicIcon, t("Dictate", "语音输入"), Modifier.size(19.dp)) } }
+                }
+                val stop = lastOf(interrupt)
+                AppearInLine(interrupt != null) {
+                    Box(Modifier.padding(start = 4.dp)) { stop?.let { InterruptButton(canInterrupt && interrupt != null, emptied = !written, it) } }
+                }
+                // Nothing written while a turn runs: only the way to stop it, in the send button's place.
+                AppearInLine(interrupt == null || written || sending) {
+                    Box(Modifier.padding(start = 4.dp)) { SendButton(agent, way, can, sending, onSend) }
                 }
             }
         }
@@ -607,31 +615,33 @@ fun Composer(
         val refused = attach?.refused.orEmpty()
         // How the agent will get what is attached, when that is not what the owner might think (工单 #240).
         val notes = if (state is ComposerState.Idle) attachmentNotes(files.map { it.pending }, images) else emptyList()
-        val hasStatus = refused.isNotEmpty() || hint.isNotEmpty() || notes.isNotEmpty() || state !is ComposerState.Idle
-        if (hasStatus || telemetry != null) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (hasStatus) {
-                    Box(Modifier.weight(1f, fill = telemetry == null)) {
-                        when {
-                            refused.isNotEmpty() -> StateLine(refused.joinToString("\n"), Warning)
-                            hint.isNotEmpty() -> StateLine(hint, aide.faint)
-                            notes.isNotEmpty() -> StateLine(notes.joinToString("\n"), aide.faint)
-                            state == ComposerState.Sending -> StateLine(t("Sending…", "正在发送…"), aide.faint)
-                            state is ComposerState.Done -> StateLine(state.text, Positive)
-                            state is ComposerState.Failed -> Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(state.text, style = MaterialTheme.typography.labelMedium, color = Warning, modifier = Modifier.weight(1f, fill = false))
-                                state.retry?.let { HSpace(8); Text(t("Retry", "重试"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.pressableArea(Modifier, onClick = it)) }
-                            }
-                            else -> {}
-                        }
-                    }
-                } else {
-                    Box(Modifier.weight(1f))
-                }
+        val status = when {
+            refused.isNotEmpty() -> BoxStatus(refused.joinToString("\n"), Warning)
+            hint.isNotEmpty() -> BoxStatus(hint, aide.faint)
+            notes.isNotEmpty() -> BoxStatus(notes.joinToString("\n"), aide.faint)
+            state == ComposerState.Sending -> BoxStatus(t("Sending…", "正在发送…"), aide.faint)
+            state is ComposerState.Done -> BoxStatus(state.text, Positive)
+            state is ComposerState.Failed -> BoxStatus(state.text, Warning, state.retry)
+            else -> null
+        }
+        val lastStatus = lastOf(status)
+        Reveal(status != null || telemetry != null) {
+            Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Folding away, it still says the last.
+                Swap(status ?: lastStatus.takeIf { telemetry == null }, Modifier.weight(1f), key = { it?.text }) { it?.let { s -> StatusRow(s) } }
                 telemetry?.invoke()
             }
         }
     }
+}
+
+/** What became of the last message, or of what was picked for the next; retry: the way to send it again. */
+private data class BoxStatus(val text: String, val color: Color, val retry: (() -> Unit)? = null)
+
+@Composable
+private fun StatusRow(s: BoxStatus) = Row(Modifier.padding(horizontal = if (s.retry == null) 12.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text(s.text, style = MaterialTheme.typography.labelMedium, color = s.color, modifier = Modifier.weight(1f, fill = false))
+    s.retry?.let { HSpace(8); Text(t("Retry", "重试"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.pressableArea(Modifier, onClick = it)) }
 }
 
 private const val MAX_PICK = 20
@@ -678,27 +688,29 @@ private fun FileChip(d: Draft, asText: (() -> Unit)?, images: Boolean, remove: (
 }
 
 @Composable
-private fun StateLine(text: String, color: Color) {
-    Text(text, style = MaterialTheme.typography.labelMedium, color = color, modifier = Modifier.padding(horizontal = 12.dp))
+private fun RoundButton(enabled: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
+    // Drawn at 32dp; taps land within 48dp of it (工单 #288 #18).
+    Box(Modifier.pressableArea(Modifier.size(32.dp).clip(RoundedCornerShape(Radius.Md)), enabled, onClick), contentAlignment = Alignment.Center) {
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else aide.disabled) { content() }
+    }
 }
 
+/**
+ * Stops the turn that runs. It takes the send button's place as the box empties (emptied), so a second tap meant for
+ * sending is let pass for a moment.
+ */
 @Composable
-private fun RoundButton(enabled: Boolean, filled: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
-    val bg = when {
-        filled && enabled -> aide.accent
-        filled -> aide.fill
-        else -> Color.Transparent
-    }
-    val fg = if (filled && enabled) Color.White else if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else aide.disabled
-    val btnShape = if (filled) CircleShape else RoundedCornerShape(Radius.Md)
+private fun InterruptButton(enabled: Boolean, emptied: Boolean, interrupt: () -> Unit) {
+    val since = remember(emptied) { if (emptied) System.nanoTime() else 0L }
     Box(
-        // Drawn at 32dp; taps land within 48dp of it (工单 #288 #18).
-        Modifier.pressableArea(Modifier.size(32.dp).clip(btnShape).background(bg), enabled, onClick),
+        Modifier.pressableArea(Modifier.size(32.dp).clip(CircleShape).background(if (enabled) aide.redSubtle else aide.fill), enabled) {
+            if (since == 0L || System.nanoTime() - since > SECOND_TAP_NS) interrupt()
+        },
         contentAlignment = Alignment.Center,
-    ) {
-        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides fg) { content() }
-    }
+    ) { Icon(AideIcons.Stop, t("Interrupt", "打断"), Modifier.size(18.dp), tint = if (enabled) aide.redText else aide.disabled) }
 }
+
+private const val SECOND_TAP_NS = 700_000_000L
 
 /**
  * Borderless ghost micro-button selector in the composer bar (Scheme 1).

@@ -33,8 +33,9 @@ export type TranscriptItem =
   | { kind: "user"; seq: bigint; text: string; at: Date | undefined; from: string; fromName: string; attachments?: AttachmentInfo[]; forwarded?: ForwardedInfo; route?: MessageRoute }
   | { kind: "agent"; seq: bigint; text: string; at: Date | undefined }
   /** A tool call with its result, once there is one; running: the agent is still in it. */
+  /** unknown: its turn was cut short before it answered, so nobody can say whether it took effect (工单 #323). */
   /** resultSeq: its result's event, when it has one; decision/reason preserved even when "allow" for auto-allow trace badges (工单 #210). */
-  | { kind: "tool"; seq: bigint; call: ToolCall; result: ToolResult | undefined; resultSeq?: bigint; running: boolean; decision?: string; reason?: string }
+  | { kind: "tool"; seq: bigint; call: ToolCall; result: ToolResult | undefined; resultSeq?: bigint; running: boolean; unknown?: boolean; decision?: string; reason?: string }
   | { kind: "question"; seq: bigint; question: Question; resolution: QuestionResolved | undefined }
   | { kind: "turnEnd"; seq: bigint; end: TurnCompleted }
   | { kind: "error"; seq: bigint; error: ErrorEvent }
@@ -60,7 +61,9 @@ export type TranscriptItem =
   /** One of the owner's agents stopped or archived the session for the owner (工单 #284): who (client id, its name then) and when. */
   | { kind: "agentControl"; seq: bigint; action: "interrupt" | "archive"; by: string; byName: string; at: Date | undefined }
   /** Its agent compacted its context here, the conversation so far now a summary of it (工单 #292): a status event, reason "compacted". */
-  | { kind: "compacted"; seq: bigint; at: Date | undefined };
+  | { kind: "compacted"; seq: bigint; at: Date | undefined }
+  /** Where DSH runs the session from here on (所有者 2026-12-31): a DSH of Aide's own while DSH Desktop can't; there again. */
+  | { kind: "dshRuns"; seq: bigint; inDesktop: boolean };
 
 /** Extracts scoped read-only auto-allow trace info when decision === "allow" and reason carries auto-allow / session-allow (工单 #210). */
 export function autoAllowTrace(call: { decision?: string; reason?: string; kind?: string }): { scope: "once" | "session"; category: string } | undefined {
@@ -130,6 +133,11 @@ export function transcript(events: SessionEvent[], running: boolean): Transcript
         break;
       }
       case "turnCompleted":
+        if (e.kind.value.isError)
+          for (let i = items.length - 1; i >= 0 && items[i].kind !== "turn"; i--) {
+            const it = items[i];
+            if (it.kind === "tool" && !it.result && it.decision !== "deny") it.unknown = true;
+          }
         items.push({ kind: "turnEnd", seq, end: e.kind.value });
         break;
       case "error":
@@ -167,6 +175,7 @@ export function transcript(events: SessionEvent[], running: boolean): Transcript
       }
       case "status":
         if (e.kind.value.reason === "compacted") items.push({ kind: "compacted", seq, at });
+        else if (e.kind.value.reason === "dsh_by_itself" || e.kind.value.reason === "dsh_desktop") items.push({ kind: "dshRuns", seq, inDesktop: e.kind.value.reason === "dsh_desktop" });
         break;
     }
   }

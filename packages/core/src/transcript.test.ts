@@ -250,3 +250,20 @@ describe("a compaction of the agent's context (工单 #292)", () => {
     expect(items.map((i) => (i.kind === "compacted" ? `compacted ${i.at?.getTime()}` : i.kind))).toEqual(["user", "agent", `compacted ${at(3).getTime()}`, "agent"]);
   });
 });
+
+describe("a turn cut short in a tool call (工单 #323)", () => {
+  test("a call with no result is unknown once its turn failed, not those before it, nor while it runs", () => {
+    const events = [...conversation(), ev(7, { case: "turnCompleted", value: { turn: 1, isError: true, failure: { kind: FailureKind.AGENT_CRASHED } } })];
+    const unknown = (running: boolean, n: number) => transcript(events.slice(0, n), running).flatMap((it) => (it.kind === "tool" ? [!!it.unknown] : []));
+    expect(unknown(true, events.length - 1)).toEqual([false, false]);
+    expect(unknown(false, events.length)).toEqual([false, true]);
+    // A later turn's end says nothing of this one's.
+    const later = [...conversation(), ev(8, { case: "turnStarted", value: { turn: 2 } }), ev(9, { case: "turnCompleted", value: { turn: 2, isError: true } })];
+    expect(transcript(later, false).some((it) => it.kind === "tool" && it.unknown)).toBe(false);
+  });
+
+  test("where DSH runs the session is said where it changed", () => {
+    const items = transcript([ev(0, { case: "status", value: { reason: "dsh_by_itself" } }), ev(1, { case: "status", value: { reason: "dsh_desktop" } })], false);
+    expect(items.map((it) => it.kind === "dshRuns" && it.inDesktop)).toEqual([false, true]);
+  });
+});

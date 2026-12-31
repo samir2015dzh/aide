@@ -18,7 +18,7 @@ import { AgentScopeSheet, ScopeSheet } from "./sheets/Scope";
 import { WakeSheet } from "./sheets/Wake";
 import { HooksSheet } from "./sheets/Hooks";
 import { ChatCommandsSheet, ForwardSheet, HandoffSheet, ScheduleSheet } from "./session/SessionExtras";
-import { useFocusTrap, useLeaving } from "./components";
+import { PageBoundary, useFocusTrap, useLeaving } from "./components";
 import { useStore, type Sheet } from "./store";
 
 // Sheets over the window: connect an agent, start a session, add machine/project/device, scope, an agent's wake, confirm, erase everything, turning Her off. One at a time, in st.sheet (the app
@@ -70,7 +70,9 @@ export function SheetHost() {
     <SheetCloseContext.Provider value={{ close, setDirty }}>
       <div className={`sheet-scrim ${leaving ? "leaving" : ""}`} />
       <div ref={box} tabIndex={-1} className={`sheet ${leaving ? "leaving" : ""}`} inert={leaving} role="dialog" aria-modal="true" aria-labelledby="sheet-title" style={{ width: widths[shown.kind] }}>
-        <Body key={`${shown.kind} ${opening.n}`} sheet={shown} />
+        <PageBoundary page={`${shown.kind} ${opening.n}`}>
+          <Body key={`${shown.kind} ${opening.n}`} sheet={shown} />
+        </PageBoundary>
         {asking && (
           <div className="sheet-discard" role="alertdialog" aria-label={asking.ask}>
             <span>{asking.ask}</span>

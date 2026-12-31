@@ -214,6 +214,20 @@ final class TimelineTests: XCTestCase {
         XCTAssertEqual(t.lastSeq, 9)
     }
 
+    /// A turn cut short in a tool call (工单 #323): what the call did is not known, and is not shown as done.
+    func testCutShortInATool() throws {
+        var t = Timeline()
+        t.add(try ev(#"{"seq":"1","status":{"reason":"dsh_by_itself"}}"#))
+        if case let .note(_, text, bad) = t.items[0] { XCTAssertTrue(text.contains("ACP")); XCTAssertFalse(bad) } else { XCTFail() }
+        t.add(try ev(#"{"seq":"2","toolCall":{"callId":"c1","name":"bash","summary":"make"}}"#))
+        t.add(try ev(#"{"seq":"3","toolResult":{"callId":"c1","summary":"ok"}}"#))
+        t.add(try ev(#"{"seq":"4","toolCall":{"callId":"c2","name":"bash","summary":"make install"}}"#))
+        t.add(try ev(#"{"seq":"5","turnCompleted":{"isError":true,"failure":{"kind":"FAILURE_KIND_AGENT_CRASHED"}}}"#))
+        let results = t.items.compactMap { item -> String? in if case let .tool(_, _, result, _) = item { return result } else { return nil } }
+        XCTAssertEqual(results.first, "ok")
+        XCTAssertTrue(["Result unknown", "结果未知"].contains(results.last ?? ""))
+    }
+
     func testDraftFinalizationAndQuestionQueue() throws {
         var t = Timeline()
         t.add(try ev(#"{"seq":"1","agentDraft":{"text":"part 1"}}"#))
@@ -323,5 +337,15 @@ final class PadTests: XCTestCase {
         XCTAssertTrue(PadLayout.inspectorShown(width: 1366 - 240 - 340)) // 12.9" landscape: detail 786
         XCTAssertFalse(PadLayout.inspectorShown(width: 834 - 340))         // portrait: two columns, no inspector
         XCTAssertEqual(PadRoot.Section.allCases.map { String($0.key.character) }, ["1", "2", "3", "4", "5"])
+    }
+}
+
+/// The Motion switch: on for who never touched it, unless the phone asks for less; the owner's own choice rules.
+final class MotionTests: XCTestCase {
+    func testWhoRules() {
+        XCTAssertTrue(Motion.on(chosen: nil, reduced: false))
+        XCTAssertFalse(Motion.on(chosen: nil, reduced: true))
+        XCTAssertTrue(Motion.on(chosen: true, reduced: true))
+        XCTAssertFalse(Motion.on(chosen: false, reduced: false))
     }
 }

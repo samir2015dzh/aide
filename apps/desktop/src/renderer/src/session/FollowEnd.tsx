@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "../icons";
+import { motionOff } from "../motion";
 import { AT_END, AWAY, glideStart, isMessage, unreadAfter, unreadBadge, type FollowRow } from "./followEndLogic";
 
 // The way back to a conversation's end (工单 #241): the button, its count of messages that came in while the person
@@ -19,11 +20,10 @@ export function useUnread<R extends FollowRow>(rows: readonly R[], following: bo
 }
 
 /** Whether the person asked for less motion: the glide is then a jump. */
-const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Glides `el` to its end: from far, first straight to near it (glideStart), so a long way is not a long wait. */
 export function glideToEnd(el: HTMLElement) {
-  if (still()) {
+  if (motionOff()) {
     el.scrollTop = el.scrollHeight;
     return;
   }
@@ -159,7 +159,7 @@ export function useFollowEnd<R extends FollowRow>(scroller: RefObject<HTMLElemen
     const el = scroller.current;
     if (!el) return;
     atEnd.current = true;
-    gliding.current = !still();
+    gliding.current = !motionOff();
     setFollowing(true);
     setAway(false);
     glideToEnd(el);

@@ -16,7 +16,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -40,7 +39,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
@@ -52,7 +50,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.aide.android.model.DotHue
 import io.aide.android.model.Presence
 import io.aide.android.model.presenceDot
@@ -206,7 +203,7 @@ fun StatusPill(text: String, presence: Presence, modifier: Modifier = Modifier) 
 fun Modifier.cornerDot(p: Presence): Modifier {
     val c = toneDotColor(presenceTone(p))
     val base = this.background(aide.card, CircleShape).padding(2.dp)
-    return if (presenceDot(p).ring) base.border(1.5.dp, c, CircleShape) else base.background(c, CircleShape)
+    return if (presenceDot(p).ring) base.border(1.5.dp, c, CircleShape) else base.easedFill(c, CircleShape)
 }
 
 /** A Fluent count badge: yellow #ffb900 with dark #201f1e text for attention, #0078d4 with white for live, neutral subtle otherwise. */
@@ -241,7 +238,7 @@ fun HSpace(w: Int) = Spacer(Modifier.width(w.dp))
 
 /** One number of a page's overview: what it counts small above, the count large, on a Fluent card. */
 @Composable
-fun StatTile(label: String, value: String, modifier: Modifier = Modifier, of: String? = null, tone: Tone = Tone.Quiet, icon: ImageVector? = null, live: Boolean = false, onClick: (() -> Unit)? = null) {
+fun StatTile(label: String, value: String, modifier: Modifier = Modifier, of: String? = null, tone: Tone = Tone.Quiet, icon: ImageVector? = null, live: Boolean = false, alone: Boolean = false, onClick: (() -> Unit)? = null) {
     // The redesign's tile: a tinted icon base, the big number, the label under it. A count that needs the owner gets a
     // warm wash; a live count a light band sweeping along its foot.
     val warn = tone == Tone.Warn
@@ -252,24 +249,30 @@ fun StatTile(label: String, value: String, modifier: Modifier = Modifier, of: St
         .then(if (warn) Modifier.drawBehind { drawRect(wash.copy(alpha = wash.alpha * 0.6f)) } else Modifier)
         .sweepBar(aide.accent, live)
         .padding(horizontal = 12.dp, vertical = 12.dp)
-    androidx.compose.foundation.layout.Column(cardMod) {
-        if (icon != null) {
-            val (fill, tint) = when (tone) {
-                Tone.Warn -> aide.orangeSubtle to aide.orangeText
-                Tone.Live -> aide.accentSubtle to aide.blueOnSubtle
-                Tone.Good -> aide.greenSubtle to aide.greenText
-                Tone.Bad -> aide.redSubtle to aide.redText
-                Tone.Quiet -> aide.fill to MaterialTheme.colorScheme.onSurfaceVariant
-            }
-            IconTile(icon, fill, tint, size = 30.dp, iconSize = 17.dp, corner = 9.dp)
-            Spacer(Modifier.height(8.dp))
-        }
+    val (fill, tint) = when (tone) {
+        Tone.Warn -> aide.orangeSubtle to aide.orangeText
+        Tone.Live -> aide.accentSubtle to aide.blueOnSubtle
+        Tone.Good -> aide.greenSubtle to aide.greenText
+        Tone.Bad -> aide.redSubtle to aide.redText
+        Tone.Quiet -> aide.fill to MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val number = @Composable {
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(value, style = IosType.Title1.copy(fontWeight = FontWeight.Bold), color = if (tone == Tone.Quiet || tone == Tone.Live) MaterialTheme.colorScheme.onSurface else toneColor(tone), maxLines = 1, softWrap = false)
+            Swap(value, align = Alignment.BottomStart) { Text(it, style = IosType.Title1.copy(fontWeight = FontWeight.Bold), color = if (tone == Tone.Quiet || tone == Tone.Live) MaterialTheme.colorScheme.onSurface else toneColor(tone), maxLines = 1, softWrap = false) }
             of?.let { Text(" / $it", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, modifier = Modifier.padding(bottom = 4.dp)) }
         }
-        // Two lines with a large system font, rather than cut to its first word (工单 #288).
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    }
+    // Two lines with a large system font, rather than cut to its first word (工单 #288).
+    val words = @Composable { Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
+    // The only tile of its row is one line, not a card as wide as three and mostly empty.
+    if (alone) Row(cardMod, verticalAlignment = Alignment.CenterVertically) {
+        if (icon != null) { IconTile(icon, fill, tint, size = 30.dp, iconSize = 17.dp, corner = 9.dp); HSpace(12) }
+        Box(Modifier.weight(1f)) { words() }
+        number()
+    } else androidx.compose.foundation.layout.Column(cardMod) {
+        if (icon != null) { IconTile(icon, fill, tint, size = 30.dp, iconSize = 17.dp, corner = 9.dp); Spacer(Modifier.height(8.dp)) }
+        number()
+        words()
     }
 }
 

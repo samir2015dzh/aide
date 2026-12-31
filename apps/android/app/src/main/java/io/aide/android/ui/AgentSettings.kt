@@ -241,7 +241,7 @@ fun AgentSettings(model: AppModel, b: Bot, m: Machine, focusQuota: Boolean = fal
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.dimPress { showKickoffPreview = !showKickoffPreview }.padding(vertical = 2.dp),
                     )
-                    if (showKickoffPreview) {
+                    Reveal(showKickoffPreview) {
                         androidx.compose.material3.Surface(
                             color = aide.inset,
                             shape = androidx.compose.foundation.shape.RoundedCornerShape(Radius.Sm),
@@ -509,12 +509,12 @@ private fun QuotaWarmupCard(model: AppModel, machineId: String, a: AgentStatus, 
             if (w.state == "waiting_reading" && w.detail.isNotEmpty()) {
                 ExpandLink(t("As it was said", "原始信息"), raw, Modifier.padding(start = 16.dp, end = 16.dp, bottom = if (raw) 4.dp else 10.dp),
                     style = MaterialTheme.typography.labelSmall) { raw = !raw }
-                if (raw) Text(w.detail, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp))
+                Reveal(raw) { Text(w.detail, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp)) }
             }
         }
     }
-    note?.let { (ok, text) ->
+    RevealOf(note) { (ok, text) ->
         Text(text, style = MaterialTheme.typography.labelSmall, color = if (ok) Positive else Warning, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
     }
     if (w.records.isNotEmpty()) {

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Picker } from "../Picker";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { PopMenu } from "../components";
 import { Icon } from "../icons";
 import { ToolRow } from "./ToolRow";
 import { AgentText, CompactedNote, FailLine, TimeLine, UserBubble } from "../session/Chat";
@@ -8,8 +8,9 @@ import { followRows } from "../session/followEndLogic";
 import { ReadRows, turnShows } from "../session/ReadRows";
 import { readRows, type ReadRow } from "../session/readOnlyRows";
 import { attachmentsOf, Composer as ChatComposer, useAttachments, type ComposerState } from "../bots/Composer";
-import { WritesTo } from "../MachineTag";
-import { ContextStrip, RunBar, SessionHead } from "../SessionHead";
+import { ParamPill, type Param } from "../bots/ParamPill";
+import { useElsewhere, WritesTo } from "../MachineTag";
+import { ReadOnlyTag, RunNow, SessionHead } from "../SessionHead";
 import { useTranslation } from "react-i18next";
 import { bridgeSilentText, dateOf, failureHeadline, groupSteps, isInterruption, lostLine, modeLabel, transcript, turnTexts, type SendWay } from "@aide/core";
 import { FailureKind } from "@aide/proto/session";
@@ -21,7 +22,6 @@ import { bridgeView, dshEffortFor, dshFilesNeed, dshJustSent, dshModelChoices, d
 import { WaitingRows } from "./WaitingRows";
 import { SendWayChooser } from "../session/SendWay";
 import { effortMark } from "../modelOptions";
-import { Switch } from "../settings/common";
 import { Install } from "./Install";
 import { errorText, useNow } from "../store";
 import { withEarlier, withLater } from "../eventPages";
@@ -69,7 +69,7 @@ export function useDSHStateText(): (e: DSHSessionEntry) => string {
 export const dshDot = (e: DSHSessionEntry) => (e.lost ? "lost" : stateClass[e.session!.state]);
 
 /** A DSH session's header (统一稿 B): the way back, DSH's face with the state's dot, the title, its line, the machine. */
-function DSHHead({ entry, state, line, lineTitle, onBack }: { entry: DSHSessionEntry; state: string; line: string; lineTitle: string; onBack?: () => void }) {
+function DSHHead({ entry, state, line, lineTitle, tag, onBack }: { entry: DSHSessionEntry; state: string; line: string; lineTitle: string; tag: ReactNode; onBack?: () => void }) {
   const { t } = useTranslation("common");
   const s = entry.session!;
   return (
@@ -80,9 +80,26 @@ function DSHHead({ entry, state, line, lineTitle, onBack }: { entry: DSHSessionE
       title={s.title || s.sessionId}
       line={line}
       lineTitle={lineTitle}
+      path={s.cwd}
+      tag={tag}
       machineId={entry.machineId}
       back={onBack && { to: t("own.back"), onClick: onBack }}
     />
+  );
+}
+
+/** Beside the state while the session is taken over: a click offers to end it. */
+function TakenOverTag({ end }: { end: () => void }) {
+  const { t } = useTranslation("common");
+  const [menu, setMenu] = useState<{ anchor: HTMLElement; keyboard: boolean } | null>(null);
+  return (
+    <>
+      <button type="button" className="ctx-tag accent" aria-haspopup="menu" aria-expanded={!!menu} onClick={(e) => setMenu(menu ? null : { anchor: e.currentTarget, keyboard: e.detail === 0 })}>
+        {t("readOnly.takenOver")}
+        <Icon name="chevD" className="sm" />
+      </button>
+      {menu && <PopMenu label={t("readOnly.takenOver")} items={[{ id: "end", icon: "lock", label: t("dsh.takeoverEnd"), run: end }]} anchor={menu.anchor} keyboard={menu.keyboard} onClose={() => setMenu(null)} />}
+    </>
   );
 }
 
@@ -94,8 +111,7 @@ export function LostSession({ entry, stateText, onBack }: { entry: DSHSessionEnt
   const shortMeta = [stateText, baseName(s.cwd)].filter(Boolean).join(" · ");
   return (
     <>
-      <DSHHead entry={entry} state={stateText} line={shortMeta} lineTitle={fullMeta} onBack={onBack} />
-      <ContextStrip path={s.cwd} tag={t("readOnly.tag")} />
+      <DSHHead entry={entry} state={stateText} line={shortMeta} lineTitle={fullMeta} tag={<ReadOnlyTag />} onBack={onBack} />
       <div className="dsh-scroll">
         <div className="dsh-col">
           <p className="dsh-empty">{t("dsh.lostNote", { name: entry.machineName || entry.machineId })}</p>
@@ -311,8 +327,7 @@ export function DSHTranscript({
   const shortMeta = [stateText, baseName(s.cwd)].filter(Boolean).join(" · ");
   return (
     <>
-      <DSHHead entry={entry} state={stateText} line={shortMeta} lineTitle={fullMeta} onBack={onBack} />
-      <ContextStrip path={s.cwd} tag={t(takeover ? "readOnly.takenOver" : "readOnly.tag")} tone={takeover ? "accent" : ""} />
+      <DSHHead entry={entry} state={stateText} line={shortMeta} lineTitle={fullMeta} tag={takeover ? <TakenOverTag end={() => setOn(false)} /> : <ReadOnlyTag />} onBack={onBack} />
       <div className="dsh-scroll" ref={scrollTo}>
         <div className="dsh-col" role="log" aria-label={s.title || t("dsh.title")}>
           {error && <p className="dsh-msg end err">{error}</p>}
@@ -330,7 +345,7 @@ export function DSHTranscript({
         </div>
         <ToBottomStick follow={follow} />
       </div>
-      {/* Always there (the owner's ruling, 2026-11-21): read only until taken over, the switch in it, beside sending. */}
+      {/* Read only until taken over: the way to, in the box's place (the owner's ruling, 2026-12-30). */}
       <DSHComposer
         entry={entry}
         bridge={bridge}
@@ -338,7 +353,7 @@ export function DSHTranscript({
         takeover={takeover}
         asking={asking}
         switchError={switchError}
-        ask={(on) => (on ? setAsking(true) : (setAsking(false), setOn(false)))}
+        ask={() => setAsking(true)}
         confirm={() => setOn(true)}
         cancel={() => setAsking(false)}
         sent={(m) => {
@@ -387,7 +402,7 @@ function DSHComposer({
   takeover: boolean;
   asking: boolean;
   switchError: string;
-  ask: (on: boolean) => void;
+  ask: () => void;
   confirm: () => void;
   cancel: () => void;
   /** m: the message that went; none: the turn was stopped. */
@@ -501,6 +516,34 @@ function DSHComposer({
       : notice
         ? { kind: "done", text: notice }
         : { kind: "idle" };
+  const params: Param[] = [
+    ...(options && options.models.length > 0
+      ? [{
+          id: "model", label: t("dsh.model"), icon: <Icon name="sparkle" className="sm" />, mark: chosen?.label ?? t("dsh.asItIs"), value: model || current,
+          options: [...(!current ? [{ value: "", label: t("dsh.asItIs") }] : []), ...choices.map((c) => ({ value: c.value, label: c.label }))],
+          onChange: (v: string) => {
+            reqId.current = "";
+            setModel(v);
+            // Another model keeps the effort where it takes it, else its default (every agent's rule).
+            setEffort(dshEffortFor(choices.find((c) => c.value === (v || current)), effort));
+          },
+        }]
+      : []),
+    ...(chosen && chosen.efforts.length > 0
+      ? [{ id: "effort", label: t("composer.param.effort"), mark: effortMark(t, effort), value: effort, options: effortOptions, row: true, onChange: (v: string) => ((reqId.current = ""), setEffort(v)) }]
+      : []),
+    ...(options && options.permissions.length > 0
+      ? [{
+          id: "mode", label: t("dsh.permission"), icon: <Icon name="shield" className="sm" />, caution: isFullAccess, value: activePerm,
+          options: [
+            ...(!currentPerm ? [{ value: "", label: t("dsh.asItIs") }] : []),
+            ...options.permissions.map((x) => ({ value: x.id, label: modeLabel("deepseek", { id: x.id, name: x.name }), sub: x.description })),
+          ],
+          onChange: (v: string) => ((reqId.current = ""), setPermission(v)),
+        }]
+      : []),
+  ];
+  const elsewhere = useElsewhere(entry.machineId);
   return (
     <div className={`dsh-dock ${off ? "off" : ""}`}>
       {takeover && !b.ok && (
@@ -543,88 +586,33 @@ function DSHComposer({
           </div>
         </div>
       )}
-      {/* 运行条（统一稿 B）：接管时可以打断；只能排队的旧插件，说新消息排在这一轮之后；未接管只说状态。 */}
-      {running && <RunBar text={t(takeover && !way ? "dsh.runBarQueued" : "dsh.runBar")} onStop={takeover ? interrupt : undefined} disabled={!b.ok} />}
+      {off ? (
+        !asking && (
+          <div className="dsh-over">
+            <button type="button" className="btn primary" onClick={ask}>{t("dsh.takeoverThis")}</button>
+            <span className={switchError ? "err" : ""} role={switchError ? "alert" : undefined}>{switchError || t("dsh.takeoverWhy")}</span>
+          </div>
+        )
+      ) : (
       <ChatComposer
         value={text}
         onChange={(v) => ((reqId.current = ""), setText(v), error && setError(""), notice && setNotice(""))}
         onSend={() => void send()}
-        attach={off ? undefined : attach}
+        attach={attach}
         ariaLabel={t("dsh.message")}
-        placeholder={off ? t("dsh.takeoverToSend") : t(running && !way ? "dsh.placeholderRunning" : "dsh.placeholder")}
-        way={
-          way ? (
-            <SendWayChooser agent="DSH" ways={{ steer: true }} way={way} choose={(w) => ((reqId.current = ""), setWay(w))} />
-          ) : running && queueNeed ? (
-            <span className="sendway-hint">{t(queueNeed === "plugin" ? "dsh.queuePluginOld" : "dsh.queueMachineOld")}</span>
-          ) : undefined
-        }
+        placeholder={t(running && !way ? "dsh.placeholderRunning" : "dsh.placeholder")}
+        to={elsewhere}
+        way={way && <SendWayChooser agent="DSH" ways={{ steer: true }} way={way} choose={(w) => ((reqId.current = ""), setWay(w))} />}
+        why={running && queueNeed ? { text: t(queueNeed === "plugin" ? "dsh.queuePluginOld" : "dsh.queueMachineOld"), tone: "quiet" } : undefined}
+        run={running && <RunNow word={t("dsh.running")} onStop={interrupt} disabled={!b.ok} />}
         sendLabel={way ? ts(way === "steer" ? "way.sendSteer" : "way.sendQueue") : t("dsh.send")}
         state={composerState}
-        disabled={off}
         // While it sends the box holds, keeping the focus (工单 #291 #44).
         readOnly={busy}
         canSend={b.ok}
-        chips={
-          <>
-            <label className={`dsh-takeover-chip ${takeover ? "on" : ""}`} title={t("dsh.takeoverAsk")}>
-              <Switch on={takeover} label={t("dsh.takeover")} set={ask} />
-              <span>{t("dsh.takeover")}</span>
-            </label>
-            {takeover && options && options.models.length > 0 && (
-              <Picker
-                chip
-                showLabel
-                size="sm"
-                leadIcon={<Icon name="sparkle" className="sm" />}
-                className={model && model !== current ? "is-tuned" : ""}
-                label={t("dsh.model")}
-                value={model || current}
-                placeholder={t("dsh.asItIs")}
-                onChange={(v) => {
-                  reqId.current = "";
-                  setModel(v);
-                  // Another model keeps the effort where it takes it, else its default (every agent's rule).
-                  setEffort(dshEffortFor(choices.find((c) => c.value === (v || current)), effort));
-                }}
-                options={[...(!current ? [{ value: "", label: t("dsh.asItIs") }] : []), ...choices.map((c) => ({ value: c.value, label: c.label }))]}
-              />
-            )}
-            {takeover && chosen && chosen.efforts.length > 0 && (
-              <Picker
-                chip
-                showLabel
-                size="sm"
-                mark={effortMark(t, effort)}
-                leadIcon={<Icon name="gauge" className="sm" />}
-                className={effort !== runsEffort ? "is-tuned" : ""}
-                label={t("composer.param.effort")}
-                value={effort}
-                options={effortOptions}
-                onChange={(v) => ((reqId.current = ""), setEffort(v))}
-              />
-            )}
-            {takeover && options && options.permissions.length > 0 && (
-              <Picker
-                chip
-                showLabel
-                size="sm"
-                leadIcon={<Icon name="shield" className="sm" />}
-                className={isFullAccess ? "is-caution" : permission && permission !== currentPerm ? "is-tuned" : ""}
-                label={t("dsh.permission")}
-                value={activePerm}
-                placeholder={currentPerm ? modeLabel("deepseek", { id: currentPerm }) : t("dsh.asItIs")}
-                onChange={(v) => ((reqId.current = ""), setPermission(v))}
-                options={[
-                  ...(!currentPerm ? [{ value: "", label: t("dsh.asItIs") }] : []),
-                  ...options.permissions.map((x) => ({ value: x.id, label: modeLabel("deepseek", { id: x.id, name: x.name }), sub: x.description })),
-                ]}
-              />
-            )}
-          </>
-        }
-        telemetry={<WritesTo machineId={entry.machineId} />}
+        chips={<ParamPill params={params} />}
       />
+      )}
     </div>
   );
 }

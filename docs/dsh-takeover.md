@@ -103,6 +103,8 @@ has them. Beyond ACP:
 - `_aide/set_title {sessionId, title}`.
 - The notification `_aide/turn {state: "started", by}`, then `{state:
   "ended", stopReason | error}`: a turn Aide did not ask for.
+- A turn the Host ended by stopping itself is an error, not `cancelled`
+  (plugin 0.10.1; §7.8).
 
 Closing the connection stops a turn Aide asked for and takes Aide's tools
 away; the session stays the Host's.
@@ -281,11 +283,12 @@ silent plugin is a failed install there, which offers it again.
 
 ## 5. Apps
 
-On a DSH session's page (desktop and Android): a 接管 switch, which asks
-first what it means; taken over, a box to write in, Send, and Stop while a
-turn runs. On the desktop, above the box, the model (with its effort) and
-the permission preset the session goes on with, from the plugin's
-options (left as they are unless changed); Android sends without them. While
+On a DSH session's page: 接管这个会话 in the message box's place, which asks
+first what it means. Taken over, a box to write in, Send, and Stop while a
+turn runs; the tag 接管中, beside the state on the desktop and under the title
+on Android, ends it. In the box, one button for the model, its effort and the
+permission preset the session goes on with, from the plugin's options (left as
+they are unless changed). While
 a turn runs, the owner chooses whether a message goes into it or waits, as in
 an Aide session. What DSH has not taken yet stands below the conversation, each
 message with what it waits for, and can be edited, sent now or deleted; one
@@ -467,14 +470,20 @@ that is gone.)
   open: it runs in Aide too, and ends there with what it said. aided lets
   go of a session idle for 10 minutes; what the owner does in it after that
   is in DSH only, until Aide's next message in it.
-- **When it can't**: DSH Desktop closed, the plugin off, or one from before
-  0.7.0: the start fails and says which (`start_failed`); the session keeps
-  its message, and the next one sends both. A DSH of Aide's own is not
-  started instead. Just opened, DSH Desktop gets 10 s to have its services up.
-- **When `dsh --profile acp` still runs**: where the plugin was never
+- **When it can't** (the owner, 2026-12-31; #303 had the start fail): DSH
+  Desktop closed, the plugin off, or one from before 0.7.0: a DSH of Aide's
+  own (`dsh --profile acp`) runs the session, the same conversation in the
+  same DSH home, and the session says so where it began: a status event with
+  no status, reason `dsh_by_itself`. Within about 20 s of the plugin
+  answering, aided lets go of the idle ones; the next message runs in DSH
+  Desktop, and the session says that too (`dsh_desktop`). Just opened, DSH
+  Desktop gets 10 s to have its services up. A session another DSH process
+  has open is not given a second one: that start fails (`start_failed`),
+  as does one where `dsh` can't be started either; it says both reasons.
+- **Where `dsh --profile acp` runs anyway**: where the plugin was never
   installed; for the install's own task, which restarts DSH Desktop; and
-  for a one-off turn. What DSH offers (models, presets) is also still found
-  that way.
+  for a one-off turn. What DSH offers (models, presets) is also found that
+  way.
 - **Differs from a process of Aide's own**: the session's shells do not
   have `AIDE_SESSION`, `AIDE_PORT_BASE` and the like (DSH passes a
   session's shells `DSH_*` only); the session's model also sees the
@@ -608,7 +617,34 @@ DSH Desktop yet (§8).
 - **Older parts**: the apps offer none of this without `DSHBridge.queue`, and
   say what to update, the plugin or Aide on that computer.
 
+### 7.8 A turn cut short in a tool call (工单 #323; plugin 0.10.1)
+
+How each way a turn can end in the Host reached Aide, run against the
+published 0.4.0-rc.1 (`TestRealDSHTurnCut`), before and now:
+
+| The Host | DSH's own log | Aide before | Aide now |
+|---|---|---|---|
+| killed in a tool call | the call has no result, the turn no end | failed (`agent_crashed`) | the same, and names the call whose outcome is unknown |
+| quit in a tool call | the call "aborted", the turn aborted, reason `disposed` | **done** | failed: "DSH stopped before the turn ended" |
+| stopped in one of its windows | aborted, reason `user` | **done** | interrupted |
+
+- **What is unknown is said**: the turn's failure counts and names the calls
+  that had not answered; the apps mark such a call "Result unknown", not done.
+- **DSH goes on by itself**: DSH Desktop, open again, may continue the
+  session (its optional `session-auto-resume`, or the owner there). Aide has
+  no process in it then. So, while a DSH session's last turn is one cut
+  short, aided looks at DSH's log of it when that was written to; turns that
+  ended there since become turns of the session ("Went on in DSH Desktop"),
+  with what they said. The session is done, its failure gone, and whoever
+  asked is told.
+- **Older interruptions**: "send another message to go on" stands only under
+  the session's last turn, not under one it has gone on from.
+
 ## 8. Not known yet (to check on the owner's computer)
+
+- What ended the turn of 2026-12-31 09:20:52 (工单 #323): that DSH home's
+  session log has the reason in its `turn/end`, and aided's log what aided
+  heard.
 
 - That DSH Desktop's Plugins page offers installing from a file (the plugin
   manager takes paths and tarballs; whether its page asks for one).

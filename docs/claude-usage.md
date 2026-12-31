@@ -205,6 +205,8 @@ key; no real token or response sample is needed to build or test this.
   shows one small line on the Claude row and on Claude Code's bot page (e.g.
   `Plan 5h 20% · Week 59% · read 3 min ago`; `last reading … ago` when
   stale), or `plan usage not read yet` when there has never been a reading.
+  An agent with several accounts shows it on each account's row instead, and
+  a reading that failed is said once, with the raw reason behind 原因….
 - **CLI** — `aide usage` prints the windows per machine (and `-o json` the
   machine-readable fields); the same `usage` is on `aide agent list -o json`
   for Claude Code. Fields are in [cli-output.md](cli-output.md) under
