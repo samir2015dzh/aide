@@ -95,7 +95,7 @@ test("a turn waiting to retry after a rate limit says when it retries (工单 #2
     const id = await start(page, st.localMachineId, title, "fail-times 1 Selected model is at capacity. Please try a different model.\nsay done");
     await open(page, title);
     const at = page.getByTestId("failure-retry-at");
-    await expect(at).toHaveText(/^\d\d:\d\d 自动重试$/, { timeout: 30_000 });
+    await expect(at).toHaveText(/^(\d+月\d+日 )?\d\d:\d\d 自动重试$/, { timeout: 30_000 });
     await snap(page, "293-retry");
     await call(page, "InterruptSession", { sessionId: id });
   } finally {

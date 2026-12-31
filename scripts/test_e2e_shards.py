@@ -88,6 +88,16 @@ class E2EShardsTest(unittest.TestCase):
             bad = self._run("desktop-ledger", "--of", "2", *logs)
             self.assertNotEqual(bad.returncode, 0)
 
+    def test_linux_runs_every_desktop_spec_but_the_other_systems(self):
+        files = {p.name.removesuffix(".spec.ts") for p in (ROOT / "apps/desktop/e2e").glob("*.spec.ts")}
+        seen = []
+        for s in range(1, 5):
+            r = self._run("desktop-run-pattern", "--os", "linux", "--of", "4", "--shard", str(s))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            seen.extend(r.stdout.strip()[len("^TestDesktop$/^("):-2].split("|"))
+        self.assertEqual(len(seen), len(set(seen)))
+        self.assertEqual(files - set(seen), {"windows", "tray", "health"})
+
 
 if __name__ == "__main__":
     unittest.main()

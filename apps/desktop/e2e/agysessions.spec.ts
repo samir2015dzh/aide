@@ -18,7 +18,7 @@ test("the Antigravity app's conversations: listed by title, opened read only, th
   await expect(row).toBeVisible({ timeout: 30_000 });
   await expect(row).toContainText("2 条消息");
   await expect(row).toContainText("site");
-  await expect(row).toContainText("1 小时前"); // its last message (2 h ago, plus a minute)'s time, not its file's
+  await expect(row).toContainText(/ · (1 小时前|昨天 \d\d:\d\d) · /); // its last message (2 h ago, plus a minute)'s time, not its file's
   // Newest activity first: the one in the app's database, then the plain log's (a day earlier).
   await expect(list.getByRole("listitem").first()).toContainText("改登录页");
   await expect(list.getByRole("button", { name: /写个周报/ })).toContainText("2 条消息");
