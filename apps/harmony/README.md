@@ -16,7 +16,8 @@ Android and iPhone apps call their core (`rust/crates/aide-mobile`): the same fi
 
 The tabs are the other phones' (会话 / Bot / 派活 / 机器 / 设置). A session or a conversation opens over them, and on
 a wide window (a foldable open, a tablet: 600 vp and up) beside them (Navigation in Auto mode). The pages stay out of
-the status bar's cut-out and above the gesture bar: the window is not immersive.
+the status bar's cut-out and above the gesture bar: the window is not immersive. What comes and goes on a page moves
+(`view/Motion.ets`); one switch in Settings turns that off.
 
 ## Building
 

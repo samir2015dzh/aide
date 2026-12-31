@@ -9,6 +9,7 @@ import { model, SendKey, WORLD_KEY } from '../model/AppModel';
 import { AGENT, Item, MINE, NOTE, Timeline, TOOL } from '../model/Timeline';
 import { agentTitle, humanError, stateWord, t } from '../model/Words';
 import { atWork } from '../model/World';
+import { MOTION_KEY, rise } from './Motion';
 import { BODY, CARD_RADIUS, PAD, RADIUS, SMALL, TINY } from './Style';
 
 /** The owner's choice for one item of a question. */
@@ -22,6 +23,7 @@ export struct SessionPage {
   sessionId: string = '';
   @StorageProp(WORLD_KEY) @Watch('onWorldChange') tick: number = 0;
   @Consume('selected') selected: string;
+  @StorageProp(MOTION_KEY) motion: boolean = true;
   @State items: Item[] = [];
   @State question: Question | null = null;
   @State picks: Choice[] = [];
@@ -285,6 +287,7 @@ export struct SessionPage {
             Button(t('Interrupt', '打断')).fontSize(SMALL).height(32).backgroundColor(Color.Transparent)
               .fontColor($r('app.color.accent_text')).border({ width: 1, color: $r('app.color.control_border') })
               .onClick(() => { void this.interrupt(); })
+              .transition(rise(this.motion))
           }
         }.width('100%').padding({ left: PAD, right: PAD, bottom: 4 })
         Scroll(this.scroller) {
@@ -338,6 +341,7 @@ export struct SessionPage {
               .borderRadius(CARD_RADIUS)
               .backgroundColor($r('app.color.surface_card'))
               .shadow({ radius: 8, color: '#1A000000', offsetY: 2 })
+              .transition(rise(this.motion))
             }, (q: Question) => q.questionId)
           }.padding({ left: PAD, right: PAD, top: 12, bottom: 12 })
         }
@@ -351,6 +355,7 @@ export struct SessionPage {
         })
         if (this.failure !== '') {
           Text(this.failure).fontSize(SMALL).fontColor($r('app.color.error_text')).width('100%').padding({ left: PAD, right: PAD })
+            .transition(rise(this.motion))
         }
         if (this.canSend()) {
           Row({ space: 8 }) {

@@ -4,6 +4,7 @@ import { model, WORLD_KEY } from '../model/AppModel';
 import { World } from '../model/World';
 import { t } from '../model/Words';
 import { VERSION } from '../platform/HarmonyPlatform';
+import { MotionSetting } from './Motion';
 import { BODY, CARD_RADIUS, PAD, PageTitle, SMALL } from './Style';
 
 function world(tick: number): World {
@@ -42,6 +43,8 @@ export struct SettingsView {
           Text(world(this.tick).status.relayConnected ? t('Connected', '已连接') : t('Connecting…', '连接中…'))
             .fontSize(BODY).fontColor($r('app.color.text_2')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         }.width('100%').padding({ top: 12, bottom: 12 })
+        Divider().color($r('app.color.divider'))
+        MotionSetting()
         Divider().color($r('app.color.divider'))
         Row() {
           Text(t('Version', '版本')).fontSize(BODY).fontColor($r('app.color.text_1')).layoutWeight(1)
