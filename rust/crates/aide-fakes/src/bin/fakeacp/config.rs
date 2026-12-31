@@ -153,7 +153,7 @@ pub fn set(id: &Value, sid: &str, option: &str, value: &str) {
         });
     } else if option == "reasoning_effort" && efforts().iter().any(|e| e == value) {
         with(|s| s.effort = value.into());
-    } else if option == "mode" && env("FAKE_ACP_MODES").split(',').any(|m| m == value) {
+    } else if option == "mode" && or(&[&env("FAKE_ACP_MODES"), "ask"]).split(',').any(|m| m == value) {
         with(|s| s.mode = value.into());
     } else {
         return reply_err(id, -32602, &format!("unknown config option or value {option}={value}"));
