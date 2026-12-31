@@ -2,7 +2,6 @@ package io.aide.android
 
 import android.app.Application
 import android.content.Context
-import android.os.Looper
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.compose.animation.core.Animatable
@@ -32,10 +31,11 @@ import io.aide.android.ui.MotionSetting
 import io.aide.android.ui.Reveal
 import io.aide.android.ui.reducedMotion
 import io.aide.android.ui.setAideContent
-import java.time.Duration
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -43,7 +43,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** The switch 动态效果 (所有者 2026-12-30): on or off, kept on the phone, one place that decides, at once. */
@@ -134,17 +133,24 @@ class MotionSettingTest {
         rule.onNodeWithText("open").assertDoesNotExist()
     }
 
-    /** The app's window runs on the setting's scale, and so do the dialogs, sheets and menus over it. */
-    @Test fun theWindowAndItsDialogsRunOnIt() {
-        val scales = mutableListOf<MotionDurationScale?>()
+    /** The app's window runs on the setting's scale. */
+    @Test fun theWindowRunsOnIt() {
+        var scale: MotionDurationScale? = null
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
-        activity.setAideContent {
-            scales += rememberCoroutineScope().coroutineContext[MotionDurationScale]
-            Dialog({}) { scales += rememberCoroutineScope().coroutineContext[MotionDurationScale] }
-        }
-        // The dialog composes once its own window is attached, some frames after the page.
-        for (n in 1..200) { if (scales.size >= 2) break; shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)) }
-        assertEquals(listOf<MotionDurationScale?>(MotionSetting.scale, MotionSetting.scale), scales.toList())
+        activity.setAideContent { scale = rememberCoroutineScope().coroutineContext[MotionDurationScale] }
+        assertSame(MotionSetting.scale, scale)
         activity.finish()
+    }
+
+    /**
+     * So do the dialogs, sheets and menus over it: each takes the scale of the page it opens from. Asked on the rule's
+     * page: the window's own opens a dialog by Compose's one dispatcher of the process, which an earlier test's end can
+     * leave waiting for a message Robolectric has dropped.
+     */
+    @Test fun aDialogRunsOnItsPagesScale() {
+        var scale: MotionDurationScale? = null
+        rule.setContent { Dialog({}) { scale = rememberCoroutineScope().coroutineContext[MotionDurationScale] } }
+        rule.waitForIdle()
+        assertSame(MotionSetting.scale, scale)
     }
 }
