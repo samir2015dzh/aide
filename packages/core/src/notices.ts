@@ -49,7 +49,8 @@ export interface NoticeItem {
  * The notices since the last look (previous: each session as it was).
  * A session seen for the first time tells about a question, and is new
  * when it was created at or after since (the first look: the sessions from
- * before, or of a machine coming back, are no news); one the owner started
+ * before, or of a machine coming back, are no news), by the second, which is
+ * all a session's creation is kept to; one the owner started
  * is no news either (the owner just did).
  */
 export function noticeDiff(
@@ -59,10 +60,11 @@ export function noticeDiff(
   since?: Date,
 ): NoticeItem[] {
   const out: NoticeItem[] = [];
+  const from = since && Math.floor(since.getTime() / 1000) * 1000;
   for (const s of sessions) {
     const before = previous.get(s.sessionId);
     const created = dateOf(s.createdAt);
-    if (!before && since && created && created >= since && s.createdBy !== "owner") {
+    if (!before && from !== undefined && created && created.getTime() >= from && s.createdBy !== "owner") {
       out.push({
         kind: "started",
         sessionId: s.sessionId,

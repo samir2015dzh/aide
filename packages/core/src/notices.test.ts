@@ -25,6 +25,11 @@ describe("session notices", () => {
     expect(noticeDiff(new Map(), [s], grant, at(-61))).toEqual([
       { kind: "started", sessionId: "s", title: "修复登录", body: "Grok Bot 发起 · app · Claude Code" },
     ]);
+    // Created in the very second of the first look, after it: its time is kept to the second, the look's is not.
+    const second = Math.floor(at(-60).getTime() / 1000) * 1000;
+    s.createdAt = timestampFromDate(new Date(second));
+    expect(noticeDiff(new Map(), [s], grant, new Date(second + 700)).map((i) => i.kind)).toEqual(["started"]);
+    expect(noticeDiff(new Map(), [s], grant, new Date(second + 1000))).toEqual([]);
     // Seen before: no news again.
     expect(noticeDiff(noticeSnapshots([s]), [s], grant, at(-61))).toEqual([]);
     // Before the first look (since unset), or created before it: from
