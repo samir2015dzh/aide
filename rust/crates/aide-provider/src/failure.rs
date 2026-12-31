@@ -198,6 +198,10 @@ static NO_CREDENTIALS: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
+/// What the bridge plugin says of a turn DSH quit under, lowercase
+/// (apps/dsh-bridge native.ts CLOSED).
+const DSH_STOPPED: &str = "dsh stopped before the turn ended";
+
 const CONCURRENT_LIMIT: &str = "concurrent request limit";
 
 /// `FromHTTPStatus`: a provider HTTP status; text refines the ambiguous
@@ -288,6 +292,10 @@ pub fn classify(text: &str) -> FailureKind {
     // Before anything the agent's stderr after it may hold (工单 #249).
     if l.contains(aide_sys::memguard::STOPPED) {
         return FAILURE_KIND_MEMORY_LIMIT;
+    }
+    // The bridge plugin's word for a turn DSH quit under (工单 #323).
+    if l.contains(DSH_STOPPED) {
+        return FAILURE_KIND_AGENT_CRASHED;
     }
     // Before any code in it (a path may hold "503"): claude-agent-acp ≥ 0.113 (工单 #182).
     if contains_any(

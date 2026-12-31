@@ -9,6 +9,7 @@ import io.aide.android.model.stepSummary
 import io.aide.android.model.unnamed
 import io.aide.android.model.backgroundStoppedLine
 import io.aide.android.model.compactedNote
+import io.aide.android.model.dshRunsNote
 import io.aide.android.model.backgroundStoppedTitle
 import io.aide.android.model.backgroundTip
 import io.aide.android.model.backgroundTipNote
@@ -680,7 +681,7 @@ private fun WokenLine(item: Item.Woken, pad: Modifier) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.weight(1f).height(1.dp).background(aide.separator))
             Icon(AideIcons.Woken, null, Modifier.size(13.dp), tint = aide.blueOnSubtle)
-            Text(wokenTitle(item.turn), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = aide.blueOnSubtle, textAlign = TextAlign.Center)
+            Text(wokenTitle(item.turn, item.by), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = aide.blueOnSubtle, textAlign = TextAlign.Center)
             Box(Modifier.weight(1f).height(1.dp).background(aide.separator))
         }
         if (item.by.isNotEmpty()) Text(item.by, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
@@ -1508,6 +1509,7 @@ internal fun ItemView(
             NotePill(if (at != null) "$what · ${agoText(at, Instant.now())}" else what, pad)
         }
         is Item.Compacted -> NotePill(compactedNote(), pad)
+        is Item.DshRuns -> NotePill(dshRunsNote(item.inDesktop), pad)
         is Item.Rollback -> NotePill(
             t("Rolled back to turn ${item.turn}: turns ${item.turn + 1} to ${item.lastTurn} above were discarded.", "已回滚到第 ${item.turn} 轮：上面第 ${item.turn + 1}–${item.lastTurn} 轮已丢弃。"),
             pad,
@@ -1788,6 +1790,10 @@ private fun ToolsView(item: Item.Tools) {
                             )
                         }
                     }
+                }
+                if (item.calls.any { it.unknown }) {
+                    HSpace(6)
+                    Text(t("Result unknown", "结果未知"), style = MaterialTheme.typography.labelSmall, color = Warning, maxLines = 1)
                 }
                 if (groupTrace != null) {
                     HSpace(6)

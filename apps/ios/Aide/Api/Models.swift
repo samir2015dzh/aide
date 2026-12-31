@@ -224,7 +224,7 @@ struct TurnCompleted: Codable, Equatable { var result: String?; var isError: Boo
 struct ErrorEvent: Codable, Equatable { var message: String?; var failure: Failure? }
 struct QuestionAsked: Codable, Equatable { var question: FullQuestion? }
 struct QuestionResolved: Codable, Equatable { var questionId: String?; var resolution: String? }
-struct StatusChanged: Codable, Equatable { var status: String? }
+struct StatusChanged: Codable, Equatable { var status: String?; var reason: String? }
 struct MessageReceived: Codable, Equatable { var fromName: String?; var text: String? }
 
 struct SessionEvent: Codable, Equatable {

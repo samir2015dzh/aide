@@ -327,6 +327,9 @@ pub enum EventKind {
     Background,
     /// The agent compacted its context (工单 #292).
     Compacted,
+    /// Where DSH runs the session, where it may be in DSH Desktop (text:
+    /// IN_DESKTOP, or BY_ITSELF while DSH Desktop can't).
+    RunsIn,
     /// The agent named its conversation (text: the name). generated: a
     /// title it made up, which replaces only Aide's default; else a
     /// rename, which replaces any.

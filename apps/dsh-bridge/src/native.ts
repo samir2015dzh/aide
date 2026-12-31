@@ -72,7 +72,7 @@ interface SessionEvent {
   type: string;
   data: {
     turn?: number;
-    reason?: { kind: string; error?: { message: string } };
+    reason?: { kind: string; reason?: { kind: string }; error?: { message: string } };
     message?: { id: string; content: readonly Block[]; toolCallId?: string; isError?: boolean };
     usage?: unknown;
     callId?: string;
@@ -129,6 +129,9 @@ const CODE_NOT_FOUND = -32002;
 // How Aide's messages are told from the owner's own in DSH's log
 // (dshnative.RequestPrefix).
 const REQUEST_PREFIX = "aide-";
+
+/** A turn DSH closed under: aided reads it as its agent gone, with the session kept (classify). */
+const CLOSED = "DSH stopped before the turn ended";
 
 class RpcError extends Error {
   readonly rpc: number;
@@ -484,11 +487,17 @@ export class NativeConnection {
     await this.tail;
     if (open.run === run) open.run = undefined;
     if (run.cancelled) return { stopReason: "cancelled" };
-    if (run.failed !== undefined) return { error: `turn failed: ${run.failed}` };
+    if (run.failed !== undefined) return { error: run.failed === CLOSED ? CLOSED : `turn failed: ${run.failed}` };
     switch (run.end?.kind) {
       case undefined:
       case "interrupted":
         return { stopReason: "cancelled" };
+      case "aborted":
+        // Not done, though DSH's own ACP bridge ends such a turn as one that is: stopped in a window, or DSH closing
+        // under it (工单 #323).
+        return run.end.reason?.kind === "disposed" ? { error: CLOSED } : { stopReason: "cancelled" };
+      case "blocked":
+        return { error: "turn failed: DSH blocked the message before the model saw it (a hook there, or a plugin)" };
       case "error":
         return { error: `turn failed: ${run.end.error?.message ?? "DSH did not say why"}` };
       case "max-tokens":
@@ -530,7 +539,7 @@ export class NativeConnection {
       if (p.agent === agent && open.run?.turn !== undefined) open.run.failed = dshMessage(p.error);
     });
     on("agent/disposed", (p: { agent: NativeAgent }) => {
-      if (p.agent === agent && open.run) open.run.failed ??= "DSH closed the session";
+      if (p.agent === agent && open.run) open.run.failed ??= CLOSED;
     });
     // Ahead of DSH Desktop's windows. Only what comes up in a turn aided
     // asked for goes to it: one the owner began in a window asks there.
@@ -610,7 +619,7 @@ export class NativeConnection {
         return;
       }
       case "tool/call":
-        this.update({ sessionUpdate: "tool_call", toolCallId: e.data.callId, title: e.data.name, kind: "other", status: "in_progress", rawInput: parsed(e.data.arguments ?? "") });
+        this.update({ sessionUpdate: "tool_call", toolCallId: e.data.callId, title: titled(e.data.name ?? "", e.data.arguments ?? ""), kind: "other", status: "in_progress", rawInput: parsed(e.data.arguments ?? "") });
         return;
       case "tool/result": {
         const m = e.data.message!;
@@ -694,6 +703,13 @@ function selectionOf(value: string): Selection {
   const v = parsed(value);
   if (!Array.isArray(v) || v.length !== 2 || typeof v[0] !== "string" || typeof v[1] !== "string") throw new RpcError(CODE_PARAMS, `no model ${value}`);
   return { provider: v[0], model: v[1] };
+}
+
+/** A tool call in a line: its name, and what it acts on. */
+function titled(name: string, args: string): string {
+  const input = parsed(args) as Record<string, unknown> | undefined;
+  const on = ["command", "file_path", "path", "pattern", "query", "url"].map((k) => input?.[k]).find((v) => typeof v === "string" && v.trim() !== "") as string | undefined;
+  return on === undefined ? name : `${name}: ${on.trim().split("\n")[0]}`;
 }
 
 function parsed(s: string): unknown {

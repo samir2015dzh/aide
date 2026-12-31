@@ -150,6 +150,23 @@ test("stop, steer, failure: a turn's end is the Host's; what the owner queued in
   assert.equal((await a.prompt(id, "still there")).result.stopReason, "end_turn");
 });
 
+test("a turn cut short is not told as done: stopped in a window, DSH closing under it, a message DSH blocked (工单 #323)", async (t) => {
+  const { dsh, aided, folder } = await host(t);
+  const a = await aided();
+  const id = await a.start(folder("p"));
+  const cut = async (kind: string) => {
+    a.got.length = 0;
+    const turn = a.prompt(id, "wait");
+    await a.until((m) => m.params?.update?.content?.text === "waiting");
+    dsh.agents.get(id)!.cancel({ kind });
+    return turn;
+  };
+  assert.deepEqual((await cut("user")).result, { stopReason: "cancelled" });
+  assert.equal((await cut("disposed")).error!.message, "DSH stopped before the turn ended");
+  assert.match((await a.prompt(id, "block")).error!.message, /^turn failed: DSH blocked the message/);
+  assert.deepEqual((await a.prompt(id, "go on")).result, { stopReason: "end_turn" });
+});
+
 test("a turn the owner begins in DSH Desktop is told as it starts and ends, and not stopped with the connection", async (t) => {
   const { dsh, aided, folder } = await host(t);
   const a = await aided();

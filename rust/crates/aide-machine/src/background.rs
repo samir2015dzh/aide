@@ -19,7 +19,7 @@ use aide_proto::aide::session::v1::{BackgroundStopped, SessionStatus, TurnStarte
 use buffa::MessageField;
 
 use crate::message::Message;
-use crate::sessions::{Live, Sessions, event, same_sess};
+use crate::sessions::{Live, LiveState, Sessions, event, same_sess};
 
 /// `wakeText`: what the agent is told a turn it began by itself was for,
 /// should the turn have to run again (a fresh process, after a rate limit).
@@ -60,10 +60,22 @@ impl Sessions {
     /// itself, as work it left in the background ended (what). A session
     /// with a turn in progress has the agent's output in that turn.
     pub(crate) fn wake(&self, l: &Arc<Live>, ps: &Arc<dyn aide_provider::Session>, what: &str) {
+        let idle = |st: &LiveState| is(&st.sess, ps) && st.row.status == SessionStatus::SESSION_STATUS_IDLE;
+        if let Some(turn) = self.begin_woken(l, what, idle) {
+            self.info(
+                "the agent began a turn by itself: background work ended",
+                &[("session", l.id.clone()), ("turn", turn.to_string()), ("what", what.to_string())],
+            );
+        }
+    }
+
+    /// Begins a turn nobody here asked for (what woke it), if may says so of
+    /// the session as it is now: its number.
+    pub(crate) fn begin_woken(&self, l: &Arc<Live>, what: &str, may: impl FnOnce(&LiveState) -> bool) -> Option<u32> {
         let (turn, changed) = {
             let mut st = l.mu.lock().unwrap();
-            if !is(&st.sess, ps) || st.row.status != SessionStatus::SESSION_STATUS_IDLE || !st.continuing.is_empty() {
-                return;
+            if !may(&st) || !st.continuing.is_empty() {
+                return None;
             }
             let now = SystemTime::now();
             st.turn += 1;
@@ -89,15 +101,12 @@ impl Sessions {
             let turn = st.turn;
             (turn, self.set_status_locked(&mut st, SessionStatus::SESSION_STATUS_RUNNING))
         };
-        self.info(
-            "the agent began a turn by itself: background work ended",
-            &[("session", l.id.clone()), ("turn", turn.to_string()), ("what", what.to_string())],
-        );
         if changed {
             self.status_changed(l, SessionStatus::SESSION_STATUS_RUNNING, "");
         }
         let ts = TurnStarted { turn, woken: true, woken_by: what.to_string(), ..Default::default() };
         self.emit(l, event(Kind::TurnStarted(Box::new(ts))));
+        Some(turn)
     }
 
     /// `backgroundStopped`, once ps ended: the work it left running in the

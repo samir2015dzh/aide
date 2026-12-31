@@ -335,6 +335,9 @@ pub(crate) struct LiveState {
     /// The agent process row.background is of; bg_stop, why it is being
     /// let go while that work goes on ("idle", "released"; 工单 #276).
     pub(crate) bg_proc: Option<Arc<dyn aide_provider::Session>>,
+    /// A DSH of Aide's own ran it last, as DSH Desktop could not
+    /// (dshnative.rs).
+    pub(crate) dsh_by_itself: bool,
     pub(crate) bg_stop: String,
     /// `draftShown`: what the subscribers have been sent of the reply the
     /// agent is still writing (Stream starts a stream with it).
@@ -450,6 +453,7 @@ impl LiveState {
             warming: false,
             warm_done: None,
             bg_proc: None,
+            dsh_by_itself: false,
             bg_stop: String::new(),
             draft: String::new(),
             last_user_at: now,

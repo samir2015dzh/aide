@@ -70,7 +70,7 @@ fn prepare() -> Result<(), Fail> {
 }
 
 /// The words a session's turn ends with when DSH Desktop goes away under it.
-const CLOSED: &str = "DSH Desktop closed the connection: it was closed or restarted, or its Aide plugin was turned off; the session is kept in DSH, and goes on with your next message once DSH Desktop is open";
+const CLOSED: &str = "DSH Desktop closed the connection: it was closed or restarted, or its Aide plugin was turned off; the session is kept in DSH, and goes on with your next message";
 
 /// `relay`: ACP between stdio and the DSH Host.
 async fn acp(home: &str) -> Result<(), Fail> {

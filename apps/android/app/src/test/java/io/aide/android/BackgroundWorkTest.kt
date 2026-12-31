@@ -50,6 +50,7 @@ class BackgroundWorkTest {
         assertEquals("后台还在跑：verify at 21:00、watch the build", backgroundTip(listOf("verify at 21:00", "watch the build")))
         assertEquals("跑完会话会自己接着做。这段时间进程保留，最长 2 小时。", backgroundTipNote())
         assertEquals("后台任务结束，自动续跑 · 第 2 轮", wokenTitle(2))
+        assertEquals("在 DSH Desktop 里接着做了 · 第 2 轮", wokenTitle(2, "DSH Desktop"))
         assertEquals("后台任务随进程停止，不会再唤醒会话", backgroundStoppedTitle())
         assertEquals("verify at 21:00 · 空闲超过 2 小时，进程已收回。要继续就发一条消息。", backgroundStoppedLine(listOf("verify at 21:00"), "idle"))
         assertEquals("a、b · 进程已停止。要继续就发一条消息。", backgroundStoppedLine(listOf("a", "b"), "released"))

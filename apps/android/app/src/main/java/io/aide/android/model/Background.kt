@@ -23,8 +23,10 @@ fun backgroundTip(tasks: List<String>): String = t("Still running in the backgro
 fun backgroundTipNote(): String =
     t("When it's done, the session picks up by itself. Its process is kept meanwhile, for up to 2 hours.", "跑完会话会自己接着做。这段时间进程保留，最长 2 小时。")
 
-/** The line over a turn the session began by itself as the work ended. */
-fun wokenTitle(turn: Int): String = t("Background work ended, picked up by itself · turn $turn", "后台任务结束，自动续跑 · 第 $turn 轮")
+/** The line over a turn nobody here asked for: the session began it as the work ended, or DSH ran it (by says so). */
+fun wokenTitle(turn: Int, by: String = ""): String =
+    if (by.startsWith("DSH Desktop")) t("Went on in DSH Desktop · turn $turn", "在 DSH Desktop 里接着做了 · 第 $turn 轮")
+    else t("Background work ended, picked up by itself · turn $turn", "后台任务结束，自动续跑 · 第 $turn 轮")
 
 /** The card's title when the work stopped with its process. */
 fun backgroundStoppedTitle(): String = t("Background work stopped with the process; it won't wake the session", "后台任务随进程停止，不会再唤醒会话")

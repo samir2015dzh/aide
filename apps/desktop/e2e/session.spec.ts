@@ -467,7 +467,14 @@ test("a running session shows what it does, and 打断 stops the turn", async ()
   await expect(page.getByRole("log", { name: "对话" })).toContainText("你打断了这一轮。任务还在，bot 再发消息就会接着做。");
   await expect(titleLine(page, "跑很久")).toHaveText("跑很久");
   await expect(page.getByText("这一轮做完了。", { exact: false })).toHaveCount(0);
+  // What its command did is not known (工单 #323).
+  await expect(page.getByRole("log", { name: "对话" }).getByText("结果未知")).toBeVisible();
   await snap(page, "session-interrupted");
+  // Gone on with since: only that it was interrupted.
+  await cli("session", "send", fixture.sessions["跑很久"], "--wait", "--message", "say 接着做完了");
+  const log = page.getByRole("log", { name: "对话" });
+  await expect(log).toContainText("接着做完了");
+  await expect(log.getByText(/^你打断了这一轮。$/)).toBeVisible();
   await app.close();
 });
 

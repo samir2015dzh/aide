@@ -61,6 +61,7 @@
 
 /* ACP scoped auto-allow trace pill (#210) and cache warmup note (#214) */
 .tool-trace-pill{flex:none;font-size:11px;padding:1px 7px;border-radius:999px;background:var(--fill);color:var(--l2);white-space:nowrap}
+.tool-unknown{flex:none;font-size:12px;color:var(--orange-t);white-space:nowrap}
 .warmup-note{display:flex;align-items:center;justify-content:center;gap:6px;font-size:12px;color:var(--l2)}
 .warmup-note.warn{color:var(--orange-t)}
 

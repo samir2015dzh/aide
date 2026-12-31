@@ -42,7 +42,7 @@ export function needsYou(st: Store, now: Date, waiting = teamState(st.sessions).
   const unwellBells = st.status?.machineOnly ? [] : st.doorbells.wakes.filter(unwell);
   // DSH's Aide plugin out of date on a machine (工单 #283): the owner's reminder, until the new one is installed.
   const bridges = bridgeReminders(st.machines);
-  // The plugin that does not come up there (工单 #307): nothing goes to DSH until it is installed again.
+  // The plugin that does not come up there (工单 #307): DSH Desktop runs nothing of Aide's until it is installed again.
   const silentBridges = bridgesSilent(st.machines);
   return {
     burns,

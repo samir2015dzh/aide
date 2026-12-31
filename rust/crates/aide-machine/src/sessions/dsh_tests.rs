@@ -928,9 +928,10 @@ fn profile_says(home: &Path, deps: &str) {
 const WITH_PLUGIN: &str = r#""@aide/dsh-bridge":"file:x.tgz""#;
 
 /// TestDSHNative (工单 #303): where the plugin is in DSH Desktop's profile a
-/// DSH session runs there, in a workspace named for its project, and fails,
-/// saying why, while it can't; a DSH of Aide's own runs where it never was,
-/// the plugin's install, and a one-off turn.
+/// DSH session runs there, in a workspace named for its project, and by a
+/// DSH of Aide's own, knowing why, while it can't (所有者 2026-12-31), if no
+/// DSH has the session open; one of Aide's own runs where the plugin never
+/// was, its install, and a one-off turn.
 #[tokio::test]
 async fn dsh_native() {
     let (h, home) = dsh_harness(vec![]);
@@ -948,7 +949,7 @@ async fn dsh_native() {
         ..Default::default()
     };
     let worktree = spec("app", &path("wt"), false);
-    assert!(native.native(&worktree).await.unwrap().is_none(), "never installed");
+    assert_eq!(native.native(&worktree).await.unwrap(), acp::DshRun::Own, "never installed");
     // Its sessions take a message mid-turn only where DSH Desktop runs them (工单 #302).
     let mut dsh = acp::Provider::default();
     dsh.native = Some(native.clone());
@@ -957,7 +958,14 @@ async fn dsh_native() {
 
     profile_says(&home, WITH_PLUGIN);
     assert!(steer(), "in DSH Desktop, DSH takes a message mid-turn");
-    let fails = async || native.native(&worktree).await.map(|_| ()).unwrap_err().to_string();
+    let fails = async || match native.native(&worktree).await.unwrap() {
+        acp::DshRun::Instead(why) => why,
+        run => panic!("not by a DSH of Aide's own instead: {run:?}"),
+    };
+    let there = async |spec: &aide_provider::StartSpec| match native.native(spec).await.unwrap() {
+        acp::DshRun::Desktop(n) => n,
+        run => panic!("not in DSH Desktop: {run:?}"),
+    };
     DESKTOP_STARTED.set(Some((None, false)));
     let e = fails().await;
     assert!(e.contains("does not answer") && e.contains("reinstall the plugin"), "DSH Desktop closed: {e}");
@@ -965,15 +973,15 @@ async fn dsh_native() {
     let e = fails().await;
     assert!(e.contains(crate::dshbridge::ERR_NO_NATIVE), "an older plugin: {e}");
     b.features(&["native"]);
-    let n = native.native(&worktree).await.unwrap().unwrap();
+    let n = there(&worktree).await;
     assert_eq!(n.command[1..], ["dsh-bridge", "acp", "--home", &home.to_string_lossy()]);
     assert_eq!(n.workspace_title, "demo-app · Aide");
-    let n = native.native(&spec("app", &proj, false)).await.unwrap().unwrap();
+    let n = there(&spec("app", &proj, false)).await;
     assert_eq!(n.workspace_title, "", "in the project's folder");
     let install = spec(AIDE_BRIDGE_PROJECT, &bridge_dir(&home.to_string_lossy()), false);
-    assert!(native.native(&install).await.unwrap().is_none(), "the plugin's install");
+    assert_eq!(native.native(&install).await.unwrap(), acp::DshRun::Own, "the plugin's install");
     let once = aide_provider::StartSpec { ephemeral: true, ..worktree.clone() };
-    assert!(native.native(&once).await.unwrap().is_none(), "a one-off turn");
+    assert_eq!(native.native(&once).await.unwrap(), acp::DshRun::Own, "a one-off turn");
 }
 
 /// Says the folder at p was last changed at at.
@@ -1146,7 +1154,7 @@ async fn dsh_bridge_silent_then_answers() {
     let native = crate::dshnative::DshNative::new();
     native.set(&h.n);
     let spec = aide_provider::StartSpec { work_dir: at.clone().into_owned(), ..Default::default() };
-    let e = native.native(&spec).await.map(|_| ()).unwrap_err().to_string();
+    let acp::DshRun::Instead(e) = native.native(&spec).await.unwrap() else { panic!("not instead") };
     assert!(e.contains("does not come up") && e.contains("reinstall it"), "a session's start: {e}");
     fb.set(|d| d.mute = false);
     BRIDGE_DIAL.set(Some(Duration::from_secs(20)));
@@ -1540,4 +1548,101 @@ async fn archived_in_dsh_desktops_sidebar() {
     h.n.st.delete_if(&key, b"0").unwrap();
     assert!(h.n.st.get(&key).unwrap().is_none(), "a carried-out note stayed");
     untouched();
+}
+
+/// DSH's log of a session (its folder's name is what counts), as DSH writes
+/// it: a turn per (request id, prompt, reply, how it ended); no end: it is
+/// at work.
+fn write_dsh_turns(home: &Path, id: &str, turns: &[(&str, &str, &str, &str)]) {
+    let dir = session_dir(home, id, "/work");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut lines = vec![json!({"type": "session", "version": 4, "id": id, "createdAt": 1, "cwd": "/work",
+        "isSeeded": false, "delegationDepth": 0})];
+    for (i, (rpc, prompt, reply, end)) in turns.iter().enumerate() {
+        let (turn, mut seq) = (i + 1, 10 * i);
+        let mut log = |kind: &str, data: Value| {
+            lines.push(json!({"type": kind, "seq": seq, "time": 10, "surfaceOp": "append", "data": data}));
+            seq += 1;
+        };
+        log("turn/start", json!({"turn": turn}));
+        let mut src = json!({"kind": if prompt.is_empty() { "session-auto-resume" } else { "user" }});
+        if !rpc.is_empty() {
+            src["rpcId"] = (*rpc).into();
+        }
+        let prompt = if prompt.is_empty() { "The Harness was restarted" } else { prompt };
+        log(
+            "user/message",
+            json!({"id": "m", "role": "user", "content": [{"type": "text", "text": prompt}], "source": src}),
+        );
+        if !reply.is_empty() {
+            let message = json!({"role": "assistant", "content": [{"type": "text", "text": reply}]});
+            log("assistant/message", json!({"turn": turn, "message": message}));
+        }
+        if !end.is_empty() {
+            log("turn/end", json!({"turn": turn, "reason": {"kind": end}}));
+        }
+    }
+    std::fs::write(dir.join("session.v4.jsonl"), json_lines(&lines)).unwrap();
+}
+
+/// A turn DSH went away under (工单 #323): what its running call did is said
+/// to be unknown; and once DSH's log shows it went on with the session by
+/// itself, those turns are the session's, once, when the last is over.
+#[tokio::test]
+async fn a_dsh_turn_cut_short_and_gone_on_with() {
+    let (h, home) = dsh_harness(vec![(DSH_AGENT, Arc::new(aide_provider::fake::Provider))]);
+    let at = home.to_string_lossy().into_owned();
+    let id = h.start_agent(DSH_AGENT, "say one").await;
+    let dsh = h.wait(&id, IDLE).await.provider_session_ref;
+    let cut = async |turn: u32| {
+        let calls = || h.count(&id, |e| matches!(e.kind, Some(Kind::ToolCall(_))));
+        let before = calls();
+        h.send(&id, "tool-sleep 60s").await;
+        wait_for("the tool running", || calls() > before).await;
+        let ps = h.s().live(&id).unwrap().mu.lock().unwrap().sess.clone().unwrap();
+        ps.close().await.unwrap();
+        h.wait(&id, CRASHED).await;
+        let tc = h.last_turn(&id);
+        assert_eq!((tc.turn, kind_of(&tc.failure)), (turn, FailureKind::FAILURE_KIND_AGENT_CRASHED));
+        let says = message_of(&tc.failure);
+        assert!(says.contains("1 tool call(s) had not answered yet") && says.contains("unknown: "), "{says}");
+    };
+    cut(2).await;
+
+    let mut seen = DshAttacher::default();
+    let ours = ("aide-1", "go", "", "interrupted");
+    // Only cut short; at work again; cut short again: nothing yet.
+    for more in [vec![], vec![("", "", "half", "")], vec![("", "", "half", "interrupted")]] {
+        write_dsh_turns(&home, &dsh, &[vec![ours], more].concat());
+        seen.logs_read.clear(); // the file's time may be the same
+        h.s().catch_up_dsh(&at, &mut seen).await;
+        assert_eq!(h.last_turn(&id).turn, 2);
+    }
+    write_dsh_turns(&home, &dsh, &[ours, ("", "", "went on", "completed"), ("", "and this", "that too", "completed")]);
+    seen.logs_read.clear();
+    h.s().catch_up_dsh(&at, &mut seen).await;
+    let sess = h.wait(&id, IDLE).await;
+    let p = sess.progress.as_option().unwrap();
+    assert!(p.last_failure.is_unset(), "done: {p:?}");
+    assert_eq!(h.last_turn(&id).result, "that too");
+    let woken: Vec<(u32, String)> = h
+        .events(&id)
+        .iter()
+        .filter_map(|e| match &e.kind {
+            Some(Kind::TurnStarted(t)) if t.woken => Some((t.turn, t.woken_by.clone())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(woken, [(3, "DSH Desktop".to_string()), (4, "DSH Desktop: and this".to_string())]);
+    seen.logs_read.clear();
+    h.s().catch_up_dsh(&at, &mut seen).await;
+    assert_eq!(h.last_turn(&id).turn, 4, "taken once");
+
+    // DSH ended the turn, and Aide never heard: what it said at last.
+    cut(5).await;
+    write_dsh_turns(&home, &dsh, &[ours, ("aide-2", "again", "all done", "completed")]);
+    seen.logs_read.clear();
+    h.s().catch_up_dsh(&at, &mut seen).await;
+    h.wait(&id, IDLE).await;
+    assert_eq!((h.last_turn(&id).turn, h.last_turn(&id).result.as_str()), (6, "all done"));
 }

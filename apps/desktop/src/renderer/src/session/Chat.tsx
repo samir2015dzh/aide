@@ -308,7 +308,7 @@ export function Chat({ s, events, drafting, live: liveDraft, failed, earlier }: 
           const rollback = rollable && at !== undefined && at < lastTurn ? () => confirmRollback(st, s.sessionId, displayTitle(s), at, lastTurn, prompt, r.it.seq) : undefined;
           const fork = forkable && at !== undefined && at <= lastTurn ? () => confirmFork(st, s.sessionId, at, prompt, shareWorkspace) : undefined;
           const onEditResend = forkable && at !== undefined && at <= lastTurn && r.it.kind === "user" ? (edited: string) => editResend(at, edited) : undefined;
-          return <Row it={r.it} rowKey={r.key} end={r.end} turn={r.turn} live={r.live} sessionId={s.sessionId} clients={st.clients} grant={who} starter={s.createdBy} previous={r.previous} rollback={rollback} fork={fork} editResend={onEditResend} />;
+          return <Row it={r.it} rowKey={r.key} end={r.end} turn={r.turn} live={r.live} sessionId={s.sessionId} clients={st.clients} grant={r.past ? "" : who} starter={s.createdBy} previous={r.previous} rollback={rollback} fork={fork} editResend={onEditResend} />;
         }}
         foot={
           <>
@@ -753,27 +753,28 @@ function previousTurn(items: Step[], i: number): Date | undefined {
  * A row of the list: its item, whether it ends a turn's reply (and then that turn's words), whether it is the reply
  * being written, and the turn before it.
  */
-type ChatRow = VirtualRow & { it: Step; end: boolean; turn?: TurnText; live: boolean; previous: Date | undefined };
+type ChatRow = VirtualRow & { it: Step; end: boolean; turn?: TurnText; live: boolean; previous: Date | undefined; past?: boolean };
 
 /** Each kind's height until rows of it are measured: only how long the scrollbar is depends on it. */
-const rowHeights: Record<string, number> = { agentControl: 30, compacted: 30, turn: 30, user: 64, agent: 220, tools: 32, question: 80, turnEnd: 36, message: 100, error: 36, rollback: 36, rescued: 76, cacheWarmup: 28, backgroundStopped: 56 };
+const rowHeights: Record<string, number> = { agentControl: 30, compacted: 30, dshRuns: 30, turn: 30, user: 64, agent: 220, tools: 32, question: 80, turnEnd: 36, message: 100, error: 36, rollback: 36, rescued: 76, cacheWarmup: 28, backgroundStopped: 56 };
 
 /**
  * The rows the conversation draws, in order: the items but those that draw nothing (a time line within half an hour of
  * the turn before, a question still pending, a turn that went well, the session's current failure, told at the end).
  * partial: earlier items are not read yet (工单 #308); the first turn's time line waits for the turn before it, and the
- * words of a reply whose start is among them are not given as the whole of it.
+ * words of a reply whose start is among them are not given as the whole of it. past: a later turn went on after it.
  */
 function rowsOf(items: Step[], turns: Map<bigint, TurnText>, current: Failure | undefined, partial: boolean): ChatRow[] {
   const out: ChatRow[] = [];
   let begun = !partial; // a turn's start came by
+  const last = items.findLastIndex((it) => it.kind === "turn");
   items.forEach((it, i) => {
     const previous = previousTurn(items, i);
     const first = it.kind === "turn" && !begun;
     if (it.kind === "turn") begun = true;
     if ((first && !it.woken) || !draws(it, previous, current)) return;
     const turn = turns.get(it.seq);
-    out.push({ key: String(it.seq), kind: it.kind, it, end: turn !== undefined, turn: begun ? turn : undefined, live: false, previous });
+    out.push({ key: String(it.seq), kind: it.kind, it, end: turn !== undefined, turn: begun ? turn : undefined, live: false, previous, past: i < last });
   });
   return out;
 }
@@ -859,7 +860,7 @@ function sameStep(a: Step, b: Step): boolean {
       return a.text === (b as typeof a).text;
     case "tools": {
       const c = (b as typeof a).calls;
-      return a.calls.length === c.length && a.calls.every((x, i) => x.call === c[i].call && x.result === c[i].result && x.running === c[i].running);
+      return a.calls.length === c.length && a.calls.every((x, i) => x.call === c[i].call && x.result === c[i].result && x.running === c[i].running && x.unknown === c[i].unknown);
     }
     case "question":
       return a.resolution === (b as typeof a).resolution;
@@ -893,7 +894,7 @@ function RowView({ it, rowKey, end, turn, live, sessionId, clients, grant, start
       return <AgentRowText text={it.text} end={end} turn={turn} at={it.at} live={live} seq={it.seq} />;
     case "tools":
       return it.calls.length === 1 ? (
-        <ToolRow id={String(it.calls[0].seq)} call={it.calls[0].call} result={it.calls[0].result} resultSeq={it.calls[0].resultSeq} running={it.calls[0].running} sessionId={sessionId} />
+        <ToolRow id={String(it.calls[0].seq)} call={it.calls[0].call} result={it.calls[0].result} resultSeq={it.calls[0].resultSeq} running={it.calls[0].running} unknown={it.calls[0].unknown} sessionId={sessionId} />
       ) : (
         <ToolGroup id={rowKey} calls={it.calls} sessionId={sessionId} />
       );
@@ -921,6 +922,8 @@ function RowView({ it, rowKey, end, turn, live, sessionId, clients, grant, start
       return <AgentControlNote action={it.action} name={agentName(clients.find((c) => c.clientId === it.by)?.label || it.byName || it.by)} at={it.at} />;
     case "compacted":
       return <CompactedNote at={it.at} />;
+    case "dshRuns":
+      return <div className="tnote" role="note" data-testid="dsh-runs">{t(it.inDesktop ? "chat.dshInDesktop" : "chat.dshByItself")}</div>;
     case "rescued":
       return <RescuedBanner rescued={it.rescued} />;
     case "cacheWarmup":
@@ -1363,13 +1366,13 @@ function TopCopy({ text }: { text: string }) {
   );
 }
 
-/** A turn stopped on purpose: by you, by one of your agents, or by Aide. */
+/** A turn stopped on purpose: by you, by one of your agents, or by Aide. grant: who can go on with it; "" once a later turn did. */
 function InterruptNote({ failure, clients, grant }: { failure: Failure | undefined; clients: Client[]; grant: string }) {
   const { t } = useTranslation("session");
   const by = interrupter(failure);
-  if (by === "owner") return <div className="tnote">{t("chat.interruptedByYou", { grant })}</div>;
   const label = clients.find((c) => c.clientId === by)?.label;
-  return <div className="tnote">{label ? t("chat.interruptedBy", { name: agentName(label), grant }) : t("chat.interrupted", { grant })}</div>;
+  const what = by === "owner" ? t("chat.interruptedByYou") : label ? t("chat.interruptedBy", { name: agentName(label) }) : t("chat.interrupted");
+  return <div className="tnote">{grant ? t("chat.interruptedOpen", { what, grant }) : what}</div>;
 }
 
 /** One of your agents stopped or archived this session for you (工单 #284): who, and when, so it never just goes quiet. */
@@ -1406,7 +1409,7 @@ function WokenLine({ turn, by }: { turn: number; by: string }) {
   return (
     <div className="wdiv">
       <div className="wdiv-l">
-        <span><Icon name="woken" />{wokenTitle(turn)}</span>
+        <span><Icon name="woken" />{wokenTitle(turn, by)}</span>
       </div>
       {by !== "" && <div className="wdiv-by sel-text">{by}</div>}
     </div>
@@ -1475,7 +1478,7 @@ function ToolGroup({ id, calls, sessionId }: { id: string; calls: Calls; session
   return (
     <ToolFold id={id} summary={stepSummary(calls)} running={calls.some((c) => c.running)}>
       {calls.map((c) => (
-        <ToolRow key={c.call.callId || String(c.seq)} id={String(c.seq)} call={c.call} result={c.result} resultSeq={c.resultSeq} running={c.running} sessionId={sessionId} />
+        <ToolRow key={c.call.callId || String(c.seq)} id={String(c.seq)} call={c.call} result={c.result} resultSeq={c.resultSeq} running={c.running} unknown={c.unknown} sessionId={sessionId} />
       ))}
     </ToolFold>
   );
@@ -1502,7 +1505,7 @@ export function ToolFold({ id, summary, running, children }: { id: string; summa
  * when the conversation holds only its start. Folded until opened, failed
  * ones too; the one running spins.
  */
-function ToolRow({ id, call, result, resultSeq, running, sessionId }: { id: string; call: ToolCall; result: ToolResult | undefined; resultSeq?: bigint; running: boolean; sessionId: string }) {
+function ToolRow({ id, call, result, resultSeq, running, unknown, sessionId }: { id: string; call: ToolCall; result: ToolResult | undefined; resultSeq?: bigint; running: boolean; unknown?: boolean; sessionId: string }) {
   const { t } = useTranslation("session");
   const denied = call.decision === "deny";
   const failed = denied || result?.isError === true;
@@ -1522,6 +1525,7 @@ function ToolRow({ id, call, result, resultSeq, running, sessionId }: { id: stri
       running={running || whole.reading}
       failed={failed}
       output={output}
+      unknown={unknown}
       badge={trace ? t("chat.autoAllowedBadge", { category: trace.category }) : undefined}
       open={open}
       onToggle={() => setOpen(!open)}
@@ -1534,13 +1538,15 @@ function ToolRow({ id, call, result, resultSeq, running, sessionId }: { id: stri
  * opened (`output`; nothing to open without one). The one at work spins; a failed one is red. prose: its output is
  * words, not a program's (a thought).
  */
-export function ToolLine({ verb, object, title, shell, running, failed, output, badge, open, onToggle, prose = false }: {
+export function ToolLine({ verb, object, title, shell, running, failed, unknown = false, output, badge, open, onToggle, prose = false }: {
   verb: string;
   object: string;
   title: string;
   shell: boolean;
   running: boolean;
   failed: boolean;
+  /** Cut short before it answered. */
+  unknown?: boolean;
   output: string;
   badge?: string;
   open: boolean;
@@ -1560,6 +1566,7 @@ export function ToolLine({ verb, object, title, shell, running, failed, output, 
         ) : (
           <span className="sm2" title={title}>{object}</span>
         )}
+        {unknown && <span className="tool-unknown">{t("chat.toolUnknown")}</span>}
         {badge && <span className="tool-trace-pill" data-testid="tool-auto-allow-pill">{badge}</span>}
         {output && <Icon name="caret" className="chev" />}
       </button>

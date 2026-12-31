@@ -15,6 +15,7 @@ use aide_provider::acp::dshnative;
 use super::dshmodels::lists;
 
 struct Dsh {
+    host: Option<Arc<Proc>>,
     /// Its dsh command.
     dsh: String,
     home: String,
@@ -30,7 +31,7 @@ impl Dsh {
         };
         let home = dsh_home(t);
         let env = vec![format!("DSH_HOME={home}"), "DSH_TELEMETRY_DISABLED=1".into()];
-        Dsh { dsh, home, env }
+        Dsh { host: None, dsh, home, env }
     }
 
     /// `new`, with api answering for DeepSeek.
@@ -72,7 +73,8 @@ impl Dsh {
         let host = start(t, "DSH", &d.env, &d.dsh, &["--profile", "web", "--no-open", "--port", "0"]);
         host.told_on_failure(t);
         eventually(t, secs(30), "the plugin answering", || exists(&bridge_file(&d.home)));
-        let d = d.with(&["AIDE_DSH_DESKTOP_APP=DSH Desktop e2e none"]);
+        let mut d = d.with(&["AIDE_DSH_DESKTOP_APP=DSH Desktop e2e none"]);
+        d.host = Some(host);
         let w = d.mac(t);
         (d, w)
     }
@@ -439,6 +441,7 @@ fn deepseek(q: Request) -> Answer {
     let result = last.iter().find(|c| c["type"] == "tool_result");
     let write = last.iter().filter_map(|c| text(&c["text"]).strip_prefix("WRITE ")).next_back();
     let mut stop = "end_turn";
+    let run = last.iter().filter_map(|c| text(&c["text"]).strip_prefix("RUN ")).next_back();
     let says = |text: &str| (json!({"type": "text", "text": ""}), json!({"type": "text_delta", "text": text}));
     let (start, delta) = match (result, write, CWD.captures(&body)) {
         (Some(r), ..) => says(&format!("tool: {}", r["content"])),
@@ -447,6 +450,12 @@ fn deepseek(q: Request) -> Answer {
             let input = json!({"file_path": join(&[&cwd[1], file.trim()]), "content": "hello\n"});
             let delta = json!({"type": "input_json_delta", "partial_json": input.to_string()});
             (json!({"type": "tool_use", "id": "toolu_1", "name": "write", "input": {}}), delta)
+        }
+        _ if run.is_some() => {
+            stop = "tool_use";
+            let input = json!({"command": run, "description": "run it"});
+            let delta = json!({"type": "input_json_delta", "partial_json": input.to_string()});
+            (json!({"type": "tool_use", "id": "toolu_2", "name": "bash", "input": {}}), delta)
         }
         _ => says("done"),
     };
@@ -465,4 +474,112 @@ fn deepseek(q: Request) -> Answer {
 
 fn event_stream(body: String) -> Answer {
     Answer { headers: vec![("content-type".into(), "text/event-stream".into())], ..Answer::of(200, body) }
+}
+
+/// A turn cut short in a tool call (工单 #323): DSH killed or quit under it,
+/// or stopped in one of its windows. Aide never has it as done, and says
+/// which call's outcome is unknown; once DSH, open again, went on with it by
+/// itself (its session-auto-resume, off unless the owner turns it on), the
+/// session is done here too, with what it said.
+pub fn TestRealDSHTurnCut(t: &T) {
+    let turns =
+        [("killed", "sleep 21; echo slept"), ("quit", "sleep 22; echo slept"), ("stopped", "sleep 23; echo slept")];
+    for (how, command) in turns {
+        let api = Server::start(t, deepseek);
+        let d = Dsh::asking(t, &api);
+        let resume = "- insert:\n    - id: session-auto-resume\n      name: '@deepseek-ai/dsh-session-auto-resume'\n      config:\n        unsettledPolicy: resume\n";
+        write(t, &join(&[&d.home, "cordis.patch.yml"]), resume);
+        let (d, w) = d.hosted(t);
+        let s = w.run_session(MINUTE, &["--agent", "deepseek", "--title", how, "--prompt", "hello"]);
+        w.cli_ok(MINUTE, &["session", "send", &s.session_id, "--message", &format!("RUN {command}")]);
+        eventually(t, secs(30), "the command running", || {
+            d.record(&s.agent_session_id).1.iter().any(|e| matches!(e, EventKind::ToolCall(_)))
+        });
+        std::thread::sleep(secs(1));
+        let host = d.host.as_ref().unwrap();
+        match how {
+            "killed" => host.kill(),
+            "quit" => host.stop(),
+            _ => {
+                let mut b = block(dial_bridge(&d.home, secs(30))).or_fatal(t, "the plugin");
+                block(b.cancel(secs(30), &s.agent_session_id)).or_fatal(t, "stop");
+            }
+        }
+        let kind = if how == "stopped" { "interrupted" } else { "agent_crashed" };
+        let mut said = String::new();
+        eventually(t, secs(30), &format!("the turn {how}, not done"), || {
+            let f = w.get(&s.session_id).last_failure;
+            said = f.as_ref().map(|f| f.message.clone()).unwrap_or_default();
+            f.is_some_and(|f| f.kind == kind)
+        });
+        if how == "stopped" {
+            continue;
+        }
+        // Quitting, DSH ends the command itself and logs that: nothing unknown.
+        if how == "killed" && (!said.contains(command) || !said.contains("unknown")) {
+            fatal!(t, "{how}: what the turn says of its command: {said}");
+        }
+        std::fs::remove_file(bridge_file(&d.home)).ok();
+        let again = start(t, "DSH", &d.env, &d.dsh, &["--profile", "web", "--no-open", "--port", "0"]);
+        again.told_on_failure(t);
+        eventually(t, MINUTE, "the turn DSH went on with", || {
+            let s = w.get(&s.session_id);
+            s.status == "idle" && s.last_failure.is_none() && s.all["turns"] == 3
+        });
+        let events = w.events(&s.session_id);
+        let last = |kind: &str| events.iter().rev().find(|e| e["type"] == kind).unwrap_or(&Value::Null);
+        if last("turn_started")["woken_by"] != "DSH Desktop" || last("agent_message")["text"] != "done" {
+            fatal!(t, "{how}: {events:#?}");
+        }
+        // Its next message is a turn like any other, and nothing is told twice.
+        let (r, out) = w.send(MINUTE, &s.session_id, "hello again");
+        if r.all["turns"] != 4 || r.last_failure.is_some() {
+            fatal!(t, "{how}, then a message: {r:?} {out:?}");
+        }
+        again.stop();
+    }
+}
+
+/// DSH Desktop closed (its Host, here): the session goes on by a DSH of
+/// Aide's own, and says so; open again, it is DSH Desktop's from the next
+/// message on, and says that too. One conversation throughout (所有者
+/// 2026-12-31).
+pub fn TestRealDSHByItself(t: &T) {
+    let api = Server::start(t, deepseek);
+    let d = Dsh::asking(t, &api);
+    // The plugin is in DSH Desktop's profile too: it is where aided looks.
+    let profile = json!({"dependencies": {"@aide/dsh-bridge": "0.10.1"}});
+    write(t, &join(&[&d.home, "profiles", "desktop", "package.json"]), profile.to_string());
+    let (d, w) = d.hosted(t);
+    let s = w.run_session(MINUTE, &["--agent", "deepseek", "--title", "one", "--prompt", "hello"]);
+    let places = || {
+        let events = w.events(&s.session_id);
+        let of = |e: &&Value| e["type"] == "status" && text(&e["reason"]).starts_with("dsh_");
+        events.iter().filter(of).map(|e| text(&e["reason"]).to_string()).collect::<Vec<_>>()
+    };
+    let goes_on = |turns: u64, says: &[&str]| {
+        let (r, out) = w.send(MINUTE, &s.session_id, &format!("message {turns}"));
+        if r.all["turns"] != turns || r.last_failure.is_some() || r.agent_session_id != s.agent_session_id {
+            fatal!(t, "turn {turns}: {r:?} {out:?}");
+        }
+        if places() != says {
+            fatal!(t, "turn {turns} says it ran in: {:?}", places());
+        }
+    };
+    d.host.as_ref().unwrap().stop();
+    std::fs::remove_file(bridge_file(&d.home)).ok();
+    goes_on(2, &["dsh_by_itself"]);
+    goes_on(3, &["dsh_by_itself"]);
+    let held = || dshnative::held(&d.home, &s.agent_session_id).unwrap_or_default().0;
+    if !held() {
+        fatal!(t, "nobody has the session open");
+    }
+    let host = start(t, "DSH", &d.env, &d.dsh, &["--profile", "web", "--no-open", "--port", "0"]);
+    host.told_on_failure(t);
+    eventually(t, MINUTE, "Aide's own DSH let go of the session", || !held());
+    goes_on(4, &["dsh_by_itself", "dsh_desktop"]);
+    let asked = d.record(&s.agent_session_id).1.iter().filter(|e| matches!(e, EventKind::UserMessage(_))).count();
+    if asked != 4 {
+        fatal!(t, "{asked} messages in DSH's log, want 4");
+    }
 }
