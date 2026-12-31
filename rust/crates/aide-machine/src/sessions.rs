@@ -346,6 +346,9 @@ pub(crate) struct LiveState {
     /// `stop`: why an interrupt stopped the start being prepared (M1.6's
     /// prepare reads it).
     pub(crate) stop: Option<Failure>,
+    /// An interrupt has stopped the turn that waits queued: it never
+    /// starts, while that is recorded.
+    pub(crate) never_runs: bool,
     /// `prepCancel`: cuts the start being prepared short.
     pub(crate) prep_cancel: Option<tokio_util::sync::CancellationToken>,
     /// `heldMemory`: kept queued while the system is short of memory.
@@ -452,6 +455,7 @@ impl LiveState {
             last_user_at: now,
             subs: HashMap::new(),
             stop: None,
+            never_runs: false,
             prep_cancel: None,
             held_memory: false,
             last_commit: String::new(),

@@ -467,21 +467,23 @@ impl Sessions {
         }
         drop(steering);
         let any_left = !left.is_empty();
-        {
+        // An interrupt that came after the check above, while the session
+        // was still preparing, had nothing to cancel: it stops the turn
+        // now, and leaves nothing to stop the next start (工单 #239 S-05).
+        // Taken before the agent is heard: a resume it refuses starts the
+        // turn again, and an interrupt from then on is that start's.
+        let stop = {
             let mut st = l.mu.lock().unwrap();
             left.append(&mut st.follow_ups);
             st.follow_ups = left;
             self.save_unsent(&mut st, &id);
-        }
+            st.stop.take()
+        };
         if any_left {
             self.store_quietly(&l); // its queued messages changed
         }
         go(self.clone().pump(l.clone(), ps.clone(), started.events));
-        // An interrupt that came after the check above, while the session
-        // was still preparing, had nothing to cancel: it stops the turn
-        // now, and leaves nothing to stop the next start (工单 #239 S-05).
-        let f = l.mu.lock().unwrap().stop.take();
-        if let Some(f) = f {
+        if let Some(f) = stop {
             self.stop_turn(&l, Some(ps), f, IDLE);
         }
     }

@@ -124,7 +124,9 @@ impl Sessions {
             drop(st);
             self.stop_turn(l, None, f, IDLE);
         } else if status == QUEUED {
-            // Not started: it never runs.
+            // Not started: it never runs, nor if another session's dispatch
+            // comes before that is recorded.
+            st.never_runs = true;
             let restarted = st.restarting;
             let mut dropped = Vec::new();
             if !restarted {
