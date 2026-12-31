@@ -235,6 +235,16 @@ test("the view menu groups, sorts and shows the list from submenus, on the menu 
   const button = page.getByRole("button", { name: "视图选项" });
   const menu = page.getByRole("menu", { name: "视图选项" });
 
+  // It is under its button also while the column it opens from is on its way in, as every page's is for a moment.
+  const column = page.locator(".tasks-col");
+  await column.evaluate((el) => el.animate({ transform: ["translateX(-12px)", "none"] }, 1000).pause());
+  await button.click();
+  const [early, from] = await Promise.all([menu.boundingBox(), button.boundingBox()]);
+  expect(Math.abs(early!.x + early!.width - (from!.x + from!.width))).toBeLessThanOrEqual(1);
+  await button.click();
+  await expect(menu).toHaveCount(0);
+  await column.evaluate((el) => el.getAnimations().forEach((a) => a.finish()));
+
   // Each row of the menu says what it is set to.
   await button.click();
   await expect(menu.getByRole("menuitem")).toHaveText(["分组按状态", "排序最新在前", "显示仅标题"]);
@@ -350,14 +360,23 @@ test("a row's ⋯ menu renames in place, archives, and deletes once confirmed, i
   const { app, page } = await launch();
   const list = (await sessionList(page));
   const row = (title: string) => list.getByRole("listitem").filter({ hasText: title });
+  // A row the list has just moved goes from under the pointer, and its ⋯ with it: then the pointer goes after it.
   const more = async (title: string) => {
-    await row(title).hover();
-    await row(title).getByRole("button", { name: "更多操作" }).click();
+    await expect(async () => {
+      await row(title).hover();
+      await row(title).getByRole("button", { name: "更多操作" }).click({ timeout: 1000 });
+    }).toPass();
     return page.getByRole("menu", { name: "更多操作" });
   };
 
   // ⋯ in place of the archive button: rename, archive, then delete after a line.
+  // Also in a row on its way to a new place, the menu is under its button.
+  await row("改个名字").evaluate((el) => el.animate({ transform: ["translateX(-8px)", "none"] }, 1000).pause());
   let menu = await more("改个名字");
+  const [m, b] = await Promise.all([menu.boundingBox(), row("改个名字").getByRole("button", { name: "更多操作" }).boundingBox()]);
+  expect(Math.abs(m!.x + m!.width - (b!.x + b!.width))).toBeLessThanOrEqual(1);
+  expect(Math.abs(m!.y - (b!.y + b!.height + 4))).toBeLessThanOrEqual(1);
+  await row("改个名字").evaluate((el) => el.getAnimations().forEach((a) => a.finish()));
   await expect(menu.getByRole("menuitem")).toHaveText(["重命名", "置顶", "归档", "删除…"]);
   await snap(page, "row-menu");
   await page.keyboard.press("Escape");

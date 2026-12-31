@@ -1,5 +1,6 @@
 import { useHeldCount } from "./held/HeldMessages";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { SessionLink, SessionStatus, type Session } from "@aide/proto/session";
 import {
@@ -500,7 +501,8 @@ export async function sessionMenu(st: Store, s: Session, at?: { x: number; y: nu
 /**
  * A row's ⋯ menu: rename, archive (or unarchive), and delete after a
  * separator. Drawn like the view menu, right-aligned under its button;
- * clicks stay in the menu, not the row.
+ * clicks stay in the menu, not the row. Drawn on the page itself, as PopMenu is: in the row, fixed would place it by the
+ * row while that glides.
  */
 function RowMenu({ s, at, store, onClose, back }: { s: Session; at: { x: number; y: number; key: boolean }; store: RefObject<Store>; onClose: () => void; back: HTMLElement | null }) {
   const { t } = useTranslation("common");
@@ -549,7 +551,7 @@ function RowMenu({ s, at, store, onClose, back }: { s: Session; at: { x: number;
       (document.activeElement as HTMLElement).click();
     }
   };
-  return (
+  return createPortal(
     <div className="vmenu" role="menu" aria-label={t("sessionMenu.more")} tabIndex={-1} ref={ref} style={pos} onClick={(e) => e.stopPropagation()} onKeyDown={onKeyDown} onContextMenu={(e) => e.stopPropagation()}>
       {items.map((it, i) =>
         it ? (
@@ -574,7 +576,8 @@ function RowMenu({ s, at, store, onClose, back }: { s: Session; at: { x: number;
           <div key={i} className="msep" role="separator" />
         ),
       )}
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -774,41 +777,46 @@ export function ListViewMenu() {
       <button ref={btn} className={`tb ${open ? "on" : ""}`} title={t("listView.title")} aria-label={t("listView.title")} aria-haspopup="menu" aria-expanded={!!open} onClick={toggle}>
         <Icon name="filter" />
       </button>
-      {open && (
-        <div className="vmenu" role="menu" aria-label={t("listView.title")} tabIndex={-1} ref={menu} style={{ right: at.x, top: at.y, transformOrigin: "100% 0" }} onKeyDown={onMenuKey}>
-          {panes.map((p) => (
-            <button
-              key={p.id}
-              className={`mi ${pane?.id === p.id ? "open" : ""}`}
-              role="menuitem"
-              aria-haspopup="menu"
-              aria-expanded={pane?.id === p.id}
-              tabIndex={-1}
-              data-pane={p.id}
-              onMouseMove={(e) => document.activeElement !== e.currentTarget && (e.currentTarget.focus(), setPane({ id: p.id, key: false }))}
-              onClick={() => setPane({ id: p.id, key: false })}
-            >
-              <span>{p.label}</span>
-              <span className="val">{p.value}</span>
-              <Icon name="chevR" className="sm" />
-            </button>
-          ))}
-        </div>
-      )}
-      {open && pane && (
-        <div className="vmenu" role="menu" aria-label={panes.find((p) => p.id === pane.id)!.label} tabIndex={-1} ref={sub} style={{ left: at.sx, top: at.sy, transformOrigin: "0 14px" }} onKeyDown={onSubKey}>
-          {choices[pane.id].map((c, i) =>
-            c ? (
-              <button key={c.label} className="mi" role={c.role} aria-checked={c.on} tabIndex={-1} onMouseMove={(e) => e.currentTarget.focus()} onClick={() => choose(c.patch)}>
-                <span className="ck">{c.on && <Icon name="check" className="sm" />}</span>
-                <span>{c.label}</span>
-              </button>
-            ) : (
-              <div key={i} className="msep" role="separator" />
-            ),
+      {/* On the page itself, as PopMenu is: in the column, fixed would place them by it while it slides in. */}
+      {open &&
+        createPortal(
+          <>
+            <div className="vmenu" role="menu" aria-label={t("listView.title")} tabIndex={-1} ref={menu} style={{ right: at.x, top: at.y, transformOrigin: "100% 0" }} onKeyDown={onMenuKey}>
+              {panes.map((p) => (
+                <button
+                  key={p.id}
+                  className={`mi ${pane?.id === p.id ? "open" : ""}`}
+                  role="menuitem"
+                  aria-haspopup="menu"
+                  aria-expanded={pane?.id === p.id}
+                  tabIndex={-1}
+                  data-pane={p.id}
+                  onMouseMove={(e) => document.activeElement !== e.currentTarget && (e.currentTarget.focus(), setPane({ id: p.id, key: false }))}
+                  onClick={() => setPane({ id: p.id, key: false })}
+                >
+                  <span>{p.label}</span>
+                  <span className="val">{p.value}</span>
+                  <Icon name="chevR" className="sm" />
+                </button>
+              ))}
+            </div>
+          {pane && (
+            <div className="vmenu" role="menu" aria-label={panes.find((p) => p.id === pane.id)!.label} tabIndex={-1} ref={sub} style={{ left: at.sx, top: at.sy, transformOrigin: "0 14px" }} onKeyDown={onSubKey}>
+              {choices[pane.id].map((c, i) =>
+                c ? (
+                  <button key={c.label} className="mi" role={c.role} aria-checked={c.on} tabIndex={-1} onMouseMove={(e) => e.currentTarget.focus()} onClick={() => choose(c.patch)}>
+                    <span className="ck">{c.on && <Icon name="check" className="sm" />}</span>
+                    <span>{c.label}</span>
+                  </button>
+                ) : (
+                  <div key={i} className="msep" role="separator" />
+                ),
+              )}
+            </div>
           )}
-        </div>
-      )}
+          </>,
+          document.body,
+        )}
     </>
   );
 }
