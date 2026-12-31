@@ -24,7 +24,7 @@ test("starting a session in a project, then writing to it under the conversation
   await expect(sheet.getByRole("radiogroup", { name: "机器" }).getByRole("radio", { name: "owner-mac" })).toHaveAttribute("aria-checked", "true");
   await sheet.getByRole("radiogroup", { name: "Agent" }).getByRole("radio", { name: "Gemini CLI" }).click();
   await expect(sheet.getByRole("radiogroup", { name: "工作位置" }).getByRole("radio", { name: "项目" })).toHaveAttribute("aria-checked", "true");
-  await expect(sheet.locator("button.picker[aria-label=\"项目\"]")).toHaveText("demo");
+  await expect(sheet.locator("button.picker[aria-label=\"项目\"]")).toHaveText("demo · 默认");
   // Gemini told this machine its models in an earlier session: they can be picked, the default unset, naming the one
   // its sessions run unless told (工单 #99).
   await expect(sheet.getByRole("button", { name: "模型", exact: true })).toHaveText("默认 · gemini-3-pro");
@@ -37,7 +37,7 @@ test("starting a session in a project, then writing to it under the conversation
   await expect(sheet).toBeHidden();
   await expect(page.getByRole("heading", { name: "say 从桌面发起" })).toBeVisible();
   await page.getByRole("button", { name: "会话设置" }).click();
-  const card = page.getByRole("complementary", { name: "任务信息" });
+  const card = page.getByRole("dialog", { name: "会话设置" });
   await expect(card.getByRole("listitem").first()).toHaveText(/你 发起$/);
   await page.keyboard.press("Escape");
   const log = page.getByRole("log", { name: "对话" });
@@ -79,7 +79,7 @@ test("starting in a GitHub repository; what the machine refuses stays in the she
   await sheet.getByRole("button", { name: "启动" }).click();
   await expect(sheet).toBeHidden();
   await page.getByRole("button", { name: "会话设置" }).click();
-  const card = page.getByRole("complementary", { name: "任务信息" });
+  const card = page.getByRole("dialog", { name: "会话设置" });
   await expect(card.getByRole("listitem")).toContainText(["GitHub 仓库 acme/widget，从 main 开始"]);
   await expect(page.getByRole("log", { name: "对话" })).toContainText("在仓库里");
 
