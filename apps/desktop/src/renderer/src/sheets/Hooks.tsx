@@ -3,6 +3,7 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import type { Hook, HookDeliveryView, HookSecret } from "@aide/proto/machine";
 import { agoText, dateOf } from "@aide/core";
+import { Unfold } from "../Fold";
 import { local } from "../api";
 import { Icon } from "../icons";
 import { CopyButton } from "../components";
@@ -126,8 +127,8 @@ export function HooksSheet({ sheet }: { sheet: Extract<Sheet, { kind: "hooks" }>
     <>
       <h3 id="sheet-title">{t("hooks.title", { name: sheet.name })}</h3>
       <p className="sub">{t("hooks.sub")}</p>
-      {shown && (
-        <div className="hook-secret" role="status">
+      <Unfold show={!!shown}>
+        {shown && <div className="hook-secret" role="status">
           <b>{t(shown.hook?.kind === "github" ? "hooks.secretOnceGitHub" : "hooks.secretOnce", { name: shown.hook?.name ?? "" })}</b>
           <div className="wk-kv" role="list">
             <div role="listitem"><span>{t("hooks.url")}</span><b className="mono sel-text">{shown.hook?.url}</b></div>
@@ -139,8 +140,8 @@ export function HooksSheet({ sheet }: { sheet: Extract<Sheet, { kind: "hooks" }>
             {shown.hook?.kind !== "github" && shown.hook && <Copy text={curlFor(shown.hook, shown.secret)} label={t("hooks.copyCurl")} onCopied={() => setCopied(true)} />}
           </div>
           <p className="fdesc">{t(shown.hook?.kind === "github" ? "hooks.gitHubHow" : "hooks.genericHow")}</p>
-        </div>
-      )}
+        </div>}
+      </Unfold>
       {hooks && hooks.length === 0 && <p className="fdesc">{t("hooks.none")}</p>}
       {hooks?.map((h) => {
         const r = tests[h.hookId];

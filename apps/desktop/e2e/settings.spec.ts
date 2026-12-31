@@ -476,7 +476,7 @@ test("Codex's bot settings set the model, effort and speed its sessions run with
     const r = await api<{ machines?: { status?: { agents?: { name: string; defaults?: object }[] } }[] }>(page, "ListMachines");
     return r.machines?.[0]?.status?.agents?.find((a) => a.name === "codex");
   };
-  expect((await codexStatus())?.defaults).toEqual({ agent: "codex", model: "gpt-fake-small", effort: "low", speed: "AGENT_SPEED_FAST" });
+  expect((await codexStatus())?.defaults).toEqual({ agent: "codex", project: "demo", model: "gpt-fake-small", effort: "low", speed: "AGENT_SPEED_FAST" });
   // The machine's list says what is set.
   const settings = await openSettings(app, page, "machines");
   const panel = page_(settings, "机器");
@@ -490,7 +490,7 @@ test("Codex's bot settings set the model, effort and speed its sessions run with
   await pick("速度", "0");
   await expect(row("模型")).toContainText("跟随 Codex（GPT-Fake-Big）");
   await expect(row("速度")).toContainText("跟随 Codex（标准）");
-  expect((await codexStatus())?.defaults).toEqual({ agent: "codex" });
+  expect((await codexStatus())?.defaults).toEqual({ agent: "codex", project: "demo" });
   await expect(codex).not.toContainText("GPT-Fake");
   await app.close();
 });

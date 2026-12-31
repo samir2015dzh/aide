@@ -367,7 +367,9 @@
       },
       "where": "这一单落在 Aide 专用的项目 aide-dsh-bridge：它就是 DSH 目录下的 aide-bridge 文件夹（插件包、配置备份都在那里），DSH 在那里就地安装。这个项目不进你的项目列表，装完自动注销，文件夹和安装记录留着。",
       "copy_win": "复制",
-      "copied_win": "已复制"
+      "copied_win": "已复制",
+      "short": "DSH 自己装、自己重启，装完告诉你。",
+      "why": "为什么…"
     },
     "toolArgs": "参数",
     "toolResult": "结果",
@@ -975,22 +977,21 @@
     "retry": "重试"
   },
   "agentSettings": {
-    "canUse": "可以用什么",
-    "machine": "机器",
-    "machineValue": "{{machine}}（它在这台上运行）",
+    "machineValue": "在 {{machine}} 上运行",
     "rename": "名字和头像",
     "hide": "从列表中隐藏",
     "hideMessage": "它会从 Aide 的列表里拿掉；{{machine}} 上什么都不会卸载或删除，它的历史也都在。到设备页重新检查这台机器，它就会回来。",
     "personalMeans": "列在你的个人 Agent 里；它仍在原来的机器上运行，给它的活也交到那台机器。",
     "usage": "套餐用量",
-    "hidden": "已把 {{name}} 从列表中隐藏"
+    "hidden": "已把 {{name}} 从列表中隐藏",
+    "hideShort": "只是不再列出，{{machine}} 上什么都不会删。"
   },
   "agy": {
     "noApp": "{{name}}：没有找到 Antigravity 应用的数据。",
     "unreadable": "这个版本的格式还读不了",
     "unreadableNote": "Antigravity 这个版本存对话的格式，Aide 还读不了，所以只列出它，不显示内容（以免出乱码）。原因：{{why}}",
     "fromTranscript": "读自它的明文记录",
-    "readOnly": "只读。Antigravity 应用里的对话没法在 Aide 里直接接着聊：Aide 跟 Antigravity 的会话走它的 ACP 服务，那边的对话存在另一处，接不上。要接着聊，用下面的远程控制，或回 Antigravity 应用里。",
+    "readOnly": "只读。Antigravity 应用里的对话没法在 Aide 里直接接着聊：Aide 跟 Antigravity 的会话走它的 ACP 服务，那边的对话存在另一处，接不上。要接着聊，用这里的远程控制，或回 Antigravity 应用里。",
     "turns_other": "{{count}} 条消息",
     "tools_other": "{{count}} 次工具",
     "errors_other": "{{count}} 个错误",
@@ -1052,15 +1053,18 @@
         "cleared": "缓存清空（间隔 {{gap}}）",
         "dropped": "缓存跌落（间隔 {{gap}}）",
         "missed": "未命中（间隔 {{gap}}）"
-      }
-    }
+      },
+      "open": "细账…"
+    },
+    "rcHow": "怎么用…"
   },
   "kickoffPack": {
     "title": "首轮工作区快照与阶段清单引导包",
     "means": "在会话第 1 轮自动注入精简工作区快照与阶段清单规范，减少重复扫盘并驱动顶部实时步骤进度条。",
     "viewGuidance": "查看注入的引导全文",
     "on": "已开启首轮引导包",
-    "off": "已关闭首轮引导包"
+    "off": "已关闭首轮引导包",
+    "short": "第 1 轮先给它一份工作区快照和阶段清单。"
   },
   "quotaWarmup": {
     "title": "自动预热",
@@ -1106,14 +1110,19 @@
       "reset": "刷新点",
       "catch_up": "睡眠后补发",
       "daily": "每日定时"
-    }
+    },
+    "short": "额度窗口一能开就发一句「hi」，让它从那时起算。"
   },
   "clientName": {
     "title": "以 T3 Code 身份连接",
     "means": "Antigravity 的 ACP 服务只给它认得的客户端（T3 Code、Zed、JetBrains 等）提供 Claude、GPT 等非 Gemini 模型，认的是客户端连上时报的名字；Aide 报的是自己的名字，所以只有 Gemini。打开后，Aide 照 T3 Code 的做法，连这台机器上的 Antigravity 时报「t3-code」，并马上重新查一遍模型。",
     "cost": "代价：Google 那边看到的是 T3 Code，不是 Aide；Google 日后收紧这份名单或核验身份时可能失效；它限制名单的理由是「只给能正确显示这些模型的客户端」，所以用非 Gemini 模型跑几轮确认显示正常。已在跑的会话不受影响，新会话起生效；关掉即恢复。",
     "on": "已改为以 T3 Code 身份连接 Antigravity，正在重新查模型",
-    "off": "已恢复以 Aide 身份连接 Antigravity"
+    "off": "已恢复以 Aide 身份连接 Antigravity",
+    "short": "让它也提供 Claude、GPT 等模型。",
+    "ask": "以 T3 Code 身份连接？",
+    "go": "知道了，打开",
+    "back": "先不开"
   },
   "accounts": {
     "title": "账号",
@@ -1147,7 +1156,8 @@
     "unnamed": "不报出账号",
     "unsaid": "未报出账号",
     "noUsage": "该 Agent 不提供用量",
-    "usageList": "各账号用量"
+    "usageList": "各账号用量",
+    "short": "每个账号一个文件夹，都由它自己登录。"
   },
   "relogin": {
     "title": "登录账号",
@@ -1171,7 +1181,10 @@
     "modelGone": "之前设的默认模型 {{model}} 新账号不提供了：不改的话，没指定模型的新任务会启动失败。",
     "clearModel": "改用新账号自己的默认模型",
     "manualAntigravity": "这台机器上的 Antigravity ACP 服务端不支持退出登录（ACP logout），Aide 没法替它换号。要换号：先到「连接」页把 Antigravity ACP 服务端更新到新版再回来；或在{{where}}上的一个 Antigravity 任务里发送 /logout，再回到这里登录。",
-    "manual": "Aide 没法替 {{agent}} 退出登录：请在{{where}}的终端里先退出它当前的账号，再回来登录。"
+    "manual": "Aide 没法替 {{agent}} 退出登录：请在{{where}}的终端里先退出它当前的账号，再回来登录。",
+    "unsaidShort": "{{agent}} 不报出登录的是哪个账号。",
+    "manualShort": "Aide 没法替 {{agent}} 换号。",
+    "manualHow": "怎么换号…"
   },
   "bulk": {
     "label": "批量处置",
@@ -1240,6 +1253,7 @@
   "pageRetry": "重新显示",
   "copied": "已拷贝",
   "copyFailed": "没能拷贝",
+  "explain": "说明…",
   "confirmInline": {
     "cancel": "取消"
   },

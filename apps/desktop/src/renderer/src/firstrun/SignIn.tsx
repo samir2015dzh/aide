@@ -5,6 +5,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { rootPlatform } from "@aide/core";
 import { Mark } from "@aide/ui";
 import { local } from "../api";
+import { Unfold } from "../Fold";
 import { Icon } from "../icons";
 import { focusNextEmpty, PasswordInput } from "../components";
 import { errorText, save, useStore } from "../store";
@@ -578,7 +579,9 @@ function TroubleSheet({ trouble, close }: { trouble: Trouble; close: () => void 
             <button className="link" aria-expanded={open} onClick={() => setOpen(!open)}>
               {t("details")} <Icon name="chevR" className={`sm chev ${open ? "open" : ""}`} />
             </button>
-            {open && <div className="trouble-raw sel-text">{trouble.detail}</div>}
+            <Unfold show={open}>
+              <div className="trouble-raw sel-text">{trouble.detail}</div>
+            </Unfold>
           </>
         )}
         <div className="sheet-foot">

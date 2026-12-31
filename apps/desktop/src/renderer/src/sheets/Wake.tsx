@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { OpenWakeLinkResponse, WakeCheck, WakeRing } from "@aide/proto/local";
 import { agoText, dateOf } from "@aide/core";
@@ -189,6 +189,9 @@ export function WakeSheet({ sheet }: { sheet: Extract<Sheet, { kind: "wake" }> }
   };
 
   const n = order.indexOf(step);
+  // On to the next step from the right, back to an earlier one (or to what is set up) from the left.
+  const was = useRef({ step, way: "" });
+  if (was.current.step !== step) was.current = { step, way: n > order.indexOf(was.current.step) ? "step-on" : "step-back" };
   const kicker = n >= 0 && (
     <>
       <div className="wk-dots" aria-hidden="true">
@@ -200,7 +203,7 @@ export function WakeSheet({ sheet }: { sheet: Extract<Sheet, { kind: "wake" }> }
 
   if (step === "manage" && wake) {
     return (
-      <>
+      <div key="manage" className={was.current.way}>
         <h3 id="sheet-title">{t("wake.manageTitle", { name: who })}</h3>
         <p className="sub">{t("wake.manageSub")}</p>
         <div className="wk-kv" role="list">
@@ -230,7 +233,7 @@ export function WakeSheet({ sheet }: { sheet: Extract<Sheet, { kind: "wake" }> }
           <button className="btn" onClick={() => setStep("webhook")}>{t("wake.replace")}</button>
           <button className="btn primary" onClick={close}>{t("done")}</button>
         </div>
-      </>
+      </div>
     );
   }
 
@@ -240,7 +243,7 @@ export function WakeSheet({ sheet }: { sheet: Extract<Sheet, { kind: "wake" }> }
     <>
       {kicker}
       {step === "approve" && req && (
-        <>
+        <div key="approve" className={was.current.way}>
           <h3 id="sheet-title">{t("wake.approveTitle", { name: who })}</h3>
           <p className="sub">{t("wake.approveSub", { agent: who })}</p>
           <div className="wk-kv" role="list">
@@ -262,10 +265,10 @@ export function WakeSheet({ sheet }: { sheet: Extract<Sheet, { kind: "wake" }> }
             <button className="btn" onClick={close}>{t("cancel")}</button>
             <button className="btn primary" disabled={problems.length > 0 || act.busy} onClick={() => save(false, true)}>{t("wake.approve")}</button>
           </div>
-        </>
+        </div>
       )}
       {step === "webhook" && (
-        <>
+        <div key="webhook" className={was.current.way}>
           <h3 id="sheet-title">{sheet.code ? t("wake.linkTitle", { name: who }) : t("wake.webhookTitle")}</h3>
           <p className="sub">{sheet.code ? t("wake.linkSub", { agent: who }) : t("wake.webhookSub")}</p>
           <label className="wk-lab" htmlFor="wk-url">{t("wake.url")}</label>
@@ -280,25 +283,25 @@ export function WakeSheet({ sheet }: { sheet: Extract<Sheet, { kind: "wake" }> }
             {replacing ? <button className="btn left" onClick={() => setStep("manage")}>{t("wake.back")}</button> : <button className="btn left" onClick={close}>{t("cancel")}</button>}
             <button className="btn primary" disabled={!url.trim() || !!typed} onClick={() => save(false, false)}>{t("wake.tryNow")}</button>
           </div>
-        </>
+        </div>
       )}
       {step === "check" && (
-        <>
+        <div key="check" className={was.current.way}>
           {act.busy ? (
-            <div className="big-ok" role="status">
+            <div key="busy" className="big-ok" role="status">
               <span className="wk-spin" />
               <b style={{ fontSize: 15 }} id="sheet-title">{t("wake.trying")}</b>
               <span className="muted" style={{ fontSize: 12.5 }}>{t("wake.tryingSub")}</span>
             </div>
           ) : check?.ok ? (
-            <div className="big-ok" role="status">
+            <div key="ok" className="big-ok swap" role="status">
               <span className="okc"><Icon name="check" /></span>
               <b style={{ fontSize: 15 }} id="sheet-title">{t("wake.ok")}</b>
               <span className="muted" style={{ fontSize: 12.5 }}>{t("wake.okSub")}</span>
               <span className="muted" style={{ fontSize: 11.5 }}>{t("wake.okCost")}</span>
             </div>
           ) : (
-            <div className="big-ok" role="status">
+            <div key="bad" className="big-ok swap" role="status">
               <span className="okc bad">!</span>
               <b style={{ fontSize: 15 }} id="sheet-title">{saved ? t("wake.savedBroken") : t("wake.failed")}</b>
               <span className="muted" style={{ fontSize: 12.5 }}>{check ? wakeReason(check.status, check.reason, check.step, check.target) : act.error}</span>
@@ -324,7 +327,7 @@ export function WakeSheet({ sheet }: { sheet: Extract<Sheet, { kind: "wake" }> }
               )}
             </div>
           )}
-        </>
+        </div>
       )}
     </>
   );

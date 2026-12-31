@@ -74,7 +74,7 @@ export type Bridge = {
   /** Whether this window has the focus: now, and whenever it changes. */
   onWindowFocus(cb: (focused: boolean) => void): () => void;
   /** Shows the main window with its session list narrowed to a grant (its client id) or a machine; on a session; or on DeepSeek Harness's own sessions. */
-  showInMain(filter: { grant: string } | { machine: string } | { session: string } | { dsh: true } | { claude: true } | { botSettings: string }): void;
+  showInMain(filter: { grant: string } | { machine: string } | { session: string } | { dsh: true } | { claude: true } | { bot: string } | { botSettings: string }): void;
   /** Shows the main window joining the owner as a trusted device (a machine only becoming one). */
   showUpgrade(): void;
   /** Windows: shows the app menu at x, y (the window's menu bar stays hidden). */

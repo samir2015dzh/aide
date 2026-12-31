@@ -58,7 +58,7 @@ test("a turn's deliverables are tags that open it in the changes, read by direct
     // A file not among the changes: the panel says so and offers its path.
     await page.getByRole("button", { name: /^改动/ }).click();
     await expect(changes).toBeHidden();
-    await tags.getByRole("button", { name: "demo.html" }).click();
+    await tags.locator(".am-dlv-i", { hasText: "demo.html" }).click();
     await expect(changes.getByRole("status")).toContainText("「demo.html」不在这个任务的改动里");
     await changes.getByRole("button", { name: sys("拷贝路径", "复制路径") }).click();
     await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe("out/demo.html");

@@ -1,0 +1,36 @@
+/* What opens in place and closes again (Fold.tsx): one motion for all of it, its height and its fade together, both ways.
+   Not a conversation's rows (tools, Markdown): their heights are measured as they are drawn. */
+details.fold{interpolate-size:allow-keywords}
+/* Closed, it is hidden by visibility, not by the content-visibility a details has of its own: with a part of the page
+   locked that way, Chromium hangs on emptying a very long text field elsewhere on it (工单 #309's 1.5 million characters). */
+details.fold::details-content{content-visibility:visible;visibility:hidden;height:0;opacity:0;overflow:clip;overflow-clip-margin:4px;transition:height var(--motion-medium) var(--motion-ease),opacity var(--motion-medium) var(--motion-ease),visibility var(--motion-medium)}
+details.fold[open]::details-content{visibility:visible;height:auto;opacity:1}
+/* The blanket rule for motion turned off (app.css) doesn't reach this part of a details. */
+:root[data-motion=off] details.fold::details-content{transition:none}
+
+/* One short line with the word that opens the rest at its end (More); the rest reads as plain text. */
+.more{min-width:0;max-width:100%;font-size:12px;line-height:1.5;color:var(--l2)}
+.more>summary{cursor:pointer;width:fit-content;max-width:100%}
+.more>summary::before{display:none}
+.more-line{margin-right:6px}
+.more-t{color:var(--accent-t);white-space:nowrap}
+.more>summary:hover .more-t{text-decoration:underline}
+.more-t::after{content:"";display:inline-block;width:5px;height:5px;margin:0 2px 2px 6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);transition:transform var(--motion-medium) var(--motion-ease);opacity:.7}
+.more[open]>summary .more-t::after{transform:translateY(3px) rotate(-135deg)}
+.more-b{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:6px 0 2px;overflow-wrap:anywhere}
+.more-b>p{margin:0}
+
+/* What a press brings in place and takes away again (Unfold): a question, a field to fill. */
+.unfold{interpolate-size:allow-keywords;width:100%;height:auto;opacity:1;overflow:clip;overflow-clip-margin:4px;transition:height var(--motion-medium) var(--motion-ease),opacity var(--motion-medium) var(--motion-ease)}
+@starting-style{.unfold:not(.still){height:0;opacity:0}}
+.unfold.leaving{height:0;opacity:0;pointer-events:none;transition-duration:.14s}
+/* In a grouped card its first row keeps the hairline every row but the card's first has. */
+.unfold:not(:first-child)>.frow:first-child::before,.unfold+.frow::before{content:"";position:absolute;top:0;left:16px;right:16px;height:1px;background:var(--sep);pointer-events:none}
+
+/* What takes another's place without moving what is around it, words above all: it comes in on its own spot (give it a key). */
+.swap{animation:fade var(--motion-medium) var(--motion-ease)}
+/* One step of several: on to the next from the right, back from the left. */
+.step-on{animation:step-on var(--motion-long) var(--motion-ease)}
+.step-back{animation:step-back var(--motion-long) var(--motion-ease)}
+@keyframes step-on{from{opacity:0;transform:translateX(20px)}}
+@keyframes step-back{from{opacity:0;transform:translateX(-20px)}}

@@ -67,18 +67,20 @@ read, and its language server (which needs them) is never called.
 
 On Antigravity's bot page, "全部对话 › 它自己的会话": by last activity
 (title, how many messages, when, the folder), or that this version's format
-can't be read yet; opened, the conversation read only, with why it can't go
-on in Aide. With none, the page says so, and when the machine has no app
-data, that too. The Android app does not show them yet.
+can't be read yet; opened, the conversation read only, over it one line of
+its ledger (cache hits and reference cost, 细账… opening the whole card), and
+at its foot why it can't go on in Aide and the way to go on (§4). With none,
+the page says so, and when the machine has no app data, that too. The
+Android app does not show them yet.
 
 ## 4. Going on in Antigravity's Remote Control
 
 Remote Control is Antigravity's own way to drive the app's conversations on
 a machine from a browser (https://antigravity.google/docs/remote-control.md);
 the owner turns it on in the app (Settings › Application › Enable Remote
-Control). A conversation's page here has "在 Antigravity 远程控制里打开"
-(工单 #186). Aide only opens the browser: it sends nothing through Remote
-Control and reads nothing of it.
+Control). A conversation's page here has "在 Antigravity 远程控制里打开" at
+its foot (工单 #186), and how that works behind 怎么用…. Aide only opens the
+browser: it sends nothing through Remote Control and reads nothing of it.
 
 - A link straight into a conversation is
   `https://antigravity.google.com/r/<instance>?p=c%2F<conversation id>`. The

@@ -58,7 +58,10 @@ test("a plugin that never comes up: said so on every page, installed again from 
   const settings = await openSettings("connect");
   const plugin = settings.getByRole("main", { name: "连接" }).getByRole("region", { name: "状态" }).getByRole("group", { name: "DSH 的 Aide 插件" });
   await expect(plugin).toContainText("已安装，但没上线", { timeout: 30_000 });
-  await expect(plugin).toContainText(why);
+  // Its state and the button; why, behind 为什么….
+  await expect(plugin.getByText(why)).toBeHidden();
+  await plugin.getByText("为什么…").click();
+  await expect(plugin.getByText(why)).toBeVisible();
   await expect(plugin.getByRole("button", reinstall)).toBeVisible();
   await plugin.scrollIntoViewIfNeeded();
   await snap(settings, "307-connect-silent");

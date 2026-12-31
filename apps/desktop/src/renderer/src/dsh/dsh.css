@@ -103,21 +103,33 @@
 .held-actions{display:flex;gap:6px;flex-shrink:0}
 .dsh-install .conn-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .dsh-install-state{margin:0 0 6px;color:var(--l2)}
-.dsh-install-where{margin:6px 0 0;font-size:12px;line-height:1.5;color:var(--l2)}
+.dsh-install>.more{margin-top:6px}
 .dsh-install-state.warn{color:var(--orange-t)}
 .dsh-manual{margin-top:6px;color:var(--l2)}
 .dsh-manual summary{cursor:pointer;font-size:12px}
-/* Going on with an app's Claude session or Antigravity Remote Control (工单 #181, #186). */
+/* Going on with an app's Claude session (工单 #181). */
 .claude-go-on{display:flex;flex-direction:column;gap:8px;margin:0 0 var(--sp-2);padding:14px 16px;border-radius:var(--radius-card);background:var(--surface-card);box-shadow:var(--rim-top),inset 0 0 0 1px var(--sep),var(--shadow-card)}
 .claude-go-on .fhead{margin:0;padding:0;font-size:13px;font-weight:600;color:var(--l1)}
 .claude-go-on .dsh-note{margin:0;font-size:var(--text-caption);line-height:1.5;color:var(--l2)}
 .claude-go-on.claude-continued{flex-direction:row;align-items:center;justify-content:space-between;gap:12px}
 .claude-go-on-acts{display:flex;justify-content:flex-end;flex:none}
 .claude-go-on .sheet-err{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.dsh-col .agy-stats-card{margin:0 0 var(--sp-2);box-shadow:var(--rim-top),inset 0 0 0 1px var(--sep),var(--shadow-card)}
-/* 工单 #186: Antigravity Remote Control — the button first, what it opens beside it; the pasted address takes the row. */
+/* An Antigravity conversation (工单 #208): its ledger one line, the card opening from it. */
+.agy-stats-line{margin:0 0 var(--sp-2)}
+.agy-stats-line>.more-b{align-items:stretch;padding-top:8px}
+.agy-stats-line .warn{color:var(--orange-t)}
+.dsh-col .agy-stats-card{margin:0}
+/* Its foot: read only, and beside it the way to go on (工单 #186); how that works, and the address to keep, under it. */
+.agy-foot{flex:none;width:100%;max-width:var(--conversation-width);margin:0 auto;font-size:12px;line-height:1.5;color:var(--l2)}
+.agy-foot-more{display:flex;flex-wrap:wrap;justify-content:center;gap:2px 14px;padding:6px 12px 0}
+.agy-foot .unfold>.dsh-note{margin:8px 0 6px}
+.agy-foot .sheet-err{margin:6px 0 0}
+/* Reading one, its agent's head above it only says whose it is: one line, small. */
+.bot-page:has(.agy-foot)>.bot-head{min-height:44px;padding-block:6px;gap:10px}
+.bot-page:has(.agy-foot)>.bot-head .bot-head-t{flex-direction:row;align-items:center;gap:12px}
+.bot-page:has(.agy-foot)>.bot-head h1{font-size:var(--text-body)}
+.bot-page:has(.agy-foot)>.bot-head .bav{zoom:.6}
 .agy-rc-acts{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
-.agy-rc-acts .dsh-note{margin:0;font-size:12px;color:var(--l2)}
 .agy-rc-acts .field{flex:1;min-width:240px}
 
 /* 工单 #207 / #208: Antigravity detailed session ledger, cache stats, and jump highlight */

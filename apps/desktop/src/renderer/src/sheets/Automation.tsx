@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { AutomationEntry, AutomationZone } from "@aide/proto/local";
 import { projectTitle } from "@aide/core";
 import { AgentLogo, codingAgentTitle } from "@aide/ui";
+import { Unfold } from "../Fold";
 import { agentSettings, clock, kindName, kindNumber, kinds, zoneText, type Day, type KindName } from "../automations";
 import { Icon } from "../icons";
 import { local } from "../api";
@@ -146,14 +147,14 @@ export function AutomationSheet({ entry, zones }: { entry?: AutomationEntry; zon
             <Segmented label={t("automation.repeat")} value={kind} onChange={setKind} options={kinds.map((k) => ({ value: k, label: t(`automation.kinds.${k}`) }))} />
           </span>
         </div>
-        {kind === "weekly" && (
+        <Unfold show={kind === "weekly"}>
           <div className="frow">
             <span className="fl">{t("automation.day")}</span>
             <span className="fv">
               <Picker className="psel" label={t("automation.day")} value={weekday} onChange={setWeekday} options={([1, 2, 3, 4, 5, 6, 0] as Day[]).map((d) => ({ value: d, label: ts(`automations.days.${d}`) }))} />
             </span>
           </div>
-        )}
+        </Unfold>
         <div className="frow">
           <label className="fl" htmlFor="au-time">{kind === "hourly" ? t("automation.minute") : t("automation.time")}</label>
           <span className="fv">

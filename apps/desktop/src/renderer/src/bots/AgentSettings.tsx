@@ -1,14 +1,15 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { type Bot, stateDetail } from "@aide/core";
 import { botLook } from "@aide/core/avatar";
 import type { Machine } from "@aide/proto/local";
 import type { AgentStatus } from "@aide/proto/machine";
-import { AgentPage, hideAgent, PauseSection, usageText } from "../AgentList";
+import { AgentPage, hideAgent, PauseSection, UsageLine, usageText } from "../AgentList";
 import { AgentAccounts } from "./AgentAccounts";
 import { local } from "../api";
-import { ClaudeLogin, claudeLoginWaiting, SignedInAccount } from "../Connections";
-import { reloginWaiting } from "../relogin";
+import { ClaudeLogin, claudeLoginWaiting } from "../Connections";
+import { More, Unfold } from "../Fold";
+import { reloginWaiting, signsInFromAide } from "../relogin";
 import { Icon } from "../icons";
 import { BackButton } from "../SessionHead";
 import { Check, Picker } from "../Picker";
@@ -44,6 +45,8 @@ export function BotSettings({ b, m }: { b: Bot; m?: Machine }) {
             <h1>{t("bots.settings")}</h1>
             <BotPill b={b} />
           </div>
+          {/* The machine it runs on can't be changed: said once, here, not as a setting of its own. */}
+          {coding && <div className="bot-head-l2">{t("agentSettings.machineValue", { machine: m!.machineName })}</div>}
         </div>
       </header>
       <div className="bot-bench bset">
@@ -106,7 +109,9 @@ function Connection({ b, m }: { b: Bot; m?: Machine }) {
         )}
         {usage && (
           <Row k={t("agentSettings.usage")}>
-            <span className="mono agent-usage">{usage}</span>
+            <span className="agent-usage">
+              <UsageLine a={a!} now={now} />
+            </span>
             {m && b.agent && (
               <button type="button" className="btn sm" disabled={refreshing} onClick={() => void refreshUsage()}>
                 {refreshing ? tf("prepare.usageRefreshing") : tf("prepare.usageRefresh")}
@@ -121,8 +126,7 @@ function Connection({ b, m }: { b: Bot; m?: Machine }) {
 }
 
 /**
- * A coding agent's own settings (工单 #93), laid out as a connected agent's grant page is (GrantDetail): what it may
- * use (its machine, its projects), its kind (told from what it is until the owner says otherwise, #52), its name and
+ * A coding agent's own settings (工单 #93), laid out as a connected agent's grant page is (GrantDetail): its kind (told from what it is until the owner says otherwise, #52), its name and
  * face, its projects and how it runs, and pausing it. An agent its machine found has no grant: what a grant has and it
  * hasn't (expiry, the exec channel, a fingerprint) is not shown. One with a grant of its own (DSH) has its kind on that
  * grant's part, so not here.
@@ -132,13 +136,6 @@ function AgentSettings({ b, m }: { b: Bot; m: Machine }) {
   const a = m.status?.agents.find((x) => x.name === b.agent);
   return (
     <>
-      {/* Its projects are said once, in their own block below, with what changes them (工单 #193). */}
-      <section aria-label={t("agentSettings.canUse")}>
-        <div className="bot-sec-h">{t("agentSettings.canUse")}</div>
-        <div className="fgroup">
-          <Row k={t("agentSettings.machine")}>{t("agentSettings.machineValue", { machine: m.machineName })}</Row>
-        </div>
-      </section>
       {!b.client && a && (
         <section aria-label={t("category.label")}>
           <div className="fgroup">
@@ -150,8 +147,7 @@ function AgentSettings({ b, m }: { b: Bot; m: Machine }) {
       )}
       {!b.client && a && b.agent === "antigravity" && <ClientNameControl m={m} agent={b.agent} name={a.clientName} />}
       {!b.client && a && b.agent === "antigravity" && <KickoffPackControl m={m} agent={b.agent} enabled={a.kickoffPack} guidance={a.kickoffGuidance} />}
-      {!b.client && a && <SignedInAccount m={m} a={a} />}
-      {!b.client && a && a.accounts.length > 0 && <AgentAccounts m={m} a={a} />}
+      {!b.client && a && (signsInFromAide(a) || a.accounts.length > 0) && <AgentAccounts m={m} a={a} />}
       <Identity b={b} m={m} />
       {/* The home of its model, projects, pausing and hiding (工单 #193): the machine's page links here. */}
       <AgentPage m={m} agent={b.agent} bare />
@@ -160,6 +156,34 @@ function AgentSettings({ b, m }: { b: Bot; m: Machine }) {
       {/* Stopping it (until resumed, or until its usage resets). */}
       {a && <PauseSection a={a} m={m} />}
     </>
+  );
+}
+
+/**
+ * A setting that is on or off: its name, one short line, and the rest behind 说明… (more); what it needs while on, or
+ * asks before it goes on, in rows of its own under it.
+ */
+function SwitchCard({ title, line, more, on, set, busy, error, children }: { title: string; line: string; more: ReactNode; on: boolean; set: (on: boolean) => void; busy: boolean; error: string; children?: ReactNode }) {
+  return (
+    <section aria-label={title}>
+      <div className="fgroup">
+        <div className="frow sw-card">
+          <div className="ft">
+            <div>{title}</div>
+            <More line={line}>{more}</More>
+          </div>
+          <Switch on={on} label={title} set={set} disabled={busy} />
+        </div>
+        {children}
+        {error && (
+          <div className="frow">
+            <span className="err" role="alert">
+              {error}
+            </span>
+          </div>
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -209,7 +233,11 @@ function Hide({ b, m }: { b: Bot; m: Machine }) {
       <div className="fgroup">
         <button className="frow act danger" onClick={hide}>{t("agentSettings.hide")}</button>
       </div>
-      <p className="ag-note">{t("agentSettings.hideMessage", { machine: m.machineName })}</p>
+      <div className="ag-note">
+        <More line={t("agentSettings.hideShort", { machine: m.machineName })}>
+          <p>{t("agentSettings.hideMessage", { machine: m.machineName })}</p>
+        </More>
+      </div>
     </section>
   );
 }
@@ -249,7 +277,7 @@ function AgentCategoryControl({ m, agent, category }: { m: Machine; agent: strin
 
 /**
  * Connecting to Antigravity as T3 Code (工单 #187): its server offers its models other than Gemini only to the clients
- * it knows by name, T3 Code's among them. Off unless the owner turns it on, with what it costs said beside it; kept
+ * it knows by name, T3 Code's among them. Off unless the owner turns it on, told what it costs there and then; kept
  * with the agent on its machine, which asks for its models again at once.
  */
 function ClientNameControl({ m, agent, name }: { m: Machine; agent: string; name: string }) {
@@ -257,8 +285,10 @@ function ClientNameControl({ m, agent, name }: { m: Machine; agent: string; name
   const st = useStore();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
   const on = name === "t3-code";
   const set = (v: boolean) => {
+    setAsking(false);
     setError("");
     setBusy(true);
     local
@@ -270,23 +300,31 @@ function ClientNameControl({ m, agent, name }: { m: Machine; agent: string; name
       .finally(() => setBusy(false));
   };
   return (
-    <section aria-label={t("clientName.title")}>
-      <div className="fgroup">
-        <div className="frow client-name">
-          <span>{t("clientName.title")}</span>
-          <Switch on={on} label={t("clientName.title")} set={set} disabled={busy} />
+    <SwitchCard
+      title={t("clientName.title")}
+      line={t("clientName.short")}
+      more={
+        <>
+          <p>{t("clientName.means")}</p>
+          <p>{t("clientName.cost")}</p>
+        </>
+      }
+      on={on}
+      set={(v) => (v ? setAsking(!asking) : set(false))}
+      busy={busy}
+      error={error}
+    >
+      {/* What it costs, where it is agreed to (工单 #187). */}
+      <Unfold show={asking && !on}>
+        <div className="frow col" role="group" aria-label={t("clientName.ask")} onKeyDown={(e) => e.key === "Escape" && (e.preventDefault(), setAsking(false))}>
+          <span>{t("clientName.cost")}</span>
+          <div className="conn-acts">
+            <button className="btn sm primary" autoFocus onClick={() => set(true)}>{t("clientName.go")}</button>
+            <button className="btn sm" onClick={() => setAsking(false)}>{t("clientName.back")}</button>
+          </div>
         </div>
-        <div className="frow col">
-          <span className="muted">{t("clientName.means")}</span>
-          <span className="muted">{t("clientName.cost")}</span>
-          {error && (
-            <span className="err" role="alert">
-              {error}
-            </span>
-          )}
-        </div>
-      </div>
-    </section>
+      </Unfold>
+    </SwitchCard>
   );
 }
 
@@ -351,88 +389,82 @@ function QuotaWarmupControl({ m, a }: { m: Machine; a: AgentStatus }) {
   const records = allRecords ? w.records : w.records.slice(0, 5);
   const cost = w.records.reduce((sum, r) => sum + r.costUsd, 0);
   return (
-    <section aria-label={t("quotaWarmup.title")}>
-      <div className="fgroup">
-        <div className="frow client-name">
-          <span>{t("quotaWarmup.title")}</span>
-          <Switch on={w.enabled} label={t("quotaWarmup.title")} disabled={busy} set={(on) => save({ enabled: on }, t(on ? "quotaWarmup.on" : "quotaWarmup.off"))} />
-        </div>
+    <SwitchCard
+      title={t("quotaWarmup.title")}
+      line={t("quotaWarmup.short")}
+      more={<p>{t("quotaWarmup.means")}</p>}
+      on={w.enabled}
+      set={(on) => save({ enabled: on }, t(on ? "quotaWarmup.on" : "quotaWarmup.off"))}
+      busy={busy}
+      error={error}
+    >
+      <Unfold show={w.enabled}>
         <div className="frow col">
-          <span className="muted">{t("quotaWarmup.means")}</span>
-          {w.enabled && (
-            <>
-              <div className="qw-opt">
-                <Check on={w.onReset} label={t("quotaWarmup.onReset")} disabled={busy} set={(on) => save({ onReset: on }, t("quotaWarmup.saved"))} />
-                <span>{t("quotaWarmup.onReset")}</span>
-              </div>
-              <div className="qw-opt">
-                <span>{t("quotaWarmup.daily")}</span>
-                <input
-                  className="qw-times"
-                  aria-label={t("quotaWarmup.daily")}
-                  placeholder={t("quotaWarmup.timesHint")}
-                  value={times}
-                  disabled={busy}
-                  onChange={(e) => setTimes(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && timesChanged && save({ dailyTimes: parsed }, t("quotaWarmup.saved"))}
-                />
-                {timesChanged && (
-                  <button className="btn sm" disabled={busy} onClick={() => save({ dailyTimes: parsed }, t("quotaWarmup.saved"))}>
-                    {t("quotaWarmup.saveTimes")}
-                  </button>
-                )}
-              </div>
-              <span className={`qw-state ${w.state}`} role="status">
-                {state}
-              </span>
-              {w.state === "waiting_reading" && w.detail && (
-                <details className="qw-raw">
-                  <summary>{t("quotaWarmup.raw")}</summary>
-                  <pre className="kickoff-pre">{w.detail}</pre>
-                </details>
-              )}
-            </>
-          )}
-          {error && (
-            <span className="err" role="alert">
-              {error}
-            </span>
-          )}
-        </div>
-        {w.records.length > 0 && (
-          <div className="frow col" role="list" aria-label={t("quotaWarmup.records")}>
-            <span className="muted">{t("quotaWarmup.recordsHead", { count: w.records.length, cost: cost.toFixed(4) })}</span>
-            {records.map((r, i) => (
-              <span key={i} role="listitem" className={`qw-rec ${r.ok ? "" : "err"}`}>
-                {[
-                  when(r.at),
-                  t(`quotaWarmup.trigger.${r.trigger}`, { defaultValue: r.trigger }),
-                  // 窗口说成话，不露原始窗口名（工单 #291 #65）
-                  r.windows
-                    .map((id) => {
-                      const { group, key } = warmupWindow(id);
-                      const w = usageWindow(key);
-                      return [shortUsageGroup(group), t(`usageWindow.${w.key}`, { count: w.count, model: w.model })].filter(Boolean).join(" ");
-                    })
-                    .join(t("listSeparator")),
-                  r.model,
-                  t("quotaWarmup.tokens", { in: r.inputTokens, out: r.outputTokens }),
-                  r.costUsd > 0 ? `$${r.costUsd.toFixed(4)}` : "",
-                  r.ok ? t("quotaWarmup.ok") : t("quotaWarmup.failed", { error: r.error }),
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </span>
-            ))}
-            {w.records.length > 5 && (
-              <button className="link" onClick={() => setAllRecords(!allRecords)}>
-                {t(allRecords ? "quotaWarmup.fewer" : "quotaWarmup.all", { count: w.records.length })}
+          <div className="qw-opt">
+            <Check on={w.onReset} label={t("quotaWarmup.onReset")} disabled={busy} set={(on) => save({ onReset: on }, t("quotaWarmup.saved"))} />
+            <span>{t("quotaWarmup.onReset")}</span>
+          </div>
+          <div className="qw-opt">
+            <span>{t("quotaWarmup.daily")}</span>
+            <input
+              className="qw-times"
+              aria-label={t("quotaWarmup.daily")}
+              placeholder={t("quotaWarmup.timesHint")}
+              value={times}
+              disabled={busy}
+              onChange={(e) => setTimes(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && timesChanged && save({ dailyTimes: parsed }, t("quotaWarmup.saved"))}
+            />
+            {timesChanged && (
+              <button className="btn sm" disabled={busy} onClick={() => save({ dailyTimes: parsed }, t("quotaWarmup.saved"))}>
+                {t("quotaWarmup.saveTimes")}
               </button>
             )}
           </div>
-        )}
-      </div>
-    </section>
+          <span className={`qw-state ${w.state}`} role="status">
+            {state}
+          </span>
+          {w.state === "waiting_reading" && w.detail && (
+            <details className="fold qw-raw">
+              <summary>{t("quotaWarmup.raw")}</summary>
+              <pre className="kickoff-pre">{w.detail}</pre>
+            </details>
+          )}
+        </div>
+      </Unfold>
+      {w.records.length > 0 && (
+        <div className="frow col" role="list" aria-label={t("quotaWarmup.records")}>
+          <span className="muted">{t("quotaWarmup.recordsHead", { count: w.records.length, cost: cost.toFixed(4) })}</span>
+          {records.map((r, i) => (
+            <span key={i} role="listitem" className={`qw-rec ${r.ok ? "" : "err"}`}>
+              {[
+                when(r.at),
+                t(`quotaWarmup.trigger.${r.trigger}`, { defaultValue: r.trigger }),
+                // 窗口说成话，不露原始窗口名（工单 #291 #65）
+                r.windows
+                  .map((id) => {
+                    const { group, key } = warmupWindow(id);
+                    const w = usageWindow(key);
+                    return [shortUsageGroup(group), t(`usageWindow.${w.key}`, { count: w.count, model: w.model })].filter(Boolean).join(" ");
+                  })
+                  .join(t("listSeparator")),
+                r.model,
+                t("quotaWarmup.tokens", { in: r.inputTokens, out: r.outputTokens }),
+                r.costUsd > 0 ? `$${r.costUsd.toFixed(4)}` : "",
+                r.ok ? t("quotaWarmup.ok") : t("quotaWarmup.failed", { error: r.error }),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+          ))}
+          {w.records.length > 5 && (
+            <button className="link" onClick={() => setAllRecords(!allRecords)}>
+              {t(allRecords ? "quotaWarmup.fewer" : "quotaWarmup.all", { count: w.records.length })}
+            </button>
+          )}
+        </div>
+      )}
+    </SwitchCard>
   );
 }
 
@@ -459,28 +491,24 @@ function KickoffPackControl({ m, agent, enabled, guidance }: { m: Machine; agent
       .finally(() => setBusy(false));
   };
   return (
-    <section aria-label={t("kickoffPack.title")}>
-      <div className="fgroup">
-        <div className="frow client-name">
-          <span>{t("kickoffPack.title")}</span>
-          <Switch on={enabled} label={t("kickoffPack.title")} set={set} disabled={busy} />
-        </div>
-        <div className="frow col">
-          <span className="muted">{t("kickoffPack.means")}</span>
+    <SwitchCard
+      title={t("kickoffPack.title")}
+      line={t("kickoffPack.short")}
+      more={
+        <>
+          <p>{t("kickoffPack.means")}</p>
           {guidance !== "" && (
-            <details className="kickoff-details">
+            <details className="fold kickoff-details">
               <summary className="link">{t("kickoffPack.viewGuidance")}</summary>
               <pre className="mono sel-text kickoff-pre">{guidance}</pre>
             </details>
           )}
-          {error && (
-            <span className="err" role="alert">
-              {error}
-            </span>
-          )}
-        </div>
-      </div>
-    </section>
+        </>
+      }
+      on={enabled}
+      set={set}
+      busy={busy}
+      error={error}
+    />
   );
 }
-

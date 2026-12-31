@@ -319,6 +319,10 @@ Waiting for that machine to connect…      Enter a Pairing Code
   the machine's check of the agent as it is now (and what to check when it
   is not detected), runs Test (below) and a test task in one of its
   projects, and says where its tasks show.
+- An assistant's steps are a short line each; the rules it must keep are
+  whole in the message it is sent, and behind 技术要求…. Once it logs in, the
+  page says it is connected, and offers its chat, to try it, and what it may
+  use.
 - On the official service, the sheet gives the /connect line, as the Mac
   does (`personal.ts`): "Connect to Aide: follow https://aide.io/connect".
   MCP apps also get the connector URL. On an own server, the sheet keeps

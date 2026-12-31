@@ -17,6 +17,7 @@ import { instanceFrom, rcHome, rcLink, savedInstance, saveInstance } from "../ag
 import { local } from "../api";
 import { formatCompactTokens, formatTokPerSec } from "../composerTelemetry";
 import { ToolRow } from "../dsh/ToolRow";
+import { More, Unfold } from "../Fold";
 import { Icon } from "../icons";
 import { ReadOnlyFoot, ReadOnlyTag, SessionHead } from "../SessionHead";
 import { Segmented } from "../Picker";
@@ -249,8 +250,7 @@ export function AgyTranscript({ entry, line, onBack }: { entry: AntigravitySessi
       />
       <div className="dsh-scroll" ref={scrollTo}>
         <div className="dsh-col" role="log" aria-label={s.title || s.sessionId}>
-          <RemoteControl entry={entry} />
-          {stats && <AgySessionStatsPanel stats={stats} />}
+          {stats && <StatsLine stats={stats} onPress={() => (follow.atEnd.current = false)} />}
           {!s.source ? (
             <p className="dsh-msg end err">{t("agy.unreadableNote", { why: s.error })}</p>
           ) : (
@@ -270,9 +270,31 @@ export function AgyTranscript({ entry, line, onBack }: { entry: AntigravitySessi
         </div>
         <ToBottomStick follow={follow} />
       </div>
-      {/* Read only (统一稿 B): why, in the message box's place; the whole of it on hover. */}
-      <ReadOnlyFoot text={t("readOnly.agy")} title={t("agy.readOnly")} />
+      <Foot entry={entry} />
     </>
+  );
+}
+
+/**
+ * The ledger as one line over the conversation: what is looked for most, and what is wrong with it; the card opens from
+ * it. onPress: the page stops following its end, so that the card opened stays in sight.
+ */
+function StatsLine({ stats, onPress }: { stats: AntigravitySessionStats; onPress: () => void }) {
+  const { t } = useTranslation("common");
+  return (
+    <More
+      className="agy-stats-line"
+      label={t("agy.stats.open")}
+      onPress={onPress}
+      line={
+        <>
+          {`${t("agy.stats.cacheHit")} ${stats.cacheHitPercent.toFixed(1)}% · ${t("agy.stats.cost")} $${stats.referenceCostUsd.toFixed(4)}`}
+          {stats.cacheAnomalyCount > 0 && <span className="warn"> · {t("agy.stats.anomalies", { count: stats.cacheAnomalyCount })}</span>}
+        </>
+      }
+    >
+      <AgySessionStatsPanel stats={stats} />
+    </More>
   );
 }
 
@@ -413,7 +435,7 @@ export function AgySessionStatsPanel({ stats, defaultOpen = false }: { stats: An
       )}
 
       {stats.turns.length > 0 && (
-        <details className="agy-turns-fold" open={defaultOpen || stats.cacheAnomalyCount > 0}>
+        <details className="fold agy-turns-fold" open={defaultOpen || stats.cacheAnomalyCount > 0}>
           <summary>{t("agy.stats.turnsTitle", { count: stats.turns.length })}</summary>
           <div className="agy-turns-wrap">
             <table className="agy-turns-tbl">
@@ -627,10 +649,11 @@ function renderHighlightedSnippet(snippet: string, matchIndex: number, matchLeng
 }
 
 /**
- * Going on with it in Antigravity's own Remote Control (工单 #186): its dashboard, or — once the owner pasted the
- * address Remote Control shows for this machine — straight into this conversation. Aide only opens the browser.
+ * The page's foot, in the message box's place: read only (统一稿 B), the whole of why on hover; beside it the way to go
+ * on, in Antigravity's own Remote Control (工单 #186): its dashboard, or — once the owner pasted the address Remote
+ * Control shows for this machine — straight into this conversation. Aide only opens the browser.
  */
-function RemoteControl({ entry }: { entry: AntigravitySessionEntry }) {
+function Foot({ entry }: { entry: AntigravitySessionEntry }) {
   const { t } = useTranslation("common");
   const [instance, setInstance] = useState(() => savedInstance(entry.machineId));
   const [pasting, setPasting] = useState(false);
@@ -650,43 +673,46 @@ function RemoteControl({ entry }: { entry: AntigravitySessionEntry }) {
     setText("");
   };
   return (
-    <section className="claude-go-on" aria-label={t("agy.rcTitle")}>
-      <div className="fhead">{t("agy.rcTitle")}</div>
-      <p className="dsh-note">{t("agy.rcNote")}</p>
-      <div className="agy-rc-acts">
+    <section className="agy-foot" aria-label={t("agy.rcTitle")}>
+      <ReadOnlyFoot text={t("readOnly.agy")} title={t("agy.readOnly")}>
         <button className="btn sm primary" onClick={open}>
           {t("agy.rcOpen")}
         </button>
-        {instance && <span className="dsh-note">{t("agy.rcDirect", { instance })}</span>}
+      </ReadOnlyFoot>
+      <div className="agy-foot-more">
         {instance && (
-          <button className="link" onClick={() => (saveInstance(entry.machineId, undefined), setInstance(undefined), setPasting(true))}>
-            {t("agy.rcForget")}
-          </button>
-        )}
-      </div>
-      {!instance && pasting && (
-        <>
-          <p className="dsh-note">{t("agy.rcPasteNote", { name: entry.machineName || entry.machineId })}</p>
-          <div className="agy-rc-acts">
-            <input
-              className="field"
-              value={text}
-              placeholder={t("agy.rcPastePlaceholder")}
-              aria-label={t("agy.rcPastePlaceholder")}
-              onChange={(e) => (setText(e.target.value), setBad(false))}
-              onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), save())}
-            />
-            <button className="btn sm" disabled={!text.trim()} onClick={save}>
-              {t("agy.rcSave")}
+          <span>
+            {t("agy.rcDirect", { instance })}{" "}
+            <button className="link" onClick={() => (saveInstance(entry.machineId, undefined), setInstance(undefined), setPasting(true))}>
+              {t("agy.rcForget")}
             </button>
-          </div>
-          {bad && (
-            <p className="sheet-err" role="alert">
-              {t("agy.rcBad")}
-            </p>
-          )}
-        </>
-      )}
+          </span>
+        )}
+        <More label={t("agy.rcHow")}>
+          <p>{t("agy.rcNote")}</p>
+        </More>
+      </div>
+      <Unfold show={!instance && pasting}>
+        <p className="dsh-note">{t("agy.rcPasteNote", { name: entry.machineName || entry.machineId })}</p>
+        <div className="agy-rc-acts">
+          <input
+            className="field"
+            value={text}
+            placeholder={t("agy.rcPastePlaceholder")}
+            aria-label={t("agy.rcPastePlaceholder")}
+            onChange={(e) => (setText(e.target.value), setBad(false))}
+            onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), save())}
+          />
+          <button className="btn sm" disabled={!text.trim()} onClick={save}>
+            {t("agy.rcSave")}
+          </button>
+        </div>
+        {bad && (
+          <p className="sheet-err" role="alert">
+            {t("agy.rcBad")}
+          </p>
+        )}
+      </Unfold>
     </section>
   );
 }

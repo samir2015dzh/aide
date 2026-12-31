@@ -4,8 +4,9 @@ import { useState } from "react";
 import type { Client, Machine } from "@aide/proto/local";
 import { AgentLoginState, type AgentStatus } from "@aide/proto/machine";
 import { agentName, AgentLogo } from "@aide/ui";
-import { agentEntry, agoText, clientCategory, codingAgentTitle, dateOf, grantsByCategory, machineConnections, rowPresence, type BotState, type ConnRow } from "@aide/core";
+import { agentEntry, agoText, bridgeView, clientCategory, codingAgentTitle, dateOf, grantsByCategory, machineConnections, rowPresence, type BotState, type ConnRow } from "@aide/core";
 import { Install } from "./dsh/Install";
+import { More, Unfold } from "./Fold";
 import { local } from "./api";
 import { CopyButton, GrantAvatar } from "./components";
 import { Icon } from "./icons";
@@ -53,6 +54,14 @@ export function AgentConnection({ m, agent }: { m: Machine; agent: string }) {
   );
 }
 
+const bridgeOf = (m: Machine) => m.status?.agents.find((a) => a.name === "deepseek")?.dshBridge;
+
+/**
+ * A plugin of DSH's not installed, too old or not coming up: the state and the install's button say it, and what is
+ * wrong is behind the install's 为什么…. Not one that may only need DSH opened, nor how its install went: those are read.
+ */
+const whyFolds = (r: ConnRow, m: Machine) => r.id === "deepseek-bridge" && ["unprepared", "prepared", "outdated", "silent"].includes(bridgeView(bridgeOf(m)));
+
 /**
  * One connection row: what it is, its state, what that means, its fix, and when it was checked (when: unless the page
  * says that once for all its rows, 工单 #193).
@@ -83,7 +92,7 @@ export function ConnRowView({ r, m, recheck, logo = true, bare = false, part = f
           </div>
         )}
         {r.note && <p className="conn-note">{r.note}</p>}
-        {r.lacks && <p className="conn-lacks">{r.lacks}</p>}
+        {r.lacks && !whyFolds(r, m) && <p className="conn-lacks">{r.lacks}</p>}
         <Fix r={r} m={m} recheck={recheck} />
         {when && <small className="conn-when">{r.checkedAt ? t("conn.checkedAt", { when: agoText(r.checkedAt, now) }) : r.state === "checking" ? "" : t("conn.neverChecked")}</small>}
       </div>
@@ -189,12 +198,12 @@ export function LocalGrants({ m }: { m: Machine }) {
 /** What fixes a row, where Aide can do or show it; otherwise only what to do, said in lacks. */
 function Fix({ r, m, recheck }: { r: ConnRow; m: Machine; recheck: () => void }) {
   const { t } = useTranslation("common");
-  const bridge = m.status?.agents.find((a) => a.name === "deepseek")?.dshBridge;
+  const bridge = bridgeOf(m);
   switch (r.fix) {
     case "prepareBridge":
     case "installBridge":
     case "reinstallBridge":
-      return <Install machineId={m.machineId} packagePath={bridge?.packagePath} install={bridge?.install} reinstall={r.fix === "reinstallBridge"} onPrepared={recheck} />;
+      return <Install machineId={m.machineId} why={whyFolds(r, m) ? r.lacks : ""} packagePath={bridge?.packagePath} install={bridge?.install} reinstall={r.fix === "reinstallBridge"} onPrepared={recheck} />;
     case "claudeCLI":
       return <p className="conn-fix">{t("conn.fixClaudeCLI")}</p>;
     case "claudeLogin":
@@ -287,6 +296,20 @@ export function AgentLogin({ m, agent, waiting, account }: { m: Machine; agent: 
  */
 export function SignedInAccount({ m, a }: { m: Machine; a: AgentStatus }) {
   const { t } = useTranslation("common");
+  if (!signsInFromAide(a)) return null;
+  return (
+    <section aria-label={t("relogin.title")}>
+      <div className="bot-sec-h">{t("relogin.title")}</div>
+      <div className="fgroup">
+        <SignedInRows m={m} a={a} />
+      </div>
+    </section>
+  );
+}
+
+/** Its rows alone: the head of the 账号 section on its settings page (bots/AgentAccounts.tsx). */
+export function SignedInRows({ m, a }: { m: Machine; a: AgentStatus }) {
+  const { t } = useTranslation("common");
   const now = useNow(30_000);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -295,6 +318,7 @@ export function SignedInAccount({ m, a }: { m: Machine; a: AgentStatus }) {
   const agent = codingAgentTitle(a.name);
   const where = m.local ? t("conn.thisComputer") : m.machineName;
   const l = reloginShown(a, now);
+  const account = accountKey(a);
   const waiting = reloginWaiting(a);
   const gone = goneModel(a);
   const reachable = m.online || m.local;
@@ -309,20 +333,23 @@ export function SignedInAccount({ m, a }: { m: Machine; a: AgentStatus }) {
   const action = waiting ? (
     <AgentLogin m={m} agent={a.name} waiting account={l?.account} />
   ) : !a.capabilities?.relogin ? (
-    <span className="muted">{t(a.name === "antigravity" ? "relogin.manualAntigravity" : "relogin.manual", { agent, where })}</span>
+    <More line={t("relogin.manualShort", { agent })} label={t("relogin.manualHow")}>
+      <p>{t(a.name === "antigravity" ? "relogin.manualAntigravity" : "relogin.manual", { agent, where })}</p>
+    </More>
   ) : a.loggedIn || a.loginUnconfirmed ? (
-    asking ? (
+    <>
       <div className="conn-acts">
-        <span>{t("relogin.confirm", { agent, where })}</span>
-        <button className="btn sm primary" disabled={busy || !reachable} onClick={relogin}>{t("relogin.go")}</button>
-        <button className="btn sm" disabled={busy} onClick={() => setAsking(false)}>{t("relogin.back")}</button>
-      </div>
-    ) : (
-      <div className="conn-acts">
-        <button className="btn sm" disabled={!reachable} onClick={() => setAsking(true)}>{t("relogin.switch")}</button>
+        <button className="btn sm" disabled={!reachable} aria-expanded={asking} onClick={() => setAsking(!asking)}>{t("relogin.switch")}</button>
         <span className="muted">{t("relogin.switchNote", { agent })}</span>
       </div>
-    )
+      <Unfold show={asking}>
+        <div className="conn-acts">
+          <span>{t("relogin.confirm", { agent, where })}</span>
+          <button className="btn sm primary" disabled={busy || !reachable} onClick={relogin}>{t("relogin.go")}</button>
+          <button className="btn sm" disabled={busy} onClick={() => setAsking(false)}>{t("relogin.back")}</button>
+        </div>
+      </Unfold>
+    </>
   ) : a.name !== "claude" ? (
     // Signed out (a relogin that did not finish leaves it so): signed in again here. Claude Code's sign-in is offered
     // where its state is said, already.
@@ -335,29 +362,32 @@ export function SignedInAccount({ m, a }: { m: Machine; a: AgentStatus }) {
     : l?.state === AgentLoginState.CANCELLED ? t("relogin.cancelled")
     : "";
   return (
-    <section aria-label={t("relogin.title")}>
-      <div className="bot-sec-h">{t("relogin.title")}</div>
-      <div className="fgroup">
-        <div className="frow col" role="status">
-          <span>{t(accountKey(a), { agent, as: a.signedInAs })}</span>
-          {waiting && <span className="muted">{t(l?.noCode ? "relogin.waitingBrowser" : "relogin.waiting", { agent, where })}</span>}
-          {outcome && <span className={l?.state === AgentLoginState.SUCCEEDED ? "ok" : "err"}>{outcome}</span>}
-          {l?.modelsStale && <span className="err">{t("relogin.modelsStale")}</span>}
-          {gone && (
-            <span className="err">
-              {t("relogin.modelGone", { model: gone })}{" "}
-              <button className="btn sm" disabled={busy || !reachable} onClick={clearModel}>{t("relogin.clearModel")}</button>
-            </span>
-          )}
-        </div>
-        {(action || error) && (
-          <div className="frow col">
-            {action}
-            {error && <span className="err" role="alert">{error}</span>}
-          </div>
+    <>
+      <div className="frow col" role="status">
+        {account === "relogin.unsaidAntigravity" ? (
+          <More className="signed-in" line={t("relogin.unsaidShort", { agent })}>
+            <p>{t(account)}</p>
+          </More>
+        ) : (
+          <span>{t(account, { agent, as: a.signedInAs })}</span>
+        )}
+        {waiting && <span className="muted">{t(l?.noCode ? "relogin.waitingBrowser" : "relogin.waiting", { agent, where })}</span>}
+        {outcome && <span className={l?.state === AgentLoginState.SUCCEEDED ? "ok" : "err"}>{outcome}</span>}
+        {l?.modelsStale && <span className="err">{t("relogin.modelsStale")}</span>}
+        {gone && (
+          <span className="err">
+            {t("relogin.modelGone", { model: gone })}{" "}
+            <button className="btn sm" disabled={busy || !reachable} onClick={clearModel}>{t("relogin.clearModel")}</button>
+          </span>
         )}
       </div>
-    </section>
+      {(action || error) && (
+        <div className="frow col">
+          {action}
+          {error && <span className="err" role="alert">{error}</span>}
+        </div>
+      )}
+    </>
   );
 }
 

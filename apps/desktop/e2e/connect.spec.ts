@@ -61,6 +61,9 @@ test("DeepSeek: detected, a test, a test task, and DSH's own sessions; Claude an
   await main.getByRole("tab", { name: "Claude Desktop" }).click();
   await expect(main.getByRole("status").filter({ hasText: "在 owner-mac 上没有检测到" })).toBeVisible({ timeout: 30_000 });
   await expect(main.getByText("从 claude.ai/download 装好 Claude Desktop 并登录（或者单独装 Claude Code）。")).toBeVisible();
+  // Where its tasks are to be seen, asked for.
+  await expect(main.getByText(/Code 标签页里也会列出这些任务/)).toBeHidden();
+  await main.getByText("它的任务在哪里看").click();
   await expect(main.getByText(/Code 标签页里也会列出这些任务/)).toBeVisible();
   if (!onWindows) {
     await main.getByRole("tab", { name: "Codex" }).click();
@@ -142,6 +145,12 @@ test("the guide from the sidebar, and opened at a line: the assistants' shows on
   // 工单 #245: the message the agent follows says to rotate before its token expires, to keep the job its doorbell runs
   // when polling stops, and that only a real reply + ack counts.
   for (const words of ["剩余不足 5 分钟即刷新令牌", "停轮询不得连带停掉消息处理", "端点回 202 都不算"]) await expect(main.locator(".msgbox")).toContainText(words);
+  // One short line a step; the whole of them, behind 技术要求….
+  await expect(main.locator(".pa-step ol li")).toHaveCount(3);
+  await expect(main.getByText("受管环境若密码只许进保险库")).toBeHidden();
+  await main.getByText("技术要求…").click();
+  await expect(main.getByText("受管环境若密码只许进保险库")).toBeVisible();
+  await main.getByText("技术要求…").click();
   await snap(settings, "connect-assistants");
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "hmagent-"));
   execFileSync(fixture.cli, ["auth", "login", st.relayUrl, "--account", st.account, "--name", name], { env: { ...process.env, AIDE_HOME: home, AIDE_PASSWORD: "correct horse battery" } });
@@ -149,6 +158,9 @@ test("the guide from the sidebar, and opened at a line: the assistants' shows on
   await expect(main).toContainText("你在对话里看到它的回复才算；「在线」「已取信」");
   await expect(main.getByRole("radiogroup", { name: "选择助手" })).toHaveCount(0);
   await snap(settings, "connect-assistants-connected");
+  // Its chat, in the main window, to try it.
+  await main.getByRole("button", { name: "打开对话" }).click();
+  await expect(page.getByRole("region", { name, exact: true }).getByRole("textbox").first()).toBeVisible({ timeout: 30_000 });
   // Signed out again: the other tests' world stays as it was.
   const { clients } = await api<{ clients: { grantId: string; label: string }[] }>(settings, "ListClients");
   await api(settings, "RevokeClient", { grantId: clients.find((c) => c.label === name)!.grantId });

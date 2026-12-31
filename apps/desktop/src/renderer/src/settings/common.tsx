@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../../../shared/i18n";
+import { Unfold } from "../Fold";
 import { Icon } from "../icons";
 import type { Store } from "../store";
 
@@ -111,7 +112,7 @@ export function More({ label, children }: { label?: string; children: ReactNode 
         {label ?? t("more")}
         <Icon name="chevR" className="sm" />
       </button>
-      {open && children}
+      <Unfold show={open}>{children}</Unfold>
     </div>
   );
 }

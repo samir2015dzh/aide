@@ -141,7 +141,15 @@ test("connecting an assistant: the message to send, it logs in with the account 
   await expect(sheet.getByText(`${name} 已连接`)).toBeVisible({ timeout: 30_000 });
   expect(await login.exit, login.output()).toBe(0);
   await expect(sheet.getByRole("button", { name: "完成" })).toBeVisible();
+  // What to do next, not the assistant's rules: those are behind 技术要求….
+  await expect(sheet).toContainText("给它发一条消息试试，收到回复才算接通。");
+  await expect(sheet.getByText("首选 message_wake")).toBeHidden();
   await snap(page, "sheet-connect-done");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await snap(page, "sheet-connect-done-dark");
+  await page.emulateMedia({ colorScheme: "light" });
+  await sheet.getByText("技术要求…").click();
+  await expect(sheet.getByText("首选 message_wake")).toBeVisible();
   // Every machine, project and coding agent, until signed out.
   const grant = async () => (await api<{ clients: Client[] }>(page, "ListClients")).clients.find((x) => x.label === name)!;
   expect((await grant()).spec).toMatchObject({ machineIds: ["*"], projectIds: ["*"], agents: ["*"] });

@@ -53,10 +53,15 @@ test("each account of an agent with its own name and usage, on its machine's pag
   const settings = await openSettings(app, page, `machines/${machineId}`);
   const list = settings.getByRole("list", { name: "编码 Agent" });
   const claude = list.getByRole("listitem", { name: "Claude Code" }).getByRole("list", { name: "各账号用量" });
+  // The one in use is said there, with its usage, and not in the agent's own lines too.
+  const lines = list.getByRole("listitem", { name: "Claude Code" }).locator(".ag-sub");
+  await expect(lines).toBeVisible({ timeout: 30_000 });
   const row = (l: typeof claude, label: string) => l.getByRole("listitem", { name: `账号「${label}」` });
   await expect(row(claude, "系统默认")).toContainText("使用中", { timeout: 60_000 });
   await expect(row(claude, "系统默认")).toContainText("home@example.com");
   await expect(row(claude, "系统默认")).toContainText(/5h 20% · 周 40%/);
+  await expect(lines).not.toContainText("home@example.com");
+  await expect(lines).not.toContainText("5h 20%");
   // Read one after another, each with its own folder.
   await expect(row(claude, "工作号")).toContainText("work@example.com", { timeout: 120_000 });
   await expect(row(claude, "工作号")).toContainText(/5h 31% · 周 64%/, { timeout: 120_000 });

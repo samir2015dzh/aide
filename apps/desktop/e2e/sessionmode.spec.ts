@@ -20,7 +20,7 @@ test("a session's mode is changed from its settings while it runs", async () => 
     await expect(row).toHaveAttribute("title", "会话运行中也能改：下一次工具调用起按新档判");
     await row.click();
     const menu = page.getByRole("menu", { name: "权限档" });
-    await expect(menu.getByRole("menuitem")).toHaveText(["Mode ask", "Mode auto"]);
+    await expect(menu.getByRole("menuitem")).toHaveText(["Mode auto"]); // the one it runs with is not offered
     await menu.getByRole("menuitem", { name: "Mode auto" }).click();
     await expect(page.getByRole("status")).toContainText("权限档已改为「Mode auto」：下一次工具调用起按它");
     await expect(row).toHaveText("权限档 Mode auto");

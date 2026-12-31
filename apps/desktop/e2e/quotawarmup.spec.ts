@@ -23,7 +23,12 @@ test("Claude Code's automatic warm-up: on at each reset, waiting for a reading, 
   const settings = page.getByRole("region", { name: /^Claude Code.* 的设置$/ });
   const section = settings.getByRole("region", { name: "自动预热" });
   await section.scrollIntoViewIfNeeded();
-  await expect(section).toContainText("最便宜的模型");
+  // One line on what it does; the rest, what it uses among it, behind 说明….
+  await expect(section.getByText("让它从那时起算")).toBeVisible();
+  await expect(section.getByText("最便宜的模型")).toBeHidden();
+  await section.getByText("说明…").click();
+  await expect(section.getByText("最便宜的模型")).toBeVisible();
+  await expect(section).toContainText("每次预热会用掉一点额度");
   const sw = section.getByRole("switch", { name: "自动预热" });
   await expect(sw).toHaveAttribute("aria-checked", "false");
   await expect(section.getByRole("status")).toHaveCount(0);

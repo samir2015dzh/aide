@@ -70,7 +70,10 @@ pub fn TestDesktop(t: &T) {
         let w = world(t, name);
         app.spec(t, name, &w.fixture, &[], &args);
     };
-    let here = |name: &String| WINDOWS_SPECS.contains(&name.as_str()) == cfg!(windows) || !only_windows(name);
+    let here = |name: &String| match name.as_str() {
+        "health" => cfg!(target_os = "macos"), // the Mac's process limit
+        n => WINDOWS_SPECS.contains(&n) == cfg!(windows) || !only_windows(n),
+    };
     let files = std::fs::read_dir(join(&[&app.dir, "e2e"])).or_fatal(t, "the specs").flatten();
     let names = files.filter_map(|f| Some(f.file_name().to_str()?.strip_suffix(".spec.ts")?.to_string()));
     let mut names: Vec<String> = names.filter(here).collect();
