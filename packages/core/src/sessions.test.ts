@@ -75,6 +75,10 @@ describe("session list", () => {
     const oldest = sessionSections(all, sessionView({ newestFirst: false }), { archived: false, now });
     expect(oldest.map((s) => s.key)).toEqual(["attention", "active", "done"]);
     expect(ids(oldest[0].sessions)).toEqual(["w", "crash"]);
+    // Also two of the same second.
+    const twins = ["a", "b"].map((id) => session(id, SessionStatus.IDLE, { updated: -5 }));
+    const order = (newestFirst: boolean) => ids(sessionSections(twins, sessionView({ newestFirst }), { archived: false, now }).flatMap((x) => x.sessions));
+    expect(order(false)).toEqual(order(true).reverse());
   });
 
   test("by status, an unopened result has its own section, after what needs you, until it is opened", () => {
