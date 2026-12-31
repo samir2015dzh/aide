@@ -882,12 +882,12 @@ fn logged_out_codex(t: &T, dir: &str, first: &str) -> String {
 fn fresh_owner(t: &T, i: usize) -> Value {
     let (tmp, relay) = (t.temp_dir(), RelayServer::start(t));
     let gate = if i == 0 { join(&[&tmp, "gate"]) } else { String::new() };
-    let env = if i == 8 {
-        let mut names = strings(&["claude", "codex"]);
-        names.extend(aide_provider::acp::AGENTS.iter().map(|a| a.name.to_string()));
-        let missing = join(&[&tmp, "not-installed"]);
-        names.iter().map(|n| format!("AIDE_{}_BIN={missing}", n.to_uppercase())).collect()
-    } else {
+    // This computer's own agents are none of its (a workflow's runner has some).
+    let mut names = strings(&["claude", "codex"]);
+    names.extend(aide_provider::acp::AGENTS.iter().map(|a| a.name.to_string()));
+    let missing = join(&[&tmp, "not-installed"]);
+    let mut env: Vec<String> = names.iter().map(|n| format!("AIDE_{}_BIN={missing}", n.to_uppercase())).collect();
+    if i != 8 {
         let wait = |agent: &str| match gate.as_str() {
             "" => String::new(),
             gate => format!("[ \"$1\" = --version ] && while [ ! -e '{gate}/{agent}' ]; do sleep 0.1; done\n"),
@@ -902,15 +902,15 @@ fn fresh_owner(t: &T, i: usize) -> Value {
         };
         let acp = format!("exec '{}' \"$@\"", fake(t, "fakeacp"));
         let claude = r#"case "$1" in --version) echo "2.1.4 (Claude Code)";; auth) echo '{"loggedIn":true}';; esac"#;
-        vec![
+        env.extend([
             stub("claude", claude),
             stub("gemini", &acp),
             stub("antigravity", &acp),
             format!("AIDE_CODEX_BIN={}", logged_out_codex(t, &tmp, &wait("codex"))),
             format!("FAKE_ACP_STATE={}", join(&[&tmp, "fakeacp"])),
             format!("GEMINI_HOME={}", join(&[&tmp, "gemini"])),
-        ]
-    };
+        ]);
+    }
     let sock = join(&[&program::short_temp(t), "o.sock"]);
     let args = ["run", "--owner", "--data-dir", &join(&[&tmp, "owner"]), "--socket", &sock];
     let aided = start(t, &format!("fresh-{i} owner"), &env, &program(&bin_dir(t), "aided"), &args);
