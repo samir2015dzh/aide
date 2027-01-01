@@ -22,7 +22,7 @@ impl Sessions {
     /// `dispatch`: moves queued sessions to PREPARING while slots are free.
     /// It is serialized so a session is never claimed twice.
     pub(crate) fn dispatch(&self) {
-        if self.count_of(QUEUED) == 0 {
+        if self.count_of(QUEUED) == 0 && self.side_counts[QUEUED as usize].load(Ordering::SeqCst) == 0 {
             return;
         }
         let hook = self.preparing_hook.lock().unwrap().clone();
@@ -37,13 +37,19 @@ impl Sessions {
             let st = l.mu.lock().unwrap();
             match st.row.status {
                 s if s == QUEUED && !st.never_runs => queued.push((st.queued_at, l.clone())),
-                s if s == PREPARING || s == RUNNING || s == WAITING_INPUT => running += 1,
+                s if s == PREPARING || s == RUNNING || s == WAITING_INPUT => {
+                    running += usize::from(l.side_of.is_empty());
+                }
                 _ => {}
             }
         }
         let max = self.limits.max_concurrent;
         let limited = max > 0;
-        if queued.is_empty() || limited && running >= max {
+        if limited && running >= max {
+            // A side chat takes no slot and waits for none.
+            queued.retain(|(_, l)| !l.side_of.is_empty());
+        }
+        if queued.is_empty() {
             return;
         }
         queued.sort_by_key(|(at, _)| *at);
@@ -57,8 +63,11 @@ impl Sessions {
         // Out of power saving before anything starts (aide_sys::resident).
         aide_sys::resident::wake("a session starts");
         for l in queued {
-            if self.closing.load(Ordering::SeqCst) || limited && running >= max {
+            if self.closing.load(Ordering::SeqCst) {
                 return;
+            }
+            if l.side_of.is_empty() && limited && running >= max {
+                continue;
             }
             let changed = {
                 let mut st = l.mu.lock().unwrap();
@@ -87,7 +96,7 @@ impl Sessions {
             if changed {
                 self.status_changed(&l, PREPARING, "");
             }
-            running += 1;
+            running += usize::from(l.side_of.is_empty());
             if prepares && let Some(s) = self.arc() {
                 go(self.preparing.track_future(s.prepare(l)));
             }

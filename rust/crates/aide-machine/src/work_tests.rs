@@ -127,6 +127,33 @@ fn work_from_events() {
     assert_eq!((utc.sessions, utc.turns), (1, 1), "UTC: {utc:?}");
 }
 
+/// A side chat's turn counts its tokens, which were used, but it is no
+/// session at work and no turn; counted again from the events, the same.
+#[test]
+fn side_chat_counts_tokens_alone() {
+    let (_dir, st) = store();
+    let row = SessionRow {
+        id: "s_side".into(),
+        side_of: "s_main".into(),
+        created_by: "owner".into(),
+        agent: "fake".into(),
+        project_id: "demo".into(),
+        ..Default::default()
+    };
+    st.write_batch::<()>(&[Box::new(WriteOp { row: Some(row), ..Default::default() })]).unwrap();
+    for (i, kind) in [started(1, "owner"), completed(1, 1000, 200)].into_iter().enumerate() {
+        let mut op = op("s_side", who("owner"), 1_772_500_000 + i as i64, kind);
+        op.side = true;
+        op.ev.as_mut().unwrap().seq = 1 + i as u64;
+        st.write_batch(&[op]).unwrap();
+    }
+    for what in ["as it happened", "counted again"] {
+        let got = count_work(&st, "UTC", "2026-03-03", 1, false);
+        assert_eq!((got.sessions, got.turns, got.tokens, got.busy), (0, 0, 1200, 0), "{what}: {got:?}");
+        st.rebuild_work().unwrap();
+    }
+}
+
 /// TestPullWork: everything to a caller holding another store; then only
 /// what changed; the keys a client may read; pages that never split the
 /// hours one transaction changed.

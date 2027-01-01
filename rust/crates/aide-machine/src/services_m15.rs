@@ -94,6 +94,8 @@ impl SessionService for SessionSvc {
         unary rollback_session(sv1::RollbackSessionRequest) -> sv1::Session => rpc_rollback_session;
         unary preview_rollback(sv1::PreviewRollbackRequest) -> sv1::RollbackPreview => rpc_preview_rollback;
         unary fork_session(sv1::ForkSessionRequest) -> sv1::Session => rpc_fork_session;
+        unary start_side_chat(sv1::StartSideChatRequest) -> sv1::Session => rpc_start_side_chat;
+        unary get_side_chat(sv1::GetSideChatRequest) -> sv1::GetSideChatResponse => rpc_get_side_chat;
         unary list_checkpoints(sv1::ListCheckpointsRequest) -> sv1::ListCheckpointsResponse => rpc_list_checkpoints;
         unary clear_checkpoints(sv1::ClearCheckpointsRequest) -> sv1::ClearCheckpointsResponse => rpc_clear_checkpoints;
         unary mark_session_seen(sv1::MarkSessionSeenRequest) -> sv1::Session => rpc_mark_session_seen;

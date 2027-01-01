@@ -96,6 +96,7 @@ impl Sessions {
             return Err(cerr(ErrorCode::InvalidArgument, "target_agent is required"));
         }
         let (l, mut src) = self.find(p, &req.session_id, p.kind != PrincipalKind::Owner)?;
+        crate::sidechat::not_side(&src)?;
         // Any active turn on the source is stopped, and its end waited for:
         // the turn's last edits are in the session's files only then, and
         // until then it can't be archived.

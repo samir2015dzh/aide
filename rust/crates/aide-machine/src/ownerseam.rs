@@ -210,6 +210,8 @@ impl LocalMachine for Local {
         rollback_session => rpc_rollback_session: sess::RollbackSessionRequest => sess::Session;
         preview_rollback => rpc_preview_rollback: sess::PreviewRollbackRequest => sess::RollbackPreview;
         fork_session => rpc_fork_session: sess::ForkSessionRequest => sess::Session;
+        start_side_chat => rpc_start_side_chat: sess::StartSideChatRequest => sess::Session;
+        get_side_chat => rpc_get_side_chat: sess::GetSideChatRequest => sess::GetSideChatResponse;
         list_checkpoints => rpc_list_checkpoints: sess::ListCheckpointsRequest => sess::ListCheckpointsResponse;
         clear_checkpoints => rpc_clear_checkpoints: sess::ClearCheckpointsRequest => sess::ClearCheckpointsResponse;
         mark_session_seen => rpc_mark_session_seen: sess::MarkSessionSeenRequest => sess::Session;

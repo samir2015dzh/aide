@@ -199,6 +199,7 @@ impl Sessions {
         if let Some(ps) = ps {
             let _ = ps.close().await;
         }
+        Box::pin(self.delete_side_chats(id, "")).await;
         // The agent's temporary files go with its process; its next start
         // makes the directory again. Attachments stay: they belong to the
         // record.
@@ -253,9 +254,11 @@ impl Sessions {
             ..Default::default()
         });
         self.quota_resume_off(id, true);
-        // Its review, made now and kept (docs/session-insights.md), off the
-        // archive's own path.
-        self.insights_archived(&row);
+        if row.side_of.is_empty() {
+            // Its review, made now and kept (docs/session-insights.md), off
+            // the archive's own path.
+            self.insights_archived(&row);
+        }
         Ok(self.to_proto(&row))
     }
 
@@ -346,6 +349,7 @@ impl Sessions {
         st.turn = st.row.progress.turn_count;
         let l = Arc::new(Live {
             id: id.into(),
+            side_of: String::new(),
             steer_mu: tokio::sync::Mutex::new(()),
             emit_mu: Mutex::new(()),
             mu: Mutex::new(st),
@@ -359,7 +363,7 @@ impl Sessions {
             }
             live.insert(id.into(), l.clone());
         }
-        self.count(status, 1);
+        self.count(false, status, 1);
         self.status_changed(&l, IDLE, &format!("unarchived by {}", p.id()));
         self.audit_log(AuditRecord {
             kind: "session.unarchive".into(),
@@ -474,7 +478,9 @@ impl Sessions {
             decision: "allow".into(),
             ..Default::default()
         });
-        self.changed(id);
+        if r.side_of.is_empty() {
+            self.changed(id);
+        }
         Ok(())
     }
 
@@ -546,6 +552,7 @@ impl Sessions {
     /// audited, from what to what.
     pub(crate) async fn set_mode(&self, p: &Principal, id: &str, mode: &str) -> Result<Session> {
         let (l, r) = self.find(p, id, p.kind != PrincipalKind::Owner)?;
+        crate::sidechat::not_side(&r)?;
         let Some(l) = l else { return Err(read_only(id)) };
         if mode.is_empty() {
             return Err(cerr(ErrorCode::InvalidArgument, "name the mode to change to"));

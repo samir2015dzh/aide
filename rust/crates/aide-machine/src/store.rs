@@ -49,6 +49,8 @@ CREATE TABLE IF NOT EXISTS project_merges (
 "
         .to_string(),
     );
+    // A side chat's row names the session it is beside (sidechat.rs).
+    m.push(aide_sqlite::add_column("sessions", "side_of", "TEXT NOT NULL DEFAULT ''"));
     m
 }
 
@@ -607,10 +609,13 @@ impl Store {
     pub fn delete_session(&self, r: &SessionRow) -> Result<()> {
         self.with_db(|db| {
             let tx = db.transaction()?;
-            tx.execute_cached(
-                "INSERT OR REPLACE INTO deleted_sessions(session_id, project_id, agent, created_by, grant_id, deleted_at) VALUES(?,?,?,?,?,?)",
-                params![r.id, r.project_id, r.agent, r.created_by, r.grant_id, now_unix()],
-            )?;
+            if r.side_of.is_empty() {
+                // No watcher ever held a side chat.
+                tx.execute_cached(
+                    "INSERT OR REPLACE INTO deleted_sessions(session_id, project_id, agent, created_by, grant_id, deleted_at) VALUES(?,?,?,?,?,?)",
+                    params![r.id, r.project_id, r.agent, r.created_by, r.grant_id, now_unix()],
+                )?;
+            }
             for table in ["sessions", "session_events", "turns", "idempotency", "tool_outputs", "sent_messages"] {
                 tx.execute_cached(&format!("DELETE FROM {table} WHERE session_id=?"), [&r.id])?;
             }
@@ -764,7 +769,10 @@ impl Store {
                     }
                     if let Some(ev) = &op.ev {
                         ins.execute(params![op.session_id, ev.seq as i64, ev.encode_to_vec()]).map_err(sql)?;
-                        wt.event(&op.session_id, op.who.as_ref(), ev)?;
+                        match &op.who {
+                            Some(who) if op.side => wt.side_event(who, ev)?,
+                            who => wt.event(&op.session_id, who.as_ref(), ev)?,
+                        }
                         if !op.output.is_empty() {
                             put_tool_output(&tx, &op.session_id, &call_id_of(ev), &op.output).map_err(sql)?;
                         }
@@ -1242,6 +1250,8 @@ pub struct SessionRow {
     /// (provider.ProcStart; 0: unknown), so that recovery kills only that
     /// agent (工单 #239 S-01).
     pub pgid_start: i64,
+    /// The session it is a side chat beside ("": it is none).
+    pub side_of: String,
     /// The agent's full reply in the last turn that finished.
     pub result: String,
     /// The work its agent process leaves running in the background now
@@ -1306,6 +1316,7 @@ impl Default for SessionRow {
             progress: SessionProgress::default(),
             error: String::new(),
             pgid_start: 0,
+            side_of: String::new(),
             result: String::new(),
             background: Vec::new(),
             steer: EnumValue::default(),
@@ -1329,7 +1340,7 @@ impl Default for SessionRow {
 }
 
 /// `sessionCols`.
-pub(crate) const SESSION_COLS: &str = "session_id, project_id, agent, status, created_by, grant_id, model, provider_ref, base_commit, branch, worktree, workspace, question_timeout, pgid, progress, error, result, title, created_at, updated_at, effort, speed, conversation, agent_model, agent_effort, repo, repo_url, repo_branch, mode, seen_turns, seen_question, seen_present, account, pgid_start";
+pub(crate) const SESSION_COLS: &str = "session_id, project_id, agent, status, created_by, grant_id, model, provider_ref, base_commit, branch, worktree, workspace, question_timeout, pgid, progress, error, result, title, created_at, updated_at, effort, speed, conversation, agent_model, agent_effort, repo, repo_url, repo_branch, mode, seen_turns, seen_question, seen_present, account, pgid_start, side_of";
 
 /// `putSession`: stamps r updated now, unless it records only what the
 /// owner saw.
@@ -1337,7 +1348,7 @@ pub(crate) fn put_session(db: &Connection, r: &SessionRow) -> rusqlite::Result<(
     let updated = if r.seen_only { r.updated_at } else { SystemTime::now() };
     db.execute_cached(
         &format!(
-            "INSERT INTO sessions({SESSION_COLS}) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            "INSERT INTO sessions({SESSION_COLS}) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(session_id) DO UPDATE SET status=excluded.status, model=excluded.model, provider_ref=excluded.provider_ref,
 		base_commit=excluded.base_commit, branch=excluded.branch, worktree=excluded.worktree, pgid=excluded.pgid, pgid_start=excluded.pgid_start,
 		progress=excluded.progress, error=excluded.error, result=excluded.result, title=excluded.title, updated_at=excluded.updated_at,
@@ -1380,6 +1391,7 @@ pub(crate) fn put_session(db: &Connection, r: &SessionRow) -> rusqlite::Result<(
             r.seen.question_present,
             r.account,
             r.pgid_start,
+            r.side_of,
         ],
     )
     .map(|_| ())
@@ -1433,6 +1445,7 @@ pub(crate) fn scan_session(r: &rusqlite::Row<'_>) -> rusqlite::Result<SessionRow
         seen,
         account: r.get(32)?,
         pgid_start: r.get(33)?,
+        side_of: r.get(34)?,
         ..SessionRow::default()
     })
 }

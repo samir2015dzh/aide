@@ -1747,6 +1747,10 @@ mod antigravity_tests;
 #[path = "drive_tests.rs"]
 mod drive_tests;
 
+/// A side chat beside a session.
+#[path = "side_tests.rs"]
+mod side_tests;
+
 /// What a machine holds to.
 #[path = "guards_tests.rs"]
 mod guards_tests;

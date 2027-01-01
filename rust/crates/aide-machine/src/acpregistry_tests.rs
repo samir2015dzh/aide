@@ -74,6 +74,16 @@ fn native_agents_claim_no_model_switch_in_session() {
     }
 }
 
+/// A side chat is offered only where the agent can be held to changing
+/// nothing.
+#[test]
+fn side_chat_only_where_read_only_is_held() {
+    for (name, want) in [("claude", true), ("codex", true), ("antigravity", false), ("gemini", false), ("pi", false)] {
+        let c = capabilities_proto(&default_capabilities_for(name, true));
+        assert_eq!(c.side_chat, want, "{name}");
+    }
+}
+
 /// A real turn on the agent: a prompt, a tool call, its approval, the file
 /// written, and the end; its models as the session told them.
 async fn real_turn(m: &Arc<Machine>, name: &str, work_dir: &Path, want: &[&str]) {

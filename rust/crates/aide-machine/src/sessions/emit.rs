@@ -133,6 +133,8 @@ impl Sessions {
             });
             let mut ns = None;
             match &e.kind {
+                // Nobody is told of a side chat: the owner is reading it.
+                _ if !l.side_of.is_empty() => {}
                 Some(Kind::QuestionAsked(_) | Kind::QuestionResolved(_)) => ns = Some(NoticeSession::of(&l.id, &st)),
                 Some(Kind::TurnCompleted(tc)) => {
                     let mut n = NoticeSession::of(&l.id, &st);
@@ -181,6 +183,7 @@ impl Sessions {
             row,
             output,
             who,
+            side: !l.side_of.is_empty(),
             ..Default::default()
         });
         if let Some((ns, e)) = notice
@@ -288,11 +291,12 @@ impl Sessions {
             return false;
         }
         let rested = st.row.status == IDLE || st.row.status == CRASHED;
-        self.count(st.row.status, -1);
+        let side = !st.row.side_of.is_empty();
+        self.count(side, st.row.status, -1);
         if is_terminal(s.into()) {
             M.archived.inc();
         } else {
-            self.count(s.into(), 1);
+            self.count(side, s.into(), 1);
         }
         st.row.status = s.into();
         st.row.progress.phase = phase_of(s.into());
@@ -501,6 +505,7 @@ impl Sessions {
             later: meta.put_off.as_ref().map(crate::later::later_proto).into(),
             unfinished: crate::receipts277::unfinished_proto(r.status, meta.unfinished.as_ref()).into(),
             receipt: crate::receipts277::receipt_proto(meta.receipt.as_ref()).into(),
+            side_chat_of: r.side_of.clone(),
             ..Default::default()
         }
     }

@@ -284,7 +284,7 @@ impl Machine {
     /// auto-resume was on are resumed as they would have been (工单 #293):
     /// idle or crashed, their last turn failed on quota, none scheduled.
     fn resume_waiting_on_quota(self: &Arc<Self>, agent: &str) {
-        for l in self.sessions.all_live() {
+        for l in self.sessions.all_live().into_iter().filter(|l| l.side_of.is_empty()) {
             let (waiting, retry, turn) = {
                 let st = l.mu.lock().unwrap();
                 let f = st.row.progress.last_failure.as_option();

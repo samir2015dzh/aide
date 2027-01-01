@@ -69,6 +69,7 @@ mod message;
 mod receiptack;
 mod sessionmeta;
 mod sessions;
+mod sidechat;
 // M1.5
 mod services_m15;
 // M1.6

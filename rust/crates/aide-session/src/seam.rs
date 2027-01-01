@@ -258,6 +258,8 @@ pub trait LocalMachine: Send + Sync {
         rollback_session("Rollback"): session::RollbackSessionRequest => session::Session;
         preview_rollback("PreviewRollback"): session::PreviewRollbackRequest => session::RollbackPreview;
         fork_session("Fork"): session::ForkSessionRequest => session::Session;
+        start_side_chat("StartSideChat"): session::StartSideChatRequest => session::Session;
+        get_side_chat("GetSideChat"): session::GetSideChatRequest => session::GetSideChatResponse;
         list_checkpoints("ListCheckpoints"): session::ListCheckpointsRequest => session::ListCheckpointsResponse;
         clear_checkpoints("ClearCheckpoints"): session::ClearCheckpointsRequest => session::ClearCheckpointsResponse;
         mark_session_seen("MarkSeen"): session::MarkSessionSeenRequest => session::Session;

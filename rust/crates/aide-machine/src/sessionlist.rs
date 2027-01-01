@@ -45,8 +45,11 @@ impl Watchers {
 
 impl Sessions {
     /// `changed`: the watches are told that session id changed (after it
-    /// was stored).
+    /// was stored), but of a side chat, which none of them lists.
     pub(crate) fn changed(&self, id: &str) {
+        if self.live(id).is_some_and(|l| !l.side_of.is_empty()) {
+            return;
+        }
         // `s.changes().session(id)`: the machine's change log (M3.6).
         crate::feed::session_changed(self, id);
         let Some(n) = self.machine() else { return };
@@ -68,7 +71,8 @@ impl Sessions {
     ) -> Result<(Vec<Session>, Option<SessionCursor>)> {
         let since = req.since.as_option().and_then(|t| SystemTime::try_from(t.clone()).ok());
         let keep = |r: &SessionRow| {
-            self.can_read(p, r)
+            r.side_of.is_empty()
+                && self.can_read(p, r)
                 && (req.status.to_i32() == 0 || r.status == req.status)
                 && since.is_none_or(|s| r.updated_at >= s)
         };

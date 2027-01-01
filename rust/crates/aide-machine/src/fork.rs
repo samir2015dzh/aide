@@ -14,6 +14,7 @@ use crate::audit::AuditRecord;
 use crate::rescue::{dir_exists, one_line_excerpt};
 use crate::sessionmeta::SessionMeta;
 use crate::sessions::{Principal, PrincipalKind, Sessions, StartOpts, reason};
+use crate::sidechat::not_side;
 use crate::workspace::{Ctx, git, is_commit};
 use crate::writer::WriteOp;
 use crate::{Result, cerr};
@@ -40,6 +41,7 @@ impl Sessions {
     pub(crate) async fn fork(&self, p: &Principal, req: &ForkSessionRequest) -> Result<Session> {
         let (id, turn) = (req.session_id.clone(), req.turn);
         let (l, r) = self.find(p, &id, p.kind != PrincipalKind::Owner)?;
+        not_side(&r)?;
         if !req.idempotency_key.is_empty() {
             // The fork a first try started.
             let prev = self.st.idempotent(&p.id(), &req.idempotency_key)?;
