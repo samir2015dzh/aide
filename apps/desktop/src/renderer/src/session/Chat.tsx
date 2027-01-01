@@ -58,7 +58,9 @@ import { QuestionPanel } from "./Question";
 import { ContentScope, useContentSession } from "./scope";
 import { desktopOutbox, useSessionOutbox } from "./outbox";
 import { useRowState } from "./useRowState";
+import { TurnRail } from "./TurnRail";
 import { TurnSteps } from "./TurnSteps";
+import { tookText } from "./took";
 import { drawnLines, folds } from "./userFold";
 import { useVirtualRows, type VirtualRow } from "./useVirtualRows";
 import { ToBottomButton, glideToEnd, useUnread } from "./FollowEnd";
@@ -116,7 +118,7 @@ export function Chat({ s, events, drafting, live: liveDraft, failed, earlier, co
   // and ends, not with each word (工单 #291 #26).
   const rows = useMemo(() => (drafting ? [...settled, draftRow(next)] : settled), [settled, drafting, next]);
 
-  // The person's own messages, by row (in a session an agent started, each prompt): what TurnSteps goes between.
+  // The person's own messages, by row (in a session an agent started, each prompt): what TurnSteps and TurnRail go between.
   const isOwn = (it: Step) => it.kind === "user" && (!mine || it.from === "" || it.from === "owner");
   const own = useMemo(() => rows.flatMap((r, i) => (isOwn(r.it) ? [i] : [])), [rows, mine]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -298,6 +300,7 @@ export function Chat({ s, events, drafting, live: liveDraft, failed, earlier, co
           <>
             <Find rows={rows} earlier={earlier} view={view} covered={covered} onReadAll={setReadAll} />
             <TurnSteps rows={rows} mine={own} earlier={earlier} view={view} covered={covered} />
+            <TurnRail items={items} rows={rows} mine={own} isOwn={isOwn} count={lastTurn} earlier={earlier} view={view} covered={covered} live={live} asks={s.status === SessionStatus.WAITING_INPUT} />
           </>
         )}
         unread={unread ? <Unread s={s} failed={failed} /> : undefined}
@@ -380,7 +383,7 @@ export function Chat({ s, events, drafting, live: liveDraft, failed, earlier, co
  * it grows (or `follow` changes) unless the person scrolled up; scrolled well up, a button takes them back down,
  * counting the messages that came in meanwhile (工单 #241).
  * `live`: a turn is. `control`, while one is, sits over its bottom edge; `dock` (a message box) under it, at the very bottom.
- * `over`: over its top edge, what goes about in it (Find, TurnSteps).
+ * `over`: over its top edge, what goes about in it (Find, TurnSteps, TurnRail).
  * `opens`: the row it opens at in place of its end, when more than a screen comes after it.
  */
 export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top, head, foot, unread, earlier, control, live = control !== undefined, mergeJump = false, dock, follow, sent = 0, jump, opens, over }: {
@@ -503,12 +506,14 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
   };
   const view: ConversationView = {
     list,
+    under: bottom,
     place: () => {
       const at0 = brought.current === null ? -1 : rows.findIndex((r) => r.key === brought.current);
       if (at0 >= 0) return { row: at0, past: false, end: false };
+      if (atEnd.current) return { row: rows.length - 1, past: false, end: true };
       const top = scroll.current?.getBoundingClientRect().top ?? 0;
       const at = [...(list?.querySelectorAll<HTMLElement>("[data-step-key]") ?? [])].find((node) => node.getBoundingClientRect().bottom > top + 16); // past the margin a row brought to the top keeps
-      return { row: at ? rows.findIndex((r) => r.key === at.dataset.stepKey) : 0, past: at !== undefined && at.getBoundingClientRect().top < top - 1, end: atEnd.current };
+      return { row: at ? rows.findIndex((r) => r.key === at.dataset.stepKey) : 0, past: at !== undefined && at.getBoundingClientRect().top < top - 1, end: false };
     },
     bring,
     toEnd: () => toEnd(),
@@ -983,9 +988,7 @@ function TurnFoot({ end, took }: { end: TurnCompleted; took: number | undefined 
   const { t } = useTranslation("session");
   const open = useContext(OpenInChanges);
   const d = end.diffStat;
-  const s = Math.max(1, Math.round((took ?? 0) / 1000));
-  const time = s < 60 ? t("foot.seconds", { s }) : s < 3600 ? t("foot.minutes", { m: Math.floor(s / 60), s: s % 60 }) : t("foot.hours", { h: Math.floor(s / 3600), m: Math.floor(s / 60) % 60 });
-  const words = took !== undefined && <span>{t("foot.took", { time })}</span>;
+  const words = took !== undefined && <span>{t("foot.took", { time: tookText(t, took) })}</span>;
   if (!d?.filesChanged) return <div className="tfoot">{words}</div>;
   return (
     <button type="button" className="tfoot" disabled={!open} title={t("foot.open")} onClick={() => open?.("", end.turn)}>

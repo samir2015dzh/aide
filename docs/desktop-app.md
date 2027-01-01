@@ -530,6 +530,10 @@ The owner's ruling (2026-12-30): fewer things at once, none taken away.
   search of every task, as ⌘K always is.
 - **⌥⌘↑ / ⌥⌘↓** go to the owner's message before or after
   (`session/TurnSteps.tsx`).
+- **The rail** (`session/TurnRail.tsx`): in a session longer than two
+  screens, a mark for each of the owner's messages at its right, longer the
+  more there was to do; over one, what was asked and what came of it.
+  The turns not read yet are one mark at its top, which reads them.
 - **从这里开始是新的** (`session/newLine.ts`): a line over what came since the
   owner last read the session, which opens there when that is more than a
   screen. By the turns seen on any device (`Session.seen`) and by what the

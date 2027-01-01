@@ -69,7 +69,7 @@
 .agy-stats-overlay{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;gap:12px;background:var(--win);overflow-y:auto;padding:14px 22px 40px}
 .dwrap.dock .agy-stats-overlay{right:var(--size-list-pane)}
 .agy-stats-overlay-bar{display:flex;align-items:center;justify-content:flex-end;gap:8px}
-.vrow.agy-jump-hit{border-radius:var(--radius-card);background:color-mix(in srgb,var(--color-fluent-blue) 12%,transparent);transition:background-color var(--duration-slow) var(--ease-out)}
+.vrow.agy-jump-hit{border-radius:var(--radius-card);background:color-mix(in srgb,var(--color-fluent-blue) 5%,transparent);transition:background-color var(--duration-slow) var(--ease-out)}
 
 /* Local outbound queue items (Chat.tsx OutboxRows): right-aligned bubbles matching .um .bub. */
 .outbox-list{display:flex;flex-direction:column;align-items:flex-end;gap:var(--sp-2);margin-top:var(--sp-2)}

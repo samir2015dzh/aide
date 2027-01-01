@@ -26,6 +26,11 @@
     "hideStats": "回到对话",
     "changesN_other": "改动（{{count}} 个文件）"
   },
+  "rail": {
+    "label": "对话的轮次",
+    "files": "只发了文件",
+    "earlier": "更早的轮次"
+  },
   "find": {
     "label": "在对话里查找",
     "none": "没找到",

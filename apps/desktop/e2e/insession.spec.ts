@@ -2,7 +2,7 @@ import { expect, test, type ElectronApplication, type Page } from "@playwright/t
 import { launch, sessionList, snap } from "./app";
 
 // Getting about in an open session: finding words in all of it, going from one message of one's own to the next,
-// what is new since it was last read, and quoting a reply.
+// what is new since it was last read, the rail of its turns, and quoting a reply.
 
 const call = (page: Page, method: string, body: object) =>
   page.evaluate(
@@ -155,6 +155,61 @@ test("from one message of one's own to the one before and the one after, also th
   await expect.poll(() => fromEnd(page)).toBeGreaterThan(500);
   await menu(app, "prevTurn");
   await to("three");
+  await app.close();
+});
+
+test("the rail at the right: a mark for each message of one's own, what it came to under the pointer, a click goes there", async () => {
+  test.setTimeout(180_000);
+  const { app, page } = await launch();
+  await page.setViewportSize({ width: 1500, height: 900 });
+  const title = `rail-${process.pid}`;
+  await talk(page, title, [steps(4, "one"), steps(45, "two"), steps(12, "three"), `${steps(30, "four")}\nsay the **last** words`]);
+  await open(page, title);
+  const log = page.getByRole("log", { name: "对话" });
+  await expect(log).toContainText("the last words");
+  const rail = page.getByRole("navigation", { name: "对话的轮次" });
+  const marks = rail.getByRole("button");
+  // Those not read yet are one mark at the top, which reads them; the person stays where they are.
+  const before = marks.and(page.getByRole("button", { name: "更早的轮次" }));
+  await expect(marks.last()).toHaveAttribute("aria-current", "true");
+  for (let i = 0; i < 9 && (await before.count()); i++) {
+    await before.click();
+    await page.waitForTimeout(300);
+  }
+  await expect(marks).toHaveCount(4);
+  expect(await fromEnd(page)).toBeLessThan(2);
+  const current = () => marks.evaluateAll((all) => all.findIndex((m) => m.hasAttribute("aria-current")));
+  const to = (text: string) => expect.poll(() => atTop(page), { timeout: 30_000 }).toEqual({ text: expect.stringContaining(`say ${text} step 0`), near: true });
+
+  await marks.nth(1).hover();
+  const tip = page.getByRole("tooltip");
+  await expect(tip).toContainText("say two step 0");
+  await expect(tip).toContainText("今天");
+  await expect(tip).toContainText("秒");
+  await marks.nth(1).click();
+  await to("two");
+  await expect.poll(current).toBe(1);
+  await marks.nth(3).hover();
+  await expect(tip).toContainText("the last words"); // as it reads, without its marks
+  await snap(page, "rail");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await snap(page, "rail-dark");
+  await page.emulateMedia({ colorScheme: "light" });
+  await marks.nth(3).click();
+  await to("four");
+  await expect.poll(current).toBe(3);
+  // Scrolled by hand, it follows.
+  await page.locator(".cscroll").hover();
+  await expect(tip).toHaveCount(0);
+  await page.mouse.wheel(0, -200);
+  await expect.poll(current).toBe(2);
+  // Where the conversation leaves little room beside it, the marks are short and over none of its words.
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await expect.poll(async () => {
+    const [mark, row] = [await marks.first().boundingBox(), await log.boundingBox()];
+    return mark!.x - (row!.x + row!.width);
+  }).toBeGreaterThanOrEqual(-4);
+  await snap(page, "rail-narrow");
   await app.close();
 });
 

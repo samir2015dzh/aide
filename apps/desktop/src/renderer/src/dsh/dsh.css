@@ -157,7 +157,7 @@
 .agy-turns-tbl th{font-weight:600;color:var(--l2)}
 .agy-turns-tbl tr.anomaly{background:var(--orange-bg)}
 .agy-anomaly-pill{display:inline-block;padding:1px 6px;border-radius:999px;font-size:11px;font-weight:600;background:var(--red-bg);color:var(--red-t)}
-.agy-ev.agy-jump-hit{border-radius:var(--r-md,8px);background:color-mix(in srgb,var(--accent) 14%,transparent);transition:background-color var(--duration-slow)}
+.agy-ev.agy-jump-hit{border-radius:var(--r-md,8px);background:color-mix(in srgb,var(--accent) 5%,transparent);transition:background-color var(--duration-slow)}
 /* What the session has not taken yet (WaitingRows): each with its own ways, under its bubble. */
 .dsh-wait-acts{display:flex;justify-content:flex-end;gap:6px;margin-top:6px}
 .dsh-wait-edit{width:min(420px,72vw)}

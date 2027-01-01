@@ -17,6 +17,8 @@ export type ConversationView = {
   /** The list its rows are drawn in. */
   list: HTMLElement | null;
   place: () => Place;
+  /** How much of its bottom something is over: the message box, a turn's controls. */
+  under: number;
   /** Brings a row into view, drawing it first if need be; `then` gets its element. */
   bring: (key: string, o?: { block?: "center" | "start"; flash?: boolean; then?: (row: HTMLElement) => void }) => void;
   /** Back to its end, as the button there goes. */

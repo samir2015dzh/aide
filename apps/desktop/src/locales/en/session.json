@@ -28,6 +28,11 @@
     "changesN_one": "Changes ({{count}} file)",
     "changesN_other": "Changes ({{count}} files)"
   },
+  "rail": {
+    "label": "Turns of the conversation",
+    "files": "Files only",
+    "earlier": "Earlier turns"
+  },
   "find": {
     "label": "Find in this conversation",
     "none": "Not found",

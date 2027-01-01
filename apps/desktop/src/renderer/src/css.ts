@@ -18,6 +18,7 @@ import "./session/prPanel.css";
 import "./session/session.css";
 import "./session/find.css";
 import "./session/newLine.css";
+import "./session/rail.css";
 import "./firstrun/firstrun.css";
 import "./sheets/sheets.css";
 import "./settings/settings.css";
