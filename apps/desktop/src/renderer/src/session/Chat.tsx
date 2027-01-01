@@ -49,6 +49,7 @@ import { confirmFork, confirmRollback, interrupt } from "./actions";
 import { OpenInChanges } from "./Changes";
 import { copyText } from "./content";
 import { Find, type ConversationView } from "./Find";
+import { lineOver, newFrom, readTo, type ReadBefore } from "./newLine";
 import { usePrefill } from "./prefill";
 import { Code } from "./Code";
 import { Markdown } from "./Markdown";
@@ -118,6 +119,19 @@ export function Chat({ s, events, drafting, live: liveDraft, failed, earlier, co
   // The person's own messages, by row (in a session an agent started, each prompt): what TurnSteps goes between.
   const isOwn = (it: Step) => it.kind === "user" && (!mine || it.from === "" || it.from === "owner");
   const own = useMemo(() => rows.flatMap((r, i) => (isOwn(r.it) ? [i] : [])), [rows, mine]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // What is new since the person last read it, as the page opened: a line over its first row (newLine.ts), for as long
+  // as the page is open. Undefined until the conversation is read that far; null: nothing is.
+  const [was] = useState<ReadBefore>(() => ({ turns: s.seen?.turns ?? 0, turnCount: lastTurn, to: readTo(s.sessionId), last: s.progress?.lastEventSeq ?? 0n }));
+  const [line, setLine] = useState<string | null>();
+  const newsFrom = line === undefined && events.length > 0 && events.at(-1)!.seq >= was.last ? newFrom(events, partial, was) : "unread";
+  useLayoutEffect(() => {
+    if (newsFrom === "unread" || newsFrom === "earlier") return;
+    setLine((newsFrom !== undefined && lineOver(rows.map((r) => ({ key: r.key, seq: r.it.seq, kind: r.it.kind, own: isOwn(r.it) })), newsFrom, was.last)) || null);
+  }, [newsFrom]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (newsFrom === "earlier" && earlier?.state === "idle") earlier.load();
+  }, [newsFrom, earlier?.state]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Cross-session search jump-to-match (#208).
   const [jumpNonce, setJumpNonce] = useState(() => peekSessionJump(s.sessionId)?.nonce ?? 0);
@@ -279,6 +293,7 @@ export function Chat({ s, events, drafting, live: liveDraft, failed, earlier, co
           </>
         }
         jump={jumpTarget}
+        opens={awaited === undefined && !jumpTarget ? (line ?? undefined) : undefined}
         over={(view) => (
           <>
             <Find rows={rows} earlier={earlier} view={view} covered={covered} onReadAll={setReadAll} />
@@ -323,7 +338,14 @@ export function Chat({ s, events, drafting, live: liveDraft, failed, earlier, co
           const rollback = rollable && at !== undefined && at < lastTurn ? () => confirmRollback(st, s.sessionId, displayTitle(s), at, lastTurn, prompt, r.it.seq) : undefined;
           const fork = forkable && at !== undefined && at <= lastTurn ? () => confirmFork(st, s.sessionId, at, prompt, shareWorkspace) : undefined;
           const onEditResend = forkable && at !== undefined && at <= lastTurn && r.it.kind === "user" ? (edited: string) => editResend(at, edited) : undefined;
-          return <Row it={r.it} rowKey={r.key} end={r.end} turn={r.turn} live={r.live} sessionId={s.sessionId} clients={st.clients} grant={r.past ? "" : who} starter={s.createdBy} previous={r.previous} rollback={rollback} fork={fork} editResend={onEditResend} />;
+          const row = <Row it={r.it} rowKey={r.key} end={r.end} turn={r.turn} live={r.live} sessionId={s.sessionId} clients={st.clients} grant={r.past ? "" : who} starter={s.createdBy} previous={r.previous} rollback={rollback} fork={fork} editResend={onEditResend} />;
+          if (r.key !== line) return row;
+          return (
+            <>
+              <div className="newfrom" role="separator" aria-label={t("chat.newFrom")}><span>{t("chat.newFrom")}</span></div>
+              {row}
+            </>
+          );
         }}
         foot={
           <>
@@ -359,8 +381,9 @@ export function Chat({ s, events, drafting, live: liveDraft, failed, earlier, co
  * counting the messages that came in meanwhile (工单 #241).
  * `live`: a turn is. `control`, while one is, sits over its bottom edge; `dock` (a message box) under it, at the very bottom.
  * `over`: over its top edge, what goes about in it (Find, TurnSteps).
+ * `opens`: the row it opens at in place of its end, when more than a screen comes after it.
  */
-export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top, head, foot, unread, earlier, control, live = control !== undefined, mergeJump = false, dock, follow, sent = 0, jump, over }: {
+export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top, head, foot, unread, earlier, control, live = control !== undefined, mergeJump = false, dock, follow, sent = 0, jump, opens, over }: {
   rows: R[];
   initial: Record<string, number>;
   label: string;
@@ -380,6 +403,7 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
   /** Bumped when the person sends a message from here: back to the end, following again. */
   sent?: number;
   jump?: { key: string; nonce: number };
+  opens?: string;
   over?: (view: ConversationView) => ReactNode;
 }) {
   const scroll = useRef<HTMLDivElement>(null);
@@ -505,6 +529,11 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
     if (!jump || !rows.some((r) => r.key === jump.key)) return;
     bring(jump.key, { flash: true });
   }, [jump?.nonce, jump?.key]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Before it is painted, and only while the person has not moved it or written to it since.
+  useLayoutEffect(() => {
+    if (opens !== undefined && touched.current === -Infinity && sent === 0) bring(opens, { block: "start" });
+  }, [opens]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Fonts, formulas, diagrams and tables can resize without a new event: the place is held then too, and at the end,
   // the end stays in view.

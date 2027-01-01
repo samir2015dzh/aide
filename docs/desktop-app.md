@@ -530,6 +530,10 @@ The owner's ruling (2026-12-30): fewer things at once, none taken away.
   search of every task, as ⌘K always is.
 - **⌥⌘↑ / ⌥⌘↓** go to the owner's message before or after
   (`session/TurnSteps.tsx`).
+- **从这里开始是新的** (`session/newLine.ts`): a line over what came since the
+  owner last read the session, which opens there when that is more than a
+  screen. By the turns seen on any device (`Session.seen`) and by what the
+  page itself last showed; it stays until the page closes.
 - **Motion** (`motion.ts`, `<html data-motion>`): one switch in Settings →
   General. CSS that moves is written as usual, and what stops it stands
   under `:root[data-motion=off]`; scripts ask `motionOff()`.

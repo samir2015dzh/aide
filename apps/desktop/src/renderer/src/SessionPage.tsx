@@ -19,6 +19,7 @@ import { Changes, OpenInChanges, type ChangesFocus } from "./session/Changes";
 import { Chat } from "./session/Chat";
 import { useSessionEvents } from "./session/events";
 import { Inspector } from "./session/Inspector";
+import { noteRead } from "./session/newLine";
 import { NextPendingButton } from "./session/NextPending";
 import { latestMessage, MiniAssistantPopover, QuotaBadge, restartSessionEngine, SessionTodos } from "./session/SessionExtras";
 import { SessionList } from "./session/SessionList";
@@ -72,7 +73,12 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
   const docked = (showTodos || info) && card === "docked";
   const files = s.progress?.diffStat?.filesChanged ?? 0;
   const settingsAnim = useLeaving(settings ? true : null);
-  useMarkSeen(s);
+  const front = useInFront();
+  useMarkSeen(s, front);
+  const last = events.at(-1)?.seq;
+  useEffect(() => {
+    if (front && last !== undefined) noteRead(s.sessionId, last);
+  }, [s.sessionId, front, last]);
   const onRestart = async () => {
     if (restarting) return;
     setRestarting(true);
@@ -374,8 +380,7 @@ function useInFront(): boolean {
  * The session's page in front of the owner tells its machine what the owner has now seen (docs/session-states.md
  * §7): a finished turn leaves "new results", a question is the owner's own, on every device.
  */
-function useMarkSeen(s: Session) {
-  const front = useInFront();
+function useMarkSeen(s: Session, front: boolean) {
   const { noteSession } = useStore();
   const news = openedNews(s);
   useEffect(() => {

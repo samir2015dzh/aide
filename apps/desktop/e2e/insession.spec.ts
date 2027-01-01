@@ -157,3 +157,65 @@ test("from one message of one's own to the one before and the one after, also th
   await to("three");
   await app.close();
 });
+
+test("a line over what is new since the session was last read, which opens there; not for what comes while it is open", async () => {
+  test.setTimeout(180_000);
+  const { app, page } = await launch();
+  await page.setViewportSize({ width: 1360, height: 900 });
+  const title = `news-${process.pid}`;
+  const other = `never-${process.pid}`;
+  const id = await talk(page, title, [steps(30, "old")]);
+  await talk(page, other, ["say never opened", "say nor read"]);
+  const log = page.getByRole("log", { name: "对话" });
+  const line = page.getByRole("separator", { name: "从这里开始是新的" });
+
+  // Never opened: nothing says what is new in it.
+  await open(page, other);
+  await expect(log).toContainText("nor read");
+  await expect(line).toHaveCount(0);
+
+  await open(page, title);
+  await expect(log).toContainText("old step 29");
+  await expect(line).toHaveCount(0);
+  // What comes while it is in front is no news.
+  await call(page, "SendMessage", { sessionId: id, text: "say seen as it came" });
+  await expect(log.locator(".am").last()).toContainText("seen as it came");
+  await done(page, id, 2);
+  await expect(line).toHaveCount(0);
+
+  // Another turn while it is not looked at, longer than a screen: it opens at the first of it, under the message that asked.
+  await open(page, other);
+  await expect(log).toContainText("nor read");
+  await call(page, "SendMessage", { sessionId: id, text: steps(30, "new") });
+  await done(page, id, 3);
+  await open(page, title);
+  await expect(line).toBeVisible();
+  await expect.poll(async () => (await atTop(page)).text).toContain("从这里开始是新的new step 0".slice(0, 20));
+  await expect(line).toBeInViewport();
+  await expect(line).toHaveCount(1);
+  await snap(page, "newline");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await snap(page, "newline-dark");
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.locator(".tobottom.on").click();
+  await expect(log).toContainText("new step 29");
+
+  // Read now: gone the next time, which opens at the end.
+  await open(page, other);
+  await expect(log).toContainText("nor read");
+  await open(page, title);
+  await expect(log).toContainText("new step 29");
+  await expect(line).toHaveCount(0);
+  expect(await fromEnd(page)).toBeLessThan(2);
+
+  // Less than a screen: the line is there, and the session opens at its end.
+  await open(page, other);
+  await expect(log).toContainText("nor read");
+  await call(page, "SendMessage", { sessionId: id, text: "say one short thing" });
+  await done(page, id, 4);
+  await open(page, title);
+  await expect(line).toBeInViewport();
+  await expect.poll(() => fromEnd(page)).toBeLessThan(2);
+  await snap(page, "newline-short");
+  await app.close();
+});
