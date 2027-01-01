@@ -196,7 +196,7 @@ impl Audit {
             eprintln!("audit: {e}");
             return;
         }
-        if a.seq % 100 == 0
+        if a.seq.is_multiple_of(100)
             && let Some(k) = &a.signer
             && let Ok(sig) = k.sign_message(format!("{}{}", aide_base::legacy::AUDIT, a.prev).as_bytes())
         {
