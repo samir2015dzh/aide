@@ -207,7 +207,7 @@ test("what is chosen glides to its new place, a list's rows make room, and a men
   await list.getByText("写 hello", { exact: true }).click();
   await expect(list.locator(".srow.sel .selbar")).toHaveCount(1);
 
-  // The bar of the chosen row goes over to the next one, by a transform alone.
+  // The ground of the chosen row goes over to the next one, by a transform alone.
   let seen = await glides(page, () => list.getByText("崩溃", { exact: true }).click());
   expect(seen.filter((g) => g.on === "selbar")).toEqual([{ on: "selbar", props: ["transformOrigin", "transform"] }]);
   await expect(page.locator(".selbar")).toHaveCount(1);

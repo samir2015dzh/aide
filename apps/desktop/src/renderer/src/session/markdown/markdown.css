@@ -1,8 +1,8 @@
 /* The conversation's reading surface: an agent's Markdown, its code, tables, formulas and diagrams.
    UI sizes remain independent of content sizes. */
 :root {
-  --md-size:var(--chat-size); --md-leading:1.625; --md-code-size:13px;
-  --md-fg:var(--msg); --md-muted:var(--l2); --md-link:var(--accent-fg);
+  --md-size:var(--chat-size); --md-leading:1.7; --md-code-size:13px;
+  --md-fg:var(--msg); --md-muted:var(--l2); --md-link:var(--color-run-text);
   --md-prose-width:752px; --md-rich-width:752px;
 }
 .md{font:var(--font-weight-normal) var(--md-size)/var(--md-leading) var(--font);font-variation-settings:var(--font-axes);color:var(--md-fg);min-width:0;overflow-wrap:anywhere}
@@ -27,7 +27,7 @@
 .md li::marker{color:var(--md-muted)}
 .md li.task-list-item{margin-left:0;position:relative}
 .md li.task-list-item>input{position:absolute;inset-inline-start:-1.4em;top:.4em;accent-color:var(--accent)}
-.md blockquote{padding:8px 14px;border-inline-start:3px solid var(--color-fluent-blue);border-left-width:3px;border-radius:0 var(--radius-control) var(--radius-control) 0;background:var(--surface-hover);color:var(--md-muted)}
+.md blockquote{padding:2px 14px;border-inline-start:3px solid var(--color-border-strong);color:var(--md-muted)}
 .md blockquote>*{margin:0}.md blockquote>*+*{margin-top:.65em}
 .md .md-callout{padding:12px 16px;border:1px solid var(--sep);border-inline-start:3px solid var(--md-link);border-radius:var(--r-sm);color:var(--md-fg);background:var(--win2)}
 .md .md-callout[data-kind=warning]{border-inline-start-color:var(--orange)}
@@ -35,7 +35,7 @@
 .md .md-callout[data-kind=tip]{border-inline-start-color:var(--ok)}
 .md a{color:var(--md-link);text-underline-offset:3px}
 .md a:focus-visible,.md summary:focus-visible,.md-tools button:focus-visible,.md-table-scroll:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
-.md code{font-family:var(--mono);font-weight:450;font-variation-settings:normal;font-size:.88em;background:var(--surface-code-inline);border:1px solid var(--sep);border-radius:5px;padding:1px 5px;color:var(--l1);box-decoration-break:clone;-webkit-box-decoration-break:clone;overflow-wrap:anywhere}
+.md code{font-family:var(--mono);font-weight:450;font-variation-settings:normal;font-size:.88em;background:var(--surface-code-inline);border-radius:5px;padding:1px 5px;color:var(--l1);box-decoration-break:clone;-webkit-box-decoration-break:clone;overflow-wrap:anywhere}
 .md pre code{font-size:var(--md-code-size);font-weight:400;line-height:1.6;background:none;border:0;border-radius:0;padding:0;color:inherit;overflow-wrap:normal}
 .md pre{tab-size:4}
 .md .cblock pre{max-height:520px;overscroll-behavior-x:contain}
@@ -49,16 +49,13 @@
 .md sup{line-height:0}
 .md-table{overflow:visible;min-width:0;max-width:100%}
 .md-table-box{position:relative;width:fit-content;max-width:100%}
-.md-table-scroll{overflow:auto;max-height:520px;border:1px solid var(--color-border);border-radius:var(--radius-control);background:var(--surface-card);box-shadow:var(--rim-top);overscroll-behavior-x:contain}
+.md-table-scroll{overflow:auto;max-height:520px;overscroll-behavior-x:contain}
 /* Columns share the width the conversation gives (工单 #271): long text wraps in its column instead of pushing the
    last column out of sight; only columns that cannot fit even at their floor scroll, and the line under says so. */
 .md table{width:auto;min-width:100%;border-collapse:separate;border-spacing:0;font-size:var(--text-body);line-height:1.55;font-variant-numeric:tabular-nums}
-.md :is(th,td){box-sizing:border-box;padding:9px 14px;min-width:96px;max-width:420px;border-bottom:1px solid var(--sep);border-right:1px solid var(--sep);vertical-align:top;overflow-wrap:anywhere}
-.md :is(th,td):last-child{border-right:0}
-.md th{position:sticky;top:0;background:var(--surface-table-head);color:var(--l1);z-index:1;font-weight:var(--font-weight-bold);border-bottom:1.5px solid var(--color-border);white-space:nowrap}
-.md tbody tr:nth-child(even) td{background:var(--surface-table-stripe)}
-.md tbody tr:hover td{background:var(--surface-hover);transition:background-color var(--duration-fast) var(--ease-fluent)}
-.md tbody tr:last-child td{border-bottom:0}
+.md :is(th,td){box-sizing:border-box;padding:8px 20px 8px 0;min-width:72px;max-width:420px;border-bottom:1px solid var(--sep);text-align:start;vertical-align:top;overflow-wrap:anywhere}
+.md :is(th,td):last-child{padding-inline-end:0}
+.md th{position:sticky;top:0;background:var(--surface-stage-solid);color:var(--l2);z-index:1;font-size:12.5px;font-weight:var(--font-weight-medium);white-space:nowrap}
 .md td[align=right],.md td[style*="right"]{white-space:nowrap}
 /* A number's width is its own; only text that wraps needs a floor. */
 .md :is(th,td):is([align=right],[style*="right"]){min-width:64px}
@@ -70,7 +67,7 @@
 /* Shown when wanted: the table itself stays a plain table. Over the header's far end
    where nothing else is free (a narrow window); beside the table in a conversation,
    so looking at a table never covers it. */
-.md-table-box>.md-table-tools{position:absolute;z-index:2;top:7px;inset-inline-end:7px;flex-wrap:nowrap;gap:2px;padding:0;border-radius:var(--r-xs);background:var(--surface-table-head);opacity:0;transition:opacity var(--duration-fast)}
+.md-table-box>.md-table-tools{position:absolute;z-index:2;top:7px;inset-inline-end:7px;flex-wrap:nowrap;gap:2px;padding:0;border-radius:var(--r-xs);background:var(--surface-stage-solid);opacity:0;transition:opacity var(--duration-fast)}
 .md-table-box:hover>.md-table-tools,.md-table-tools:focus-within{opacity:1}
 .md-table-tools button{display:grid;place-items:center;width:24px;height:24px;padding:0;color:var(--l3)}
 .md-table-tools button:hover{color:var(--l1)}
@@ -116,7 +113,7 @@
 @container(max-width:600px){
   .markdown-chat .am>.md>.md-wide{width:100%;max-width:100%;margin-inline-start:0}
   .markdown-chat .am>.md>.md-table{margin-inline-end:0}
-  .markdown-chat .md-table-box>.md-table-tools{top:7px;inset-inline:auto 7px;flex-direction:row;padding-inline-start:0;background:var(--surface-table-head)}
+  .markdown-chat .md-table-box>.md-table-tools{top:7px;inset-inline:auto 7px;flex-direction:row;padding-inline-start:0;background:var(--surface-stage-solid)}
 }
 /* Scrolled well up a long conversation: a pill back to its end, over the control area when a turn is live. */
 /* 能点的浮动按钮用控件圆角 8，不再胶囊（工单 #291 #64） */
@@ -127,14 +124,14 @@
 .tobottom .ic{width:14px;height:14px;color:var(--l2)}
 .tobottom.live{color:var(--accent-t)}
 .tobottom.live .ic{color:var(--accent-t)}
-.tobottom-dot{position:relative;width:7px;height:7px;border-radius:50%;background:var(--color-fluent-blue);flex:none}
-.tobottom-dot::after{content:"";position:absolute;inset:0;border-radius:50%;background:var(--color-fluent-blue);animation:ping 1.8s cubic-bezier(0,0,.2,1) infinite}
+.tobottom-dot{position:relative;width:7px;height:7px;border-radius:50%;background:var(--color-run);flex:none}
+.tobottom-dot::after{content:"";position:absolute;inset:0;border-radius:50%;background:var(--color-run);animation:ping 1.8s cubic-bezier(0,0,.2,1) infinite}
 .tobottom.in-dock{position:static;left:auto;bottom:auto;transform:none;height:30px;padding:0 11px;border-radius:var(--radius-control);background:var(--accent-bg);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;color:var(--accent-t)}
 .tobottom.in-dock:hover{background:color-mix(in srgb,var(--color-fluent-blue) 18%,transparent)}
 .tobottom.in-dock:active{transform:scale(.97)}
 .dwrap.dock .tobottom:not(.in-dock){left:calc(50% - 144px)}
 /* 工单 #241: how many messages came in while the person read above; and the button of a conversation scrolled in its own box, kept at the bottom of what is in sight by a sticky holder of no height. */
-.tobottom-count{margin-left:2px;min-width:18px;padding:0 7px;border-radius:var(--radius-pill);background:var(--color-fluent-blue);color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center}
+.tobottom-count{margin-left:2px;min-width:18px;padding:0 7px;border-radius:var(--radius-pill);background:var(--color-fluent-blue);color:var(--color-on-accent);font-size:11px;font-weight:700;line-height:18px;text-align:center}
 .tobottom-stick{position:sticky;bottom:0;height:0;z-index:5;pointer-events:none;flex:none}
 .chat-col>.tobottom-stick{margin-top:-14px}
 /* Sticky top-right hover copy pill for tall completed replies so readers need not scroll to the end. */

@@ -1,6 +1,6 @@
 /**
- * A diagram's colours, from the Fluent tokens (styles/fluent-tokens.css), so a
- * chart's boxes and lines are the app's own blue and text in light and dark.
+ * A diagram's colours, from the design tokens (styles/fluent-tokens.css), so a
+ * chart's boxes and lines are the app's own greys and text in light and dark.
  * Mermaid works its shades out from plain colours, so each token is read as
  * the hex it holds; one that isn't (or no page to read) falls back to the
  * value the token file gives it (工单 #291 #62).
@@ -9,12 +9,12 @@ export type Read = (token: string) => string;
 
 const fallback = {
   light: {
-    "--surface-solid-white": "#ffffff", "--color-text": "#201f1e", "--color-text-muted": "#605e5c",
-    "--color-fluent-blue": "#0078d4", "--color-accent-text": "#005a9e", "--surface-table-head": "#eeedec", "--surface-code": "#f6f5f4",
+    "--surface-solid-white": "#ffffff", "--color-text": "#1c1c21", "--color-text-muted": "#64646d",
+    "--color-border-strong": "#c9c9d1", "--surface-table-head": "#f4f4f6", "--surface-code": "#f9f9fb",
   },
   dark: {
-    "--surface-solid-white": "#262a36", "--color-text": "#f3f2f1", "--color-text-muted": "#c8c6c4",
-    "--color-fluent-blue": "#0078d4", "--color-accent-text": "#479ef5", "--surface-table-head": "#242834", "--surface-code": "#12151e",
+    "--surface-solid-white": "#2d2d33", "--color-text": "#ededf1", "--color-text-muted": "#9b9ba4",
+    "--color-border-strong": "#4a4a52", "--surface-table-head": "#232327", "--surface-code": "#1f1f23",
   },
 } as const;
 
@@ -28,9 +28,9 @@ export function diagramColors(dark: boolean, read: Read = () => "") {
   const page = pick("--surface-solid-white");
   return {
     darkMode: dark, background: page,
-    // Boxes: the page's own surface, edged in the accent blue (its text shade in dark, which reads there).
+    // Boxes: the page's own surface, edged in the strong hairline.
     primaryColor: pick(dark ? "--surface-table-head" : "--surface-code"), primaryTextColor: pick("--color-text"),
-    primaryBorderColor: pick(dark ? "--color-accent-text" : "--color-fluent-blue"), lineColor: pick("--color-text-muted"),
+    primaryBorderColor: pick("--color-border-strong"), lineColor: pick("--color-text-muted"),
     secondaryColor: pick("--surface-table-head"), tertiaryColor: pick("--surface-code"),
     edgeLabelBackground: page,
   };

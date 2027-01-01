@@ -16,7 +16,7 @@ export function renderDiagram(source: string, dark: boolean): Promise<string> {
       startOnLoad: false, securityLevel: "strict", suppressErrorRendering: true,
       theme: "base", maxTextSize: MAX_DIAGRAM_LENGTH, maxEdges: 400,
       htmlLabels: false, fontFamily: 'system-ui, "PingFang SC", sans-serif',
-      // Fluent 令牌的颜色，深浅各一套（工单 #291 #62）
+      // The design tokens' colours, one set for light and one for dark (#291)
       themeVariables: { ...diagramColors(dark, readToken), fontSize: "14px" },
       flowchart: { htmlLabels: false, useMaxWidth: false, padding: 16 },
       sequence: { useMaxWidth: false },

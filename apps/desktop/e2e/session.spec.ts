@@ -155,7 +155,7 @@ test("the title is 13px semibold (macOS's headline, 工单 #95), bright in front
   await tell("focus");
   await expect.poll(colour).not.toBe(behind);
   const front = await colour();
-  // In front: Fluent primary text (#201f1e, low luminance); behind: muted secondary grey (#605e5c, higher luminance).
+  // In front: the text colour; behind: the muted grey, lighter.
   const chan = (c: string) => (c.match(/\d+/g) ?? []).slice(0, 3).map(Number).reduce((a, b) => a + b, 0);
   expect(chan(behind)).toBeGreaterThan(chan(front));
   await tell("blur");
@@ -302,10 +302,10 @@ test("the session's settings are in a menu with what a glance needs; its list is
   // The owner's messages are a quiet grey bubble with the page's own words, as Grok's (the owner's ruling, 2026-11-19); a dark grey in the dark.
   const bubble = page.getByRole("log", { name: "对话" }).locator(".um .bub").first();
   const colors = () => bubble.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color]);
-  // Owner bubble in Fluent blue #0078d4 with white text, light and dark (工单 #101 / #109).
-  expect(await colors()).toEqual(["rgb(0, 120, 212)", "rgb(255, 255, 255)"]);
+  // The owner's bubble: a quiet grey with the page's ink, light and dark (#325).
+  expect(await colors()).toEqual(["rgb(241, 241, 244)", "rgb(28, 28, 33)"]);
   await page.emulateMedia({ colorScheme: "dark" });
-  await expect.poll(colors).toEqual(["rgb(0, 120, 212)", "rgb(255, 255, 255)"]);
+  await expect.poll(colors).toEqual(["rgb(45, 45, 51)", "rgb(237, 237, 241)"]);
   await snap(page, "session-chat-dark");
   await page.emulateMedia({ colorScheme: "light" });
   await toggle.click();
@@ -347,8 +347,8 @@ test("failed sessions tell what went wrong and what to do; an archived one says 
   const failed = page.getByRole("alert");
   await expect(failed).toContainText("Gemini CLI 意外退出了");
   await expect(failed).not.toContainText("已崩溃"); // the sidebar says so
-  await expect(failed.locator(".qf-ic")).toHaveCSS("color", /^rgb\((164, 38, 44|197, 15, 31|255, 107, 117)\)$/); // red only in its mark (Fluent red, 工单 #109)
-  await expect(failed.locator(".qf-title")).not.toHaveCSS("color", /^rgb\((164, 38, 44|197, 15, 31|255, 107, 117)\)$/);
+  await expect(failed.locator(".qf-ic")).toHaveCSS("color", /^rgb\((185, 54, 54|242, 139, 130)\)$/); // red only in its mark (#325)
+  await expect(failed.locator(".qf-title")).not.toHaveCSS("color", /^rgb\((185, 54, 54|242, 139, 130)\)$/);
   await expect(failed).toContainText("bot 再发消息就会从这里接着做，之前的改动都还在。");
   await expect(failed).not.toContainText("exit status");
   await failed.getByRole("button", { name: /详情/ }).click();
@@ -602,9 +602,9 @@ test("an agent's Markdown shows as GitHub shows it, without HTML, images or unsa
   await expect(md.locator("img")).toHaveCount(0);
   await expect(md).toContainText("图");
   await expect(md).toContainText("<b>原样</b>");
-  // The agent's words are 14 on 1.625 (工单 #109 / #107 Fluent), in the system's face; code in the system's monospace
+  // The agent's words are 14.5 on 1.7 (#325), in the system's face; code in the system's monospace
   // (SF Mono). No face is bundled (工单 #291 #33: Google Sans Flex/Code were never in a font stack).
-  expect(await md.evaluate((el) => [getComputedStyle(el).fontSize, getComputedStyle(el).lineHeight])).toEqual(["14px", "22.75px"]);
+  expect(await md.evaluate((el) => [getComputedStyle(el).fontSize, getComputedStyle(el).lineHeight])).toEqual(["14.5px", "24.65px"]);
   expect(await md.evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(/"Segoe UI Variable".*"Segoe UI"/);
   expect(await md.locator("pre code").first().evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(/"Cascadia Mono".*"SF Mono"/);
   await snap(page, "session-markdown");

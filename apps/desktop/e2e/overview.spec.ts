@@ -96,12 +96,12 @@ test("pointers are macOS's: the hand on text links only, the arrow on the map's 
   await page.emulateMedia({ colorScheme: "light" });
   const light = await look();
   expect(light).toContain("rgb(255, 255, 255)");
-  expect(light).toContain("rgb(32, 31, 30)");
+  expect(light).toContain("rgb(28, 28, 33)");
   await snap(page, "overview-hub-light");
   await page.emulateMedia({ colorScheme: "dark" });
   const dark = await look();
-  expect(dark).toContain("rgb(38, 40, 51)");
-  expect(dark).toContain("rgb(243, 242, 241)");
+  expect(dark).toContain("rgb(42, 42, 48)");
+  expect(dark).toContain("rgb(237, 237, 241)");
   await snap(page, "overview-hub-dark");
   await app.close();
 });

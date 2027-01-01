@@ -20,13 +20,14 @@ test("a PC's words, type and corners, and Ctrl shortcuts, the menu button, the n
   // Search, in the sidebar's top band, says its shortcut with Ctrl.
   await expect(page.locator(".side-top").getByRole("button", { name: "搜索" })).toHaveAttribute("title", "搜索 Ctrl+K");
   await expect(page.getByRole("button", { name: "菜单" })).toBeVisible();
-  // Fluent Design on Windows (工单 #109 / #107): 14 px type, 12 px card corners, and 3 px #0078d4 left accent bar on selection.
+  // 14 px type, 12 px corners, and the chosen row's whole ground lit (#325).
   // The selected row: a bot's (工单 #63: the sidebar is bots alone).
   const overview = page.locator(".side-bots .bot-row").first();
   await overview.click();
   expect(await page.evaluate(() => getComputedStyle(document.body).fontSize)).toBe("14px");
   expect(await overview.evaluate((e) => getComputedStyle(e).borderRadius)).toBe("12px");
-  await expect(overview.locator(".selbar")).toHaveCSS("width", "3px");
+  expect(await overview.locator(".selbar").evaluate((e) => [getComputedStyle(e).backgroundColor, (e as HTMLElement).offsetWidth === (e.parentElement as HTMLElement).clientWidth]))
+    .toEqual(["rgba(28, 28, 33, 0.07)", true]);
   await expect.poll(() => app.evaluate(() => (globalThis as unknown as { aideTest: Hook }).aideTest.tray().view.state)).toBe("ok");
   await snap(page, "windows");
   await app.evaluate(() => (globalThis as unknown as { aideTest: Hook }).aideTest.mainWindow()?.close());
