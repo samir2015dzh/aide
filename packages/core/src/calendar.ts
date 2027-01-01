@@ -23,6 +23,10 @@ export function isYesterday(d: Date, now: Date): boolean {
   return sameDay(d, addDays(now, -1));
 }
 
+export function isTomorrow(d: Date, now: Date): boolean {
+  return sameDay(d, addDays(now, 1));
+}
+
 /** On or after the start of the day six days before now's. */
 export function withinWeek(d: Date, now: Date): boolean {
   return d >= addDays(startOfDay(now), -6);

@@ -27,9 +27,12 @@ export type Interruption = {
   continues: boolean;
 };
 
-/** What s's last turn left broken off; undefined when it did not, or the owner put it away. */
+/**
+ * What s's last turn left broken off; undefined when it did not, or the owner put it away, or off (稍后再看: it has its
+ * own list, and then 需要你处理 once due).
+ */
 export function interruptionOf(s: Session): Interruption | undefined {
-  if (s.interruptionDismissed) return undefined;
+  if (s.interruptionDismissed || s.later) return undefined;
   const state = stateOf(s);
   const broke = state === SessionState.FAILED || state === SessionState.INTERRUPTED;
   const ended = state === SessionState.DONE || state === SessionState.DONE_UNSEEN;

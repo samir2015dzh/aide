@@ -418,5 +418,17 @@
     "retry": "Retries by itself at {{time}}",
     "resumeScheduled": "Auto-resume scheduled ({{time}})",
     "resumeOff": "Auto-resume is off"
+  },
+  "later": {
+    "title": "Look later",
+    "now": "Look now",
+    "due": "It’s time to look",
+    "tomorrow": "tomorrow {{time}}",
+    "choice": {
+      "hour": "In 1 hour",
+      "evening": "Tonight at 8",
+      "tomorrow": "Tomorrow at 9 am",
+      "monday": "Next Monday at 9 am"
+    }
   }
 }

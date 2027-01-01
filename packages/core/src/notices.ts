@@ -5,12 +5,12 @@ import { FailureSchema, SessionStatus, type Session } from "@aide/proto/session"
 import { codingAgentTitle } from "./agents";
 import { bridgeReminders } from "./connections";
 import { t } from "./i18n";
-import { dateOf, displayTitle, isFailed, pendingQuestion } from "./sessions";
+import { dateOf, displayTitle, isDue, isFailed, isPutOff, pendingQuestion } from "./sessions";
 import { agoText, failureAdvice, failureTitle, tokensText } from "./text";
 import { isInterruption } from "./transcript";
 
 // What a session's change reaches the owner as: a new session, a question,
-// a failure, a finished turn. Kept apart from the notification center so it can be checked.
+// a failure, a finished turn, the time it was put off to. Kept apart from the notification center so it can be checked.
 
 /** A session as it was at the last look. */
 export interface NoticeSnapshot {
@@ -18,6 +18,7 @@ export interface NoticeSnapshot {
   turns: number;
   question: string;
   failed: boolean;
+  due: boolean;
 }
 
 export function noticeSnapshot(s: Session): NoticeSnapshot {
@@ -26,6 +27,7 @@ export function noticeSnapshot(s: Session): NoticeSnapshot {
     turns: s.progress?.turnCount ?? 0,
     question: pendingQuestion(s)?.questionId ?? "",
     failed: isFailed(s),
+    due: s.later?.due ?? false,
   };
 }
 
@@ -36,7 +38,7 @@ export function noticeSnapshots(sessions: Session[]): Map<string, NoticeSnapshot
   return out;
 }
 
-export type NoticeKind = "started" | "question" | "failed" | "turnDone";
+export type NoticeKind = "started" | "question" | "failed" | "turnDone" | "later";
 
 export interface NoticeItem {
   kind: NoticeKind;
@@ -51,7 +53,8 @@ export interface NoticeItem {
  * when it was created at or after since (the first look: the sessions from
  * before, or of a machine coming back, are no news), by the second, which is
  * all a session's creation is kept to; one the owner started
- * is no news either (the owner just did).
+ * is no news either (the owner just did). One the owner put off (稍后再看)
+ * is quiet until it is due, which is told once, also at the first look.
  */
 export function noticeDiff(
   previous: ReadonlyMap<string, NoticeSnapshot>,
@@ -71,6 +74,11 @@ export function noticeDiff(
         title: displayTitle(s),
         body: t("notice.startedBody", { grant: grant(s), project: s.projectId, agent: codingAgentTitle(s.agent) }),
       });
+    }
+    if (isPutOff(s)) continue;
+    if (isDue(s) && !before?.due) {
+      out.push({ kind: "later", sessionId: s.sessionId, title: t("later.title"), body: displayTitle(s) });
+      continue;
     }
     const q = pendingQuestion(s);
     if (q && q.questionId !== before?.question) {
@@ -150,7 +158,8 @@ export interface NoticePrefs {
 
 /**
  * The notices the owner wants. A preference not set yet counts as on for
- * new sessions, questions and failures, off for finished turns.
+ * new sessions, questions and failures, off for finished turns. One put
+ * off and due is always told: the owner set that time.
  */
 export function filterNotices(items: NoticeItem[], prefs: Partial<NoticePrefs>): NoticeItem[] {
   return items.filter((item) => {
@@ -163,6 +172,8 @@ export function filterNotices(items: NoticeItem[], prefs: Partial<NoticePrefs>):
         return prefs.notifyFailed ?? true;
       case "turnDone":
         return prefs.notifyTurnDone ?? false;
+      case "later":
+        return true;
     }
   });
 }
@@ -210,12 +221,13 @@ export const QUIET_AFTER_MS = 2 * 60 * 1000;
 
 /**
  * Sessions whose turn started QUIET_AFTER_MS ago or more with nothing from the agent since (工单 #70): each such turn
- * once (its key, "<session>@<turn start>", in told), never again once the agent stirred or the turn ended.
+ * once (its key, "<session>@<turn start>", in told), never again once the agent stirred or the turn ended. Not one put off.
  */
 export function quietSessions(sessions: readonly Session[], now: Date, told: ReadonlySet<string>): { session: Session; key: string }[] {
   const out: { session: Session; key: string }[] = [];
   for (const s of sessions) {
     if (s.status !== SessionStatus.RUNNING && s.status !== SessionStatus.PREPARING && s.status !== SessionStatus.QUEUED) continue;
+    if (isPutOff(s)) continue;
     // A turn under way says when it started; one not started yet (queued, preparing) dates from the session.
     const started = dateOf(s.progress?.turnStartedAt) ?? (s.status === SessionStatus.RUNNING ? undefined : dateOf(s.createdAt));
     if (!started || now.getTime() - started.getTime() < QUIET_AFTER_MS) continue;

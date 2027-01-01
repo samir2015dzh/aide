@@ -23,9 +23,19 @@ export function displayTitle(s: Session): string {
   return s.title === "" ? s.projectId : s.title;
 }
 
-/** Waiting on the owner, or stopped by a failure they have not put away (工单 #306). */
+/** Put off by the owner (稍后再看, Session.later) and its time not come yet: it needs them for nothing. */
+export function isPutOff(s: Session): boolean {
+  return s.later !== undefined && !s.later.due;
+}
+
+/** The time it was put off to has come: theirs to look at, until they open it. */
+export function isDue(s: Session): boolean {
+  return (s.later?.due ?? false) && s.status !== SessionStatus.UNSPECIFIED && s.status !== SessionStatus.ARCHIVED;
+}
+
+/** Waiting on the owner, stopped by a failure they have not put away (工单 #306), or due again; not one put off. */
 export function needsAttention(s: Session): boolean {
-  return s.status === SessionStatus.WAITING_INPUT || (isFailed(s) && !s.interruptionDismissed);
+  return !isPutOff(s) && (isDue(s) || s.status === SessionStatus.WAITING_INPUT || (isFailed(s) && !s.interruptionDismissed));
 }
 
 /** Crashed, or its last turn failed (a turn stopped on purpose did not fail). */
@@ -40,9 +50,9 @@ export function isFailed(s: Session): boolean {
   );
 }
 
-/** Finished well, its result not opened by the owner yet (done_unseen). */
+/** Finished well, its result not opened by the owner yet (done_unseen) nor put off. */
 export function isDoneUnseen(s: Session): boolean {
-  return s.status === SessionStatus.IDLE && s.progress?.lastFailure === undefined && isUnseen(s);
+  return !isPutOff(s) && s.status === SessionStatus.IDLE && s.progress?.lastFailure === undefined && isUnseen(s);
 }
 
 export function isActive(s: Session): boolean {
@@ -107,14 +117,15 @@ export function pendingQuestion(s: Session): Question | undefined {
 
 /**
  * What a page showing s, in front of the owner, has to tell its machine (MarkSessionSeen, opened): a key that
- * changes with what is new to the owner (a finished turn not opened, a question the owner was not marked at), or ""
- * when nothing is (or its machine keeps nothing seen, or its state is not known now).
+ * changes with what is new to the owner (a finished turn not opened, a question the owner was not marked at, the time
+ * it was put off to), or "" when nothing is (or its machine keeps nothing seen, or its state is not known now).
  */
 export function openedNews(s: Session): string {
   if (s.seen === undefined || s.status === SessionStatus.UNSPECIFIED) return "";
   const q = pendingQuestion(s);
   const asks = q !== undefined && !(s.seen.questionId === q.questionId && s.seen.questionPresent);
-  return isUnseen(s) || asks ? `${s.progress?.turnCount ?? 0}/${asks ? q.questionId : ""}` : "";
+  const due = isDue(s);
+  return isUnseen(s) || asks || due ? `${s.progress?.turnCount ?? 0}/${asks ? q.questionId : ""}${due ? "/due" : ""}` : "";
 }
 
 /** The turn in progress, or the last one (turn_count counts finished ones). */
@@ -234,7 +245,7 @@ export function statusOf(s: Session, lastKnown?: (id: string) => Session | undef
   if (s.status === SessionStatus.UNSPECIFIED) {
     const was = lastKnown?.(s.sessionId);
     if (was && (isActive(was) || was.status === SessionStatus.WAITING_INPUT)) return "active";
-    return s.progress?.lastFailure === undefined && isUnseen(s) ? "unseen" : "done";
+    return s.progress?.lastFailure === undefined && isUnseen(s) && !isPutOff(s) ? "unseen" : "done";
   }
   return needsAttention(s) ? "attention" : isDoneUnseen(s) ? "unseen" : isActive(s) ? "active" : "done";
 }
