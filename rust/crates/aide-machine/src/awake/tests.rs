@@ -148,11 +148,14 @@ async fn which_turns_count() {
         (SESSION_STATUS_CRASHED, false),
     ] {
         for (d, want) in [(1, counts), (-1, false)] {
-            n.sessions.count(st.into(), d);
+            n.sessions.count(false, st.into(), d);
             assert_eq!(n.sessions.turn_runs(), want, "{st:?} {d}");
             let told = tokio::time::timeout(Duration::from_millis(20), n.sessions.turns_changed.notified()).await;
             assert_eq!(told.is_ok(), counts, "{st:?} {d} told");
         }
     }
+    // A side chat's answer is a short one, and the owner is there for it.
+    n.sessions.count(true, SESSION_STATUS_RUNNING.into(), 1);
+    assert!(!n.sessions.turn_runs());
     n.close();
 }
