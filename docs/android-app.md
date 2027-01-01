@@ -54,6 +54,10 @@ Words are English, or Chinese on a phone set to Chinese (`ui/Words.kt`).
   the page opens there, else at the end. None for a session never opened,
   after only the owner's own message, or for what comes while the page is in
   front (`model/NewSince.kt`).
+- **Quote** (「引用」 on an agent's reply's long press, and for a part of it in
+  the menu of text selected in 「选择文字」): into the message box as a Markdown
+  quote, after what it holds. Only where the owner can write
+  (`model/Quote.kt`, `ui/QuoteSelection.kt`).
 
 ## 2. How it is built
 

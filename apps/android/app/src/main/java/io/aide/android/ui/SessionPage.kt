@@ -189,6 +189,7 @@ import io.aide.android.model.tokensText
 import io.aide.android.model.toldApart
 import io.aide.android.model.usesPermissionPresets
 import io.aide.android.model.withCatalogModels
+import io.aide.android.model.withQuote
 import java.time.Instant
 import java.util.Locale
 import kotlinx.coroutines.delay
@@ -315,6 +316,10 @@ fun SessionPage(
             .collect { if (it) feed.loadEarlier() }
     }
     val newFrom = rememberNewSince(model, feed, s, stored, earlier, front, follow, jumping)
+    // A session the owner started takes the owner's messages, here, as on the desktop.
+    val writes = s != null && s.progress?.pendingQuestion == null && s.createdBy == "owner" && s.status != SessionStatus.ARCHIVED
+    // Words of a reply on their way into the message box.
+    var quote by remember(id) { mutableStateOf<String?>(null) }
     val find = rememberFind(
         id, feed, stored, from, earlier,
         row = { if (follow.following) null else list.firstVisibleItemIndex },
@@ -390,8 +395,6 @@ fun SessionPage(
             if (s != null) {
                 val q = s.progress?.pendingQuestion
                 val sendWay = rememberSendWay(s)
-                // A session the owner started takes the owner's messages, here, as on the desktop.
-                val writes = q == null && s.createdBy == "owner" && s.status != SessionStatus.ARCHIVED
                 Column(
                     Modifier.windowInsetsPadding(
                         androidx.compose.foundation.layout.WindowInsets.navigationBars.union(androidx.compose.foundation.layout.WindowInsets.ime),
@@ -427,7 +430,7 @@ fun SessionPage(
                     if (s.agent == "antigravity" && s.status != SessionStatus.ARCHIVED) {
                         AntigravityCacheBar(model, s)
                     }
-                    Reveal(writes) { CompositionLocalProvider(LocalScrolling provides list.isScrollInProgress) { SessionComposer(model, s, open, sendWay, feedTel, lastSeq = { feed.lastSeq }) } }
+                    Reveal(writes) { CompositionLocalProvider(LocalScrolling provides list.isScrollInProgress) { SessionComposer(model, s, open, sendWay, feedTel, lastSeq = { feed.lastSeq }, quote = quote) { quote = null } } }
                 }
             }
         },
@@ -588,6 +591,7 @@ fun SessionPage(
                                             }
                                         }) else null,
                                         onRescue = onRescue,
+                                        onQuote = if (writes) ({ words -> quote = words }) else null,
                                         current = it.key == failedKey,
                                         resume = resume.takeIf { _ -> it.key == failedKey },
                                         onResumeSetting = toResumeSetting,
@@ -901,12 +905,14 @@ private fun AntigravityCacheBar(model: AppModel, s: Session) {
 
 /** The box under the owner's own session (工单 #91/#92, #218): data-driven Model, Effort, and Mode controls. */
 @Composable
-private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit, sendWayNow: SendWayChoice?, feedTel: FeedTelemetry = FeedTelemetry(), lastSeq: () -> Long = { 0L }) {
+private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit, sendWayNow: SendWayChoice?, feedTel: FeedTelemetry = FeedTelemetry(), lastSeq: () -> Long = { 0L }, quote: String? = null, quoted: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var text by rememberSaveable(s.sessionId) { mutableStateOf("") }
     // Followed across the owner's devices through the session's machine (工单 #296).
     FollowSessionDraft(model, s, text) { text = it }
     TakePrefill(model, s, text) { text = it }
+    var quotes by remember(s.sessionId) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(quote) { if (quote != null) { text = withQuote(text, quote); quotes = (quotes ?: 0) + 1; quoted() } }
     var state by remember(s.sessionId) { mutableStateOf<ComposerState>(ComposerState.Idle) }
     val attach = rememberAttachments(s.sessionId)
     val world by model.world.collectAsState()
@@ -979,6 +985,7 @@ private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit,
     Composer(
         text, { text = it; if (state is ComposerState.Failed) state = ComposerState.Idle }, { send() },
         t("Message to ${agentTitle(s.agent)}", "发给 ${agentTitle(s.agent)} 的消息"), state,
+        goOn = quotes,
         attach = attach,
         images = a?.capabilities?.images ?: true,
         commands = listOfNotNull(
@@ -1390,6 +1397,7 @@ internal fun ItemView(
     onRollback: (() -> Unit)? = null,
     onEditAndBranch: ((String) -> Unit)? = null,
     onRescue: (() -> Unit)? = null,
+    onQuote: ((String) -> Unit)? = null,
     current: Boolean = false,
     resume: ResumeLine? = null,
     onResumeSetting: () -> Unit = {},
@@ -1498,11 +1506,12 @@ internal fun ItemView(
                         copyText(context, "turn", turnCopyText(turn, t("Question:", "提问："), t("Answer:", "回答：")))
                         say(t("Copied the question and answer", "已拷贝这一轮的提问和回答"))
                     })
+                    if (onQuote != null) add(MenuEntry(t("Quote", "引用")) { onQuote(item.text) })
                     add(MenuEntry(t("Select Text", "选择文字")) { selecting = true })
                 },
                 Modifier.fillMaxWidth(),
             ) { MarkdownText(item.text, selectable = false) }
-            if (selecting) SelectTextSheet(item.text, markdown = true) { selecting = false }
+            if (selecting) SelectTextSheet(item.text, markdown = true, onQuote = onQuote) { selecting = false }
             // The pictures it shows (工单 #158), each once, under it.
             val pictures = remember(item.text, item.kept) { replyPictures(item.text, item.kept) }
             ReplyPictures(pictures, Modifier.padding(top = 6.dp))
@@ -1673,12 +1682,14 @@ private fun PressMenu(label: String, entries: List<MenuEntry>, modifier: Modifie
     }
 }
 
-/** A message's words to select a part of, in a sheet (what a long press did before it opened the menu). */
+/** A message's words to select a part of, in a sheet (what a long press did before it opened the menu); onQuote: what it can be quoted by. */
 @Composable
-private fun SelectTextSheet(text: String, markdown: Boolean, close: () -> Unit) {
+private fun SelectTextSheet(text: String, markdown: Boolean, onQuote: ((String) -> Unit)? = null, close: () -> Unit) {
     IosSheet(close, title = t("Select Text", "选择文字")) {
         Box(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 28.dp)) {
-            if (markdown) CompositionLocalProvider(LocalFound provides null) { MarkdownText(text) } else SelectionContainer { Text(text, style = MaterialTheme.typography.bodyLarge) }
+            if (markdown) CompositionLocalProvider(LocalFound provides null) {
+                if (onQuote == null) MarkdownText(text) else QuoteSelection({ onQuote(it); close() }) { MarkdownText(text) }
+            } else SelectionContainer { Text(text, style = MaterialTheme.typography.bodyLarge) }
         }
     }
 }
