@@ -106,6 +106,7 @@ pub fn TestKeepAwakeWhileAgentsWork(t: &T) {
 
     // Turned off in a turn, it lets go at once; on again, it holds.
     let id = start("sleep 30s\nsay long");
+    status(&id, sv1::SessionStatus::SESSION_STATUS_RUNNING); // the last turn's hold may still be there
     held(true, "held in the long turn");
     set(false);
     held(false, "let go when turned off");
