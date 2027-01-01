@@ -159,6 +159,10 @@ function template(): MenuItemConstructorOptions[] {
         item("answer", t("session.answer"), "answer", !!s?.answerable, { accelerator: "CmdOrCtrl+R" }),
         item("interrupt", t("session.interrupt"), "interrupt", !!s?.interruptible, { accelerator: "CmdOrCtrl+." }),
         sep,
+        // The arrows type nothing with AltGr, so they are the same on Windows (shared/keys.ts).
+        item("prevTurn", t("session.prevTurn"), "prevTurn", !!s, { accelerator: "Alt+CmdOrCtrl+Up" }),
+        item("nextTurn", t("session.nextTurn"), "nextTurn", !!s, { accelerator: "Alt+CmdOrCtrl+Down" }),
+        sep,
         item("copySessionId", t("session.copyId"), "copySessionId", !!s),
         sep,
         item("archive", t("session.archive"), "archive", !!s?.archivable, { accelerator: "CmdOrCtrl+E" }),

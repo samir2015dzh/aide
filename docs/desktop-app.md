@@ -528,6 +528,8 @@ The owner's ruling (2026-12-30): fewer things at once, none taken away.
   part not read yet is read. What was said is searched, not the work steps.
   Again from the bar, or where no conversation is in sight, ⌘F is the
   search of every task, as ⌘K always is.
+- **⌥⌘↑ / ⌥⌘↓** go to the owner's message before or after
+  (`session/TurnSteps.tsx`).
 - **Motion** (`motion.ts`, `<html data-motion>`): one switch in Settings →
   General. CSS that moves is written as usual, and what stops it stands
   under `:root[data-motion=off]`; scripts ask `motionOff()`.

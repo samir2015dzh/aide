@@ -50,6 +50,8 @@
       "title": "任务",
       "answer": "回答问题",
       "interrupt": "打断这一轮",
+      "prevTurn": "跳到上一轮",
+      "nextTurn": "跳到下一轮",
       "copyId": "拷贝任务 ID",
       "archive": "归档",
       "unarchive": "取消归档",

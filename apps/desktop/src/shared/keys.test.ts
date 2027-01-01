@@ -8,6 +8,8 @@ test("shortcuts read as each system shows them", () => {
   assert.equal(keys("CmdOrCtrl+,", "mac"), "⌘,");
   assert.equal(keys("CmdOrCtrl+,", "win"), "Ctrl+,");
   assert.equal(keys("Alt+CmdOrCtrl+0", "win"), "Ctrl+Alt+0");
+  assert.equal(keys("Alt+CmdOrCtrl+Up", "mac"), "⌥⌘↑");
+  assert.equal(keys("Alt+CmdOrCtrl+Down", "win"), "Ctrl+Alt+↓");
   assert.equal(keys(platformKeys.mac.toggleSidebar, "mac"), "⌃⌘S");
   assert.equal(keys(platformKeys.mac.toggleInspector, "mac"), "⌥⌘0");
   assert.equal(keys(platformKeys.win.toggleSidebar, "win"), "Ctrl+B");

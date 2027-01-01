@@ -57,6 +57,7 @@ import { QuestionPanel } from "./Question";
 import { ContentScope, useContentSession } from "./scope";
 import { desktopOutbox, useSessionOutbox } from "./outbox";
 import { useRowState } from "./useRowState";
+import { TurnSteps } from "./TurnSteps";
 import { drawnLines, folds } from "./userFold";
 import { useVirtualRows, type VirtualRow } from "./useVirtualRows";
 import { ToBottomButton, glideToEnd, useUnread } from "./FollowEnd";
@@ -113,6 +114,10 @@ export function Chat({ s, events, drafting, live: liveDraft, failed, earlier, co
   // The reply being written is one row whose words it reads itself (AgentRowText): the list changes only as it starts
   // and ends, not with each word (工单 #291 #26).
   const rows = useMemo(() => (drafting ? [...settled, draftRow(next)] : settled), [settled, drafting, next]);
+
+  // The person's own messages, by row (in a session an agent started, each prompt): what TurnSteps goes between.
+  const isOwn = (it: Step) => it.kind === "user" && (!mine || it.from === "" || it.from === "owner");
+  const own = useMemo(() => rows.flatMap((r, i) => (isOwn(r.it) ? [i] : [])), [rows, mine]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Cross-session search jump-to-match (#208).
   const [jumpNonce, setJumpNonce] = useState(() => peekSessionJump(s.sessionId)?.nonce ?? 0);
@@ -274,7 +279,12 @@ export function Chat({ s, events, drafting, live: liveDraft, failed, earlier, co
           </>
         }
         jump={jumpTarget}
-        over={(view) => <Find rows={rows} earlier={earlier} view={view} covered={covered} onReadAll={setReadAll} />}
+        over={(view) => (
+          <>
+            <Find rows={rows} earlier={earlier} view={view} covered={covered} onReadAll={setReadAll} />
+            <TurnSteps rows={rows} mine={own} earlier={earlier} view={view} covered={covered} />
+          </>
+        )}
         unread={unread ? <Unread s={s} failed={failed} /> : undefined}
         earlier={earlier}
         head={
@@ -348,7 +358,7 @@ export function Chat({ s, events, drafting, live: liveDraft, failed, earlier, co
  * it grows (or `follow` changes) unless the person scrolled up; scrolled well up, a button takes them back down,
  * counting the messages that came in meanwhile (工单 #241).
  * `live`: a turn is. `control`, while one is, sits over its bottom edge; `dock` (a message box) under it, at the very bottom.
- * `over`: over its top edge, what goes about in it (Find).
+ * `over`: over its top edge, what goes about in it (Find, TurnSteps).
  */
 export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top, head, foot, unread, earlier, control, live = control !== undefined, mergeJump = false, dock, follow, sent = 0, jump, over }: {
   rows: R[];
@@ -596,6 +606,7 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
   // person's own going up, not a move to undo by following the end (工单 #291 #53).
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      if (e.altKey && (e.ctrlKey || e.metaKey)) return; // the menu's 跳到上一轮, which moves it itself
       if (!SCROLL_KEYS.has(e.key) || (e.target as Element | null)?.closest?.("input, textarea, select, [contenteditable=true], [role=menu], [role=listbox]")) return;
       touch();
     };

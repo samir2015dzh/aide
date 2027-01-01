@@ -12,6 +12,7 @@ export type Command =
   | "overview" | "search" | "find" | "nextAttention" | "nextActive"
   | "toggleInspector" | "toggleSidebar"
   | "newGrant" | "newSession" | "addMachine" | "addProject"
+  | "prevTurn" | "nextTurn"
   | "answer" | "interrupt" | "archive" | "unarchive" | "copySessionId"
   | `open:${string}`
   | `searchGrant:${string}` | `searchMachine:${string}` | "undo" | "upgrade"

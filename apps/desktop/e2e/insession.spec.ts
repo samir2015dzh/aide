@@ -115,3 +115,45 @@ test("find: every place of the words in the whole session, one after the other; 
   await expect(search).toBeVisible();
   await app.close();
 });
+
+/** The row at the top of the view: its text, and how far under the view's edge it starts. */
+const atTop = (page: Page) =>
+  page.evaluate(() => {
+    const view = document.querySelector(".cscroll")!;
+    const top = view.getBoundingClientRect().top;
+    const row = [...view.querySelectorAll("[data-step-key]")].find((r) => r.getBoundingClientRect().bottom > top + 20)!;
+    return { text: row.textContent!.slice(0, 20), near: Math.abs(row.getBoundingClientRect().top - top) < 30 };
+  });
+const fromEnd = (page: Page) => page.locator(".cscroll").evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+
+test("from one message of one's own to the one before and the one after, also those not read yet", async () => {
+  test.setTimeout(180_000);
+  const { app, page } = await launch();
+  await page.setViewportSize({ width: 1360, height: 900 });
+  const title = `turns-${process.pid}`;
+  await talk(page, title, ["one", "two", "three"].map((x) => steps(45, x)));
+  await open(page, title);
+  const log = page.getByRole("log", { name: "对话" });
+  await expect(log).toContainText("three step 44");
+  const to = (text: string) => expect.poll(() => atTop(page), { timeout: 30_000 }).toEqual({ text: expect.stringContaining(`say ${text} step 0`), near: true });
+  await menu(app, "prevTurn");
+  await to("three");
+  await snap(page, "turn-prev");
+  await menu(app, "prevTurn");
+  await to("two");
+  await menu(app, "prevTurn");
+  await to("one"); // read back to it first
+  await menu(app, "nextTurn");
+  await to("two");
+  await menu(app, "nextTurn");
+  await to("three");
+  await menu(app, "nextTurn"); // past the last, the end
+  await expect.poll(() => fromEnd(page)).toBeLessThan(2);
+  // In the middle of an answer, up goes to the message it answers.
+  await page.locator(".cscroll").hover();
+  await page.mouse.wheel(0, -900);
+  await expect.poll(() => fromEnd(page)).toBeGreaterThan(500);
+  await menu(app, "prevTurn");
+  await to("three");
+  await app.close();
+});

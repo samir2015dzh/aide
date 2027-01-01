@@ -50,6 +50,8 @@
       "title": "Task",
       "answer": "Answer Question",
       "interrupt": "Interrupt This Turn",
+      "prevTurn": "Previous Turn",
+      "nextTurn": "Next Turn",
       "copyId": "Copy Task ID",
       "archive": "Archive",
       "unarchive": "Unarchive",

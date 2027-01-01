@@ -72,6 +72,9 @@ export function runCommand(st: Store, c: Command, listed = false) {
       // In the conversation on the page, if one is in sight; else, and again from its find bar, every task.
       if (!st.sheet && !st.searching && openChat.find?.()) return;
       return st.set({ searching: true });
+    case "prevTurn":
+    case "nextTurn":
+      return openChat.step?.(c === "prevTurn" ? -1 : 1);
     case "search":
       return st.set({ searching: true });
     case "nextAttention":
