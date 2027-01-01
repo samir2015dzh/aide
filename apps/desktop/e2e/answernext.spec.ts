@@ -1,7 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { launch, sessionList, snap } from "./app";
 
-// Several questions waiting: one answered on its session's page, the next comes by itself.
+// Several questions waiting: one answered on its session's page, the next comes by itself; or each is answered from
+// its notification, where the system's take an answer.
 
 const call = (page: Page, method: string, body: object) =>
   page.evaluate(
@@ -88,5 +89,51 @@ test("a question answered, the next session that asks comes by itself, unless so
   await ctl.getByRole("button", { name: "不回答", exact: true }).click();
   await expect(toast).toContainText("已告诉它自行判断");
   await expect(log).toContainText("declined");
+  await app.close();
+});
+
+type Hook = {
+  notifications(): { id: string; title: string; body: string; answers?: { options: string[]; reply: boolean }; answer?: (a: { option: string } | { text: string }) => void }[];
+};
+
+test("a question is answered from its notification, the same one still waiting; what could not be sent says so", async () => {
+  test.setTimeout(120_000);
+  const { app, page } = await launch(undefined, { env: { AIDE_TEST_NOTICE_ANSWERS: "1" } });
+  const posted = () => app.evaluate(() => (globalThis as unknown as { aideTest: Hook }).aideTest.notifications().map(({ id, answers }) => ({ id, options: answers?.options, reply: answers?.reply })));
+  const notice = (id: string) => ({ id: `session-question-${id}`, options: ["红", "蓝"], reply: true });
+  const give = (id: string, a: { option: string } | { text: string }) =>
+    app.evaluate((_, [id, a]) => (globalThis as unknown as { aideTest: Hook }).aideTest.notifications().find((n) => n.id === `session-question-${id}`)!.answer!(a), [id, a] as const);
+  const log = page.getByRole("log", { name: "对话" });
+  const [one, two, three] = ["one", "two", "three"].map((x) => `notice-${x}-${process.pid}`);
+
+  const first = await asks(page, one, "选哪个颜色");
+  await expect.poll(posted).toContainEqual(notice(first));
+  await give(first, { option: "蓝" });
+  await expect.poll(() => status(page, first)).toBe("SESSION_STATUS_IDLE");
+  await expect.poll(async () => (await posted()).map((n) => n.id)).not.toContain(notice(first).id);
+
+  // An answer that is not taken (no such option) says so, and its notification opens the page; then in one's own words.
+  const second = await asks(page, two, "选哪个颜色");
+  await expect.poll(posted).toContainEqual(notice(second));
+  await give(second, { option: "紫" });
+  await expect.poll(() => app.evaluate(() => (globalThis as unknown as { aideTest: Hook }).aideTest.notifications().map(({ id, title, body }) => ({ id, title, body }))))
+    .toContainEqual({ id: `answer-${second}`, title: "回答没发出去", body: `「${two}」还在等你。点这里打开，再答一次。` });
+  await give(second, { text: " 绿 " });
+  await expect.poll(() => status(page, second)).toBe("SESSION_STATUS_IDLE");
+  await open(page, two);
+  await expect(log).toContainText("answer: 绿");
+
+  // Answered meanwhile somewhere else: its page opens, and nothing is sent.
+  const third = await asks(page, three, "选哪个颜色");
+  await expect.poll(posted).toContainEqual(notice(third));
+  await app.evaluate((_, id) => {
+    const g = globalThis as unknown as { aideTest: Hook; kept: unknown };
+    g.kept = g.aideTest.notifications().find((n) => n.id === `session-question-${id}`)!.answer;
+  }, third);
+  const asked = (await session(page, third)).progress.pendingQuestion;
+  await call(page, "AnswerQuestion", { sessionId: third, questionId: asked.questionId, answers: [{ itemId: asked.items[0].id, selected: ["红"] }] });
+  await expect.poll(async () => (await posted()).map((n) => n.id)).not.toContain(notice(third).id);
+  await app.evaluate(() => (globalThis as unknown as { kept: (a: { option: string }) => void }).kept({ option: "蓝" }));
+  await expect(log).toContainText("answer: 红");
   await app.close();
 });

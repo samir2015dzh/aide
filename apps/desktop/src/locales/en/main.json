@@ -89,5 +89,8 @@
     "tooltip_other": "Aide · {{count}} need you"
   },
   "wakeRequest": "{{agent}} asks for a doorbell",
-  "wakeRequestBody": "Check its webhook and approve it, so Aide wakes it when messages arrive."
+  "wakeRequestBody": "Check its webhook and approve it, so Aide wakes it when messages arrive.",
+  "answerFailed": "Couldn’t send your answer",
+  "answerFailedBody": "“{{title}}” is still waiting. Click to open it and answer there.",
+  "replyPlaceholder": "Write your answer…"
 }
