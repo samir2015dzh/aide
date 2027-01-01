@@ -258,23 +258,23 @@ fun ToBottomPill(follow: FollowEndState, modifier: Modifier = Modifier, streamin
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            if (streaming) Box(Modifier.size(7.dp).background(aide.accent, CircleShape))
+            if (streaming) Box(Modifier.size(7.dp).background(aide.run, CircleShape))
             Text(
                 toEndLabel(streaming),
                 style = IosType.Caption,
                 fontWeight = FontWeight.SemiBold,
-                color = if (streaming) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                color = if (streaming) aide.runText else MaterialTheme.colorScheme.onSurface,
             )
             if (n > 0) {
                 Box(Modifier.clip(CircleShape).background(aide.accent).padding(horizontal = 7.dp, vertical = 1.dp), contentAlignment = Alignment.Center) {
-                    Text(unreadLabel(n), style = IosType.Caption, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1)
+                    Text(unreadLabel(n), style = IosType.Caption, fontWeight = FontWeight.SemiBold, color = aide.onAccent, maxLines = 1)
                 }
             }
             Icon(
                 AideIcons.ChevronDown,
                 null,
                 Modifier.size(16.dp),
-                tint = if (streaming) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = if (streaming) aide.runText else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

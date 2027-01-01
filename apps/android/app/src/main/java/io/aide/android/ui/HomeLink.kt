@@ -99,7 +99,7 @@ private fun MachineCapsule(g: MachineBots, sessions: List<Session>) {
         if (running + waiting + failed > 0) {
             Spacer(Modifier.width(4.dp))
             Row(Modifier.clip(CircleShape).background(aide.card).padding(horizontal = 6.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
-                listOf(Triple(running, aide.accent, aide.blueOnSubtle), Triple(waiting, aide.orange, aide.orangeText), Triple(failed, aide.red, aide.redText))
+                listOf(Triple(running, aide.run, aide.runText), Triple(waiting, aide.orange, aide.orangeText), Triple(failed, aide.red, aide.redText))
                     .filter { it.first > 0 }.forEachIndexed { i, (n, dot, text) ->
                         if (i > 0) Spacer(Modifier.width(5.dp))
                         Box(Modifier.size(5.dp).background(dot, CircleShape))

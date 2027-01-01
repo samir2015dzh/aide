@@ -643,10 +643,10 @@ private enum class Foot { Question, Run, Kept, None }
 @Composable
 internal fun BackgroundTip(tasks: List<String>) {
     if (tasks.isEmpty()) return
-    Row(Modifier.fillMaxWidth().background(aide.accentSubtle).padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Icon(AideIcons.Clock, null, Modifier.padding(top = 2.dp).size(16.dp), tint = aide.blueOnSubtle)
+    Row(Modifier.fillMaxWidth().background(aide.runSubtle).padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Icon(AideIcons.Clock, null, Modifier.padding(top = 2.dp).size(16.dp), tint = aide.runText)
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(backgroundTip(tasks), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = aide.blueOnSubtle)
+            Text(backgroundTip(tasks), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = aide.runText)
             Text(backgroundTipNote(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -733,8 +733,8 @@ private fun WokenLine(item: Item.Woken, pad: Modifier) {
     Column(pad.fillMaxWidth().padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.weight(1f).height(1.dp).background(aide.separator))
-            Icon(AideIcons.Woken, null, Modifier.size(13.dp), tint = aide.blueOnSubtle)
-            Text(wokenTitle(item.turn, item.by), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = aide.blueOnSubtle, textAlign = TextAlign.Center)
+            Icon(AideIcons.Woken, null, Modifier.size(13.dp), tint = aide.onAccentSubtle)
+            Text(wokenTitle(item.turn, item.by), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = aide.onAccentSubtle, textAlign = TextAlign.Center)
             Box(Modifier.weight(1f).height(1.dp).background(aide.separator))
         }
         if (item.by.isNotEmpty()) Text(item.by, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
@@ -816,7 +816,7 @@ internal fun StageChecklistCard(checklist: StageChecklist) {
                         Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                             val tint = when (item.state) {
                                 ChecklistState.Completed -> Positive
-                                ChecklistState.InProgress -> MaterialTheme.colorScheme.primary
+                                ChecklistState.InProgress -> aide.run
                                 ChecklistState.Pending -> MaterialTheme.colorScheme.onSurfaceVariant
                             }
                             Box(Modifier.width(18.dp), contentAlignment = Alignment.CenterStart) {
@@ -1083,7 +1083,7 @@ private fun OutboxItemView(msg: OutboxMessage, inMemoryOnly: Boolean, onRetry: (
             shape = bubbleShape,
             color = if (failed) aide.card else Color.Transparent,
             contentColor = if (failed) MaterialTheme.colorScheme.onSurface else aide.onBubble,
-            modifier = Modifier.widthIn(max = 310.dp).then(if (failed) Modifier else Modifier.background(bubbleBrush(), bubbleShape)),
+            modifier = Modifier.widthIn(max = 310.dp).then(if (failed) Modifier else Modifier.background(aide.bubble, bubbleShape)),
         ) {
             Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (msg.text.isNotBlank()) {
@@ -1421,7 +1421,7 @@ internal fun ItemView(
             }
             by?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 6.dp, bottom = 2.dp)) }
             WayLabel(item.route)
-            // Fluent #106 user bubble: #0078d4 accent fill + white text + 18dp radius with 6dp bottom-end tail (both light & dark).
+            // The owner's bubble: 18dp corners, 6dp at its tail.
             val shape = RoundedCornerShape(topStart = Radius.Bubble, topEnd = Radius.Bubble, bottomStart = Radius.Bubble, bottomEnd = Radius.BubbleTail)
             // The files that went with it (工单 #143), over its words: a picture sent from this phone as its thumbnail.
             if (item.files.isNotEmpty()) SentFiles(item.files)
@@ -1471,7 +1471,7 @@ internal fun ItemView(
                             add(MenuEntry(t("Select Text", "选择文字")) { selecting = true })
                         },
                     ) {
-                        Surface(color = Color.Transparent, contentColor = aide.onBubble, shape = shape, modifier = Modifier.widthIn(max = 320.dp).background(bubbleBrush(), shape)) {
+                        Surface(color = Color.Transparent, contentColor = aide.onBubble, shape = shape, modifier = Modifier.widthIn(max = 320.dp).background(aide.bubble, shape)) {
                             // Past six lines as drawn (a long line wraps into several), folded until opened (工单 #292 条目 3).
                             FoundText(
                                 remember(item.text) { AnnotatedString(item.text) },

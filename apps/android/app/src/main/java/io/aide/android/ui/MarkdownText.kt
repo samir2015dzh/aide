@@ -98,7 +98,7 @@ private fun BlockViews(blocks: List<MdBlock>, color: Color, from: Int) {
 @Composable
 private fun MarkdownBlockView(block: MdBlock, textColor: Color, at: Int) {
     val inlineCodeBg = aide.fill2
-    val linkColor = aide.blue
+    val linkColor = aide.accentText
     when (block) {
         is MdBlock.Heading -> {
             val style = when (block.level) {
@@ -171,7 +171,7 @@ private fun MarkdownBlockView(block: MdBlock, textColor: Color, at: Int) {
                                     ),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                if (item.checked) Icon(CheckMark, null, Modifier.size(11.dp), tint = Color.White)
+                                if (item.checked) Icon(CheckMark, null, Modifier.size(11.dp), tint = aide.onAccent)
                             }
                         } else {
                             val marker = if (item.number != null) "${item.number}." else when (item.level) {
@@ -252,7 +252,7 @@ private fun MarkdownCodeBlock(language: String, code: String, at: Int) {
                 Text(
                     text = if (copied) t("Copied", "已复制") else t("Copy", "复制"),
                     style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
-                    color = if (copied) aide.greenText else aide.blue,
+                    color = if (copied) aide.greenText else aide.accentText,
                 )
             }
         }

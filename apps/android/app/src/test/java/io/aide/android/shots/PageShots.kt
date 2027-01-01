@@ -216,12 +216,12 @@ class PageShots {
     @Test fun home() = model().let { m ->
         @Suppress("UNCHECKED_CAST")
         (AppModel::class.java.getDeclaredField("_phase").apply { isAccessible = true }.get(m) as MutableStateFlow<AppModel.Phase>).value = AppModel.Phase.Ready
-        shot("18-home-tabs", waitFor = "概览") { Root(m) }
+        shot("18-home-tabs", waitFor = "概览", act = { rule.onNodeWithText("跳过").performClick() }) { Root(m) }
     }
     @Test @Config(qualifiers = "zh-rCN-w392dp-h850dp-port-notnight-xxhdpi") fun homeLight() = model().let { m ->
         @Suppress("UNCHECKED_CAST")
         (AppModel::class.java.getDeclaredField("_phase").apply { isAccessible = true }.get(m) as MutableStateFlow<AppModel.Phase>).value = AppModel.Phase.Ready
-        shot("35-home-tabs-light", waitFor = "概览") { Root(m) }
+        shot("35-home-tabs-light", waitFor = "概览", act = { rule.onNodeWithText("跳过").performClick() }) { Root(m) }
     }
     // A bot's settings, a page of their own (工单 #97): DSH's, its removal asked, its pause menu, in light mode; Muse's (its grant).
     @Test fun botSettings() = model().let { m -> shot("19-bot-dsh-settings") { BotSettingsPage(m, "m:m1/deepseek", edit = {}) {} } }

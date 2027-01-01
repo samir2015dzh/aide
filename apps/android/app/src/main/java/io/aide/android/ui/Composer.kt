@@ -556,7 +556,7 @@ fun Composer(
         Column(
             Modifier.fillMaxWidth().clip(boxShape).background(aide.card)
                 .border(if (focused && enabled) 1.5.dp else 1.dp, borderColor, boxShape)
-                .sweepBar(aide.accent, running, top = true)
+                .sweepBar(aide.run, running, top = true)
                 .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 7.dp),
         ) {
             RevealOf(if (attach == null) null else files.ifEmpty { null }) { shownFiles ->
@@ -734,7 +734,7 @@ fun <T> ChipPicker(label: String, value: T, options: List<Pair<T, String>>, note
     var open by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(Radius.Inner)
     val bg = if (open) aide.accentSubtle else Color.Transparent
-    val fg = if (open) aide.blueOnSubtle else MaterialTheme.colorScheme.onSurfaceVariant
+    val fg = if (open) aide.onAccentSubtle else MaterialTheme.colorScheme.onSurfaceVariant
     Box {
         Row(
             Modifier.pressableArea(Modifier.heightIn(min = 28.dp).clip(shape).background(bg)) { open = true }.padding(start = 8.dp, end = 5.dp, top = 3.dp, bottom = 3.dp),
@@ -1026,7 +1026,7 @@ private fun QuotaRingsLabel(rings: QuotaRings, muted: Color) {
 /** A chip that is on or off (a room's @): Fluent subtle accent fill when on. */
 @Composable
 fun ToggleChip(label: String, on: Boolean, onClick: () -> Unit) {
-    val fg = if (on) aide.blueOnSubtle else MaterialTheme.colorScheme.onSurfaceVariant
+    val fg = if (on) aide.onAccentSubtle else MaterialTheme.colorScheme.onSurfaceVariant
     // The check is the line icon, not a typed ✓ (工单 #288 #39); read as selected, not only seen.
     Row(
         Modifier.pressableArea(Modifier.clip(CircleShape).background(if (on) aide.accentSubtle else aide.fill), onClick = onClick)

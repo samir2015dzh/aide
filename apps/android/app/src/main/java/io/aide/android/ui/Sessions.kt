@@ -445,12 +445,12 @@ fun BackgroundChip(s: Session, modifier: Modifier = Modifier) {
     val tasks = backgroundWaiting(s)
     if (tasks.isEmpty()) return
     Row(
-        modifier.clip(CircleShape).background(aide.accentSubtle).padding(start = 6.dp, end = 8.dp, top = 2.dp, bottom = 2.dp),
+        modifier.clip(CircleShape).background(aide.runSubtle).padding(start = 6.dp, end = 8.dp, top = 2.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Icon(AideIcons.Clock, null, Modifier.size(12.dp), tint = aide.blueOnSubtle)
-        Text(backgroundChip(tasks.size), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = aide.blueOnSubtle, maxLines = 1)
+        Icon(AideIcons.Clock, null, Modifier.size(12.dp), tint = aide.runText)
+        Text(backgroundChip(tasks.size), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = aide.runText, maxLines = 1)
     }
 }
 
@@ -494,7 +494,7 @@ fun StatusDot(s: Session) {
         isDue(s) -> aide.orange
         io.aide.android.push.LiveNotices.failed(s) -> aide.red
         needsYou(s) -> aide.orange
-        isLive(s) -> aide.accent
+        isLive(s) -> aide.run
         // Its turn over and nothing waiting: green, on both apps (owner's call, 2026-12-11); an interrupted one stays quiet.
         sessionTone(s) == Tone.Good -> aide.green
         else -> aide.disabled

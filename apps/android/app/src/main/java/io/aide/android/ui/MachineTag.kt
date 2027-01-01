@@ -79,7 +79,7 @@ fun MachineFilter(world: World, picked: String?, pick: (String?) -> Unit) {
 @Composable
 internal fun FilterCapsule(label: String, count: Int? = null, picked: Boolean, onClick: () -> Unit) {
     val bg = if (picked) aide.accent else aide.card
-    val fg = if (picked) Color.White else MaterialTheme.colorScheme.onSurface
+    val fg = if (picked) aide.onAccent else MaterialTheme.colorScheme.onSurface
     val combined = if (count != null) "$label  $count" else label
     Row(
         Modifier.clip(CircleShape).background(bg)

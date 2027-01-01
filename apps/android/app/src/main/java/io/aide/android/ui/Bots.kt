@@ -564,7 +564,7 @@ private fun currentFill() = aide.accentSubtle.let { it.copy(alpha = it.alpha * 0
 @Composable
 private fun CurrentTag() = Text(
     t("Current", "当前"), Modifier.clip(CircleShape).background(aide.accentSubtle).padding(horizontal = 9.dp, vertical = 3.dp),
-    style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = aide.blueOnSubtle, maxLines = 1,
+    style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = aide.onAccentSubtle, maxLines = 1,
 )
 
 /** One conversation: how it stands and what it does now, its project, when; a tap opens it, its ⋯ has the rest. */

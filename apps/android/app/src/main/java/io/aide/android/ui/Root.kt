@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -346,10 +347,8 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
         }
         return@AnimatedContent
     }
-    // The redesign (安卓重新设计稿 v1): the page's cool mica with its slowly breathing glow behind every tab, and a
-    // floating tab bar whose soft blue pill springs to the picked tab.
+    // A floating tab bar (安卓重新设计稿 v1) whose soft pill springs to the picked tab.
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-    MicaBackdrop()
     Scaffold(
         containerColor = Color.Transparent,
         snackbarHost = { IosSnackbarHost(snackbar) },
@@ -417,7 +416,7 @@ private fun SideTabs(tab: Tab, needs: Int, updates: Int, pick: (Tab) -> Unit) {
 
 @Composable
 private fun SideItem(label: String, icon: ImageVector, picked: Boolean, badge: Int = 0, blue: Boolean = false, onClick: () -> Unit) {
-    val tint by animateColorAsState(if (picked) aide.blueOnSubtle else aide.gray, tween(Motion.Medium, easing = Motion.EaseOut), label = "sideTint")
+    val tint by animateColorAsState(if (picked) aide.onAccentSubtle else aide.gray, tween(Motion.Medium, easing = Motion.EaseOut), label = "sideTint")
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(Radius.Tile)).easedFill(if (picked) aide.accentSubtle else aide.accentSubtle.copy(alpha = 0f))
             .selectable(picked, remember { MutableInteractionSource() }, Highlight(aide.pressed), role = Role.Tab, onClick = onClick)
@@ -432,14 +431,14 @@ private fun SideItem(label: String, icon: ImageVector, picked: Boolean, badge: I
     }
 }
 
-/** A tab's count: yellow for what waits on the owner, blue ([blue]) for updates; said as what it counts (工单 #288). */
+/** A tab's count: orange for what waits on the owner, blue ([blue]) for updates; said as what it counts (工单 #288). */
 @Composable
 private fun TabBadge(badge: Int, blue: Boolean, modifier: Modifier = Modifier) {
     Box(
-        modifier.heightIn(min = 16.dp).widthIn(min = 16.dp).background(if (blue) aide.accent else aide.orange, CircleShape).padding(horizontal = 4.dp)
+        modifier.heightIn(min = 16.dp).widthIn(min = 16.dp).background(if (blue) aide.run else aide.orange, CircleShape).padding(horizontal = 4.dp)
             .semantics { contentDescription = if (blue) t("$badge can be updated", "$badge 项可以更新") else t("$badge need you", "$badge 项需要你处理") },
         contentAlignment = Alignment.Center,
-    ) { Text("$badge", color = if (blue) Color.White else aide.onCaution, style = IosType.Badge, fontWeight = FontWeight.SemiBold) }
+    ) { Text("$badge", color = if (blue && !isSystemInDarkTheme()) Color.White else aide.onCaution, style = IosType.Badge, fontWeight = FontWeight.SemiBold) }
 }
 
 /** The floating tab bar: a rounded card a little above the bottom edge, the picked tab's pill springing between tabs. */
@@ -450,7 +449,7 @@ private fun FloatingTabs(tab: Tab, needs: Int, updates: Int, pick: (Tab) -> Unit
     val at = animateFloatAsState(tabs.indexOf(tab).toFloat(), Motion.lively(), label = "tabPill")
     Box(
         Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, bottom = 10.dp, top = 4.dp)
-            .shadow(14.dp, RoundedCornerShape(Radius.Bar), ambientColor = Color(0xFF1E3264), spotColor = Color(0xFF1E3264))
+            .shadow(10.dp, RoundedCornerShape(Radius.Bar), ambientColor = Color.Black.copy(alpha = 0.18f), spotColor = Color.Black.copy(alpha = 0.18f))
             .clip(RoundedCornerShape(Radius.Bar)).background(aide.card).border(1.dp, aide.cardEdge, RoundedCornerShape(Radius.Bar))
             .height(fontScaled(64.dp)).padding(6.dp),
     ) {
@@ -467,10 +466,10 @@ private fun FloatingTabs(tab: Tab, needs: Int, updates: Int, pick: (Tab) -> Unit
     }
 }
 
-/** One tab: a 24dp line icon over an 11sp label, blue when picked; a yellow count when something waits on the owner, a blue one ([blue]) for updates. */
+/** One tab: a 24dp line icon over an 11sp label, in the page's ink when picked; an orange count when something waits on the owner, a blue one ([blue]) for updates. */
 @Composable
 private fun androidx.compose.foundation.layout.RowScope.TabItem(label: String, icon: ImageVector, picked: Boolean, badge: Int = 0, blue: Boolean = false, onClick: () -> Unit) {
-    val tint by animateColorAsState(if (picked) aide.blueOnSubtle else aide.gray, tween(Motion.Medium, easing = Motion.EaseOut), label = "tabTint")
+    val tint by animateColorAsState(if (picked) aide.onAccentSubtle else aide.gray, tween(Motion.Medium, easing = Motion.EaseOut), label = "tabTint")
     val lift = animateFloatAsState(if (picked) 1f else 0f, Motion.lively(), label = "tabLift")
     Column(
         Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(Radius.Lg)).selectable(picked, remember { MutableInteractionSource() }, Highlight(aide.pressed), role = Role.Tab, onClick = onClick),
