@@ -1307,6 +1307,12 @@ impl LocalService for LocalSvc {
             };
             session_response(either!(s, |m| m.fork_session(ask).await, |o| o.fork_session(ask).await))
         };
+        start_side_chat(sv1::StartSideChatRequest) -> lv1::SessionResponse |s, r| {
+            session_response(either!(s, |m| m.start_side_chat(r).await, |o| o.start_side_chat(r).await))
+        };
+        get_side_chat(sv1::GetSideChatRequest) -> sv1::GetSideChatResponse |s, r| {
+            either!(s, |m| m.get_side_chat(r).await, |o| o.get_side_chat(r).await)
+        };
         list_session_checkpoints(sv1::ListCheckpointsRequest) -> sv1::ListCheckpointsResponse |s, r| {
             either!(s, |m| m.list_checkpoints(r).await, |o| o.list_session_checkpoints(&r.session_id).await)
         };
@@ -1694,6 +1700,15 @@ mod tests {
             let s = self.session(&req.session_id);
             Box::pin(async move { s })
         }
+        fn start_side_chat(&self, req: sv1::StartSideChatRequest) -> BoxFuture<'_, Result<sv1::Session>> {
+            self.note(format!("StartSideChat {} {}", req.session_id, req.text));
+            let s = self.session(&req.session_id);
+            Box::pin(async move { s })
+        }
+        fn get_side_chat(&self, req: sv1::GetSideChatRequest) -> BoxFuture<'_, Result<sv1::GetSideChatResponse>> {
+            self.note(format!("GetSideChat {}", req.session_id));
+            Box::pin(async { Ok(Default::default()) })
+        }
         fn search_antigravity_sessions(
             &self,
             req: mv1::SearchAntigravitySessionsRequest,
@@ -1879,6 +1894,12 @@ mod tests {
         )
         .await;
         assert_eq!(missing.map(|_| ()), refused("not_found", "no session nope"));
+        let side = sv1::StartSideChatRequest { session_id: sid(), text: "why?".into(), ..Default::default() };
+        let side: lv1::SessionResponse = ok(&h, "StartSideChat", &side).await;
+        assert_eq!(side.session.session_id, "s1");
+        let side: sv1::GetSideChatResponse =
+            ok(&h, "GetSideChat", &sv1::GetSideChatRequest { session_id: sid(), ..Default::default() }).await;
+        assert!(!side.session.is_set());
         let found: lv1::SearchAntigravitySessionsResponse = ok(
             &h,
             "SearchAntigravitySessions",
@@ -1916,6 +1937,8 @@ mod tests {
                 "Rescue s1 go on",
                 "Fork s1 1",
                 "Fork nope 0",
+                "StartSideChat s1 why?",
+                "GetSideChat s1",
                 "SearchAntigravitySessions archiveSuiteTokenTarget",
             ]
         );

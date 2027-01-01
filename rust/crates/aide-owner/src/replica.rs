@@ -596,6 +596,9 @@ impl Replica {
     /// returned (None and deleted: it deleted it), so the next list shows
     /// it before the machine's watch tells of it.
     pub(crate) fn session_written(&self, id: &str, sess: Option<&Session>, deleted: bool) {
+        if sess.is_some_and(|s| !s.side_chat_of.is_empty()) {
+            return; // in no list, as its machine's has none
+        }
         let mut st = self.mu.lock().unwrap();
         let Some((_, d)) = st.cur.as_mut() else {
             return;
