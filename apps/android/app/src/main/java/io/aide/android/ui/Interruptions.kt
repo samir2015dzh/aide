@@ -58,7 +58,7 @@ internal fun LazyListScope.unfinishedSection(
             UnfinishedRow(
                 i, world, pending = i.session.sessionId in acts.busy, error = acts.errors[continueMessageId(i.session)],
                 goOn = { model.continueInterrupted(i.session) }, dismiss = { model.dismissInterruption(i.session) },
-                archive = { model.archiveFromList(i.session) }, pin = { model.togglePinned(i.session) },
+                archive = { model.archiveFromList(i.session) }, pin = { model.togglePinned(i.session) }, later = { model.setLater(i.session, it) },
             ) { open(i.session.sessionId) }
         }
     }
@@ -76,7 +76,7 @@ internal fun LazyListScope.unfinishedSection(
 @Composable
 private fun UnfinishedRow(
     i: Interruption, world: World, pending: Boolean, error: String?,
-    goOn: () -> Unit, dismiss: () -> Unit, archive: () -> Unit, pin: () -> Unit, open: () -> Unit,
+    goOn: () -> Unit, dismiss: () -> Unit, archive: () -> Unit, pin: () -> Unit, later: (Instant?) -> Unit, open: () -> Unit,
 ) {
     val s = i.session
     val now = Instant.now()
@@ -85,7 +85,7 @@ private fun UnfinishedRow(
         interruptionDetail(i, now).ifEmpty { null },
         if (error == null && !world.stateKnown(s)) unreachableNow(world, s) else null,
     ).joinToString(" · ")
-    RowWithMenu(s, archive, pin, open) { press ->
+    RowWithMenu(s, archive, pin, open, later = later) { press ->
         Column(Modifier.fillMaxWidth().then(press).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(displayTitle(s), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))

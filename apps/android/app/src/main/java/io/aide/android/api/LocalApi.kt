@@ -11,6 +11,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
+import java.time.Instant
 
 /**
  * LocalService (aide.local.v1) of the core in this app's process: the
@@ -157,6 +158,10 @@ class LocalApi(port: Long, token: String) {
     /** Puts away what its last turn left broken off, or brings it back (工单 #306); a machine older than that says unimplemented. */
     suspend fun setInterruptionDismissed(sessionId: String, dismissed: Boolean): Session? =
         call<SetInterruptionDismissedRequest, SessionResponse>("SetInterruptionDismissed", SetInterruptionDismissedRequest(sessionId, dismissed)).session
+
+    /** Puts a session off until a time (稍后再看), or, null, takes that back; a machine older than that says unimplemented. */
+    suspend fun setSessionLater(sessionId: String, until: Instant?): Session? =
+        call<SetSessionLaterRequest, SessionResponse>("SetSessionLater", SetSessionLaterRequest(sessionId, until?.toString())).session
 
     suspend fun interrupt(sessionId: String): Session? =
         call<SessionIdRequest, SessionResponse>("InterruptSession", SessionIdRequest(sessionId)).session

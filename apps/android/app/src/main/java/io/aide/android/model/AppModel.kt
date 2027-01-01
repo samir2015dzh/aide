@@ -67,6 +67,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import java.time.Instant
 
 /**
  * The state the screens read, and every action: the owner role in this
@@ -1301,6 +1302,22 @@ class AppModel(private val context: Context) {
                     pinning.remove(s.sessionId)
                     (kept ?: _world.value.sessions[s.sessionId]?.copy(pinned = p.held))?.let { replace(it) }
                 }
+            }
+        }
+    }
+
+    /**
+     * 稍后再看: puts a session off until a time, kept by its machine, or, null, takes that back. Said with an undo, as it
+     * leaves the lists; or why it could not be.
+     */
+    fun setLater(s: Session, until: Instant?) {
+        scope.launch {
+            try {
+                val now = api!!.setSessionLater(s.sessionId, until) ?: return@launch
+                replace(now)
+                if (until != null) say(Notice(laterDone(now), t("Undo", "撤销")) { setLater(s, null) })
+            } catch (e: Exception) {
+                say(humanError(e))
             }
         }
     }

@@ -3,6 +3,7 @@ package io.aide.android.push
 import io.aide.android.api.ConnectClient
 import io.aide.android.api.Notice
 import io.aide.android.model.agentTitle
+import io.aide.android.model.laterTitle
 import io.aide.android.ui.t
 
 // What the phone shows of a notice (session.v1.Notice) its own connection
@@ -69,6 +70,8 @@ fun show(n: Notice): Shown = when (n.kind) {
         ).filter { it.isNotEmpty() }.joinToString("\n"),
         n.sessionId, NoticeTarget(session = n.sessionId), urgent = false,
     )
+    // Put off by the owner (稍后再看), its time come: the time they set, so told as a question is.
+    "later" -> Shown(laterTitle(), n.title, n.sessionId, NoticeTarget(session = n.sessionId), urgent = true)
     // Handed out, and nothing from it for two minutes (工单 #70): once a turn.
     "quiet" -> Shown(
         t("${agentTitle(n.agent)} has been quiet for two minutes", "${agentTitle(n.agent)} 两分钟没动静"),

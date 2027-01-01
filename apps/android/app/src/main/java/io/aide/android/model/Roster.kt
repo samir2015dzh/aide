@@ -245,7 +245,7 @@ fun roster(machines: List<Machine>, clients: List<Client>, sessions: Collection<
 private fun bot(key: String, personal: Boolean, name: String, agent: String, machineId: String, client: Client?, state: BotState, list: List<Session>, now: Instant): Bot {
     val live = list.filter { it.status != SessionStatus.ARCHIVED }
     val running = live.filter { isLive(it) }
-    val waiting = live.count { it.status == SessionStatus.WAITING_INPUT }
+    val waiting = live.count { it.status == SessionStatus.WAITING_INPUT && !isPutOff(it) }
     val latest = live.maxByOrNull { instant(it.updatedAt) }
     val parts = listOfNotNull(
         if (waiting > 0) t("$waiting waiting for you", "$waiting 个等你回答") else null,

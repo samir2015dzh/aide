@@ -8,11 +8,11 @@ import java.time.Instant
 import java.util.Locale
 
 // 工单 #242: 全部标为已读 and 归档全部已完成 take what finished, and nothing else — never a turn at work, a question
-// waiting for an answer or a failure to look at (as the desktop's bulk.ts).
+// waiting for an answer or a failure to look at, nor one put off (稍后再看), its time come or not (as the desktop's bulk.ts).
 
 /** Finished well, its result not opened yet: what 全部标为已读 takes. */
 fun readable(s: Session): Boolean =
-    s.status == SessionStatus.IDLE && s.progress?.lastFailure == null && s.progress?.pendingQuestion == null && unseen(s)
+    s.status == SessionStatus.IDLE && s.progress?.lastFailure == null && s.progress?.pendingQuestion == null && s.later == null && unseen(s)
 
 /**
  * Finished (well, or stopped on purpose), nothing waiting on it: what 归档全部已完成 takes. Not one 「未完成」 lists
@@ -20,7 +20,7 @@ fun readable(s: Session): Boolean =
  */
 fun finished(s: Session, unfinished: Set<String>): Boolean {
     val f = s.progress?.lastFailure
-    return s.status == SessionStatus.IDLE && s.progress?.pendingQuestion == null && (f == null || f.kind == "FAILURE_KIND_INTERRUPTED") && s.sessionId !in unfinished
+    return s.status == SessionStatus.IDLE && s.progress?.pendingQuestion == null && s.later == null && (f == null || f.kind == "FAILURE_KIND_INTERRUPTED") && s.sessionId !in unfinished
 }
 
 /** What 归档该项目全部已完成 takes (工单 #292 条目 5): what finished, as 归档全部已完成 takes it, of one machine's project alone. */

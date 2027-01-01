@@ -25,9 +25,9 @@ data class Interruption(
     val continues: Boolean,
 )
 
-/** What s's last turn left broken off; null when it did not, or the owner put it away. */
+/** What s's last turn left broken off; null when it did not, or the owner put it away or off (稍后再看: due, it is 需要你处理's). */
 fun interruptionOf(s: Session): Interruption? {
-    if (s.interruptionDismissed) return null
+    if (s.interruptionDismissed || s.later != null) return null
     val state = stateOf(s)
     val broke = state == SessionState.FAILED || state == SessionState.INTERRUPTED
     val ended = state == SessionState.DONE || state == SessionState.DONE_UNSEEN

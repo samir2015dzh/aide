@@ -287,7 +287,7 @@ fun BotPage(model: AppModel, key: String, openSession: (String) -> Unit, edit: (
                 if (plugin != null && m != null) item(key = "plugin") {
                     Box(Modifier.itemMotion(this).fillMaxWidth().padding(top = 12.dp)) { PluginInstall(model, m, plugin, openSession, lead = b.state.word, why = b.state.line) }
                 }
-                taskItems(b, world, openSession, model::archiveFromList)
+                taskItems(b, world, openSession, model::archiveFromList, model::setLater)
                 if (peerShadows.isNotEmpty()) peerShadowItems(peerShadows, openRoom)
                 if (chat != null) chatItems(model, chat, b, directRooms)
                 if (conv != null) conversationItems(model, conv, b, world, scope, openSession)
@@ -363,20 +363,20 @@ private const val RECENT_TASKS = 3
  * What a coding agent does for others: those another agent handed it that wait for you, are at work, or have a result
  * not opened. The owner's own are its conversations, each with its state there, so none is on the page twice.
  */
-private fun LazyListScope.handedTaskItems(b: Bot, world: io.aide.android.model.World, openSession: (String) -> Unit, archive: (Session) -> Unit) {
+private fun LazyListScope.handedTaskItems(b: Bot, world: io.aide.android.model.World, openSession: (String) -> Unit, archive: (Session) -> Unit, later: (Session, Instant?) -> Unit) {
     val k = world.bucketsOf(b)
     val rows = (k.needsYou + k.inProgress + k.unseen).filter { it.createdBy != "owner" }
     if (rows.isEmpty()) return
     item(key = "tasks-h") { Box(Modifier.itemMotion(this)) { SectionHeader(t("Tasks", "任务动态"), count = rows.size, tone = if (k.needsYou.none { it.createdBy != "owner" }) Tone.Quiet else Tone.Warn) } }
-    rows.forEachIndexed { i, s -> item(key = "t-${s.sessionId}", contentType = "session") { Box(Modifier.itemMotion(this).groupRow(i, rows.size, inset = 68.dp)) { SessionRow(s, rowWords(s, world), { archive(s) }) { openSession(s.sessionId) } } } }
+    rows.forEachIndexed { i, s -> item(key = "t-${s.sessionId}", contentType = "session") { Box(Modifier.itemMotion(this).groupRow(i, rows.size, inset = 68.dp)) { SessionRow(s, rowWords(s, world), { archive(s) }, later = { later(s, it) }) { openSession(s.sessionId) } } } }
 }
 
 /**
  * What a personal agent is doing (工单 #97 补充二): its tasks waiting for you, at work, with a result not opened, and the last few done,
  * each with its state — the same buckets and rows as the tasks tab (World.bucketsOf), so a task reads the same on both.
  */
-private fun LazyListScope.taskItems(b: Bot, world: io.aide.android.model.World, openSession: (String) -> Unit, archive: (io.aide.android.api.Session) -> Unit) {
-    if (b.coding) return handedTaskItems(b, world, openSession, archive)
+private fun LazyListScope.taskItems(b: Bot, world: io.aide.android.model.World, openSession: (String) -> Unit, archive: (io.aide.android.api.Session) -> Unit, later: (Session, Instant?) -> Unit) {
+    if (b.coding) return handedTaskItems(b, world, openSession, archive, later)
     val k = world.bucketsOf(b)
     val rows = k.needsYou + k.inProgress + k.unseen + k.recent.take(RECENT_TASKS)
     val earlier = k.recent.size - RECENT_TASKS
@@ -384,7 +384,7 @@ private fun LazyListScope.taskItems(b: Bot, world: io.aide.android.model.World, 
     if (rows.isEmpty()) item(key = "tasks-none") {
         Text(t("No task for ${b.name} yet.", "${b.name} 还没有任务。"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp, horizontal = 16.dp))
     }
-    rows.forEachIndexed { i, s -> item(key = "t-${s.sessionId}", contentType = "session") { Box(Modifier.itemMotion(this).groupRow(i, rows.size, inset = 68.dp)) { SessionRow(s, rowWords(s, world), { archive(s) }) { openSession(s.sessionId) } } } }
+    rows.forEachIndexed { i, s -> item(key = "t-${s.sessionId}", contentType = "session") { Box(Modifier.itemMotion(this).groupRow(i, rows.size, inset = 68.dp)) { SessionRow(s, rowWords(s, world), { archive(s) }, later = { later(s, it) }) { openSession(s.sessionId) } } } }
     if (earlier > 0) item(key = "tasks-more") {
         Text(t("$earlier earlier: on the Home tab", "还有 $earlier 个更早的：在「首页」"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 6.dp, horizontal = 16.dp))
     }
@@ -453,6 +453,7 @@ private fun LazyListScope.conversationItems(model: AppModel, c: Conversation, b:
     @Composable fun Row(s: Session) = ConversationRow(
         s, s.sessionId == cur?.sessionId, world, onChoose = { choose(s.sessionId) }, onOpen = { openSession(s.sessionId) },
         onArchive = { scope.launch { model.archive(s, s.status != SessionStatus.ARCHIVED)?.let { why -> c.state = ComposerState.Failed(why) } } },
+        later = { model.setLater(s, it) },
         onDelete = if (s.status == SessionStatus.ARCHIVED) ({ c.deleteNote = null; c.deleting = s }) else null,
     )
     shown.forEachIndexed { i, s -> item(key = "c-${s.sessionId}", contentType = "conversation") { Box(Modifier.itemMotion(this).groupRow(head + i, size)) { Row(s) } } }
@@ -479,7 +480,7 @@ private fun LazyListScope.conversationItems(model: AppModel, c: Conversation, b:
         Fold(t("Handed to it by other agents · ${others.size}", "别的 Agent 派给它的 · ${others.size}"), c.showOthers, Modifier.itemMotion(this)) { c.showOthers = !c.showOthers }
     }
     if (!c.showOthers) return
-    others.forEachIndexed { i, s -> item(key = "h-${s.sessionId}", contentType = "session") { Box(Modifier.itemMotion(this).groupRow(i, others.size, inset = 68.dp)) { SessionRow(s, rowWords(s, world), { model.archiveFromList(s) }, more = true) { openSession(s.sessionId) } } } }
+    others.forEachIndexed { i, s -> item(key = "h-${s.sessionId}", contentType = "session") { Box(Modifier.itemMotion(this).groupRow(i, others.size, inset = 68.dp)) { SessionRow(s, rowWords(s, world), { model.archiveFromList(s) }, later = { model.setLater(s, it) }, more = true) { openSession(s.sessionId) } } } }
     if (handedArchived.isEmpty()) return
     item(key = "handed-arch") {
         Fold(if (c.showOthersArchived) t("Hide archived", "收起已归档") else t("Archived (${handedArchived.size})", "已归档（${handedArchived.size}）"), c.showOthersArchived, Modifier.itemMotion(this)) { c.showOthersArchived = !c.showOthersArchived }
@@ -568,7 +569,7 @@ private fun CurrentTag() = Text(
 
 /** One conversation: how it stands and what it does now, its project, when; a tap opens it, its ⋯ has the rest. */
 @Composable
-private fun ConversationRow(s: Session, current: Boolean, world: io.aide.android.model.World, onChoose: () -> Unit, onOpen: () -> Unit, onArchive: () -> Unit, onDelete: (() -> Unit)? = null) {
+private fun ConversationRow(s: Session, current: Boolean, world: io.aide.android.model.World, onChoose: () -> Unit, onOpen: () -> Unit, onArchive: () -> Unit, later: (Instant?) -> Unit, onDelete: (() -> Unit)? = null) {
     var menuOpen by remember(s.sessionId) { mutableStateOf(false) }
     val tone = sessionTone(s)
     val news = io.aide.android.model.doneUnseen(s)
@@ -602,9 +603,11 @@ private fun ConversationRow(s: Session, current: Boolean, world: io.aide.android
             BarButton({ menuOpen = true }) {
                 Icon(AideIcons.More, t("More actions", "更多操作"), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            IosMenu(
+            SessionMenu(
+                s,
                 menuOpen,
                 { menuOpen = false },
+                later,
                 listOfNotNull(
                     if (current) null else MenuEntry(t("Send the next message here", "下一条发到这里")) { menuOpen = false; onChoose() },
                     MenuEntry(if (s.status == SessionStatus.ARCHIVED) t("Unarchive", "取消归档") else t("Archive", "归档")) { menuOpen = false; onArchive() },

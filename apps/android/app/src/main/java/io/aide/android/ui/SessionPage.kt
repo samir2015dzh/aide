@@ -361,7 +361,7 @@ fun SessionPage(
                             NextPendingButton(world, s.sessionId, open)
                             BarButton(onClick = { switching = true }) { Icon(AideIcons.List, t("Sessions", "会话列表")) }
                             BarButton(onClick = { settings = true }) { Icon(AideIcons.Settings, t("Session settings", "会话设置")) }
-                            SessionMoreMenu(onFind = { find.open = true }, onContinue = if (continuable(world, s)) ({ continuing = true }) else null)
+                            SessionMoreMenu(s, { model.setLater(s, it) }, onFind = { find.open = true }, onContinue = if (continuable(world, s)) ({ continuing = true }) else null)
                         }
                     },
                     lead = s?.let { x -> { SessionLead(x.agent) { StatusDot(x) } } },

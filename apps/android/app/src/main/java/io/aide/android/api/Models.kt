@@ -648,7 +648,12 @@ data class Session(
     val queuedMessages: List<QueuedMessage> = emptyList(),
     /** The owner put away what its last turn left broken off (工单 #306), kept by its machine until its next turn. */
     val interruptionDismissed: Boolean = false,
+    /** Put off by the owner until a time (稍后再看), kept by its machine; unset when it is not. */
+    val later: SessionLater? = null,
 )
+
+/** due: the time has come, as the session's machine says. */
+@Serializable data class SessionLater(val until: String = "", val due: Boolean = false)
 
 object SteerSupport {
     const val YES = "STEER_SUPPORT_YES"
@@ -957,6 +962,8 @@ data class SessionEvent(
 @Serializable data class AnswerQuestionRequest(val sessionId: String, val questionId: String, val answers: List<Answer> = emptyList(), val decline: Boolean = false)
 @Serializable data class SetSessionPinnedRequest(val sessionId: String, val pinned: Boolean = false)
 @Serializable data class SetInterruptionDismissedRequest(val sessionId: String, val dismissed: Boolean = false)
+/** until: RFC 3339; null takes it back. */
+@Serializable data class SetSessionLaterRequest(val sessionId: String, val until: String? = null)
 @Serializable data class MarkSessionSeenRequest(val sessionId: String, val opened: Boolean = false, val questionId: String = "", val present: Boolean = false, val read: Boolean = false)
 @Serializable data class AnswerQuestionResponse(val session: Session? = null)
 @Serializable data class MachineIdRequest(val machineId: String)

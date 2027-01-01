@@ -116,8 +116,11 @@ data class World(
     val interruptions: List<Interruption> by lazy { interruptions(sessions.values) }
     val unfinishedIds: Set<String> by lazy { interruptions.mapTo(HashSet()) { it.session.sessionId } }
 
-    /** What 需要你处理 lists and counts of the sessions (所有者 2026-12-22): one that failed is 未完成's, said and counted there. */
-    val asking: List<Session> by lazy { buckets.needsYou.filterNot(LiveNotices::failed) }
+    /** What 需要你处理 lists and counts of the sessions (所有者 2026-12-22): one that failed is 未完成's, said and counted there, but for one put off and due. */
+    val asking: List<Session> by lazy { buckets.needsYou.filter { isDue(it) || !LiveNotices.failed(it) } }
+
+    /** 稍后再看: the sessions put off, from what is last known of them too. */
+    val putOff: List<Session> by lazy { putOffSessions(sessions.values) }
 
     /** Machines whose DSH plugin does not come up (工单 #307): 需要你处理 lists and counts them beside its sessions. */
     val silentBridges: List<Machine> by lazy { bridgesSilent(machines) }
@@ -232,12 +235,15 @@ data class Buckets(val needsYou: List<Session>, val unseen: List<Session>, val i
     }
 }
 
-/** Waiting for an answer, or stopped by a failure the owner has not put away (工单 #306), as the desktop's needsAttention. */
-fun needsYou(s: Session): Boolean =
-    s.status == SessionStatus.WAITING_INPUT || s.progress?.pendingQuestion != null || (LiveNotices.failed(s) && !s.interruptionDismissed)
+/**
+ * Waiting for an answer, stopped by a failure the owner has not put away (工单 #306), or put off until a time that has
+ * come, as the desktop's needsAttention; not while it is put off.
+ */
+fun needsYou(s: Session): Boolean = !isPutOff(s) &&
+    (isDue(s) || s.status == SessionStatus.WAITING_INPUT || s.progress?.pendingQuestion != null || (LiveNotices.failed(s) && !s.interruptionDismissed))
 
-/** Finished well, its result not opened yet; one whose state is not known now stays with it. */
-fun doneUnseen(s: Session): Boolean = s.status in setOf(SessionStatus.IDLE, SessionStatus.UNKNOWN) && s.progress?.lastFailure == null && unseen(s)
+/** Finished well, its result not opened yet, nor put off; one whose state is not known now stays with it. */
+fun doneUnseen(s: Session): Boolean = !isPutOff(s) && s.status in setOf(SessionStatus.IDLE, SessionStatus.UNKNOWN) && s.progress?.lastFailure == null && unseen(s)
 
 /** A session's title in lists: its own, else the first line of its last message, else its id. */
 /** Whether a session can be archived now, as the desktop's (packages/core isArchivable): idle or crashed, no turn running. */

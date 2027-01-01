@@ -81,15 +81,16 @@ fun unseen(s: Session): Boolean = s.seen != null && (s.progress?.turnCount ?: 0)
 
 /**
  * What a session's page, in front of the owner, has to tell its machine (MarkSessionSeen, opened): a key that changes
- * with what is new to the owner (a finished turn not opened, a question the owner was not marked at), or "" when
- * nothing is (as packages/core openedNews).
+ * with what is new to the owner (a finished turn not opened, a question the owner was not marked at, the time it was
+ * put off to having come), or "" when nothing is (as packages/core openedNews).
  */
 fun openedNews(s: Session): String {
     val seen = s.seen ?: return ""
     if (s.status == SessionStatus.UNKNOWN) return ""
     val q = if (s.status == SessionStatus.WAITING_INPUT) s.progress?.pendingQuestion else null
     val asks = q != null && !(seen.questionId == q.questionId && seen.questionPresent)
-    return if (unseen(s) || asks) "${s.progress?.turnCount ?: 0}/${if (asks) q!!.questionId else ""}" else ""
+    val due = isDue(s)
+    return if (unseen(s) || asks || due) "${s.progress?.turnCount ?: 0}/${if (asks) q!!.questionId else ""}${if (due) "/due" else ""}" else ""
 }
 
 /** When a session last recorded anything: its last event, else (an older machine) when it last changed. */

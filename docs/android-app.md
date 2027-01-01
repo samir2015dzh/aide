@@ -16,7 +16,7 @@ and signs nothing, and sees every machine's sessions. It is never a machine.
 | Place | What it shows |
 |---|---|
 | Logging in | The server, the owner's account and password ([accounts.md](accounts.md)): nothing to approve or compare. Or a new server, with the setup code it printed and the account and password it will keep |
-| Sessions | Every machine's sessions by state (Needs You, In Progress, Recent), each with who sent the work (the agent's grant name, "Her", or "You", and the name it started under), the coding agent, project, machine and state; older pages on request. Under them, the past year's tokens by coding agent or by machine (工单 #142) |
+| Sessions | Every machine's sessions by state (Needs You, In Progress, Recent), each with who sent the work (the agent's grant name, "Her", or "You", and the name it started under), the coding agent, project, machine and state; older pages on request. One put off (「稍后再看」, §1.2) waits in a folded group of its own. Under them, the past year's tokens by coding agent or by machine (工单 #142) |
 | A session | Its conversation, live: the owner's messages, the agent's replies (a reply being written shows as it is written), tool calls folded into one line a run, opening to each call and its result, questions and how they were resolved. At the bottom the agent's question to answer (options, multi-select, free text, secrets hidden) or leave to the agent, or Interrupt while it works. More in §1.1 |
 | Hand work | Sessions' 派活 button: the owner's contacts ([personas.md](personas.md)); one picked, a message to it goes on in its session or starts one with its presets, which then opens. Contacts are added, changed and deleted here too |
 | Needs you | The sessions waiting for an answer |
@@ -64,6 +64,20 @@ Words are English, or Chinese on a phone set to Chinese (`ui/Words.kt`).
   well and changed files or went on for a minute or more; a tap opens its
   changes. It is worked out from the turn's own start and end events: with
   its start not read yet, no time (`Item.TurnSum` in `model/Transcript.kt`).
+
+### 1.2 稍后再看
+
+A session is put off from its long press in any list, or its ⋯ (a
+conversation's, its page's), to one of the desktop's four times (in an hour,
+tonight at 8, tomorrow at 9, next Monday at 9), said at the foot with an
+undo. Its machine keeps the time ([session-states.md](session-states.md) §7,
+"Put off"). Until then it is in no count, badge or list of what needs the
+owner, and tells nothing; Home lists it under 「稍后再看」, folded, with when
+it comes back and 「现在就看」. Then it is in Needs You (「到点了，该看了」),
+told once (§4.1), until it is opened on some device. The rules are
+`model/Later.kt`, the twin of `packages/core` `later.ts`, `LaterTest` with the
+same cases. As on the desktop the entry always shows: an older machine does
+not know the call, and the app says that Aide there needs updating.
 
 ## 2. How it is built
 
@@ -162,14 +176,15 @@ background by a foreground service.
    (`session.v1.Notice`): a session started by someone other than the owner
    after the app first looked; a question (also one still waiting when the
    app starts); a failure (not an interruption); an assistant's newer
-   message in Her, unless muted. The kinds are
+   message in Her, unless muted; a session the owner put off (§1.2) whose
+   time has come, which tells nothing before that. The kinds are
    the iPhone's defaults (`noticeKinds`; finished turns are not notified).
    They are shown by `Push.notify` (`Notices.kt` `show`):
    one notification a session (and one per assistant), a tap opening the
    session or Her; on a locked
    screen only the generic "Something needs you" (`VISIBILITY_PRIVATE`).
    What is no longer pending is taken back: a question answered here or
-   elsewhere, Her read everywhere.
+   elsewhere, a session due and opened, Her read everywhere.
    A question of one single choice, or one that takes words, is answered
    from its notification (`push/QuestionActions.kt`): its options as
    buttons, and **Reply** for a typed answer (Android shows three buttons
@@ -447,6 +462,10 @@ offered.
   also carries is no longer read; the env var makes it play a fresh one):
   Muse's three sessions but not the owner's, both questions (the second
   only once reconnected), the failure, and what is taken back.
+- `make e2e RUN=TestPutOffSession`: a session put off, due and opened,
+  between the desktop and the bound core, which asks as the app does. With
+  `AIDE_ANDROID_LATER_RECORD=<file>` it writes what the phone read for
+  `LaterTest` (`later-recorded.json`).
 - `make e2e RUN=TestPushNotices` also checks that the relay refuses
   a registration for a push service it doesn't know (Mi Push's, since its
   removal).
