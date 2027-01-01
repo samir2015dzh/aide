@@ -877,7 +877,7 @@ fn logged_out_codex(t: &T, dir: &str, first: &str) -> String {
 /// coding agents are stand-ins, so the first run shows the same on every
 /// computer: Claude Code logged in, Codex installed but not logged in, and
 /// Gemini CLI played by the scripted ACP agent (the one that can run
-/// sessions). The first one's version checks wait each for a file named after
+/// sessions). The first one's checks wait each for a file named after
 /// the agent in the folder gate, so a test sees the agents being checked and
 /// lets each check end when it chooses; the ninth's computer has no coding
 /// agent at all.
@@ -902,12 +902,14 @@ fn fresh_owner(t: &T, i: usize) -> Value {
             write_script(t, &bin, &format!("#!/bin/sh\n{}{text}\n", wait(name)));
             format!("AIDE_{}_BIN={bin}", name.to_uppercase())
         };
-        let acp = format!("exec '{}' \"$@\"", fake(t, "fakeacp"));
+        // An ACP agent is checked by starting it, and asked for no version.
+        let started = |agent: &str| wait(agent).replace("[ \"$1\" = --version ] && ", "");
+        let acp = |agent: &str| format!("{}exec '{}' \"$@\"", started(agent), fake(t, "fakeacp"));
         let claude = r#"case "$1" in --version) echo "2.1.4 (Claude Code)";; auth) echo '{"loggedIn":true}';; esac"#;
         env.extend([
             stub("claude", claude),
-            stub("gemini", &acp),
-            stub("antigravity", &acp),
+            stub("gemini", &acp("gemini")),
+            stub("antigravity", &acp("antigravity")),
             format!("AIDE_CODEX_BIN={}", logged_out_codex(t, &tmp, &wait("codex"))),
             format!("FAKE_ACP_STATE={}", join(&[&tmp, "fakeacp"])),
             format!("GEMINI_HOME={}", join(&[&tmp, "gemini"])),
