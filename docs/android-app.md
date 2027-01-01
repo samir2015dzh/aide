@@ -42,6 +42,11 @@ Words are English, or Chinese on a phone set to Chinese (`ui/Words.kt`).
   message box holds something not sent. For a second the new question takes no
   tap: it may have been meant for the one before (`nextAsking`,
   `ui/SessionPage.kt`).
+- **Find** (「在会话里查找」 in the ⋯). What was written and answered, not the
+  tools' steps; over the whole conversation, whose earlier parts are read
+  while the bar is open. It starts at the latest match, or from the row in
+  view when scrolled up (`model/Find.kt`, `ui/FindInSession.kt`; the
+  desktop's twin finds the same).
 
 ## 2. How it is built
 

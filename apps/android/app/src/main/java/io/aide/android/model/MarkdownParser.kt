@@ -34,10 +34,15 @@ sealed interface MdInline {
     data class Bold(val children: List<MdInline>) : MdInline
     data class Italic(val children: List<MdInline>) : MdInline
     data class Strike(val children: List<MdInline>) : MdInline
-    data class Code(val code: String) : MdInline
+    data class Code(val code: String) : MdInline {
+        /** As it is drawn: a thin space on each side. */
+        val shown get() = "\u2009$code\u2009"
+    }
     data class Link(val label: String, val url: String) : MdInline
     /** ![alt](a file on the machine) (工单 #158): its words in the text; the picture is drawn under the reply (ReplyPictures). */
-    data class Picture(val alt: String, val path: String) : MdInline
+    data class Picture(val alt: String, val path: String) : MdInline {
+        val shown get() = "\u2009🖼\u2009${alt.ifEmpty { path.substringAfterLast('/').substringAfterLast('\\') }}\u2009"
+    }
 }
 
 private val headingRegex = Regex("""^\s{0,3}(#{1,6})(?:\s+(.*?))?\s*#*\s*$""")

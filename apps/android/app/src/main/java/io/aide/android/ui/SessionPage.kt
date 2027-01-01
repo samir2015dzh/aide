@@ -127,8 +127,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -312,6 +314,18 @@ fun SessionPage(
         snapshotFlow { from > 0 && earlier == SessionFeed.Earlier.Idle && list.layoutInfo.totalItemsCount > 0 && list.firstVisibleItemIndex < 15 && !(follow.following && list.canScrollForward) }
             .collect { if (it) feed.loadEarlier() }
     }
+    val find = rememberFind(
+        id, feed, stored, from, earlier,
+        row = { if (follow.following) null else list.firstVisibleItemIndex },
+        go = { hit ->
+            follow.hold()
+            val at = items.indexOfFirst { it.key == hit.key }
+            if (at >= 0 && list.layoutInfo.visibleItemsInfo.none { it.index == at }) list.scrollToItem(at)
+            // Laid out, a folded message opened for it too: with all of it in view there is no end to go back to.
+            withFrameNanos {}
+            if (!list.canScrollForward && !list.canScrollBackward) follow.toEnd()
+        },
+    )
     val checklist = remember(items) { extractStageChecklist(if (openedPartly) items.drop(items.indexOfLast { it is Item.User }.coerceAtLeast(0)) else items) }
     // Each finished turn's words, by its reply's last (工单 #248): what it copies, and what its reply handed over. One
     // whose start is not read yet gives its last message alone, not as the whole of it.
@@ -339,7 +353,7 @@ fun SessionPage(
                             NextPendingButton(world, s.sessionId, open)
                             BarButton(onClick = { switching = true }) { Icon(AideIcons.List, t("Sessions", "会话列表")) }
                             BarButton(onClick = { settings = true }) { Icon(AideIcons.Settings, t("Session settings", "会话设置")) }
-                            if (continuable(world, s)) SessionMoreMenu { continuing = true }
+                            SessionMoreMenu(onFind = { find.open = true }, onContinue = if (continuable(world, s)) ({ continuing = true }) else null)
                         }
                     },
                     lead = s?.let { x -> { SessionLead(x.agent) { StatusDot(x) } } },
@@ -362,6 +376,7 @@ fun SessionPage(
                         showSub = !bar.collapsed,
                     )
                 }
+                Reveal(find.open) { FindBar(find, earlier, whole = from == 0L) { feed.reach(1) } }
                 if (s != null) {
                     val project = world.projects.firstOrNull { it.machineId == s.machineId && it.projectId == s.projectId }
                     Reveal(!bar.collapsed) {
@@ -546,7 +561,7 @@ fun SessionPage(
                             items(items, key = { it.key }, contentType = { it::class }) {
                                 val userTurn = userTurnOrdinal[it.key] ?: 0
                                 Column(Modifier.itemMotion(this)) {
-                                    ItemView(
+                                    CompositionLocalProvider(LocalFound provides find.found(it.key)) { ItemView(
                                         it,
                                         turn = turns[it.key],
                                         say = { text -> model.say(text) },
@@ -574,7 +589,7 @@ fun SessionPage(
                                         current = it.key == failedKey,
                                         resume = resume.takeIf { _ -> it.key == failedKey },
                                         onResumeSetting = toResumeSetting,
-                                    )
+                                    ) }
                                     if (it.key == signIn && m != null) Column(Modifier.padding(horizontal = 12.dp)) {
                                         Text(
                                             t("Tasks Aide hands out run with the Claude Code command line, which is not signed in on that machine (the Claude desktop app's sign-in does not carry over). The sign-in button below gives a sign-in address to open on any device; sign in, enter the code back, then send a message to go on.",
@@ -1444,13 +1459,13 @@ internal fun ItemView(
                     ) {
                         Surface(color = Color.Transparent, contentColor = aide.onBubble, shape = shape, modifier = Modifier.widthIn(max = 320.dp).background(bubbleBrush(), shape)) {
                             // Past six lines as drawn (a long line wraps into several), folded until opened (工单 #292 条目 3).
-                            Text(
-                                item.text,
-                                Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            FoundText(
+                                remember(item.text) { AnnotatedString(item.text) },
+                                0,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = aide.onBubble,
                                 maxLines = if (unfolded) Int.MAX_VALUE else USER_FOLD_LINES,
-                                overflow = TextOverflow.Ellipsis,
                                 onTextLayout = { if (!unfolded) long = it.hasVisualOverflow },
                             )
                         }
@@ -1499,7 +1514,7 @@ internal fun ItemView(
             .padding(horizontal = 14.dp, vertical = 10.dp)) {
             CardHead(AideIcons.Question, t("Agent asked", "Agent 提问"))
             Spacer(Modifier.height(4.dp))
-            item.question.items.forEach { Text(it.text.ifEmpty { it.header }, style = MaterialTheme.typography.bodyLarge) }
+            item.question.items.forEachIndexed { i, it -> FoundText(AnnotatedString(it.text.ifEmpty { it.header }), i, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) }
             item.resolution?.let {
                 Text(resolutionText(it), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -1661,7 +1676,7 @@ private fun PressMenu(label: String, entries: List<MenuEntry>, modifier: Modifie
 private fun SelectTextSheet(text: String, markdown: Boolean, close: () -> Unit) {
     IosSheet(close, title = t("Select Text", "选择文字")) {
         Box(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 28.dp)) {
-            if (markdown) MarkdownText(text) else SelectionContainer { Text(text, style = MaterialTheme.typography.bodyLarge) }
+            if (markdown) CompositionLocalProvider(LocalFound provides null) { MarkdownText(text) } else SelectionContainer { Text(text, style = MaterialTheme.typography.bodyLarge) }
         }
     }
 }

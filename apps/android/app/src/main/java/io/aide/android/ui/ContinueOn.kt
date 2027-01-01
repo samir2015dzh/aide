@@ -45,13 +45,16 @@ import kotlinx.coroutines.launch
 fun continuable(world: World, s: Session): Boolean =
     world.machines.size > 1 && s.status != SessionStatus.ARCHIVED && s.continuedToSessionId.isEmpty()
 
-/** The session page's ⋯ menu, in its bar: "在…上继续…" opens the machines. */
+/** The session page's ⋯ menu, in its bar: finding words in it; "在…上继续…", where it can, opens the machines. */
 @Composable
-fun SessionMoreMenu(onContinue: () -> Unit) {
+fun SessionMoreMenu(onFind: () -> Unit, onContinue: (() -> Unit)?) {
     var open by remember { mutableStateOf(false) }
     Box {
         BarButton(onClick = { open = true }) { Icon(AideIcons.More, t("More actions", "更多操作")) }
-        IosMenu(open, { open = false }, listOf(MenuEntry(t("Continue on…", "在…上继续…")) { open = false; onContinue() }))
+        IosMenu(open, { open = false }, listOfNotNull(
+            MenuEntry(t("Find in this session", "在会话里查找")) { open = false; onFind() },
+            if (onContinue != null) MenuEntry(t("Continue on…", "在…上继续…")) { open = false; onContinue() } else null,
+        ))
     }
 }
 
