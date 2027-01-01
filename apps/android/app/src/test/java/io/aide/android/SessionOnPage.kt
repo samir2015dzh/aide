@@ -16,6 +16,7 @@ import io.aide.android.api.UserMessage
 import io.aide.android.model.AppModel
 import io.aide.android.model.World
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
@@ -24,6 +25,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** One session ("s1") for its page's tests: its events paged and streamed as a machine does, and the app's model on them. */
@@ -33,6 +35,9 @@ class SessionOnPage : AutoCloseable {
     /** The parts asked for before a seq. */
     val earlier = CopyOnWriteArrayList<Long>()
     @Volatile var refuseEarlier = false
+    /** Every other call, by its method, with what it asked; and what is answered to one, `{}` when nothing is set. */
+    val calls = CopyOnWriteArrayList<Pair<String, JsonObject>>()
+    val answers = ConcurrentHashMap<String, String>()
     val model: AppModel
 
     /** Each event a second after the one before, the last of them a minute ago unless at says when. */
@@ -64,7 +69,9 @@ class SessionOnPage : AutoCloseable {
                     env(2, "{}")
                     return MockResponse().setBody(b).setHeader("Content-Type", "application/connect+json")
                 }
-                return MockResponse().setBody("{}").setHeader("Content-Type", "application/json")
+                val method = path.substringAfterLast('/')
+                runCatching { ConnectClient.json.parseToJsonElement(body.decodeToString()).jsonObject }.onSuccess { calls += method to it }
+                return MockResponse().setBody(answers[method] ?: "{}").setHeader("Content-Type", "application/json")
             }
         }
         server.start()

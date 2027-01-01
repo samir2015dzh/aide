@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.toggleable
@@ -134,12 +136,12 @@ internal fun unquoteGitPath(s: String): String {
     return out.toString("UTF-8")
 }
 
-/** Read-only step-by-file changes viewer sheet on Android (#255). */
+/** Read-only step-by-file changes viewer sheet on Android (#255). turn: the one it opens at; 0, all of them. */
 @Composable
-fun ChangesSheet(model: AppModel, s: Session, close: () -> Unit) {
+fun ChangesSheet(model: AppModel, s: Session, turn: Int = 0, close: () -> Unit) {
     val scope = rememberCoroutineScope()
     var checkpoints by remember(s.sessionId) { mutableStateOf<List<SessionCheckpoint>>(emptyList()) }
-    var selectedTurn by remember(s.sessionId) { mutableIntStateOf(0) }
+    var selectedTurn by remember(s.sessionId) { mutableIntStateOf(turn) }
     var diffText by remember(s.sessionId) { mutableStateOf("") }
     var from by remember(s.sessionId) { mutableStateOf(GetDiffResponse()) }
     var loading by remember(s.sessionId) { mutableStateOf(true) }
@@ -182,7 +184,7 @@ fun ChangesSheet(model: AppModel, s: Session, close: () -> Unit) {
 
     LaunchedEffect(s.sessionId) {
         checkpoints = model.listSessionCheckpoints(s.sessionId)
-        load(0)
+        load(turn)
     }
 
     val files = remember(diffText) { parseSimpleDiffFiles(diffText) }
@@ -200,9 +202,14 @@ fun ChangesSheet(model: AppModel, s: Session, close: () -> Unit) {
                         load(0)
                     }
                     checkpoints.forEach { cp ->
-                        FilterCapsule("T${cp.turn}", cp.stat?.filesChanged, selectedTurn == cp.turn) {
-                            selectedTurn = cp.turn
-                            load(cp.turn)
+                        // The turn it opened at, in sight among many.
+                        val sight = remember { BringIntoViewRequester() }
+                        if (cp.turn == turn) LaunchedEffect(Unit) { sight.bringIntoView() }
+                        Box(Modifier.bringIntoViewRequester(sight)) {
+                            FilterCapsule("T${cp.turn}", cp.stat?.filesChanged, selectedTurn == cp.turn) {
+                                selectedTurn = cp.turn
+                                load(cp.turn)
+                            }
                         }
                     }
                 }

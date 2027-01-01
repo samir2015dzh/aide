@@ -58,6 +58,12 @@ Words are English, or Chinese on a phone set to Chinese (`ui/Words.kt`).
   the menu of text selected in 「选择文字」): into the message box as a Markdown
   quote, after what it holds. Only where the owner can write
   (`model/Quote.kt`, `ui/QuoteSelection.kt`).
+- **What a turn came to** (#325), one quiet line under its reply, as on the
+  desktop: how long it went, the files it changed, the lines added and
+  removed (「用时 1 分 24 秒 · 改了 3 个文件 +48 −7」). Only for a turn that went
+  well and changed files or went on for a minute or more; a tap opens its
+  changes. It is worked out from the turn's own start and end events: with
+  its start not read yet, no time (`Item.TurnSum` in `model/Transcript.kt`).
 
 ## 2. How it is built
 

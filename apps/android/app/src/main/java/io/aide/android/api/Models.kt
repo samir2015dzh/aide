@@ -839,6 +839,7 @@ data class QueryWorkResponse(val sessions: List<SessionCount> = emptyList(), val
     val result: String = "",
     val isError: Boolean = false,
     val usage: SessionUsage? = null,
+    val diffStat: DiffStat? = null,
     val commit: String = "",
     val failure: Failure? = null,
     val shown: List<AttachmentInfo> = emptyList(),

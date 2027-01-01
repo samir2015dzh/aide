@@ -81,6 +81,7 @@ import io.aide.android.model.Deliverable
 import io.aide.android.model.TurnText
 import io.aide.android.model.deliverableFile
 import io.aide.android.model.replyDeliverables
+import io.aide.android.model.tookText
 import io.aide.android.model.turnCopyText
 import io.aide.android.model.turnTexts
 import android.content.ClipData
@@ -260,7 +261,8 @@ fun SessionPage(
     var settings by remember { mutableStateOf(false) }
     var continuing by remember { mutableStateOf(false) }
     var rollback by remember(id) { mutableStateOf<RollbackAsk?>(null) }
-    var showChanges by remember { mutableStateOf(false) }
+    // The changes, open at a turn's (0: all of them).
+    var showChanges by remember { mutableStateOf<Int?>(null) }
     var showForward by remember { mutableStateOf(false) }
     var showStats by remember { mutableStateOf(false) }
     var statsData by remember(id) { mutableStateOf<AntigravitySessionStats?>(null) }
@@ -440,7 +442,7 @@ fun SessionPage(
             model,
             s,
             onOpenStats = if (s.agent == "antigravity") ({ settings = false; loadStats(s.sessionId) }) else null,
-            onOpenChanges = { settings = false; showChanges = true },
+            onOpenChanges = { settings = false; showChanges = 0 },
             onForward = { settings = false; showForward = true },
             onRestart = {
                 settings = false
@@ -452,7 +454,7 @@ fun SessionPage(
                 }
             },
         ) { settings = false }
-        if (s != null && showChanges) ChangesSheet(model, s) { showChanges = false }
+        showChanges?.let { turn -> if (s != null) ChangesSheet(model, s, turn) { showChanges = null } }
         if (s != null && showForward) ForwardMessageSheet(model, s, items) { showForward = false }
         if (showStats) AntigravityStatsSheet(stats = statsData, loading = statsLoading, error = statsError) { showStats = false }
         rollback?.let { ask -> if (s != null) RollbackSheet(model, s, ask) { rollback = null } }
@@ -592,6 +594,7 @@ fun SessionPage(
                                         }) else null,
                                         onRescue = onRescue,
                                         onQuote = if (writes) ({ words -> quote = words }) else null,
+                                        onChanges = { turn -> showChanges = turn },
                                         current = it.key == failedKey,
                                         resume = resume.takeIf { _ -> it.key == failedKey },
                                         onResumeSetting = toResumeSetting,
@@ -1398,6 +1401,7 @@ internal fun ItemView(
     onEditAndBranch: ((String) -> Unit)? = null,
     onRescue: (() -> Unit)? = null,
     onQuote: ((String) -> Unit)? = null,
+    onChanges: ((Int) -> Unit)? = null,
     current: Boolean = false,
     resume: ResumeLine? = null,
     onResumeSetting: () -> Unit = {},
@@ -1556,6 +1560,7 @@ internal fun ItemView(
             resetsAt = item.resetsAt.takeIf { current || item.resetSource == "RESET_SOURCE_RETRY" }.orEmpty(), resetSource = item.resetSource)
         is Item.TurnEnd -> FailureView(item.kind, item.provider, item.text, agent, onRescue = onRescue, resume = resume, onResumeSetting = onResumeSetting,
             resetsAt = item.resetsAt.takeIf { current }.orEmpty(), resetSource = item.resetSource)
+        is Item.TurnSum -> TurnSumLine(item, pad, onChanges)
         is Item.Controlled -> {
             // 工单 #284: the owner sees their agent did it, and when, not a session gone quiet.
             val at = instantOrNull(item.ts)
@@ -1622,6 +1627,26 @@ internal fun ItemView(
             }
             NotePill("$kind · $detail", pad, icon = if (w.error.isEmpty()) AideIcons.Bolt else null, warn = w.error.isNotEmpty())
         }
+    }
+}
+
+/** What a turn came to (#325), in one quiet line: how long it went, and the files it changed, which a tap shows. */
+@Composable
+private fun TurnSumLine(item: Item.TurnSum, pad: Modifier, onChanges: ((Int) -> Unit)?) {
+    val open = onChanges?.takeIf { item.files > 0 }?.let { o -> { o(item.turn) } }
+    Row(
+        pad.then(if (open != null) Modifier.clip(RoundedCornerShape(Radius.Md)).clickable(onClickLabel = t("See what this turn changed", "看这一轮改了什么"), onClick = open) else Modifier)
+            .heightIn(min = 32.dp).padding(horizontal = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        val style = MaterialTheme.typography.bodySmall
+        val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+        val files = if (item.files > 0) t("${item.files} ${if (item.files == 1) "file" else "files"} changed", "改了 ${item.files} 个文件") else null
+        Text(listOfNotNull(item.took?.let { t("Took ${tookText(it)}", "用时 ${tookText(it)}") }, files).joinToString(" · "), style = style, color = quiet)
+        if (item.files > 0 && item.insertions > 0) Text("+${item.insertions}", style = style, color = aide.greenText)
+        if (item.files > 0 && item.deletions > 0) Text("−${item.deletions}", style = style, color = aide.redText)
+        if (open != null) Chevron()
     }
 }
 

@@ -23,7 +23,7 @@ fun newSince(events: List<SessionEvent>, whole: Boolean, rows: List<Item>, read:
     if (!whole && events.first().seq > upTo + 1) return NewPart(readBack = true)
     if (upTo == 0L) return NewPart() // the turn seen is not in the conversation any more
     val last = before.lastOrNull()?.seq ?: 0L
-    val new = rows.filter { (it.key.removePrefix("e").toLongOrNull() ?: 0L) in (upTo + 1)..last }
+    val new = rows.filter { it !is Item.TurnSum && (it.key.removePrefix("e").toLongOrNull() ?: 0L) in (upTo + 1)..last }
     return NewPart(new.firstOrNull()?.key, new.size)
 }
 
