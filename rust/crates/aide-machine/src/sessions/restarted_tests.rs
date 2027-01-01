@@ -301,6 +301,29 @@ impl aide_provider::Provider for PidAgent {
     }
 }
 
+/// What the owner put off outlives a restart of aided: due at once when its
+/// time passed meanwhile, else when it comes.
+#[tokio::test]
+async fn put_off_outlasts_restart() {
+    let fake = || Arc::new(Recorder::default());
+    let mut k = Kept::new(Limits::default_limits(), fake());
+    let id = k.start("say one").await;
+    k.wait(&id, IDLE).await;
+    let later = |k: &Kept| k.n.sessions.get(&test_client(), &id).unwrap().later;
+
+    put_off(&k.n, &id, Duration::from_millis(100));
+    k.n.sessions.stop_laters(); // as aided ends
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    assert!(!later(&k).due);
+    k.restart(Limits::default_limits(), fake()).await;
+    assert!(later(&k).due, "its time passed while aided was off");
+
+    put_off(&k.n, &id, Duration::from_secs(2));
+    k.restart(Limits::default_limits(), fake()).await;
+    assert!(later(&k).is_set(), "not kept over the restart");
+    wait_for("due after the restart", || later(&k).due).await;
+}
+
 /// A process of this user unrelated to any session, leading a group of its
 /// own as a terminal's shell does; stopped when dropped.
 #[cfg(unix)]

@@ -1275,6 +1275,9 @@ impl LocalService for LocalSvc {
             session_response(either!(s, |m| m.set_interruption_dismissed(r).await,
                 |o| o.set_interruption_dismissed(r).await))
         };
+        set_session_later(sv1::SetSessionLaterRequest) -> lv1::SessionResponse |s, r| {
+            session_response(either!(s, |m| m.set_session_later(r).await, |o| o.set_session_later(r).await))
+        };
         set_session_draft(sv1::SetSessionDraftRequest) -> lv1::SessionResponse |s, r| {
             session_response(either!(s, |m| m.set_session_draft(r).await, |o| o.set_session_draft(r).await))
         };

@@ -710,9 +710,9 @@ impl Sessions {
     /// `MarkSeen`: records what the owner has seen of a session
     /// (Session.seen): its finished turns once a device opened it, and its
     /// pending question once a desktop told of it, and whether the owner
-    /// was there meanwhile. Nothing is written when nothing new is seen,
-    /// nor of an archived session; what the owner saw is not activity, so
-    /// updated_at stays.
+    /// was there meanwhile. One put off and due is so no more once opened.
+    /// Nothing is written when nothing new is seen, nor of an archived
+    /// session; what the owner saw is not activity, so updated_at stays.
     pub(crate) async fn mark_seen(&self, p: &Principal, req: &MarkSessionSeenRequest) -> Result<Session> {
         if p.kind != PrincipalKind::Owner {
             return Err(cerr(ErrorCode::PermissionDenied, "only the owner marks what the owner has seen"));
@@ -723,6 +723,9 @@ impl Sessions {
             self.burn_ack(id);
         }
         if let Some(l) = l {
+            if req.opened {
+                self.opened_later(&l);
+            }
             let (row, live, res) = self
                 .change_row(&l, true, |r| {
                     let (seen, changed) = seen_now(r, req);

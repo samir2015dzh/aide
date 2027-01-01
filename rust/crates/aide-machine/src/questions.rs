@@ -138,6 +138,8 @@ impl Sessions {
             if !timeout.is_zero() {
                 st.questions.push(w.clone());
                 st.row.progress.pending_question = MessageField::some(st.questions[0].q.clone());
+                // Put off or not, it waits on the owner now (later.rs).
+                self.set_later_locked(&mut st, None);
             }
             (w, timeout, st.row.created_by.clone(), st.row.id.clone(), q)
         };
@@ -347,6 +349,9 @@ impl Sessions {
             let answers = check_answers(&w.q, &req.answers)?;
             let r = aide_provider::Reply { answers: provider_answers(&answers), ..Default::default() };
             self.reply(&l, &w, r, QuestionResolution::QUESTION_RESOLUTION_ANSWERED, &p.id(), answers, Vec::new()).await;
+        }
+        if p.kind == PrincipalKind::Owner {
+            self.opened_later(&l); // answering is coming back to it
         }
         let st = l.mu.lock().unwrap();
         Ok(self.to_proto(&st.row))

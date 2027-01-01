@@ -287,6 +287,7 @@ impl Sessions {
         if st.row.status == s || is_terminal(st.row.status) {
             return false;
         }
+        let rested = st.row.status == IDLE || st.row.status == CRASHED;
         self.count(st.row.status, -1);
         if is_terminal(s.into()) {
             M.archived.inc();
@@ -302,6 +303,10 @@ impl Sessions {
         if turn_busy(s.into()) {
             // It works again: what the owner put away is over (工单 #306).
             self.set_dismissed_locked(st, false);
+        }
+        if (rested && turn_busy(s.into())) || is_terminal(s.into()) {
+            // What was put off goes on, or is over (later.rs).
+            self.set_later_locked(st, None);
         }
         if s == IDLE || s == CRASHED {
             st.idle_since = SystemTime::now();
@@ -493,6 +498,7 @@ impl Sessions {
             steer: r.steer,
             queued_messages: r.queued.clone(),
             interruption_dismissed: meta.interruption_dismissed,
+            later: meta.put_off.as_ref().map(crate::later::later_proto).into(),
             unfinished: crate::receipts277::unfinished_proto(r.status, meta.unfinished.as_ref()).into(),
             receipt: crate::receipts277::receipt_proto(meta.receipt.as_ref()).into(),
             ..Default::default()

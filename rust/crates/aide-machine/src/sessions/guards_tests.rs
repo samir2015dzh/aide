@@ -1,6 +1,6 @@
 //! What a machine holds to: whom it lets write and what it leaves alone,
 //! what stops with an agent's process,
-//! broken-off work put away,
+//! broken-off work put away, a session put off,
 //! handing work over
 //! and what two calls at once make. A child of tests_m33, for its helpers.
 
@@ -10,7 +10,8 @@ use aide_proto::aide::machine::v1::{
     ImportCLISessionRequest, ListCLISessionsRequest, RunMiniAssistantRequest, SendDSHMessageRequest, WatchRequest,
 };
 use aide_proto::aide::session::v1::{
-    BackgroundStopped, HandoffSessionRequest, HandoffSummary, SetInterruptionDismissedRequest, UpsertAgentTodoRequest,
+    AnswerQuestionRequest, BackgroundStopped, HandoffSessionRequest, HandoffSummary, MarkSessionSeenRequest,
+    SetInterruptionDismissedRequest, SetSessionLaterRequest, UpsertAgentTodoRequest,
 };
 
 use super::*;
@@ -375,6 +376,111 @@ async fn interruption_dismissed() {
     h.s().archive(&owner, &id).await.unwrap();
     let e = dismiss(&owner, &id, true).expect_err("archived");
     assert_eq!(e.code, ErrorCode::FailedPrecondition);
+}
+
+/// The owner puts a session off until a time: kept by its machine, not
+/// activity, only the owner's to say, for a time to come, not of an
+/// archived one. Its time come, it is due, and still is until opened.
+#[tokio::test]
+async fn put_off_until_due() {
+    let h = harness(Limits::default_limits());
+    let owner = Principal::owner();
+    let hour = Duration::from_secs(3600);
+    let kept = |id: &str| h.s().load_session_meta(id).put_off;
+    let now = |id: &str| h.s().get(&owner, id).unwrap().later;
+    let set = |p: &Principal, id: &str, until: Option<SystemTime>| {
+        let until = until.map(Into::into).into();
+        h.s().set_later(p, &SetSessionLaterRequest { session_id: id.into(), until, ..Default::default() })
+    };
+    let open = async |id: &str| {
+        let req = MarkSessionSeenRequest { session_id: id.into(), opened: true, ..Default::default() };
+        h.s().mark_seen(&owner, &req).await.unwrap()
+    };
+    let id = h.start("say one").await;
+    let was = h.wait(&id, IDLE).await;
+    assert!(was.later.is_unset(), "put off by nobody: {was:?}");
+
+    let e = set(&h.p, &id, Some(SystemTime::now() + hour)).expect_err("an agent puts it off");
+    assert_eq!(e.code, ErrorCode::PermissionDenied);
+    for gone in [SystemTime::now() - hour, SystemTime::now() + 24 * 366 * 10_000 * hour] {
+        let e = set(&owner, &id, Some(gone)).expect_err("a time that does not come");
+        assert_eq!(e.code, ErrorCode::InvalidArgument);
+    }
+    assert!(kept(&id).is_none());
+
+    // Put off, and the owner looking at it meanwhile; then taken back.
+    let at = SystemTime::now() + hour;
+    let s = set(&owner, &id, Some(at)).unwrap();
+    assert!(s.later.until == MessageField::some(at.into()) && !s.later.due, "{s:?}");
+    assert_eq!(s.updated_at, was.updated_at, "its place in lists stays");
+    let s = open(&id).await;
+    assert!(s.later.is_set() && s.seen.turns == 1, "opened before it is due: {s:?}");
+    assert!(now(&id).is_set() && kept(&id).is_some(), "not kept");
+    assert!(set(&owner, &id, None).unwrap().later.is_unset() && kept(&id).is_none(), "not taken back");
+    assert!(!h.s().put_off(&id));
+
+    // Its time comes: due, its own doing; over once the owner opens it.
+    put_off(&h.n, &id, Duration::from_millis(200));
+    wait_for("due", || now(&id).due).await;
+    assert!(kept(&id).is_some_and(|m| m.due), "due, not kept so");
+    assert!(!h.s().put_off(&id), "due is put off no more");
+    assert!(open(&id).await.later.is_unset() && kept(&id).is_none(), "opened once due");
+
+    // Put off once more before it was due: only the later time counts.
+    put_off(&h.n, &id, Duration::from_millis(100));
+    put_off(&h.n, &id, hour);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(now(&id).is_set() && !now(&id).due, "due at the time it was first put off to");
+
+    // Archived, it is over; an archived one is not put off.
+    h.s().archive(&owner, &id).await.unwrap();
+    assert!(now(&id).is_unset() && kept(&id).is_none(), "archived, still put off");
+    let e = set(&owner, &id, Some(SystemTime::now() + hour)).expect_err("archived");
+    assert_eq!(e.code, ErrorCode::FailedPrecondition);
+}
+
+/// A session put off stays so as its turn ends, telling no phone of it; it
+/// comes back as its agent asks something, or as it works again.
+#[tokio::test]
+async fn put_off_while_it_works() {
+    let h = harness(Limits::default_limits());
+    h.n.m3_5.notices.lock().unwrap().targets = vec![crate::notify::PushTarget {
+        key_id: "k_phone".into(),
+        key: vec![7; 32],
+        kinds: ["turn_done".to_string()].into_iter().collect(),
+    }];
+    // With no relay here, what is for the phone waits.
+    let told = |id: &str| h.n.m3_5.notices.lock().unwrap().waiting.contains_key(id);
+    let now = |id: &str| h.s().get(&h.p, id).unwrap().later;
+    let hour = Duration::from_secs(3600);
+    let id = h.start("sleep 300ms\nsay one").await;
+    h.wait(&id, RUNNING_S).await;
+    put_off(&h.n, &id, hour);
+    h.wait(&id, IDLE).await;
+    assert!(now(&id).is_set(), "taken back as its turn ended");
+    // Its next turn: it is at work again, and its end is told.
+    h.s().send(&h.p, &id, "say two", &[]).await.unwrap();
+    assert!(now(&id).is_unset(), "still put off at work again");
+    h.wait(&id, IDLE).await;
+    wait_for("the second turn told", || told(&id)).await;
+    let first = h.start("sleep 300ms\nsay one").await;
+    h.wait(&first, RUNNING_S).await;
+    put_off(&h.n, &first, hour);
+    h.wait(&first, IDLE).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(!told(&first), "a phone was told of a session put off");
+
+    let asks = h.start("sleep 300ms\nask Pick|Which one?|a,b").await;
+    h.wait(&asks, RUNNING_S).await;
+    put_off(&h.n, &asks, hour);
+    h.wait(&asks, SessionStatus::SESSION_STATUS_WAITING_INPUT).await;
+    assert!(now(&asks).is_unset(), "still put off as it asks");
+    // The question itself can be put off; answering it once due ends that.
+    put_off(&h.n, &asks, Duration::from_millis(100));
+    wait_for("due while it asks", || now(&asks).due).await;
+    let answer = AnswerQuestionRequest { session_id: asks.clone(), decline: true, ..Default::default() };
+    h.s().answer_question(&Principal::owner(), &answer).await.unwrap();
+    assert!(now(&asks).is_unset(), "still due once answered");
 }
 
 /// A project's agents are known names, each once.

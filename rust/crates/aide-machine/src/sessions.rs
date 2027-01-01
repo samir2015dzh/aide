@@ -598,6 +598,8 @@ pub(crate) struct Sessions {
     pub(crate) preparing: tokio_util::task::TaskTracker,
     /// `janitorEvery`: how often the janitor looks at the sessions.
     pub(crate) janitor_every: Mutex<Duration>,
+    /// The sessions put off, and the timer for the next due (later.rs).
+    pub(crate) laters: Mutex<crate::later::Laters>,
 }
 
 /// `memoryLow`'s func.
@@ -827,6 +829,7 @@ impl Sessions {
                 prepares: AtomicBool::new(true),
                 preparing: tokio_util::task::TaskTracker::new(),
                 janitor_every: Mutex::new(JANITOR_EVERY),
+                laters: Default::default(),
             }
         })
     }
@@ -863,6 +866,7 @@ impl Sessions {
     /// writer stops.
     pub(crate) fn close(&self) {
         self.closing.store(true, Ordering::SeqCst);
+        self.stop_laters();
         self.w.close();
     }
 
@@ -955,6 +959,7 @@ impl Sessions {
             }
             r.meta = self.load_session_meta(&r.id);
             r.meta_loaded = true;
+            self.load_later(&mut r);
             let seq = self.st.max_seq(&r.id).unwrap_or(0);
             self.catch_up_progress(&mut r, seq);
             self.count(r.status, 1);

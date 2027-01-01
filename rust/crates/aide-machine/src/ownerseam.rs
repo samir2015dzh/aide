@@ -215,6 +215,7 @@ impl LocalMachine for Local {
         mark_session_seen => rpc_mark_session_seen: sess::MarkSessionSeenRequest => sess::Session;
         set_session_pinned => rpc_set_session_pinned: sess::SetSessionPinnedRequest => sess::Session;
         set_interruption_dismissed => rpc_set_interruption_dismissed: sess::SetInterruptionDismissedRequest => sess::Session;
+        set_session_later => rpc_set_session_later: sess::SetSessionLaterRequest => sess::Session;
         set_session_draft => rpc_set_session_draft: sess::SetSessionDraftRequest => sess::Session;
         answer_question => rpc_answer_question: sess::AnswerQuestionRequest => sess::Session;
         get_diff => rpc_get_diff: sess::GetDiffRequest => sess::GetDiffResponse;

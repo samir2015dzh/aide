@@ -159,6 +159,7 @@
   "TestProjectName": 0.96,
   "TestPushNoticeWaitsForRelay": 26.77,
   "TestPushNotices": 20.77,
+  "TestPutOffSession": 5.23,
   "TestQuotaResetShown": 2.28,
   "TestQuotaWarmupDailyWithoutAReading": 44.42,
   "TestRateLimitRetry": 9.0,

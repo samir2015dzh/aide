@@ -23,10 +23,11 @@ pub fn ts_key<P: ProtoBox<Timestamp>>(t: &MessageField<Timestamp, P>) -> (i64, i
 /// pinned ones with them (工单 #295: on top of every list however old they
 /// are); and those whose last turn was stopped or ended with its work not
 /// done, until the owner puts it away: the apps list them as unfinished,
-/// however long ago (工单 #306).
+/// however long ago (工单 #306). One put off is listed as such, and comes
+/// back, however old it is by then.
 pub fn unsettled(s: &Session) -> bool {
     let status = s.status.as_known();
-    if s.pinned && status != Some(SessionStatus::SESSION_STATUS_ARCHIVED) {
+    if (s.pinned || s.later.is_set()) && status != Some(SessionStatus::SESSION_STATUS_ARCHIVED) {
         return true;
     }
     match status {
@@ -153,6 +154,9 @@ mod tests {
         assert!(unsettled(&pinned));
         pinned.status = SessionStatus::SESSION_STATUS_ARCHIVED.into();
         assert!(!unsettled(&pinned));
+        let mut later = with(SessionStatus::SESSION_STATUS_IDLE);
+        later.later = MessageField::some(Default::default());
+        assert!(unsettled(&later));
         let failed = |kind: FailureKind, dismissed: bool| Session {
             status: SessionStatus::SESSION_STATUS_IDLE.into(),
             interruption_dismissed: dismissed,

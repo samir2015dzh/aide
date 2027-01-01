@@ -99,6 +99,7 @@ impl SessionService for SessionSvc {
         unary mark_session_seen(sv1::MarkSessionSeenRequest) -> sv1::Session => rpc_mark_session_seen;
         unary set_session_pinned(sv1::SetSessionPinnedRequest) -> sv1::Session => rpc_set_session_pinned;
         unary set_interruption_dismissed(sv1::SetInterruptionDismissedRequest) -> sv1::Session => rpc_set_interruption_dismissed;
+        unary set_session_later(sv1::SetSessionLaterRequest) -> sv1::Session => rpc_set_session_later;
         unary set_session_draft(sv1::SetSessionDraftRequest) -> sv1::Session => rpc_set_session_draft;
         unary get_session_insights(sv1::GetSessionInsightsRequest) -> sv1::SessionInsights => rpc_get_session_insights;
         unary get_session_pull_request(sv1::GetSessionPullRequestRequest) -> sv1::SessionPullRequest => rpc_get_session_pull_request;
@@ -398,6 +399,14 @@ impl Machine {
         req: sv1::SetInterruptionDismissedRequest,
     ) -> Result<sv1::Session> {
         self.sessions.set_interruption_dismissed(&p, &req)
+    }
+
+    pub(crate) async fn rpc_set_session_later(
+        self: &Arc<Self>,
+        p: Principal,
+        req: sv1::SetSessionLaterRequest,
+    ) -> Result<sv1::Session> {
+        self.sessions.set_later(&p, &req)
     }
 
     pub(crate) async fn rpc_set_session_mode(

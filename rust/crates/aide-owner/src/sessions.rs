@@ -25,9 +25,9 @@ use aide_proto::aide::session::v1::{
     ReadAttachmentRequest, ReadAttachmentResponse, ReadToolOutputRequest, RenameSessionRequest, RescueSessionRequest,
     RollbackPreview, RollbackSessionRequest, SendMessageRequest, Session, SessionCursor, SessionEvent, SessionInsights,
     SessionPullRequest, SessionView, SetInterruptionDismissedRequest, SetSessionAutoAllowRequest,
-    SetSessionAutoWarmupRequest, SetSessionDraftRequest, SetSessionModeRequest, SetSessionModelRequest,
-    SetSessionPinnedRequest, StartSessionRequest, StreamEventsRequest, ToolOutputChunk, UnarchiveSessionRequest,
-    WarmSessionCacheRequest,
+    SetSessionAutoWarmupRequest, SetSessionDraftRequest, SetSessionLaterRequest, SetSessionModeRequest,
+    SetSessionModelRequest, SetSessionPinnedRequest, StartSessionRequest, StreamEventsRequest, ToolOutputChunk,
+    UnarchiveSessionRequest, WarmSessionCacheRequest,
 };
 use connectrpc::ErrorCode;
 
@@ -492,6 +492,13 @@ impl Owner {
     pub async fn set_interruption_dismissed(self: &Arc<Self>, req: SetInterruptionDismissedRequest) -> Result<Session> {
         let id = req.session_id.clone();
         change!(self, &id, set_interruption_dismissed(req))
+    }
+
+    /// `SetSessionLater` puts a session off until a time, or takes that
+    /// back, on its machine.
+    pub async fn set_session_later(self: &Arc<Self>, req: SetSessionLaterRequest) -> Result<Session> {
+        let id = req.session_id.clone();
+        change!(self, &id, set_session_later(req))
     }
 
     /// `SetSessionDraft` keeps on a session's machine the words the owner

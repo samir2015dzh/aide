@@ -251,7 +251,8 @@ impl Machine {
     }
 
     /// `sessionNotice`: tells the owner's devices of event e, if it is one
-    /// they asked for.
+    /// they asked for. How a session they put off goes on is none of it
+    /// (later.rs).
     pub(crate) fn session_notice(self: &Arc<Self>, s: &NoticeSession, e: &SessionEvent) {
         let mut nt = Notice {
             at: MessageField::some(SystemTime::now().into()),
@@ -304,6 +305,9 @@ impl Machine {
             }
             _ => return,
         }
+        if nt.kind != "session_started" && self.sessions.put_off(&s.id) {
+            return;
+        }
         let created_by = s.created_by.clone();
         self.notify(nt, &s.id, &created_by);
     }
@@ -330,8 +334,8 @@ impl Machine {
             loop {
                 let Some(m) = n.upgrade() else { return };
                 let (pending, seen) = m.sessions.question_seen(&s.id);
-                if pending != qid || seen.question_id == qid && seen.question_present {
-                    return; // answered, or the owner was there
+                if pending != qid || seen.question_id == qid && seen.question_present || m.sessions.put_off(&s.id) {
+                    return; // answered, or the owner was there, or put it off
                 }
                 if seen.question_id == qid {
                     // A desktop told the owner, who was away.

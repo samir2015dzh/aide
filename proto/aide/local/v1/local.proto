@@ -230,6 +230,9 @@ service LocalService {
   // SetInterruptionDismissed: aide.session.v1.SessionService's, forwarded to
   // the session's machine (工单 #306).
   rpc SetInterruptionDismissed(aide.session.v1.SetInterruptionDismissedRequest) returns (SessionResponse);
+  // SetSessionLater: aide.session.v1.SessionService's, forwarded to the
+  // session's machine.
+  rpc SetSessionLater(aide.session.v1.SetSessionLaterRequest) returns (SessionResponse);
   // SetSessionDraft: aide.session.v1.SessionService's, forwarded to the
   // session's machine (工单 #296).
   rpc SetSessionDraft(aide.session.v1.SetSessionDraftRequest) returns (SessionResponse);

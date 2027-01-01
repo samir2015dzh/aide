@@ -263,6 +263,7 @@ pub trait LocalMachine: Send + Sync {
         mark_session_seen("MarkSeen"): session::MarkSessionSeenRequest => session::Session;
         set_session_pinned("SetPinned"): session::SetSessionPinnedRequest => session::Session;
         set_interruption_dismissed("SetInterruptionDismissed"): session::SetInterruptionDismissedRequest => session::Session;
+        set_session_later("SetLater"): session::SetSessionLaterRequest => session::Session;
         set_session_draft("SetDraft"): session::SetSessionDraftRequest => session::Session;
         answer_question("AnswerQuestion"): session::AnswerQuestionRequest => session::Session;
         get_diff("Diff"): session::GetDiffRequest => session::GetDiffResponse;
