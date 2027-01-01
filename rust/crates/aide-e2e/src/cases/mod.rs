@@ -146,6 +146,7 @@ pub mod sessionlist;
 pub mod sessionrefs;
 pub mod shadow_and_chat;
 pub mod share295_296;
+pub mod sidechat;
 pub mod slowstart;
 pub mod stall;
 pub mod startdefaults;
