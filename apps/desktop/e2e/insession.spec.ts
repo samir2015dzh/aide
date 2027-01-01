@@ -219,3 +219,40 @@ test("a line over what is new since the session was last read, which opens there
   await snap(page, "newline-short");
   await app.close();
 });
+
+test("a part of a reply is quoted in the message box, after what is written there", async () => {
+  test.setTimeout(120_000);
+  const { app, page } = await launch();
+  await page.setViewportSize({ width: 1360, height: 900 });
+  const title = `quote-${process.pid}`;
+  const id = await talk(page, title, ["say The first point.\nsay The second point."]);
+  await open(page, title);
+  const log = page.getByRole("log", { name: "对话" });
+  const bar = page.getByRole("toolbar", { name: "伴随小助手" });
+  const quote = bar.getByRole("button", { name: "引用" });
+  const select = (text: string) => log.locator(".am p").filter({ hasText: text }).click({ clickCount: 3 });
+  await select("The first point.");
+  await expect(quote).toBeVisible();
+  await snap(page, "quote-bar");
+  await quote.click();
+  await expect(bar).toHaveCount(0);
+  await expect(box(page)).toBeFocused();
+  await expect(box(page)).toHaveValue("> The first point.\n\n");
+  await page.keyboard.type("Why?");
+  await expect(box(page)).toHaveValue("> The first point.\n\nWhy?");
+  await select("The second point.");
+  await quote.click();
+  await expect(box(page)).toHaveValue("> The first point.\n\nWhy?\n\n> The second point.\n\n");
+  await snap(page, "quote-box");
+
+  // One's own words are not quoted; nor anything where no message can be written.
+  await log.locator(".um .bub").click({ clickCount: 3 });
+  await expect(bar).toBeVisible();
+  await expect(quote).toHaveCount(0);
+  await call(page, "ArchiveSession", { sessionId: id });
+  await expect(box(page)).toHaveCount(0);
+  await select("The first point.");
+  await expect(bar).toBeVisible();
+  await expect(quote).toHaveCount(0);
+  await app.close();
+});

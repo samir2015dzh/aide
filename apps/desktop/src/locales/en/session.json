@@ -543,6 +543,8 @@
     "pathCopied_win": "Path copied"
   },
   "extras": {
+    "quote": "Quote",
+    "quoteTitle": "Quote it in the message box",
     "restartTitle": "Restart engine process",
     "restarted": "Engine restarted (PID {{prev}} → {{next}})",
     "quotaLine": "{{window}}: {{pct}}% left",
