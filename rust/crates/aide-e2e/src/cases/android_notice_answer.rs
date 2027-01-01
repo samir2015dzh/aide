@@ -40,7 +40,8 @@ pub fn TestAndroidAnswerFromNotice(t: &T) {
     // As the app tells it (AppModel.deliver).
     let gone = |a: &http::Answer| {
         let e = a.json();
-        matches!(text(&e["code"]), "failed_precondition" | "not_found") && e["details"].as_array().is_none_or(Vec::is_empty)
+        matches!(text(&e["code"]), "failed_precondition" | "not_found")
+            && e["details"].as_array().is_none_or(Vec::is_empty)
     };
     eventually(t, MINUTE, "the answer sent", || {
         let a = phone.ask("AnswerQuestion", &body("blue"));
