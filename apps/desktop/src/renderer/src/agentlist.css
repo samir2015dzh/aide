@@ -24,7 +24,7 @@
 .ag-checking{display:inline-flex;align-items:center;gap:5px}
 .ic.ag-chev{width:14px;height:14px;color:var(--l3);flex:none;transition:transform var(--duration-fast)}
 .ag-login{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:12px;color:var(--l2)}
-.ag-prjs{background:var(--win);border-radius:var(--r-box);box-shadow:0 0 0 .5px var(--sep)}
+.ag-prjs{background:var(--surface-card);border-radius:var(--r-box);border:1px solid var(--sep)}
 .ag-prj{display:flex;align-items:center;gap:10px;padding:7px 6px 7px 12px}
 
 .ag-prj>.ic{color:var(--accent-t);flex:none}
