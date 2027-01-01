@@ -1,4 +1,13 @@
 {
+  "foot": {
+    "took": "Took {{time}}",
+    "seconds": "{{s}} s",
+    "minutes": "{{m}} min {{s}} s",
+    "hours": "{{h}} h {{m}} min",
+    "files_one": "{{count}} file changed",
+    "files_other": "{{count}} files changed",
+    "open": "See what this turn changed"
+  },
   "thisMac": "This Mac",
   "thisMac_win": "This PC",
   "waiting": "Waiting for you",

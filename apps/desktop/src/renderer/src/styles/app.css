@@ -643,6 +643,10 @@ html.blurred .nav-i.sel .ic{color:var(--l2)}
 .tg-b .tool .th[aria-expanded]:hover,.tg-b .tool.open .th{background:var(--surface-hover)}
 .tg-b .tool .out{margin:0;border-radius:0;padding:var(--sp-1) var(--sp-2) 10px;background:var(--code);color:var(--l2);max-height:320px;overflow:auto}
 .tool.err .th .vb{color:var(--red-t)}
+/* What a turn came to (#325): one quiet line under its reply */
+.tfoot{align-self:flex-start;display:flex;align-items:center;gap:6px;min-height:24px;margin:0 0 0 2px;padding:2px 4px;border:0;border-radius:var(--radius-small);background:none;font-size:12.5px;color:var(--l2);font-variant-numeric:tabular-nums}
+.tfoot i{font-style:normal;opacity:.6}.tfoot b{font-weight:500}.tfoot .ins{color:var(--green)}.tfoot .del{color:var(--red-t)}
+button.tfoot:hover:not(:disabled){background:var(--surface-hover)}
 .tnote{align-self:center;font-size:12px;color:var(--l2);background:var(--surface-hover);padding:4px 12px;border-radius:var(--radius-pill)}
 .tq{border-radius:var(--radius-card);background:var(--surface-card);border:1px solid var(--sep);padding:10px 14px;font-size:13px}
 .tq b{font-weight:600}

@@ -37,7 +37,8 @@ export type TranscriptItem =
   /** resultSeq: its result's event, when it has one; decision/reason preserved even when "allow" for auto-allow trace badges (工单 #210). */
   | { kind: "tool"; seq: bigint; call: ToolCall; result: ToolResult | undefined; resultSeq?: bigint; running: boolean; unknown?: boolean; decision?: string; reason?: string }
   | { kind: "question"; seq: bigint; question: Question; resolution: QuestionResolved | undefined }
-  | { kind: "turnEnd"; seq: bigint; end: TurnCompleted }
+  /** took: how long the turn went, in ms; not known when its start is not among the events. */
+  | { kind: "turnEnd"; seq: bigint; end: TurnCompleted; took?: number }
   | { kind: "error"; seq: bigint; error: ErrorEvent }
   /** The session was rolled back to the end of turn (0: its base): turns turn+1 to lastTurn, above, were discarded. */
   | { kind: "rollback"; seq: bigint; turn: number; lastTurn: number; by: string }
@@ -97,12 +98,14 @@ export function transcript(events: SessionEvent[], running: boolean): Transcript
     if (e.kind.case === "toolCall") lastCall = e.seq;
   }
   const items: TranscriptItem[] = [];
+  let started: Date | undefined;
   for (const e of events) {
     const at = dateOf(e.ts);
     const seq = e.seq;
     switch (e.kind.case) {
       case "turnStarted": {
         const v = e.kind.value;
+        started = at;
         items.push({ kind: "turn", seq, turn: v.turn, at, asker: v.asker, ...(v.woken ? { woken: true, wokenBy: v.wokenBy } : {}) });
         break;
       }
@@ -138,7 +141,8 @@ export function transcript(events: SessionEvent[], running: boolean): Transcript
             const it = items[i];
             if (it.kind === "tool" && !it.result && it.decision !== "deny") it.unknown = true;
           }
-        items.push({ kind: "turnEnd", seq, end: e.kind.value });
+        items.push({ kind: "turnEnd", seq, end: e.kind.value, took: at && started ? at.getTime() - started.getTime() : undefined });
+        started = undefined;
         break;
       case "error":
         items.push({ kind: "error", seq, error: e.kind.value });

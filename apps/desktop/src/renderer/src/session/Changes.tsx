@@ -42,10 +42,10 @@ type Anchor = { path: string; side: NoteSide; line: number; text: string };
 type Editing = NoteDraft & { id?: string; at?: Anchor };
 
 /** Opens the changes at a file a reply names (工单 #248: a deliverable's tag); none where there are no changes to open. */
-export const OpenInChanges = createContext<((path: string) => void) | undefined>(undefined);
+export const OpenInChanges = createContext<((path: string, turn?: number) => void) | undefined>(undefined);
 
 /** A file to show, as a deliverable's tag asked: n tells one ask from the next of the same path. */
-export type ChangesFocus = { path: string; n: number };
+export type ChangesFocus = { path: string; turn?: number; n: number };
 
 /** Whether aided refused with no reason key the app could say. */
 const refusedPlainly = (e: unknown) => e instanceof ConnectError && e.code === Code.FailedPrecondition && reasonText(e) === undefined;
@@ -76,7 +76,7 @@ export function Changes({ s, focus }: { s: Session; focus?: ChangesFocus }) {
   const [editing, setEditing] = useState<Editing>();
   // Turn selector & step-by-file review mode (工单 #255).
   const [turns, setTurns] = useState<{ turn: number; files: number }[]>([]);
-  const [selectedTurn, setSelectedTurn] = useState<number>(0); // 0 = all cumulative changes
+  const [selectedTurn, setSelectedTurn] = useState<number>(focus?.turn ?? 0); // 0 = all cumulative changes
   const [stepMode, setStepMode] = useState(false);
   const [stepIndex, setStepIndex] = useState(0);
   // The message the notes last went in: how it went is the queued message's, as its notes follow it (工单 #291 #9).
@@ -165,9 +165,17 @@ export function Changes({ s, focus }: { s: Session; focus?: ChangesFocus }) {
     ).finally(() => mine === seq.current && setBusy(false));
   };
 
+  // A turn's end asked for what that turn changed (#325).
+  useEffect(() => {
+    if (focus?.turn === undefined || focus.n === asked.current) return;
+    asked.current = focus.n;
+    setSelectedTurn(focus.turn);
+    setStepIndex(0);
+    setMissing("");
+  }, [focus]);
   // A deliverable's tag asked for a file: open it and its directory, and bring it into sight; or say it is not here.
   useEffect(() => {
-    if (!focus || focus.n === asked.current || (!data && error === "")) return;
+    if (!focus || focus.turn !== undefined || focus.n === asked.current || (!data && error === "")) return;
     asked.current = focus.n;
     const f = data && fileNamed(data.files, focus.path);
     setMissing(f ? "" : focus.path);

@@ -27,6 +27,17 @@ test("notes on two lines go to the agent as one message, stay, and follow their 
   const { app, page } = await launch();
   try {
     await (await sessionList(page)).getByText(title, { exact: true }).click();
+    // The turn's end says what it came to, and a click shows that turn's changes alone (工单 #325).
+    const foot = page.getByRole("log", { name: "对话" }).getByRole("button", { name: /^用时 \d+ 秒.*改了 2 个文件/ });
+    await expect(foot).toHaveCount(1);
+    await snap(page, "325-turn-foot");
+    await foot.click();
+    const view = page.getByRole("region", { name: "改动" });
+    await expect(view.getByRole("button", { name: "选择轮次变更" })).toHaveText("第 1 轮（2 个文件）");
+    await expect(view.getByRole("group", { name: "src/app.js" })).toBeVisible();
+    await page.getByRole("button", { name: /^改动/ }).click();
+    await expect(view).toBeHidden();
+    // Opened by itself the view is of every turn again.
     const changes = await openChanges(page);
     await expect(changes).toContainText("2 个文件");
     await expect(changes.getByRole("group", { name: "src/app.js" })).toContainText("新文件");

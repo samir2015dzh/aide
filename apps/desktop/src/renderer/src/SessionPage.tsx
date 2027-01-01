@@ -56,11 +56,11 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
   // The file a deliverable's tag asked the changes to show (工单 #248).
   const [focus, setFocus] = useState<ChangesFocus>();
   const openInChanges = useCallback(
-    (path: string) => {
+    (path: string, turn?: number) => {
       setStatsOf("");
       setTodosOf("");
       setChangesOf(s.sessionId);
-      setFocus((f) => ({ path, n: (f?.n ?? 0) + 1 }));
+      setFocus((f) => ({ path, turn, n: (f?.n ?? 0) + 1 }));
     },
     [s.sessionId],
   );

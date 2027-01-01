@@ -4,7 +4,7 @@ import type { Client, Machine } from "@aide/proto/local";
 import { Workspace } from "@aide/proto/identity";
 import {
   FailureKind, MessageRoute, SessionLink, SessionStatus,
-  type AttachmentInfo, type CacheWarmupEvent, type Failure, type ForwardedInfo, type QueuedMessage, type Session, type SessionEvent, type SessionRescued, type ToolCall, type ToolResult,
+  type AttachmentInfo, type CacheWarmupEvent, type Failure, type ForwardedInfo, type QueuedMessage, type Session, type SessionEvent, type SessionRescued, type ToolCall, type ToolResult, type TurnCompleted,
 } from "@aide/proto/session";
 import {
   agoText, autoAllowTrace, checkpoints, clockText, codingBotState, dateOf, displayTitle, elapsedSeconds, codingAgentTitle, createdDate, currentTurn,
@@ -821,7 +821,7 @@ function draws(it: Step, previous: Date | undefined, current: Failure | undefine
     case "question":
       return !!it.resolution;
     case "turnEnd":
-      return it.end.isError && (isInterruption(it.end.failure) || !sameFailure(current, it.end.failure));
+      return it.end.isError ? isInterruption(it.end.failure) || !sameFailure(current, it.end.failure) : footed(it);
     case "error":
       return isInterruption(it.error.failure) || !sameFailure(current, it.error.failure);
     default:
@@ -879,6 +879,32 @@ function writtenBy(from: string, fromName: string, starter: string, clients: Cli
   return from === "owner" ? you : agentName(clients.find((c) => c.clientId === from)?.label || fromName || from);
 }
 
+/** Whether a turn that went well says what it came to (#325): it changed files, or went on for a minute or more. */
+function footed(it: Extract<Step, { kind: "turnEnd" }>): boolean {
+  return (it.end.diffStat?.filesChanged ?? 0) > 0 || (it.took ?? 0) >= 60_000;
+}
+
+/** What a turn came to, in one quiet line: how long it went, and the files it changed, which a click shows. */
+function TurnFoot({ end, took }: { end: TurnCompleted; took: number | undefined }) {
+  const { t } = useTranslation("session");
+  const open = useContext(OpenInChanges);
+  const d = end.diffStat;
+  const s = Math.max(1, Math.round((took ?? 0) / 1000));
+  const time = s < 60 ? t("foot.seconds", { s }) : s < 3600 ? t("foot.minutes", { m: Math.floor(s / 60), s: s % 60 }) : t("foot.hours", { h: Math.floor(s / 3600), m: Math.floor(s / 60) % 60 });
+  const words = took !== undefined && <span>{t("foot.took", { time })}</span>;
+  if (!d?.filesChanged) return <div className="tfoot">{words}</div>;
+  return (
+    <button type="button" className="tfoot" disabled={!open} title={t("foot.open")} onClick={() => open?.("", end.turn)}>
+      {words}
+      {words && <i aria-hidden="true">·</i>}
+      <span>{t("foot.files", { count: d.filesChanged })}</span>
+      {d.insertions > 0 && <b className="ins">+{d.insertions}</b>}
+      {d.deletions > 0 && <b className="del">−{d.deletions}</b>}
+      <Icon name="chevR" className="sm" />
+    </button>
+  );
+}
+
 function RowView({ it, rowKey, end, turn, live, sessionId, clients, grant, starter, previous, rollback, fork, editResend }: RowProps) {
   const { t } = useTranslation("session");
   switch (it.kind) {
@@ -913,8 +939,7 @@ function RowView({ it, rowKey, end, turn, live, sessionId, clients, grant, start
       if (end.isError && isInterruption(end.failure)) return <InterruptNote failure={end.failure} clients={clients} grant={grant} />;
       // The session's current failure is told once, at the end (rowsOf leaves it out); an earlier one (a later turn went on) in one quiet line.
       if (end.isError) return <FailLine id={rowKey} sessionId={sessionId} turn={end.turn} failure={end.failure} message={end.failure?.message ?? ""} />;
-      // A turn that went well needs no line: the next message shows it went on.
-      return null;
+      return footed(it) ? <TurnFoot end={end} took={it.took} /> : null;
     }
     case "rollback":
       return <div className="tnote">{t("chat.rolledBackNote", { turn: it.turn, from: it.turn + 1, to: it.lastTurn })}</div>;
