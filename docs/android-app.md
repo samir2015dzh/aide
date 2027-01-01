@@ -47,6 +47,13 @@ Words are English, or Chinese on a phone set to Chinese (`ui/Words.kt`).
   while the bar is open. It starts at the latest match, or from the row in
   view when scrolled up (`model/Find.kt`, `ui/FindInSession.kt`; the
   desktop's twin finds the same).
+- **「从这里开始是新的」** stands over the first row that came since the
+  session was last read: on this phone (the last event shown, kept here), or
+  on any device (the turns seen,
+  [session-states.md](session-states.md) §7). With more than a screen of it
+  the page opens there, else at the end. None for a session never opened,
+  after only the owner's own message, or for what comes while the page is in
+  front (`model/NewSince.kt`).
 
 ## 2. How it is built
 

@@ -314,6 +314,7 @@ fun SessionPage(
         snapshotFlow { from > 0 && earlier == SessionFeed.Earlier.Idle && list.layoutInfo.totalItemsCount > 0 && list.firstVisibleItemIndex < 15 && !(follow.following && list.canScrollForward) }
             .collect { if (it) feed.loadEarlier() }
     }
+    val newFrom = rememberNewSince(model, feed, s, stored, earlier, front, follow, jumping)
     val find = rememberFind(
         id, feed, stored, from, earlier,
         row = { if (follow.following) null else list.firstVisibleItemIndex },
@@ -561,6 +562,7 @@ fun SessionPage(
                             items(items, key = { it.key }, contentType = { it::class }) {
                                 val userTurn = userTurnOrdinal[it.key] ?: 0
                                 Column(Modifier.itemMotion(this)) {
+                                    if (it.key == newFrom) NewSinceLine()
                                     CompositionLocalProvider(LocalFound provides find.found(it.key)) { ItemView(
                                         it,
                                         turn = turns[it.key],

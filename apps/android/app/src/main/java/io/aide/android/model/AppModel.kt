@@ -645,6 +645,10 @@ class AppModel(private val context: Context) {
         runCatching { api.markSeen(s.sessionId) }.getOrNull()?.let { replace(it) }
     }
 
+    /** The last event of a session its page showed on this phone while in front of the owner; 0 when it never was. */
+    fun readUpTo(sessionId: String): Long = conversations.getLong("read:$sessionId", 0L)
+    fun readUpTo(sessionId: String, seq: Long) { if (seq != readUpTo(sessionId)) conversations.edit().putLong("read:$sessionId", seq).apply() }
+
     /** Keeps a session's draft on its machine (工单 #296): the session as it kept it, or null (offline, or a machine that keeps none). */
     suspend fun setSessionDraft(sessionId: String, text: String): Session? {
         val api = api ?: return null

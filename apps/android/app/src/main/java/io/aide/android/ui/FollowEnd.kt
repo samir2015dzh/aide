@@ -134,10 +134,11 @@ internal fun LazyListState.nearEnd(tolerancePx: Int): Boolean {
 /**
  * To the very end of the list: the end of its last item, not its top. smooth: eased all the way (the button), else
  * at once from far (a page opening) and eased from near. Small steps (a streaming reply's next line) go at once.
+ * still: false once the page went elsewhere meanwhile, which ends it.
  */
-internal suspend fun LazyListState.scrollToEnd(smooth: Boolean, smallPx: Float) {
+internal suspend fun LazyListState.scrollToEnd(smooth: Boolean, smallPx: Float, still: () -> Boolean) {
     repeat(8) {
-        if (!canScrollForward) return
+        if (!canScrollForward || !still()) return
         val info = layoutInfo
         val total = info.totalItemsCount
         val last = info.visibleItemsInfo.lastOrNull() ?: return
@@ -219,7 +220,7 @@ fun rememberFollowEnd(list: LazyListState, keys: List<String>, startAtEnd: Boole
                 state.auto = true
                 // Its own job: the owner's finger cancels the scroll, not this effect.
                 launch {
-                    try { list.scrollToEnd(smooth, smallPx) } finally { state.auto = false }
+                    try { list.scrollToEnd(smooth, smallPx) { state.following } } finally { state.auto = false }
                 }.join()
             }
     }

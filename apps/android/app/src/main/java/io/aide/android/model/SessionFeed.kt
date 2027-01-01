@@ -233,6 +233,9 @@ class SessionFeed(private val model: AppModel, val sessionId: String) {
     /** Everything back to seq (a search hit there, a message sent after it). */
     fun reach(seq: Long) = readEarlier(EventSegment.MOST) { it.shownFrom() <= seq }
 
+    /** What of rows, as the page has them, is new to the owner (newSince). */
+    fun newPart(rows: List<Item>, read: Long, seenTurns: Int, visit: Instant): NewPart = newSince(events, whole, rows, read, seenTurns, visit)
+
     fun start(scope: CoroutineScope): Job = scope.launch {
         work = this
         val held = withContext(Dispatchers.IO) { loadCachedEvents() }.let { EventSegment(it.events, it.whole).unbroken() }
