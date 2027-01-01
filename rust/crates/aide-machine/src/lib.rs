@@ -12,6 +12,7 @@
 
 // M1.1
 mod audit;
+mod awake;
 mod config;
 mod defaults;
 mod erase;

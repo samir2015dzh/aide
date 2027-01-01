@@ -341,6 +341,7 @@ export class MachineStatus {
   modelCatalog: ModelCatalogSync | null = null;
   silentBurns: SilentBurnAlert[] = [];
   selfUpdate: SelfUpdate | null = null;
+  keepAwake: boolean | null = null;
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -372,6 +373,8 @@ export class MachineStatus {
     for (const x of this.silentBurns) w.message(20, x.encode());
     const f21 = this.selfUpdate;
     if (f21 !== null) w.message(21, f21.encode());
+    const f22 = this.keepAwake;
+    if (f22 !== null) w.tagged(22, WIRE_VARINT).varint(f22 ? 1 : 0);
     return w.finish();
   }
 
@@ -470,6 +473,11 @@ export class MachineStatus {
         case 21:
           if (r.wire === WIRE_BYTES) {
             m.selfUpdate = SelfUpdate.decode(r.bytes());
+          } else r.skip();
+          break;
+        case 22:
+          if (r.wire === WIRE_VARINT) {
+            m.keepAwake = r.varint() !== 0;
           } else r.skip();
           break;
         default:

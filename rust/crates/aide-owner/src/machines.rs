@@ -19,7 +19,7 @@ use std::time::{Duration, SystemTime};
 use aide_identity::pb::__buffa::oneof::admin_command::Command;
 use aide_identity::pb::{
     AdminCommand, AgentDefaults, RevocationList, SetAgentCategory, SetAgentClientName, SetAgentHidden,
-    SetAgentKickoffPack, SetAgentPaused, SetAgentQuotaWarmup, SetHer, SetName, SetPaused,
+    SetAgentKickoffPack, SetAgentPaused, SetAgentQuotaWarmup, SetHer, SetKeepAwake, SetName, SetPaused,
 };
 use aide_proto::aide::local::v1::{ListMachinesResponse as KeptMachines, Machine as LocalMachineView, Unreachable};
 use aide_proto::aide::machine::v1::{ApplyAdminCommandRequest, GetInfoRequest};
@@ -101,6 +101,7 @@ fn is_setting(c: &Command) -> bool {
         Command::AddProject(_)
             | Command::RemoveProject(_)
             | Command::SetPaused(_)
+            | Command::SetKeepAwake(_)
             | Command::SetName(_)
             | Command::SetAgentDefaults(_)
             | Command::SetAgentHidden(_)
@@ -494,6 +495,11 @@ impl Owner {
         self.admin(machine_id, SetPaused { paused, ..Default::default() }.into()).await.map(|_| ())
     }
 
+    /// Keeps a machine's computer awake while an agent works there, or not.
+    pub async fn set_machine_keep_awake(self: &Arc<Self>, machine_id: &str, enabled: bool) -> Result<()> {
+        self.admin(machine_id, SetKeepAwake { enabled, ..Default::default() }.into()).await.map(|_| ())
+    }
+
     /// `SetAgentDefaults` sets what a coding agent's sessions on a machine
     /// run with when the client names no model: a setting.
     pub async fn set_agent_defaults(self: &Arc<Self>, machine_id: &str, d: AgentDefaults) -> Result<()> {
@@ -827,6 +833,7 @@ mod tests {
     fn settings_go_unsigned() {
         assert!(is_setting(&SetName::default().into()));
         assert!(is_setting(&SetPaused::default().into()));
+        assert!(is_setting(&SetKeepAwake::default().into()));
         assert!(!is_setting(&SetHer::default().into()));
     }
 

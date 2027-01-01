@@ -230,6 +230,10 @@ message MachineStatus {
   // Updating Aide itself here from the owner's devices (工单 #250). Sent to
   // the owner's devices only.
   SelfUpdate self_update = 21;
+  // Whether the computer is kept from falling asleep by itself while an
+  // agent here is in the middle of a turn (SetKeepAwake); unset by a machine
+  // that doesn't know the setting. Sent to the owner's devices only.
+  optional bool keep_awake = 22;
 }
 
 // SelfUpdate is whether the owner's devices can update Aide on a machine

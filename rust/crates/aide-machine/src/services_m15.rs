@@ -470,6 +470,7 @@ impl Machine {
         st.room_outbox = Default::default();
         st.silent_burns = Default::default();
         st.self_update = Default::default();
+        st.keep_awake = None;
         for a in &mut st.agents {
             a.login = Default::default(); // its address to open is the owner's alone (工单 #118)
             a.signed_in_as.clear(); // the owner's account, theirs alone (工单 #238)
@@ -594,6 +595,7 @@ impl Machine {
                 Command::AddProject(_)
                 | Command::RemoveProject(_)
                 | Command::SetPaused(_)
+                | Command::SetKeepAwake(_)
                 | Command::SetName(_)
                 | Command::SetAgentDefaults(_)
                 | Command::SetAgentHidden(_)

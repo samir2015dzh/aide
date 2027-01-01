@@ -100,6 +100,7 @@ impl Machine {
         tokio::spawn(self.clone().automation_loop(run.clone()));
         // M4.1: the quota warm-up's scheduler (quotawarm.rs).
         tokio::spawn(self.clone().quota_warm_loop(run.clone()));
+        tokio::spawn(self.clone().keep_awake(run.clone()));
         if self.cfg.model_catalog_sync {
             let (catalog, run) = (self.catalog.clone(), run.clone());
             tokio::spawn(async move {

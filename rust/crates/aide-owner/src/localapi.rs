@@ -578,6 +578,10 @@ impl LocalService for LocalSvc {
             set!(s, r, idv1::SetPaused { paused: r.paused, ..Default::default() },
                 |o: Arc<Owner>| async move { o.set_machine_paused(&r.machine_id, r.paused).await })
         };
+        set_machine_keep_awake(lv1::SetMachineKeepAwakeRequest) -> lv1::SetMachineKeepAwakeResponse |s, r| {
+            set!(s, r, idv1::SetKeepAwake { enabled: r.enabled, ..Default::default() },
+                |o: Arc<Owner>| async move { o.set_machine_keep_awake(&r.machine_id, r.enabled).await })
+        };
         set_agent_defaults(lv1::SetAgentDefaultsRequest) -> lv1::SetAgentDefaultsResponse |s, r| {
             let Some(d) = r.defaults.as_option().cloned() else { return Err(invalid("no defaults")) };
             set!(s, r, d.clone(), |o: Arc<Owner>| async move { o.set_agent_defaults(&r.machine_id, d).await })

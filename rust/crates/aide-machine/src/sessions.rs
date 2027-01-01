@@ -569,6 +569,8 @@ pub(crate) struct Sessions {
     pub(crate) mu: Mutex<HashMap<String, Arc<Live>>>,
     /// `counts`: live sessions per status, so hot paths never scan.
     pub(crate) counts: [AtomicI64; 10],
+    /// Told when a turn starts or ends running (awake.rs).
+    pub(crate) turns_changed: tokio::sync::Notify,
     pub(crate) w: Writer<Live>,
     /// `closing`: the machine is closing.
     pub(crate) closing: AtomicBool,
@@ -812,6 +814,7 @@ impl Sessions {
                 sending: Mutex::new(HashMap::new()),
                 mu: Mutex::new(HashMap::new()),
                 counts: Default::default(),
+                turns_changed: Default::default(),
                 w,
                 closing: AtomicBool::new(false),
                 queued_hook: Mutex::new(None),
@@ -925,6 +928,9 @@ impl Sessions {
         let i = st.to_i32();
         if (0..self.counts.len() as i32).contains(&i) && !is_terminal(st) {
             self.counts[i as usize].fetch_add(d, Ordering::SeqCst);
+            if st == PREPARING || st == RUNNING {
+                self.turns_changed.notify_one();
+            }
         }
     }
 
@@ -1667,6 +1673,12 @@ impl Sessions {
     /// `Running`: the sessions that hold a slot.
     pub(crate) fn running(&self) -> usize {
         (self.count_of(PREPARING) + self.count_of(RUNNING) + self.count_of(WAITING_INPUT)) as usize
+    }
+
+    /// Whether a turn runs here, or its agent is being started for it: not
+    /// one waiting for an answer, nor one queued.
+    pub(crate) fn turn_runs(&self) -> bool {
+        self.count_of(PREPARING) + self.count_of(RUNNING) > 0
     }
 
     /// `Busy`: the sessions a restart would stop.

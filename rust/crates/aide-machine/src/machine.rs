@@ -95,6 +95,8 @@ pub(crate) struct Core {
     /// The grants that cover this machine.
     pub(crate) grants: Vec<Grant>,
     pub(crate) paused: bool,
+    /// The owner turned keeping the computer awake off (awake.rs).
+    pub(crate) may_sleep: bool,
     /// What the last check of each coding agent found.
     pub(crate) infos: HashMap<String, Info>,
     pub(crate) defaults: HashMap<String, AgentDefaults>,

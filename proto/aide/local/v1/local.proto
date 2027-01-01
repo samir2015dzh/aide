@@ -74,6 +74,9 @@ service LocalService {
   rpc ListMachines(ListMachinesRequest) returns (ListMachinesResponse);
   rpc RenameMachine(RenameMachineRequest) returns (RenameMachineResponse);
   rpc SetMachinePaused(SetMachinePausedRequest) returns (SetMachinePausedResponse);
+  // Whether a machine's computer stays awake while an agent works there
+  // (SetKeepAwake); only for a machine whose status has keep_awake.
+  rpc SetMachineKeepAwake(SetMachineKeepAwakeRequest) returns (SetMachineKeepAwakeResponse);
   // What a coding agent's sessions on a machine run with when the client
   // starting one names no model (a setting, no Touch ID).
   rpc SetAgentDefaults(SetAgentDefaultsRequest) returns (SetAgentDefaultsResponse);
@@ -911,6 +914,13 @@ message SetMachinePausedRequest {
 }
 
 message SetMachinePausedResponse {}
+
+message SetMachineKeepAwakeRequest {
+  string machine_id = 1;
+  bool enabled = 2;
+}
+
+message SetMachineKeepAwakeResponse {}
 
 message SetAgentDefaultsRequest {
   string machine_id = 1;

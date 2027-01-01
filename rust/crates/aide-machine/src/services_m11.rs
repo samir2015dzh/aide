@@ -53,6 +53,7 @@ fn command_type(c: &Option<Command>) -> &'static str {
         Some(Command::SetName(_)) => "*identityv1.AdminCommand_SetName",
         Some(Command::SetAgentKickoffPack(_)) => "*identityv1.AdminCommand_SetAgentKickoffPack",
         Some(Command::SetPaused(_)) => "*identityv1.AdminCommand_SetPaused",
+        Some(Command::SetKeepAwake(_)) => "*identityv1.AdminCommand_SetKeepAwake",
         Some(Command::SetProjectName(_)) => "*identityv1.AdminCommand_SetProjectName",
         Some(Command::SetHer(_)) => "*identityv1.AdminCommand_SetHer",
         Some(Command::SetAgentHidden(_)) => "*identityv1.AdminCommand_SetAgentHidden",
@@ -224,6 +225,10 @@ impl Machine {
                     self.wake_inbox();
                 }
                 Ok(format!("paused={v}"))
+            }
+            Some(Command::SetKeepAwake(c)) => {
+                self.set_keep_awake(c.enabled)?;
+                Ok(format!("keep_awake={}", if c.enabled { "1" } else { "0" }))
             }
             Some(Command::SetProjectPermission(c2)) => {
                 let i = self.mu.lock().unwrap().infos.get(crate::defaults::DSH_AGENT).cloned().unwrap_or_default();

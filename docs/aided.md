@@ -154,6 +154,21 @@ v2, `aided run` by hand outside a delegated group, systemd before 251),
 the log says `agent memory guard off` once, with why, and agents start as
 before. Its start says `agent memory guard on` with the limits.
 
+### Staying awake
+
+While an agent here is in the middle of a turn, aided keeps the computer
+from falling asleep by itself, and for about 45 s after the last turn
+ends. A session waiting for your answer, idle, or paused until its quota
+resets does not count. The display still turns off, and closing the lid
+still sleeps. It is on by default; the app's Settings › Machines › the
+machine has the switch.
+
+It uses `caffeinate -i` on a Mac, `SetThreadExecutionState` on Windows,
+and on Linux `systemd-inhibit --what=idle` and, for GNOME's own automatic
+suspend, `gnome-session-inhibit --inhibit suspend`. Where none of them is
+there, aided says so once in its log and goes on. The hold ends with
+aided, however aided ends.
+
 ## Removing Aide
 
 On Linux and macOS, as the user Aide was installed for (after a root

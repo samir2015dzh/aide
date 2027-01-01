@@ -133,6 +133,7 @@ impl Machine {
         self.load_agent_kickoff_packs();
         self.load_agent_accounts(); // M4.2
         self.load_quota_warmup(); // M4.1
+        self.load_keep_awake();
         self.forget_her(); // M3.7
         let owner = self.st.get(K_OWNER_ID).ok().flatten().unwrap_or_default();
         let relay = self.st.get(K_RELAY_URL).ok().flatten().unwrap_or_default();
