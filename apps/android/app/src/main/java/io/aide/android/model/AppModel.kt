@@ -629,11 +629,12 @@ class AppModel(private val context: Context) {
 
     // Sessions.
 
-    suspend fun answer(s: Session, answers: List<Answer>, decline: Boolean): Boolean {
+    /** goOn: asked once it is answered whether the page goes on to another session, which then says so itself. */
+    suspend fun answer(s: Session, answers: List<Answer>, decline: Boolean, goOn: () -> Boolean = { false }): Boolean {
         val q = s.progress?.pendingQuestion ?: return false
         return report {
             api!!.answer(s.sessionId, q.questionId, answers, decline)?.let { replace(it) }
-            say(if (decline) t("Told it to decide by itself", "已让它自己决定") else t("Answered; ${agentTitle(s.agent)} is working again", "已回答，${agentTitle(s.agent)} 继续工作"))
+            if (!goOn()) say(if (decline) t("Told it to decide by itself", "已让它自己决定") else t("Answered; ${agentTitle(s.agent)} is working again", "已回答，${agentTitle(s.agent)} 继续工作"))
             true
         } ?: false
     }

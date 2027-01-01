@@ -86,7 +86,7 @@ import io.aide.android.model.AppModel
 /** A page over the tabs. Kept as JSON across a configuration change or the process being recreated (see [pagesSaver]). */
 @Serializable
 sealed interface Route {
-    @Serializable data class Session(val id: String, val initialTurn: Int = 0, val initialSeq: Long = 0) : Route
+    @Serializable data class Session(val id: String, val initialTurn: Int = 0, val initialSeq: Long = 0, /** Gone on to by itself once this session's question was answered. */ val after: String = "") : Route
     /** One of a coding agent's own sessions, from its bot's page (工单 #76, #207): DSH's, Claude's, Antigravity's. */
     @Serializable data class DSHSession(val entry: io.aide.android.api.DSHSessionEntry) : Route
     @Serializable data class ClaudeSession(val entry: io.aide.android.api.ClaudeSessionEntry) : Route
@@ -295,6 +295,7 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
         when (top) {
             is Route.Session -> SessionPage(
                 model, top.id, back = { pop() }, open = { replaceTop(Route.Session(it)) }, initialTurn = top.initialTurn, initialSeq = top.initialSeq,
+                after = top.after, goOn = { replaceTop(Route.Session(it, after = top.id)) },
                 openResumeSetting = { machineId, agent -> stack.add(Route.BotSettings("m:$machineId/$agent", focus = "quota")) },
             )
             is Route.DSHSession -> DSHSessionPage(model, top.entry, back = { pop() })

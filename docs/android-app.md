@@ -17,7 +17,7 @@ and signs nothing, and sees every machine's sessions. It is never a machine.
 |---|---|
 | Logging in | The server, the owner's account and password ([accounts.md](accounts.md)): nothing to approve or compare. Or a new server, with the setup code it printed and the account and password it will keep |
 | Sessions | Every machine's sessions by state (Needs You, In Progress, Recent), each with who sent the work (the agent's grant name, "Her", or "You", and the name it started under), the coding agent, project, machine and state; older pages on request. Under them, the past year's tokens by coding agent or by machine (工单 #142) |
-| A session | Its conversation, live: the owner's messages, the agent's replies (a reply being written shows as it is written), tool calls folded into one line a run, opening to each call and its result, questions and how they were resolved. At the bottom the agent's question to answer (options, multi-select, free text, secrets hidden) or leave to the agent, or Interrupt while it works |
+| A session | Its conversation, live: the owner's messages, the agent's replies (a reply being written shows as it is written), tool calls folded into one line a run, opening to each call and its result, questions and how they were resolved. At the bottom the agent's question to answer (options, multi-select, free text, secrets hidden) or leave to the agent, or Interrupt while it works. More in §1.1 |
 | Hand work | Sessions' 派活 button: the owner's contacts ([personas.md](personas.md)); one picked, a message to it goes on in its session or starts one with its presets, which then opens. Contacts are added, changed and deleted here too |
 | Needs you | The sessions waiting for an answer |
 | A coding agent | How it stands in the bar, under its name; a tap there says it in full (what an unknown state means, its avatar, the way to the Machines tab). Its conversations in one list, each once: the one the next message goes to first, marked Current, then the newest, with what each does now, its project and when; a tap opens one, its ⋯ sends the next message there, archives or deletes it; New conversation is on the heading. Tasks only for what other agents handed it that waits, runs or was not opened. Its own app's sessions fold under their count. What stands in the way (signing in, DSH's plugin) shows only while it does, the plugin as one line with its install and Why |
@@ -33,6 +33,15 @@ and no approvals of what agents (Her included) do (the owner's rulings of
 2026-11-20, [accounts.md](accounts.md)).
 
 Words are English, or Chinese on a phone set to Chinese (`ui/Words.kt`).
+
+### 1.1 On a session's page
+
+- **The next question.** Answered (or declined) here, the page goes on by
+  itself to the latest other session that asks, with 「已回答，这是下一个」 and
+  the way back over it. It stays when the answer failed or the session's
+  message box holds something not sent. For a second the new question takes no
+  tap: it may have been meant for the one before (`nextAsking`,
+  `ui/SessionPage.kt`).
 
 ## 2. How it is built
 

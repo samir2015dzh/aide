@@ -23,3 +23,7 @@ fun nextPending(sessions: Collection<Session>, current: String?): Session? {
     if (i < 0) return queue.firstOrNull()
     return if (queue.size > 1) queue[(i + 1) % queue.size] else null
 }
+
+/** Where answering current's question goes on to: the next other session asking, or null. Not one that failed: it asks nothing. */
+fun nextAsking(sessions: Collection<Session>, current: String): Session? =
+    pendingQueue(sessions).firstOrNull { it.sessionId != current && LiveNotices.pendingQuestion(it) != null }

@@ -109,6 +109,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.onLongClick
@@ -178,6 +179,7 @@ import io.aide.android.model.lostSpanText
 import io.aide.android.model.modeChoice
 import io.aide.android.model.modelEfforts
 import io.aide.android.model.modelTitle
+import io.aide.android.model.nextAsking
 import io.aide.android.model.normalizeAutoAllow
 import io.aide.android.model.openedNews
 import io.aide.android.model.sessionsByProject
@@ -215,6 +217,10 @@ fun SessionPage(
     open: (String) -> Unit = {},
     initialTurn: Int = 0,
     initialSeq: Long = 0,
+    /** The session answered just before: this one, the next asking, came by itself in its place. */
+    after: String = "",
+    /** Goes on by itself to the next session asking, once this one's question is answered. */
+    goOn: ((String) -> Unit)? = null,
     /** Its failure card's 「去设置开启」: the auto-resume switch of its machine's agent (工单 #293 跟进). */
     openResumeSetting: (machineId: String, agent: String) -> Unit = { _, _ -> },
 ) {
@@ -240,6 +246,9 @@ fun SessionPage(
     var openedPartly by remember(id) { mutableStateOf(false) }
     if (from > 0) openedPartly = true
     val list = rememberLazyListState()
+    // Come by itself, its question takes no tap meant for the one before.
+    var settled by remember { mutableStateOf(after.isEmpty()) }
+    LaunchedEffect(Unit) { if (!settled) { delay(SETTLE_MS); settled = true } }
     // Scrolled down, the bar folds to its NavBar row; scrolled up, or at the top, it is whole again (工单 #295 条目 4).
     val foldAfter = with(LocalDensity.current) { 24.dp.toPx() }
     val bar = remember(id) { TopBarCollapse(foldAfter) }
@@ -380,7 +389,12 @@ fun SessionPage(
                         else -> Foot.None
                     }
                     Swap(foot to q, Modifier.fillMaxWidth(), Alignment.BottomCenter, key = { it.first }) { (foot, q) -> when (foot) {
-                        Foot.Question -> if (q != null) QuestionPanel(model, s, q)
+                        Foot.Question -> if (q != null) QuestionPanel(model, s, q, settled) {
+                            // Answered: on to the next asking, but not away from words still in the message box.
+                            val w = model.world.value
+                            val next = if (w.sessions[id]?.draft?.text.isNullOrBlank()) nextAsking(w.sessions.values.map(w::shown), id) else null
+                            if (next != null && goOn != null) { goOn(next.sessionId); true } else false
+                        }
                         Foot.Run -> CompositionLocalProvider(LocalScrolling provides list.isScrollInProgress) { RunBar(statusLine(s, world), { scope.launch { model.interrupt(s) } }) }
                         // Archived with its worktree kept (Session.workspace_kept): said here, as on the desktop.
                         Foot.Kept -> Column(Modifier.background(aide.bar)) {
@@ -429,6 +443,7 @@ fun SessionPage(
             // The notes over the talk, folded into one line on a short screen (工单 #288 #34).
             if (s != null) {
                 val notes = buildList {
+                    if (after.isNotEmpty()) add(PageNote(wentOnText()) { WentOnNote(if (after in world.sessions) ({ open(after) }) else null) })
                     if (s.forkedFromSessionId.isNotEmpty()) {
                         val parentTitle = world.sessions[s.forkedFromSessionId]?.let(::displayTitle) ?: s.forkedFromSessionId.take(12)
                         val turnPart = if (s.forkedFromTurn > 0) t(" · Turn ${s.forkedFromTurn}", " · 第 ${s.forkedFromTurn} 轮") else ""
@@ -654,6 +669,20 @@ private fun LinkNote(words: String, color: Color, onOpen: (() -> Unit)?) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(words, style = MaterialTheme.typography.labelSmall, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+private fun wentOnText() = t("Answered. This is the next one.", "已回答，这是下一个")
+
+/** Under the header of a session that came by itself as the one before was answered: that, and the way back to it. */
+@Composable
+private fun WentOnNote(onBack: (() -> Unit)?) {
+    Row(Modifier.fillMaxWidth().background(aide.fill).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(wentOnText(), Modifier.weight(1f).padding(vertical = 6.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (onBack != null) Text(
+            t("Back to the last one", "回到上一个"), Modifier.dimPress(onClick = onBack).padding(start = 12.dp, top = 6.dp, bottom = 6.dp),
+            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary,
+        )
     }
 }
 
@@ -1840,9 +1869,15 @@ private fun ToolsView(item: Item.Tools) {
     }
 }
 
-/** The agent's question, each item with its options or a field, answered or left to the agent. */
+/** How long a session that came by itself takes no tap on its question: one meant for the page before. */
+private const val SETTLE_MS = 1_000L
+
+/**
+ * The agent's question, each item with its options or a field, answered or left to the agent. takes: whether it takes
+ * taps yet; answered: once it is, whether the page goes on to another session.
+ */
 @Composable
-private fun QuestionPanel(model: AppModel, s: Session, q: Question) {
+private fun QuestionPanel(model: AppModel, s: Session, q: Question, takes: Boolean, answered: () -> Boolean) {
     // Kept through a rotation or a switch to dark (工单 #297 #42); a secret typed is not.
     val chosen = rememberSaveable(q.questionId, saver = chosenSaver) { mutableStateMapOf<String, Set<String>>() }
     val typed = rememberSaveable(q.questionId, saver = typedSaver(q.items.filter { it.secret }.map { it.id }.toSet())) { mutableStateMapOf<String, String>() }
@@ -1850,7 +1885,9 @@ private fun QuestionPanel(model: AppModel, s: Session, q: Question) {
     val scope = rememberCoroutineScope()
     // Over the page as a sheet would be (the grouped background, a hairline on top): the question, its options as an
     // inset group with a tick on the picked, a field for its own answer, the buttons under them.
-    Column(Modifier.imePadding().background(aide.grouped)) {
+    Column(Modifier.imePadding().background(aide.grouped).then(if (takes) Modifier else Modifier.pointerInput(Unit) {
+        awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }
+    })) {
         Hairline()
         // At most half the screen's height (工单 #288), so on a short screen the talk above still shows.
         val most = minOf(420, LocalConfiguration.current.screenHeightDp / 2).dp
@@ -1876,11 +1913,11 @@ private fun QuestionPanel(model: AppModel, s: Session, q: Question) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 FilledButton(onClick = {
                     busy = true
-                    scope.launch { model.answer(s, answers ?: return@launch, decline = false); busy = false }
+                    scope.launch { model.answer(s, answers ?: return@launch, decline = false, answered); busy = false }
                 }, enabled = answers != null && !busy, large = true, modifier = Modifier.weight(1f)) { Text(t("Answer", "回答")) }
                 PlainButton(onClick = {
                     busy = true
-                    scope.launch { model.answer(s, emptyList(), decline = true); busy = false }
+                    scope.launch { model.answer(s, emptyList(), decline = true, answered); busy = false }
                 }, enabled = !busy) { Text(t("Let it decide", "让它自己决定")) }
             }
         }
