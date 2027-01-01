@@ -1107,6 +1107,7 @@ export class Session {
   steer: number = 0;
   queuedMessages: QueuedMessage[] = [];
   interruptionDismissed: boolean = false;
+  sideChatOf: string = "";
   later: SessionLater | null = null;
 
   encode(): Uint8Array {
@@ -1174,6 +1175,7 @@ export class Session {
     if (!(this.steer === 0)) w.tagged(57, WIRE_VARINT).int64(this.steer);
     for (const x of this.queuedMessages) w.message(58, x.encode());
     if (!(!this.interruptionDismissed)) w.tagged(59, WIRE_VARINT).varint(this.interruptionDismissed ? 1 : 0);
+    if (!(this.sideChatOf === "")) w.bytes(60, utf8(this.sideChatOf), true);
     const f61 = this.later;
     if (f61 !== null) w.message(61, f61.encode());
     return w.finish();
@@ -1444,6 +1446,11 @@ export class Session {
         case 59:
           if (r.wire === WIRE_VARINT) {
             m.interruptionDismissed = r.varint() !== 0;
+          } else r.skip();
+          break;
+        case 60:
+          if (r.wire === WIRE_BYTES) {
+            m.sideChatOf = r.string();
           } else r.skip();
           break;
         case 61:

@@ -117,6 +117,23 @@ service SessionService {
   rpc ForkSession(ForkSessionRequest) returns (Session) {
     option (aide.options.v1.access) = ACCESS_WRITE;
   }
+  // StartSideChat starts a side chat beside a session: an agent that has
+  // read the session's conversation so far, answers the owner's questions in
+  // the same folder and can change no file (AgentCapabilities.side_chat: the
+  // machine holds the agent to that, it is not only asked to). The session it
+  // is beside goes on untouched, a turn running or not. The side chat is a
+  // session of its own (Session.side_chat_of) that no list, watch or count
+  // has; it is read and written to by its id, as any other, and goes with the
+  // session it is beside when that is archived or deleted. Starting another
+  // beside the same session deletes the one before. Only the owner's devices
+  // may start one or read it.
+  rpc StartSideChat(StartSideChatRequest) returns (Session) {
+    option (aide.options.v1.access) = ACCESS_WRITE;
+  }
+  // GetSideChat returns the side chat beside a session, if there is one.
+  rpc GetSideChat(GetSideChatRequest) returns (GetSideChatResponse) {
+    option (aide.options.v1.access) = ACCESS_READ;
+  }
   // ListCheckpoints returns the per-turn workspace checkpoints stored under
   // hidden git refs (refs/aide/checkpoints/<session_id>/turn-<N>), along with
   // non-git/in-place status, conversation rollback capability, and retention
@@ -826,6 +843,8 @@ message Session {
   // (SetInterruptionDismissed, 工单 #306): the apps list it as unfinished no
   // more. Its next turn takes it back, so a later interruption shows again.
   bool interruption_dismissed = 59;
+  // The session it is a side chat beside (StartSideChat); empty: it is none.
+  string side_chat_of = 60;
   // The owner put it off until a time (SetSessionLater): unset when not. Its
   // machine keeps it, and takes it back once the agent asks something, the
   // session works again after being at rest, the owner opens it when it is
@@ -1567,6 +1586,26 @@ message ForkSessionRequest {
   // Share the workspace folder as it stands now without rolling files back or
   // creating a separate worktree (工单 #206: Antigravity branch / inline edit).
   bool share_workspace = 6;
+}
+
+message StartSideChatRequest {
+  // The session to start it beside.
+  string session_id = 1;
+  // The first question.
+  string text = 2;
+  // As StartSessionRequest.idempotency_key: a retry with the same key is
+  // the side chat the first one started.
+  string idempotency_key = 3;
+}
+
+message GetSideChatRequest {
+  // The session it is beside.
+  string session_id = 1;
+}
+
+message GetSideChatResponse {
+  // Unset: there is none.
+  Session session = 1;
 }
 
 message MarkSessionSeenRequest {

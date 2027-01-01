@@ -1483,6 +1483,7 @@ export class AgentCapabilities {
   audio: boolean = false;
   relogin: boolean = false;
   restart: boolean = false;
+  sideChat: boolean = false;
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -1500,6 +1501,7 @@ export class AgentCapabilities {
     if (!(!this.audio)) w.tagged(12, WIRE_VARINT).varint(this.audio ? 1 : 0);
     if (!(!this.relogin)) w.tagged(13, WIRE_VARINT).varint(this.relogin ? 1 : 0);
     if (!(!this.restart)) w.tagged(14, WIRE_VARINT).varint(this.restart ? 1 : 0);
+    if (!(!this.sideChat)) w.tagged(15, WIRE_VARINT).varint(this.sideChat ? 1 : 0);
     return w.finish();
   }
 
@@ -1576,6 +1578,11 @@ export class AgentCapabilities {
         case 14:
           if (r.wire === WIRE_VARINT) {
             m.restart = r.varint() !== 0;
+          } else r.skip();
+          break;
+        case 15:
+          if (r.wire === WIRE_VARINT) {
+            m.sideChat = r.varint() !== 0;
           } else r.skip();
           break;
         default:

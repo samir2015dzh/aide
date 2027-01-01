@@ -251,6 +251,11 @@ service LocalService {
   // aide.session.v1.SessionService.ForkSession, as the owner: the new
   // session, on the source session's machine.
   rpc ForkSession(ForkSessionRequest) returns (SessionResponse);
+  // aide.session.v1.SessionService.StartSideChat and GetSideChat, as the
+  // owner. A side chat is in no session list; it is followed and written to
+  // by its id (StreamSessionEvents, SendMessage, InterruptSession).
+  rpc StartSideChat(aide.session.v1.StartSideChatRequest) returns (SessionResponse);
+  rpc GetSideChat(aide.session.v1.GetSideChatRequest) returns (aide.session.v1.GetSideChatResponse);
   // aide.session.v1.SessionService.ListCheckpoints, as the owner (工单 #113).
   rpc ListSessionCheckpoints(aide.session.v1.ListCheckpointsRequest) returns (aide.session.v1.ListCheckpointsResponse);
   // aide.session.v1.SessionService.ClearCheckpoints, as the owner (工单 #113).
