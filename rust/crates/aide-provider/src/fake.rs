@@ -41,6 +41,7 @@
 //! notice              agent message "notice: yes|no" (was the prompt
 //!                     prefixed with Aide's continuity notice)
 //! resumed             agent message "resumed: <ref>" ("" when fresh)
+//! forked              agent message "forked: <ref>" ("" when no fork)
 //! env <name>          agent message "<name>=<value>" from the agent's
 //!                     environment ("" when unset)
 //! images              agent message "images: <file names>" (the images
@@ -94,6 +95,7 @@
 
 use std::any::Any;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, SystemTime};
 
@@ -131,14 +133,24 @@ impl crate::Provider for Provider {
         Info { name: "fake".into(), available: true, version: "1.0.0".into(), logged_in: true, ..Default::default() }
     }
 
-    async fn start(&self, spec: StartSpec) -> Result<Started, Error> {
+    async fn start(&self, mut spec: StartSpec) -> Result<Started, Error> {
         if !spec.resume_ref.is_empty() && spec.prompt.split('\n').any(|l| l.trim() == "resume-start-reject") {
             return Err(fail(
                 FailureKind::FAILURE_KIND_RESUME_REJECTED,
                 format!("no rollout found for thread id {}", spec.resume_ref),
             ));
         }
-        let r#ref = if spec.resume_ref.is_empty() { spec.new_ref.clone() } else { spec.resume_ref.clone() };
+        if spec.side {
+            spec.gate = Some(crate::preset_gate(crate::PRESET_READ_ONLY, &spec.work_dir, spec.gate.take()));
+        }
+        let r#ref = if !spec.resume_ref.is_empty() {
+            spec.resume_ref.clone()
+        } else if !spec.fork_ref.is_empty() {
+            static FORKS: AtomicU64 = AtomicU64::new(1);
+            format!("{}-fork-{}", spec.fork_ref, FORKS.fetch_add(1, Ordering::SeqCst))
+        } else {
+            spec.new_ref.clone()
+        };
         let (events, rx) = event_channel();
         let (inbox_tx, inbox) = mpsc::channel(4);
         let (interrupt_tx, interrupt) = mpsc::channel(1);
@@ -968,6 +980,10 @@ impl Runner {
                 }
                 "resumed" => {
                     last = format!("resumed: {}", self.s.spec.resume_ref);
+                    self.msg(&last).await;
+                }
+                "forked" => {
+                    last = format!("forked: {}", self.s.spec.fork_ref);
                     self.msg(&last).await;
                 }
                 "env" => {

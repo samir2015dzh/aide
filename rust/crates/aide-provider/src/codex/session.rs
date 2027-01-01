@@ -230,7 +230,7 @@ async fn first_calls(s: &Arc<Inner>, spec: &StartSpec) -> Result<(), Error> {
     let _ = s.notify("initialized", None).await;
     let mut params = serde_json::Map::new();
     params.insert("cwd".into(), json!(spec.work_dir));
-    params.insert("sandbox".into(), json!("danger-full-access"));
+    params.insert("sandbox".into(), json!(if spec.side { "read-only" } else { "danger-full-access" }));
     params.insert("approvalPolicy".into(), json!("never"));
     if !spec.model.is_empty() {
         params.insert("model".into(), json!(spec.model));
@@ -239,7 +239,12 @@ async fn first_calls(s: &Arc<Inner>, spec: &StartSpec) -> Result<(), Error> {
     if !spec.effort.is_empty() {
         config.insert("model_reasoning_effort".into(), json!(spec.effort));
     }
-    if !spec.mcp_servers.is_empty() {
+    if spec.side {
+        // The sandbox holds the commands Codex runs, not what an MCP server
+        // or a connected app does for it: a side chat has none.
+        config.insert("mcp_servers".into(), no_mcp_servers(s, &spec.work_dir).await?);
+        config.insert("features".into(), json!({"apps": false, "plugins": false}));
+    } else if !spec.mcp_servers.is_empty() {
         let mut servers = serde_json::Map::new();
         for m in &spec.mcp_servers {
             // Go's nil slice and map are null.
@@ -270,6 +275,9 @@ async fn first_calls(s: &Arc<Inner>, spec: &StartSpec) -> Result<(), Error> {
         // left to the resume to report (a thread not archived, or a Codex
         // without the method).
         let _ = s.call("thread/unarchive", json!({"threadId": spec.resume_ref})).await;
+    } else if !spec.fork_ref.is_empty() {
+        method = "thread/fork";
+        params.insert("threadId".into(), json!(spec.fork_ref));
     }
     let params = Value::Object(params);
     let mut res = s.call(method, params.clone()).await;
@@ -332,6 +340,14 @@ async fn first_calls(s: &Arc<Inner>, spec: &StartSpec) -> Result<(), Error> {
         s.send(Input { text: spec.prompt.clone(), images: spec.images.clone(), ..Default::default() }, None).await?;
     }
     Ok(())
+}
+
+/// Each MCP server the user's configuration has in work_dir, turned off.
+async fn no_mcp_servers(s: &Inner, work_dir: &str) -> Result<Value, Error> {
+    let res = s.call("config/read", json!({"cwd": work_dir})).await.map_err(|e| e.wrap("codex config/read"))?;
+    let servers = res.get("config").and_then(|c| c.get("mcp_servers")).and_then(Value::as_object);
+    let off = servers.into_iter().flat_map(|m| m.keys()).map(|name| (name.clone(), json!({"enabled": false})));
+    Ok(Value::Object(off.collect()))
 }
 
 /// f within d: Go's context.WithTimeout of a call.

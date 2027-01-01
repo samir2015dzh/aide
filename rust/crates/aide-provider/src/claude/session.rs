@@ -229,6 +229,8 @@ pub(super) struct Inner {
     pub mode: Arc<Mutex<String>>,
     pub log: Log,
     pub mcp_config_path: String,
+    /// StartSpec::side.
+    pub side: bool,
     /// How the Claude desktop app is to list a new session, once Claude
     /// Code started it (desktop.rs); None after.
     pub desktop: Mutex<Option<DesktopEntry>>,
@@ -254,6 +256,7 @@ pub(super) async fn start(o: Opts, spec: StartSpec) -> Result<Started, Error> {
         mode: o.mode,
         log: o.log,
         mcp_config_path: o.mcp_config_path,
+        side: spec.side,
         desktop: Mutex::new(o.desktop),
         wake_grace: o.wake_grace,
         st: Mutex::new(State { cli_mode, ..Default::default() }),
@@ -416,7 +419,12 @@ impl Inner {
 
     /// `writeUser`: writes a message already counted in sent; images go as
     /// base64 image blocks after the text.
-    pub(super) async fn write_user(&self, input: Input) -> Result<(), Error> {
+    pub(super) async fn write_user(&self, mut input: Input) -> Result<(), Error> {
+        if self.side && input.text.trim_start().starts_with('/') {
+            // A command of Claude Code's may run or write what no gate is
+            // asked about: in a side chat it is only words.
+            input.text.insert_str(0, "The owner asks: ");
+        }
         let content = if input.images.is_empty() {
             Value::String(input.text)
         } else {

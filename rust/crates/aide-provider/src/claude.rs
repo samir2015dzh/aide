@@ -289,13 +289,23 @@ pub fn args(spec: &StartSpec) -> Vec<String> {
     .iter()
     .map(|s| s.to_string())
     .collect();
-    a.extend(modes::permission_args(&spec.mode));
+    if spec.side {
+        // Aide's gate refuses whatever is not a read (start), and what the
+        // gate never heard of Claude Code asks for, which Aide refuses too.
+        a.extend(["--permission-mode".to_string(), modes::MODE_MANUAL.to_string()]);
+    } else {
+        a.extend(modes::permission_args(&spec.mode));
+    }
     a.extend(["--settings".to_string(), r#"{"crossSessionInbound":"refuse"}"#.to_string()]);
     for d in &spec.read_dirs {
         a.extend(["--add-dir".to_string(), d.clone()]);
     }
     if !spec.resume_ref.is_empty() {
         a.extend(["--resume".to_string(), spec.resume_ref.clone()]);
+    } else if !spec.fork_ref.is_empty() {
+        // A copy under an id of its own: the conversation copied is not
+        // written to, and may be running.
+        a.extend(["--resume".to_string(), spec.fork_ref.clone(), "--fork-session".to_string()]);
     } else if !spec.new_ref.is_empty() {
         a.extend(["--session-id".to_string(), spec.new_ref.clone()]);
     }
@@ -446,7 +456,10 @@ impl crate::Provider for Provider {
         info
     }
 
-    async fn start(&self, spec: StartSpec) -> Result<Started, Error> {
+    async fn start(&self, mut spec: StartSpec) -> Result<Started, Error> {
+        if spec.side {
+            spec.mode = crate::PRESET_READ_ONLY.into();
+        }
         let bin = self.binary();
         if bin.is_empty() {
             return Err(Error::new("claude not found"));
