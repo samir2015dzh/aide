@@ -55,6 +55,10 @@
         <receiver
             android:name=".update.InstallStatus"
             android:exported="false" />
+        <!-- An agent's question answered from its notification (push/QuestionActions.kt); only the app's own buttons reach it. -->
+        <receiver
+            android:name=".push.AnswerReceiver"
+            android:exported="false" />
         <!-- Keeps the relay connection in the background, so notices reach the phone
              without a push service (docs/android-app.md §4). No other foreground
              service type fits a connection the app holds to its own server; dataSync

@@ -139,6 +139,15 @@ background by a foreground service.
    screen only the generic "Something needs you" (`VISIBILITY_PRIVATE`).
    What is no longer pending is taken back: a question answered here or
    elsewhere, Her read everywhere.
+   A question of one single choice, or one that takes words, is answered
+   from its notification (`push/QuestionActions.kt`): its options as
+   buttons, and **Reply** for a typed answer (Android shows three buttons
+   at most: with more options, two of them, and Reply or the session's
+   page). A button needs the phone unlocked. `AnswerReceiver` sends the
+   answer, its process started for it when the app was not running: the
+   core is kept up until the answer went (25 seconds at most), for that
+   question alone. The notification says how it goes: sending, already
+   taken care of, or why it was not sent, its buttons still there.
    Nothing new reaches the relay or the machines: no registration, no push
    service, nothing for Xiaomi.
 2. **Staying connected.** Once the phone is joined to an owner, and while
@@ -203,8 +212,7 @@ connection service alive longer, and are what its guide asks for):
 
 ### 4.3 Not yet
 
-Answering a question from the notification (the iPhone's actions), choosing
-which kinds come (fixed as the iPhone's defaults), FCM for phones with
+Choosing which kinds come (fixed as the iPhone's defaults), FCM for phones with
 Google Play services (a `Pusher` beside APNs, with the owner's own
 Firebase project), notices for a phone whose app is not running at all.
 

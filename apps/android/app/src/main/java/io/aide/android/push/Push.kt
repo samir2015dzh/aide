@@ -11,6 +11,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import io.aide.android.MainActivity
 import io.aide.android.R
+import io.aide.android.api.Notice
 import io.aide.android.ui.t
 
 /**
@@ -22,7 +23,20 @@ object Push {
     private const val CHANNEL = "notices"
 
     /** A notice shown (one from the core's connection: LiveNotices); newer ones of its thread replace it. */
-    fun notify(context: Context, s: Shown) {
+    fun notify(context: Context, s: Shown) = post(context, s)
+
+    /**
+     * An agent's question, with the buttons that answer it (QuestionActions.kt), and how an answer sent from it goes.
+     * quiet: in the place of one already there, with no sound.
+     */
+    fun ask(context: Context, n: Notice, state: AnswerState = AnswerState.Asking, quiet: Boolean = state != AnswerState.Asking) {
+        val s = show(n)
+        post(context, s.copy(body = answerWords(state, s.body)), quiet) { open ->
+            if (state == AnswerState.Asking || state is AnswerState.Failed) answerActions(context, n, open) else emptyList()
+        }
+    }
+
+    private fun post(context: Context, s: Shown, quiet: Boolean = false, actions: (PendingIntent) -> List<NotificationCompat.Action> = { emptyList() }) {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannel(NotificationChannel(CHANNEL, t("Needs you", "需要你处理"), NotificationManager.IMPORTANCE_HIGH))
@@ -34,6 +48,7 @@ object Push {
             putExtra(EXTRA_WAKE, s.target.wake)
             putExtra(EXTRA_BOT, s.target.bot)
         }
+        val tap = PendingIntent.getActivity(context, id, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_aide)
             .setContentTitle(s.title)
@@ -41,7 +56,9 @@ object Push {
             .setStyle(NotificationCompat.BigTextStyle().bigText(s.body))
             .setPriority(if (s.urgent) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
-            .setContentIntent(PendingIntent.getActivity(context, id, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+            .setOnlyAlertOnce(quiet)
+            .setContentIntent(tap)
+            .apply { actions(tap).forEach(::addAction) }
             // On a locked screen, the generic words alone.
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(

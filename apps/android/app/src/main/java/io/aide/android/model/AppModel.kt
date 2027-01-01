@@ -13,6 +13,7 @@ import io.aide.android.api.Answer
 import io.aide.android.api.Device
 import io.aide.android.api.GetLoginResponse
 import io.aide.android.api.LocalApi
+import io.aide.android.api.Notice as SessionNotice
 import io.aide.android.api.Persona
 import io.aide.android.api.QueryWorkRequest
 import io.aide.android.api.QueryWorkResponse
@@ -32,6 +33,7 @@ import io.aide.android.connection.Keepalive
 import io.aide.android.connection.Link
 import io.aide.android.connection.link
 import io.aide.android.aidecore.Aidecore
+import io.aide.android.push.AnswerState
 import io.aide.android.push.LiveNotices
 import io.aide.android.push.NoticeTarget
 import io.aide.android.push.Push
@@ -63,6 +65,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
 /**
@@ -126,6 +129,10 @@ class AppModel(private val context: Context) {
     val updates = Updater(context, scope)
     /** The connection service holds the core up in the background. */
     private val _kept = MutableStateFlow(false)
+    /** Answers on their way from a notification, by question: they hold the core up until they went, and nothing else is told of them. */
+    private val answering = mutableSetOf<String>()
+    /** Sessions whose notification says its question was taken care of. */
+    private val saidGone = mutableSetOf<String>()
     /** The core follows the relay and the Watch runs: in front, or kept, AFTER Aidecore.resume() completes. */
     private val _active = MutableStateFlow(false)
     val active = _active.asStateFlow()
@@ -193,10 +200,10 @@ class AppModel(private val context: Context) {
         follow()
     }
 
-    /** The core runs and the Watch follows it while the app is in front or kept; else both pause. */
+    /** The core runs and the Watch follows it while the app is in front or kept, or an answer goes from a notification; else both pause. */
     private fun follow() {
         if (api == null) return // not started: start() follows once it is
-        val want = _foreground.value || _kept.value
+        val want = _foreground.value || _kept.value || answering.isNotEmpty()
         val wasWant = wantActive
         wantActive = want
         if (want) {
@@ -329,8 +336,61 @@ class AppModel(private val context: Context) {
 
     /** Notices from the Watch, shown as notifications. */
     private fun notify(c: LiveNotices.Changes) {
-        c.withdraw.forEach { Push.withdraw(context, it) }
-        c.show.forEach { Push.notify(context, show(it)) }
+        // One that says its question was taken care of stays: the Watch may hear of that only after.
+        (c.withdraw - saidGone).forEach { Push.withdraw(context, it) }
+        saidGone -= c.withdraw.toSet()
+        c.show.forEach { n ->
+            saidGone -= n.sessionId
+            if (n.kind != "question") Push.notify(context, show(n))
+            else if (n.question?.questionId !in answering) Push.ask(context, n)
+        }
+    }
+
+    /**
+     * Answers n's question from its notification, which says how it goes: on its way; gone from the list, once sent; not
+     * sent, and why, its buttons still there. The app's process may have been started for this alone.
+     */
+    suspend fun answerNotice(n: SessionNotice, answer: Answer) {
+        val q = n.question ?: return
+        if (!answering.add(q.questionId)) return
+        Push.ask(context, n, AnswerState.Sending(answer.selected.firstOrNull() ?: answer.text))
+        // Allowed from a notification's button: it keeps the process up after the receiver's time is over, as in front.
+        if (!_kept.value && keepalive.enabled.value) ConnectionService.start(context)
+        var end: AnswerState? = AnswerState.Failed(t("couldn’t connect", "没连上"))
+        try {
+            if (!_active.value) follow()
+            withTimeoutOrNull(ANSWER_WITHIN_MS) { deliver(n.sessionId, q.questionId, answer) { end = it } }
+        } finally {
+            answering -= q.questionId
+            if (!_foreground.value && !_kept.value) follow()
+        }
+        if (end == null) return Push.withdraw(context, n.sessionId)
+        if (end == AnswerState.Gone) saidGone += n.sessionId
+        Push.ask(context, n, end!!)
+    }
+
+    /**
+     * Sends an answer once connected, and again while the computer can't be reached; state hears how it stands, null
+     * once it went. The machine takes it for that very question alone: one answered elsewhere, timed out or replaced by
+     * another is refused, with no reason key (the core's own refusals have one).
+     */
+    private suspend fun deliver(sessionId: String, questionId: String, answer: Answer, state: (AnswerState?) -> Unit) {
+        when (_phase.first { it != Phase.Starting }) {
+            Phase.Failed -> return state(AnswerState.Failed(startError.orEmpty()))
+            Phase.Onboarding -> return state(AnswerState.Failed(t("this phone is not logged in", "这台手机没有登录")))
+            else -> _active.first { it }
+        }
+        while (true) {
+            try {
+                api!!.answer(sessionId, questionId, listOf(answer), decline = false)?.let { replace(it) }
+                return state(null)
+            } catch (e: Exception) {
+                if (e is ApiError && e.code in setOf("failed_precondition", "not_found") && e.reason.isEmpty()) return state(AnswerState.Gone)
+                state(AnswerState.Failed(humanError(e)))
+                if (e is ApiError && e.code in setOf("invalid_argument", "permission_denied", "unimplemented")) return
+            }
+            delay(700)
+        }
     }
 
     /** Wi-Fi to cellular, offline recovery and back: the core connects again at once (serialized on coreCalls). */
@@ -1729,6 +1789,9 @@ fun reasonText(reason: String, args: Map<String, String>, raw: String): String? 
 
 /** The queue is written this long after its last change, so that a burst of changes is one write. */
 private const val OUTBOX_SAVE_DELAY_MS = 100L
+
+/** How long an answer from a notification may take to go: Android ends a receiver's work soon after. */
+private const val ANSWER_WITHIN_MS = 25_000L
 
 /** Something said at the foot of the page (工单 #61); with an action (工单 #165: undoing what was just done), for a few seconds. */
 class Notice(val text: String, val action: String? = null, val run: (suspend () -> Unit)? = null)
