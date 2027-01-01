@@ -282,6 +282,8 @@
     "sessions": "Tasks",
     "pause": "Pause new tasks",
     "pauseDesc": "Running tasks aren’t affected",
+    "keepAwake": "Keep the computer awake while agents work",
+    "keepAwakeDesc": "Left alone, it won’t fall asleep while they work. The screen still turns off, and closing the lid still puts it to sleep.",
     "running": "{{count}} running",
     "rename": "Rename…",
     "recheck": "Check Agents Again",

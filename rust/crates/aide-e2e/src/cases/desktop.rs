@@ -323,8 +323,8 @@ esac
         }
         // work-mac: another machine in the rows, with a second project (工单
         // #292, #295); one a 继续 can't reach (工单 #306); one whose turn the
-        // spec freezes; one on the map (工单 #119).
-        "list295" | "unfinished306" | "states" | "batchk" => w.add_work_mac(),
+        // spec freezes; one on the map (工单 #119); one whose setting it changes.
+        "list295" | "unfinished306" | "states" | "batchk" | "keepawake" => w.add_work_mac(),
         "session" => {
             w.add_work_mac();
             w.add_folder_sessions();
