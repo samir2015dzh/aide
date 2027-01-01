@@ -1,8 +1,8 @@
 import { create } from "@bufbuild/protobuf";
 import { FailureKind, FailureSchema, QuestionItemSchema, QuestionSchema, SessionSeenSchema, SessionStatus, type Session } from "@aide/proto/session";
 import { describe, expect, test } from "vitest";
-import { sessionSections, sessionView } from "./sessions";
-import { nextPending, pendingQueue, quickChoice, teamState } from "./team";
+import { pendingQuestion, sessionSections, sessionView } from "./sessions";
+import { nextPending, nextQuestion, pendingQueue, quickChoice, teamState } from "./team";
 import { ask, now, progressOf, session } from "./testing";
 
 const ids = (list: Session[]) => list.map((s) => s.sessionId);
@@ -123,5 +123,15 @@ describe("the next session waiting on the owner", () => {
   test("nothing else waiting: nowhere to go", () => {
     expect(nextPending([asking("only", -5), unseen], "only")).toBeUndefined();
     expect(nextPending([unseen, session("done", SessionStatus.IDLE)], "done")).toBeUndefined();
+  });
+
+  test("once a question is answered, the next one that asks; never a failed one, nor away from one that asks again", () => {
+    const own = (s: Session) => pendingQuestion(s)!.questionId;
+    const was = asking("was", 0);
+    const other = asking("other", -5);
+    expect(nextQuestion([was, other], "was", own(was))?.sessionId).toBe("other"); // its state has not come yet
+    expect(nextQuestion([session("was", SessionStatus.RUNNING), other], "was", own(was))?.sessionId).toBe("other");
+    expect(nextQuestion([was, failed("f", 1)], "was", own(was))).toBeUndefined();
+    expect(nextQuestion([was, other], "was", "the one before")).toBeUndefined();
   });
 });

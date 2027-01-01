@@ -24,9 +24,13 @@ export function ToastCard({ toast, leaving, className = "" }: { toast: Toast; le
   const ref = useRef<HTMLDivElement>(null);
   const [over, setOver] = useState<number>();
   useLayoutEffect(() => {
+    // From the foot up, over each it would touch: a question's card stands over the message box.
     const me = ref.current!.getBoundingClientRect();
-    const tops = [...document.querySelectorAll(".content :is(.composer,.cbar)")].map((el) => el.getBoundingClientRect()).filter((r) => r.height > 0 && r.bottom > me.top && r.top > innerHeight / 3).map((r) => r.top);
-    if (!className) setOver(tops.length ? innerHeight - Math.min(...tops) + 10 : undefined);
+    const inWay = [...document.querySelectorAll(".content :is(.composer,.cbar:not(.leaving))")].map((el) => el.getBoundingClientRect()).filter((r) => r.height > 0 && r.top > innerHeight / 3).sort((a, b) => b.bottom - a.bottom);
+    let top = me.top;
+    let on: number | undefined;
+    for (const r of inWay) if (r.bottom > top) top = (on = r.top) - 10 - me.height;
+    if (!className) setOver(on === undefined ? undefined : innerHeight - on + 10);
   }, [toast.id, className]);
   return (
     <div
@@ -44,6 +48,9 @@ export function ToastCard({ toast, leaving, className = "" }: { toast: Toast; le
       <span className="toast-t" title={toast.text}>{toast.text}</span>
       {toast.undo && (
         <button className="btn sm" onClick={() => (st.set({ toast: null }), toast.undo?.())}>{t("window.undo")}</button>
+      )}
+      {toast.action && (
+        <button className="btn sm" onClick={() => (st.set({ toast: null }), toast.action?.run())}>{toast.action.label}</button>
       )}
       <button type="button" className="toast-x" aria-label={t("window.closeToast")} onClick={() => st.set({ toast: null })}>
         <Icon name="x" />

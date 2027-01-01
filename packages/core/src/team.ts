@@ -1,6 +1,6 @@
 import { SessionStatus, type Question, type QuestionItem, type Session } from "@aide/proto/session";
 import { interruptionOf } from "./interruptions";
-import { createdDate, dateOf, isActive, isDue, isFailed, isPutOff, needsAttention, updatedDate } from "./sessions";
+import { createdDate, dateOf, isActive, isDue, isFailed, isPutOff, needsAttention, pendingQuestion, updatedDate } from "./sessions";
 
 // What the owner's agents are doing, as Her's name tag, the team panel and
 // Work show it (docs/her-team.md §4.2, §4.3, §14.6): the sessions that wait
@@ -85,6 +85,17 @@ export function nextPending(sessions: Session[], current?: string): Session | un
   const i = queue.findIndex((s) => s.sessionId === current);
   if (i < 0) return queue[0];
   return queue.length > 1 ? queue[(i + 1) % queue.length] : undefined;
+}
+
+/**
+ * Once the question of the session `answered` is: the next session that asks the owner something, in the queue's
+ * order. None while that one asks another thing already (`questionId`: what was answered), which comes first.
+ */
+export function nextQuestion(sessions: Session[], answered: string, questionId: string): Session | undefined {
+  const asks = pendingQueue(sessions).filter((s) => pendingQuestion(s));
+  const own = asks.find((s) => s.sessionId === answered);
+  if (own && pendingQuestion(own)?.questionId !== questionId) return undefined;
+  return asks.find((s) => s !== own);
 }
 
 /**

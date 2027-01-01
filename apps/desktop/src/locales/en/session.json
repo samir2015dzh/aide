@@ -264,6 +264,8 @@
     "retry": "Try Again"
   },
   "question": {
+    "next": "Answered. Here’s the next one",
+    "back": "Back to the last one",
     "label": "Question",
     "asks": "{{agent}} asks you",
     "optional": " (optional)",

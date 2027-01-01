@@ -536,6 +536,9 @@ The owner's ruling (2026-12-30): fewer things at once, none taken away.
   page itself last showed; it stays until the page closes.
 - **引用**: what is selected in a reply goes into the message box as a
   Markdown quote, a draft like any other.
+- **A question answered**, the next session that asks comes by itself
+  (`afterAnswer.ts`), unless something is being written; the toast leads
+  back. For a second and a half no key answers there.
 - **Motion** (`motion.ts`, `<html data-motion>`): one switch in Settings →
   General. CSS that moves is written as usual, and what stops it stands
   under `:root[data-motion=off]`; scripts ask `motionOff()`.

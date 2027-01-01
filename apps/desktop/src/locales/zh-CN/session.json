@@ -253,6 +253,8 @@
     "retry": "重试"
   },
   "question": {
+    "next": "已回答，这是下一个",
+    "back": "回上一个",
     "label": "问题",
     "asks": "{{agent}} 问你",
     "optional": "（可选）",

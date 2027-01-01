@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { SessionStatus, type Session } from "@aide/proto/session";
+import { useAfterAnswer } from "./afterAnswer";
 import { agentBotKey } from "./bots/OwnSessions";
 import { displayTitle, isActive, isArchivable, isInterruptible, nextPending, pendingQuestion } from "@aide/core";
 import type { Command, MenuState } from "../../shared/bridge";
@@ -21,6 +22,7 @@ export function useCommands(listed = false) {
   const st = useStore();
   const latest = useRef({ st, listed });
   latest.current = { st, listed };
+  useAfterAnswer(st);
   useEffect(() => window.aide?.onCommand((c) => runCommand(latest.current.st, c, latest.current.listed)), []);
 
   const key = useStored((x) => JSON.stringify(menuState(x, listed)));
