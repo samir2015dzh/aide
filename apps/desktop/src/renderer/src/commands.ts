@@ -6,6 +6,7 @@ import type { Command, MenuState } from "../../shared/bridge";
 import { i18n } from "../../shared/i18n";
 import { local } from "./api";
 import { layoutOf, setCard, setSidebar } from "./layout";
+import { openChat } from "./session/openChat";
 import { copySessionId, focusAnswer, interrupt } from "./session/actions";
 import { archive, listSections } from "./Sidebar";
 import { grantLabel } from "./names";
@@ -67,8 +68,11 @@ export function runCommand(st: Store, c: Command, listed = false) {
   switch (c) {
     case "overview":
       return st.set({ selection: { kind: "overview" } });
-    case "search":
     case "find":
+      // In the conversation on the page, if one is in sight; else, and again from its find bar, every task.
+      if (!st.sheet && !st.searching && openChat.find?.()) return;
+      return st.set({ searching: true });
+    case "search":
       return st.set({ searching: true });
     case "nextAttention":
       // 下一个待处理 (工单 #295 条目 3): the queue the overview's 需要你处理 lists, as the session page's button goes.

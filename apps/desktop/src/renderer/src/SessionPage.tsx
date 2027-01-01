@@ -215,7 +215,7 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
       <div className={`dwrap ${docked ? "dock" : ""}`}>
         <div className="dmain" ref={dmainRef} style={{ position: "relative" }}>
           <OpenInChanges.Provider value={openInChanges}>
-            <Chat key={s.sessionId} s={s} events={events} drafting={drafting} live={live} failed={failed} earlier={earlier} />
+            <Chat key={s.sessionId} s={s} events={events} drafting={drafting} live={live} failed={failed} earlier={earlier} covered={changes || showStats} />
           </OpenInChanges.Provider>
           <MiniAssistantPopover key={`mini:${s.sessionId}`} s={s} containerRef={dmainRef} />
           {changes && <Changes key={s.sessionId} s={s} focus={focus} />}

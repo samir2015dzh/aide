@@ -16,6 +16,7 @@ import "./overview/overview.css";
 import "./workspaces.css";
 import "./session/prPanel.css";
 import "./session/session.css";
+import "./session/find.css";
 import "./firstrun/firstrun.css";
 import "./sheets/sheets.css";
 import "./settings/settings.css";

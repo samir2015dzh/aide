@@ -26,6 +26,13 @@
     "hideStats": "回到对话",
     "changesN_other": "改动（{{count}} 个文件）"
   },
+  "find": {
+    "label": "在对话里查找",
+    "none": "没找到",
+    "previous": "上一处",
+    "next": "下一处",
+    "close": "关闭"
+  },
   "chat": {
     "archived": "已归档：只读，副本已释放，改动还在分支上。",
     "archivedKept": "已归档：只读。副本保留着：归档时里面有未提交、不在最后一轮快照里的改动，取消归档即可接着用。",

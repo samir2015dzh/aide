@@ -523,6 +523,11 @@ The owner's ruling (2026-12-30): fewer things at once, none taken away.
   another computer, there and in the task list.
 - **What is rarely used** is in ⋯ (在其他机器上继续) or the box's ＋ (chat
   commands, voice once something is written).
+- **Find** (⌘F, `session/Find.tsx`): a bar over the conversation, counting
+  the words in all of it: its rows' data is searched, not the page, and the
+  part not read yet is read. What was said is searched, not the work steps.
+  Again from the bar, or where no conversation is in sight, ⌘F is the
+  search of every task, as ⌘K always is.
 - **Motion** (`motion.ts`, `<html data-motion>`): one switch in Settings →
   General. CSS that moves is written as usual, and what stops it stands
   under `:root[data-motion=off]`; scripts ask `motionOff()`.

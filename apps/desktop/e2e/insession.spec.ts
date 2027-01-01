@@ -1,0 +1,117 @@
+import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
+import { launch, sessionList, snap } from "./app";
+
+// Getting about in an open session: finding words in all of it, going from one message of one's own to the next,
+// what is new since it was last read, and quoting a reply.
+
+const call = (page: Page, method: string, body: object) =>
+  page.evaluate(
+    async ([method, body]) => {
+      const res = await fetch(`app://aide/api/aide.local.v1.LocalService/${method}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      return res.json();
+    },
+    [method, body] as const,
+  );
+
+const menu = (app: ElectronApplication, id: string) => app.evaluate(({ Menu }, id) => Menu.getApplicationMenu()?.getMenuItemById(id)?.click(), id);
+
+const session = async (page: Page, id: string) => (await call(page, "ListSessions", {})).sessions.find((s: { sessionId: string }) => s.sessionId === id);
+const done = (page: Page, id: string, turns: number) =>
+  expect.poll(async () => { const s = await session(page, id); return s?.status === "SESSION_STATUS_IDLE" ? s.progress.turnCount : 0; }, { timeout: 60_000 }).toBe(turns);
+
+/** A session the owner started, each prompt a turn of it: a script for the stand-in agent. */
+async function talk(page: Page, title: string, prompts: string[]): Promise<string> {
+  const st = await call(page, "GetStatus", {});
+  const started = await call(page, "StartSession", { machineId: st.localMachineId, session: { idempotencyKey: title, agent: "claude", projectId: "demo", title, prompt: prompts[0] } });
+  const id: string = started.session?.sessionId;
+  expect(id, JSON.stringify(started)).toBeTruthy();
+  await done(page, id, 1);
+  for (const [i, text] of prompts.slice(1).entries()) {
+    await call(page, "SendMessage", { sessionId: id, text });
+    await done(page, id, i + 2);
+  }
+  return id;
+}
+
+const open = async (page: Page, title: string) => (await sessionList(page)).getByText(title, { exact: true }).click({ timeout: 30_000 });
+const box = (page: Page) => page.locator(".mbox textarea");
+const steps = (n: number, of: string) => Array.from({ length: n }, (_, i) => `say ${of} step ${i}\nshell go test ./part${i}`).join("\n");
+
+/** What is marked as the word gone to: its text, its row's, and whether it is in sight, clear of the bar and the message box. */
+const marked = (page: Page) =>
+  page.evaluate(() => {
+    const [r] = (CSS.highlights.get("found-now") ?? new Set()) as Set<Range>;
+    if (!r) return null;
+    const [at, view, over] = [r.getBoundingClientRect(), document.querySelector(".cscroll")!.getBoundingClientRect(), document.querySelector(".mbox")!.getBoundingClientRect()];
+    const row = r.startContainer.parentElement!.closest("[data-step-key]")!;
+    const there = document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2); // not cut off by a fold
+    return { text: r.toString(), row: row.textContent!, seen: at.height > 0 && at.top >= view.top + 50 && at.bottom <= over.top && row.contains(there) };
+  });
+
+test("find: every place of the words in the whole session, one after the other; again, every task", async () => {
+  test.setTimeout(180_000);
+  const { app, page } = await launch();
+  await page.setViewportSize({ width: 1360, height: 900 });
+  const title = `find-${process.pid}`;
+  // Said once in the first turn, far before what opening reads, and once in the last: each in the prompt too.
+  await talk(page, title, [`${steps(45, "first")}\nsay a grey **her**on by the water\n${steps(45, "on")}`, steps(40, "second"), `say nothing yet\nsay the Heron is back`]);
+  await open(page, title);
+  const log = page.getByRole("log", { name: "对话" });
+  await expect(log).toContainText("the Heron is back");
+  const shown = Number(await log.getAttribute("data-rows"));
+  await box(page).click();
+
+  await menu(app, "find");
+  const bar = page.getByRole("search", { name: "在对话里查找" });
+  const field = bar.getByRole("textbox");
+  await expect(field).toBeFocused();
+  await field.fill("heron");
+  // In the first prompt its own marks are in the way (her**on), so three: the first reply, the last prompt and reply.
+  await expect(bar.getByRole("status")).toHaveText("3/3", { timeout: 30_000 });
+  expect(Number(await log.getAttribute("data-rows"))).toBeGreaterThan(shown); // read back to its start
+  await expect.poll(() => marked(page)).toEqual({ text: "Heron", row: expect.stringContaining("the Heron is back"), seen: true });
+  await snap(page, "find-last");
+
+  await field.press("Enter"); // round to the first
+  await expect(bar.getByRole("status")).toHaveText("1/3");
+  await expect.poll(() => marked(page)).toEqual({ text: "heron", row: expect.stringContaining("a grey heron by the water"), seen: true });
+  await snap(page, "find-first");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await snap(page, "find-first-dark");
+  await page.emulateMedia({ colorScheme: "light" });
+  await field.press("Enter");
+  await expect(bar.getByRole("status")).toHaveText("2/3");
+  await expect.poll(() => marked(page)).toEqual({ text: "Heron", row: expect.stringContaining("say the Heron is back"), seen: true });
+  await field.press("Shift+Enter");
+  await expect(bar.getByRole("status")).toHaveText("1/3");
+
+  // Far down a long message of one's own, folded: opened to show it.
+  await field.fill("say on step 44");
+  await expect(bar.getByRole("status")).toHaveText("1/1");
+  await expect.poll(() => marked(page)).toEqual({ text: "say on step 44", row: expect.any(String), seen: true });
+  await page.waitForTimeout(500); // it stays there
+  expect((await marked(page))?.seen).toBe(true);
+  await snap(page, "find-folded");
+
+  await field.fill("pelican");
+  await expect(bar.getByRole("status")).toHaveText("没找到");
+  await snap(page, "find-none");
+  await field.press("Escape");
+  await expect(bar).toHaveCount(0);
+  await expect(box(page)).toBeFocused();
+  expect(await page.evaluate(() => CSS.highlights.size)).toBe(0);
+
+  // Asked for again from the bar, or where no conversation is in sight: the search of every task.
+  await menu(app, "find");
+  await expect(field).toBeFocused();
+  const search = page.getByRole("dialog", { name: "搜索" });
+  await menu(app, "find");
+  await expect(search).toBeVisible();
+  await expect(bar).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(search).toHaveCount(0);
+  await page.getByRole("button", { name: "改动", exact: true }).click();
+  await menu(app, "find");
+  await expect(search).toBeVisible();
+  await app.close();
+});

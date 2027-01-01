@@ -287,8 +287,9 @@ esac
         "rollback" | "batch248" | "share" => World::in_place(t),
         "diffnotes" => World::with_changes(t),
         // The scripted agent, which leaves work running in the background
-        // (工单 #276), or writes a long conversation (工单 #308).
-        "background276" | "longsession308" => World::scripted(t, &[], "0"),
+        // (工单 #276), writes a long conversation (工单 #308), or says what
+        // the spec needs (insession).
+        "background276" | "longsession308" | "insession" => World::scripted(t, &[], "0"),
         // It takes a message in the middle of a turn; an ACP agent can't (工单 #302).
         "steer302" => World::scripted(t, &gemini_env(t), "0"),
         // It hits its quota, and a rate limit retried ten minutes later, long
