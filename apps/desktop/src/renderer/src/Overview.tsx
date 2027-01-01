@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { agoText, dateOf, teamState } from "@aide/core";
 import { Icon } from "./icons";
+import { PutOff } from "./Later";
 import { Attention } from "./overview/Attention";
 import { LinkMap } from "./overview/Map";
 import { Tiles } from "./overview/Tiles";
@@ -40,6 +41,7 @@ export function Overview() {
               {st.sessionsUnreachable.length > 0 && <Unreachable now={now} />}
               <Attention now={now} />
               <Unfinished now={now} />
+              <PutOff />
               <section aria-label={t("map.title")}>
                 <LinkMap pick={pick} onPick={setPick} now={now} />
               </section>

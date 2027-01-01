@@ -11,6 +11,7 @@ import { PopMenu, StatusDot, useFocusTrap, useLeaving, type MenuEntry } from "./
 import { Icon } from "./icons";
 import { ReadOnlyTag, SessionHead } from "./SessionHead";
 import { continuable, pickMachine } from "./ContinueOn";
+import { laterEntry } from "./Later";
 import { layoutOf, setCard } from "./layout";
 import { keys, ownKeys } from "./platform";
 import { errorText, useStore } from "./store";
@@ -87,6 +88,13 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
     setFocus(undefined);
     setChangesOf(changes ? "" : s.sessionId);
   };
+  // Another menu in the place of 更多's.
+  const underMore = () => {
+    const back = moreRef.current!;
+    const r = back.getBoundingClientRect();
+    return { x: r.right, y: r.bottom + 4, align: "right" as const, key: true, back };
+  };
+  const later = laterEntry(st, s, underMore);
   const moreItems: MenuEntry[] = [
     {
       id: "todos",
@@ -102,12 +110,9 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
     },
     // Continue On (工单 #250): the machines it can go on on, in a menu in this one's place.
     ...(continuable(st, s)
-      ? [{ id: "continue", icon: "devices", label: t("page.continueOn"), run: () => {
-          const back = moreRef.current!;
-          const r = back.getBoundingClientRect();
-          pickMachine(s, { x: r.right, y: r.bottom + 4, align: "right", key: true, back });
-        } }]
+      ? [{ id: "continue", icon: "devices", label: t("page.continueOn"), run: () => pickMachine(s, underMore()) }]
       : []),
+    ...(later ? [{ id: later.id, icon: "clock", label: later.label, run: later.run }] : []),
     { id: "restart", icon: "retry", label: t("extras.restartTitle"), disabled: restarting, run: () => void onRestart() },
     { id: "forward", icon: "reply", label: t("extras.forwardTitle"), run: () => st.set({ sheet: { kind: "forward", s, ...latestMessage(events) } }) },
     { id: "handoff", icon: "branch", label: t("extras.handoffTitle"), run: () => st.set({ sheet: { kind: "handoff", s } }) },

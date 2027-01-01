@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { SessionLink, SessionStatus, type Session } from "@aide/proto/session";
 import {
-  backgroundChip, backgroundWaiting, unfinishedChip, unfinishedLine, unfinishedShown, bucketTitle, clockText, elapsedSeconds, codingAgentShort, codingAgentTitle, createdDate, dateOf, displayTitle, interruptions, isActive, isArchivable, isFailed, listTime,
+  backgroundChip, backgroundWaiting, unfinishedChip, unfinishedLine, unfinishedShown, bucketTitle, clockText, elapsedSeconds, codingAgentShort, codingAgentTitle, createdDate, dateOf, displayTitle, interruptions, isActive, isArchivable, isDue, isFailed, isPutOff, listTime,
   durationText, pendingUpdates, sessionSections, t as coreT, updatedDate, type SessionBucket, type SessionSection, type SessionView } from "@aide/core";
 import { AgentLogo, DeviceFace } from "@aide/ui";
 import { i18n } from "../../shared/i18n";
@@ -12,6 +12,7 @@ import { UpdateReminder } from "./update";
 import { archiveFinished, BulkActions } from "./BulkActions";
 import { finishedOf } from "./bulk";
 import { continuable, pickMachine } from "./ContinueOn";
+import { laterEntry, LaterMark } from "./Later";
 import { local } from "./api";
 import { forgetNotes } from "./diffNotes";
 import { forgetDraft } from "./session/drafts";
@@ -414,7 +415,7 @@ export const SessionRow = memo(function SessionRow({ s, sel, sender, machine = "
   const more = useRef<HTMLButtonElement>(null);
   return (
     <div
-      className={`srow has-act ${sel ? "sel" : ""} ${menu ? "menu-open" : ""} ${archived ? "arch" : ""} ${s.status === SessionStatus.WAITING_INPUT ? "needy" : ""}`}
+      className={`srow has-act ${sel ? "sel" : ""} ${menu ? "menu-open" : ""} ${archived ? "arch" : ""} ${s.status === SessionStatus.WAITING_INPUT && !isPutOff(s) ? "needy" : ""}`}
       role="listitem"
       data-glide={s.sessionId}
       aria-current={sel || undefined}
@@ -465,11 +466,14 @@ export const SessionRow = memo(function SessionRow({ s, sel, sender, machine = "
 /** The session's context menu (native): open, rename, archive, copy its id, delete; the overview's cards have it too (工单 #165). */
 export async function sessionMenu(st: Store, s: Session, at?: { x: number; y: number }) {
   const archived = s.status === SessionStatus.ARCHIVED;
+  const point = at ?? { x: innerWidth / 2 - 120, y: innerHeight / 3 };
+  const later = laterEntry(st, s, () => point);
   const id = await window.aide?.popupMenu([
     { id: "open", label: i18n.t("common:sessionMenu.open") },
     { separator: true },
     { id: "rename", label: i18n.t("common:sessionMenu.rename") },
     ...(continuable(st, s) ? [{ id: "continue", label: i18n.t("common:continueOn.menuItem") + "…" }] : []),
+    ...(later ? [{ id: later.id, label: later.label + (later.pick ? "…" : "") }] : []),
     ...(archived ? [] : [{ id: s.pinned ? "unpin" : "pin", label: i18n.t(s.pinned ? "common:sessionMenu.unpin" : "common:sessionMenu.pin") }]),
     { id: archived ? "unarchive" : "archive", label: i18n.t(archived ? "common:sessionMenu.unarchive" : "common:sessionMenu.archive"), enabled: archived || isArchivable(s) },
     { separator: true },
@@ -494,7 +498,9 @@ export async function sessionMenu(st: Store, s: Session, at?: { x: number; y: nu
     case "copy":
       return navigator.clipboard.writeText(s.sessionId);
     case "continue":
-      return pickMachine(s, at ?? { x: innerWidth / 2 - 120, y: innerHeight / 3 });
+      return pickMachine(s, point);
+    case later?.id:
+      return later?.run();
   }
 }
 
@@ -510,13 +516,16 @@ function RowMenu({ s, at, store, onClose, back }: { s: Session; at: { x: number;
   const [pos, setPos] = useState<CSSProperties>({ left: -9999, top: at.y });
   useGoes(ref);
   const archived = s.status === SessionStatus.ARCHIVED;
+  // A menu beside this one, at the item that opens it.
+  const beside = (el: HTMLElement) => ({ x: el.closest(".vmenu")!.getBoundingClientRect().right + 2, y: el.getBoundingClientRect().top - 6, key: at.key, back: back ?? undefined });
+  const later = (el?: HTMLElement) => laterEntry(store.current, s, () => beside(el!));
+  const entry = later();
   const items: ({ id: string; label: string; run: (el: HTMLElement) => void; disabled?: boolean; danger?: boolean; sub?: boolean } | null)[] = [
     { id: "rename", label: t("sessionMenu.rename"), run: () => store.current.set({ renaming: s.sessionId }) },
     // Continue On (工单 #250): the machines, in a menu beside this one.
-    ...(continuable(store.current, s) ? [{ id: "continue", label: t("continueOn.menuItem"), sub: true, run: (el: HTMLElement) => {
-      const r = el.closest(".vmenu")!.getBoundingClientRect();
-      pickMachine(s, { x: r.right + 2, y: el.getBoundingClientRect().top - 6, key: at.key, back: back ?? undefined });
-    } }] : []),
+    ...(continuable(store.current, s) ? [{ id: "continue", label: t("continueOn.menuItem"), sub: true, run: (el: HTMLElement) => pickMachine(s, beside(el)) }] : []),
+    // 稍后再看: the times, in a menu beside this one.
+    ...(entry ? [{ id: entry.id, label: entry.label, sub: entry.pick, run: (el: HTMLElement) => later(el)?.run() }] : []),
     // 置顶 (工单 #295), beside archiving.
     ...(archived ? [] : [{ id: s.pinned ? "unpin" : "pin", label: t(s.pinned ? "sessionMenu.unpin" : "sessionMenu.pin"), run: () => setPinned(store.current, s, !s.pinned) }]),
     archived
@@ -544,7 +553,7 @@ function RowMenu({ s, at, store, onClose, back }: { s: Session; at: { x: number;
   }, [onClose]);
   const onKeyDown = (e: ReactKeyboardEvent) => {
     e.stopPropagation();
-    // The app's menu keys, Esc back on ⋯ (工单 #291 #47); → opens the machines.
+    // The app's menu keys, Esc back on ⋯ (工单 #291 #47); → opens the one beside.
     if (menuKeys(e, ref.current, onClose, back)) return;
     if (e.key === "ArrowRight" && (document.activeElement as HTMLElement)?.getAttribute("aria-haspopup")) {
       e.preventDefault();
@@ -617,8 +626,11 @@ function RenameField({ s, store }: { s: Session; store: RefObject<Store> }) {
 /** A row's one mark, its state in words for screen readers; an idle or archived session has none. */
 export function RowMark({ s }: { s: Session }) {
   const { t } = useTranslation("common");
+  if (isPutOff(s) && !isActive(s)) return <LaterMark s={s} now={new Date()} />;
   if (s.status === SessionStatus.WAITING_INPUT) return <span className="dot-w" role="img" aria-label={t("status.waiting")} />;
   if (isFailed(s)) return <span className="dot-r" role="img" aria-label={t(s.status === SessionStatus.CRASHED ? "status.crashed" : "status.failed")} />;
+  // Put off and due (稍后再看): it waits for the owner, nothing else says why.
+  if (isDue(s)) return <span className="dot-w" role="img" aria-label={coreT("later.due")} title={coreT("later.due")} />;
   if (s.status === SessionStatus.RUNNING) return <RunningRing s={s} label={t("status.running")} />;
   if (isActive(s)) return <Ring label={t(s.status === SessionStatus.QUEUED ? "status.queued" : "status.preparing")} />;
   // Its machine cannot be read now: say what was last known, and since when (docs/session-states.md).

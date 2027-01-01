@@ -24,6 +24,8 @@ const all = [
   session("queued", { status: QUEUED }),
   session("asks", { status: WAITING, progress: { turnCount: 1, pendingQuestion: { questionId: "q" } } }),
   session("old machine", { seen: undefined }),
+  session("put off", { later: { due: false } }),
+  session("due", { later: { due: true } }),
 ];
 const ids = (pick: (s: never) => boolean) => all.filter(pick).map((s) => (s as { sessionId: string }).sessionId);
 

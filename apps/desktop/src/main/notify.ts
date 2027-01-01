@@ -159,7 +159,7 @@ export function setSessionOpen(id: string) {
 }
 function withdrawSeen() {
   const now = new Map<string, SessionNow>(
-    world.sessions.map((s) => [s.sessionId, { question: pendingQuestion(s) !== undefined, unread: !s.seen || (s.progress?.turnCount ?? 0) > s.seen.turns }]),
+    world.sessions.map((s) => [s.sessionId, { question: pendingQuestion(s) !== undefined, unread: !s.seen || (s.progress?.turnCount ?? 0) > s.seen.turns, due: s.later?.due ?? false }]),
   );
   const front = frontSession();
   for (const id of [...shown.keys()]) if (stale(id, now, front)) withdraw(id);

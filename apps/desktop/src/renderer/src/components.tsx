@@ -331,6 +331,50 @@ export function PopMenu({ label, items, anchor, keyboard, onClose, align = "left
   );
 }
 
+/** Where a menu opens: a point, the menu to its right (or, align "right", to its left), and whether by key. */
+export type MenuPoint = { x: number; y: number; align?: "left" | "right"; key?: boolean; back?: HTMLElement };
+
+/**
+ * A small menu at a point, beside or in place of another one (a session's ⋯ menu, its context menu): what it offers is
+ * given, and may come later (`filled`: placed again with it). The app's menu keys, Esc back to what opened it
+ * (工单 #291 #47); ← too, as it opens beside another menu.
+ */
+export function MenuAt({ at, label, className = "", filled, onClose, children }: { at: MenuPoint; label: string; className?: string; filled?: unknown; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<CSSProperties>({ left: -9999, top: at.y });
+  useGoes(ref);
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    let left = at.align === "right" ? at.x - el.offsetWidth : at.x;
+    if (left + el.offsetWidth > innerWidth - 8) left = innerWidth - 8 - el.offsetWidth;
+    const top = at.y + el.offsetHeight > innerHeight - 8 ? Math.max(8, innerHeight - 8 - el.offsetHeight) : at.y;
+    left = Math.max(8, left);
+    setPos({ left, top, transformOrigin: growFrom(el, left, top, at.x, at.y) });
+    (at.key ? el.querySelector<HTMLElement>("[role=menuitem]:not(:disabled)") : el)?.focus();
+  }, [at, filled]);
+  useEffect(() => {
+    const outside = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && onClose();
+    document.addEventListener("mousedown", outside);
+    window.addEventListener("blur", onClose);
+    return () => {
+      document.removeEventListener("mousedown", outside);
+      window.removeEventListener("blur", onClose);
+    };
+  }, [onClose]);
+  const onKeyDown = (e: ReactKeyboardEvent) => {
+    e.stopPropagation();
+    if (menuKeys(e, ref.current, onClose, at.back) || e.key !== "ArrowLeft") return;
+    e.preventDefault();
+    onClose();
+    if (at.back?.isConnected) at.back.focus();
+  };
+  return (
+    <div className={`vmenu ${className}`} role="menu" aria-label={label} tabIndex={-1} ref={ref} style={pos} onClick={(e) => e.stopPropagation()} onKeyDown={onKeyDown} onContextMenu={(e) => e.stopPropagation()}>
+      {children}
+    </div>
+  );
+}
+
 /**
  * A link to the Connect guide (Settings › Connect), at one line ("deepseek",
  * "claude", "codex", "custom", "assistants") when given: from the places a

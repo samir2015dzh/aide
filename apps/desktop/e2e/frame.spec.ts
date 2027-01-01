@@ -377,7 +377,7 @@ test("a row's ⋯ menu renames in place, archives, and deletes once confirmed, i
   expect(Math.abs(m!.x + m!.width - (b!.x + b!.width))).toBeLessThanOrEqual(1);
   expect(Math.abs(m!.y - (b!.y + b!.height + 4))).toBeLessThanOrEqual(1);
   await row("改个名字").evaluate((el) => el.getAnimations().forEach((a) => a.finish()));
-  await expect(menu.getByRole("menuitem")).toHaveText(["重命名", "置顶", "归档", "删除…"]);
+  await expect(menu.getByRole("menuitem")).toHaveText(["重命名", "稍后再看", "置顶", "归档", "删除…"]);
   await snap(page, "row-menu");
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);

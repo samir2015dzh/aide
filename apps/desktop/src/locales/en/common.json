@@ -119,6 +119,10 @@
       "done": "Continued on {{machine}}"
     }
   },
+  "later": {
+    "back": "Back: {{time}}",
+    "done": "“{{title}}” put off. Back: {{time}}"
+  },
   "sessionMenu": {
     "open": "Open",
     "rename": "Rename",

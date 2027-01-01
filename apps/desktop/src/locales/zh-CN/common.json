@@ -116,6 +116,10 @@
       "done": "已在 {{machine}} 上继续"
     }
   },
+  "later": {
+    "back": "{{time}} 回来",
+    "done": "「{{title}}」先放一放，{{time}} 回来"
+  },
   "sessionMenu": {
     "open": "打开",
     "rename": "重命名",
