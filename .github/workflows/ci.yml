@@ -199,8 +199,8 @@ jobs:
           python3 scripts/e2e_shards.py ledger --of 6 "$RUNNER_TEMP/e2e-bin/e2e-tests.txt" "${logs[@]}" | tee "$RUNNER_TEMP/ledger.txt"
           { echo '```'; cat "$RUNNER_TEMP/ledger.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
   # The desktop app's Playwright specs, every one but Windows's and the Mac's own,
-  # on a screen of its own (xvfb) and without Electron's sandbox, which this
-  # runner refuses. Windows runs a part of them again (windows-desktop-e2e).
+  # each on a screen of its own (xvfb) and without Electron's sandbox, which
+  # this runner refuses. Windows runs a part of them again (windows-desktop-e2e).
   linux-desktop-e2e:
     name: linux-desktop-e2e (${{ matrix.shard }}/4)
     needs: [select, e2e-build]
@@ -233,7 +233,7 @@ jobs:
           chmod -R +x "$AIDE_E2E_BIN_DIR"
           run=$(python3 scripts/e2e_shards.py desktop-run-pattern --os linux --of ${{ strategy.job-total }} --shard ${{ matrix.shard }})
           echo "this shard: $run"
-          xvfb-run -a "$AIDE_E2E_BIN_DIR/aide-e2e" -v -run "$run" -parallel 2 -timeout 30m 2>&1 | tee "$RUNNER_TEMP/desktop-e2e.log"
+          "$AIDE_E2E_BIN_DIR/aide-e2e" -v -run "$run" -parallel 2 -timeout 30m 2>&1 | tee "$RUNNER_TEMP/desktop-e2e.log"
       - if: always()
         uses: actions/upload-artifact@v4
         with:
