@@ -39,7 +39,7 @@ const WINDOWS_SPECS: &[&str] = &[
 /// These specs read back what they copied. The clipboard is the whole
 /// computer's, so they run one at a time, before the specs that run side by
 /// side.
-const CLIPBOARD_SPECS: &[&str] = &["batch248", "health", "longpaste", "session", "settings", "sheets"];
+const CLIPBOARD_SPECS: &[&str] = &["batch248", "health", "longpaste", "session", "settings", "sheets", "sidechat"];
 
 /// Playwright drives the real Electron app (apps/desktop/e2e) against
 /// sessions in every state the app shows, played by a scripted ACP agent
@@ -291,7 +291,8 @@ esac
         // what the spec needs (insession, answernext).
         "background276" | "longsession308" | "insession" | "answernext" => World::scripted(t, &[], "0"),
         // It takes a message in the middle of a turn; an ACP agent can't (工单 #302).
-        "steer302" => World::scripted(t, &gemini_env(t), "0"),
+        // Nor can it be held to changing nothing, so it has no side chat.
+        "steer302" | "sidechat" => World::scripted(t, &gemini_env(t), "0"),
         // It hits its quota, and a rate limit retried ten minutes later, long
         // enough for the spec to read when (工单 #293).
         "quota293" => World::scripted(t, &[], "10m"),

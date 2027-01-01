@@ -536,6 +536,25 @@
     "copyPath_win": "复制路径",
     "pathCopied_win": "已复制路径"
   },
+  "side": {
+    "title": "旁聊",
+    "note": "不影响正在干的活",
+    "open": "旁聊：随便问问，不影响它干活 {{keys}}",
+    "fresh": "重新开一个旁聊",
+    "close": "关掉旁聊",
+    "ask": "随便问问…",
+    "send": "问",
+    "stop": "别答了",
+    "hint": "它读过主会话的内容，只回答，不改文件",
+    "quote": "引用到主会话",
+    "thinking": "正在想…",
+    "log": "旁聊的内容",
+    "failed": "没答上来：{{why}}",
+    "stopped": "没答完就停了",
+    "unread": "读不到这段旁聊。",
+    "retry": "再试一次",
+    "unavailable": "这条任务开不了旁聊：眼下只有 Claude Code 和 Codex 能开，机器上的 Aide 也要是新版。"
+  },
   "extras": {
     "quote": "引用",
     "quoteTitle": "引用到输入框",

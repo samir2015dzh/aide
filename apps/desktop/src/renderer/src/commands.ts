@@ -9,6 +9,7 @@ import { local } from "./api";
 import { layoutOf, setCard, setSidebar } from "./layout";
 import { openChat } from "./session/openChat";
 import { copySessionId, focusAnswer, interrupt } from "./session/actions";
+import { openSide } from "./session/openSide";
 import { archive, listSections } from "./Sidebar";
 import { grantLabel } from "./names";
 import { useStore, useStored, type Store } from "./store";
@@ -94,6 +95,8 @@ export function runCommand(st: Store, c: Command, listed = false) {
     case "addMachine":
     case "addProject":
       return st.set({ sheet: { kind: c } });
+    case "sideChat":
+      return s && openSide.toggle?.();
     case "answer":
       if (!s || !pendingQuestion(s)) return;
       return setTimeout(focusAnswer);

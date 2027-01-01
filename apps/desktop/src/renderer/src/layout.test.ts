@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { cardRoom, conversationMin, layoutOf, listWidth, sidebarWidth, widthTier, type Peek } from "./layout.ts";
+import { cardRoom, conversationMin, layoutOf, listWidth, sideFits, sidebarWidth, widthTier, type Peek } from "./layout.ts";
 
 const at = (width: number, peek: Peek = null, sidebar = true, inspector = true, listed = false) =>
   layoutOf({ width, peek, sidebar, inspector }, { listed });
@@ -52,6 +52,15 @@ test("layoutOf: when TaskColumn is open (listed), standard laptop widths yield t
   assert.deepEqual(at(1440, null, true, true, true), { sidebar: "docked", card: "docked" });
 });
 
+test("sideFits: a side chat sits beside the conversation where the card, which can wait, would not", () => {
+  const fits = (width: number, sidebar: boolean, listed: boolean) => sideFits({ width, peek: null, sidebar, inspector: true }, listed);
+  assert.equal(at(1360, null, true, true, true).card, "hidden");
+  assert.ok(fits(1360, true, true));
+  assert.ok(!fits(1280, true, true));
+  assert.ok(fits(1280, false, true));
+  assert.ok(fits(1008, true, false) && !fits(1007, true, false));
+});
+
 test("widthTier: the layout at a width's tier is the layout at the width, whatever was chosen (工单 #291 #27)", () => {
   const peeks: Peek[] = [null, "sidebar", "card"];
   for (let width = 0; width <= 2200; width++) {
@@ -60,11 +69,13 @@ test("widthTier: the layout at a width's tier is the layout at the width, whatev
     for (const peek of peeks)
       for (const sidebar of [true, false])
         for (const inspector of [true, false])
-          for (const listed of [true, false])
+          for (const listed of [true, false]) {
             assert.deepEqual(layoutOf({ width: tier, peek, sidebar, inspector }, { listed }), layoutOf({ width, peek, sidebar, inspector }, { listed }), `${width}`);
+            assert.equal(sideFits({ width: tier, peek, sidebar, inspector }, listed), sideFits({ width, peek, sidebar, inspector }, listed), `${width}`);
+          }
   }
   // Few tiers: dragging the window's edge crosses one now and then, not at every pixel.
-  assert.equal(new Set(Array.from({ length: 2201 }, (_, w) => widthTier(w))).size, 6);
+  assert.equal(new Set(Array.from({ length: 2201 }, (_, w) => widthTier(w))).size, 10);
 });
 
 test("the widths counted are the widths drawn: the sidebar, the list column, the docked card (工单 #291 #56 #57)", () => {

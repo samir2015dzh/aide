@@ -97,6 +97,7 @@ export function dropDraftFiles<T extends { id: string }>(key: string, ids: reado
 /** A deleted conversation's draft goes with it (工单 #297 #35): its words on this device and its files in memory. */
 export function forgetDraft(key: string) {
   writeDraft(key, "");
+  writeDraft(key.replace("session:", "side:"), ""); // what was being written beside it (SideChat)
   writeDraftBase(key, undefined);
   readDraftFiles<{ url?: string }>(key).forEach((d) => d.url && URL.revokeObjectURL(d.url));
   writeDraftFiles(key, []);
