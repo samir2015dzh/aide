@@ -17,7 +17,7 @@ use buffa::EnumValue;
 
 use crate::defaults::{K_AGENT_OFFERS, KeptOffers};
 use crate::machine::{Config, Machine, STORE_NAME};
-use crate::store::{Project, ProjectMerge, SessionRow, Store, from_unix};
+use crate::store::{Project, ProjectMerge, SessionRow, Store, from_unix, now_unix};
 use crate::workcount::WorkWho;
 use crate::writer::{IdemKey, TurnRec, WriteOp, Writer};
 
@@ -35,6 +35,12 @@ fn reads_and_goes_on_with_go_s() {
     let db = dir.path().join(STORE_NAME);
     let mut to = std::fs::File::create(&db).unwrap();
     std::io::copy(&mut flate2::read::GzDecoder::new(&include_bytes!("golden/go-aided.db.gz")[..]), &mut to).unwrap();
+
+    // An idempotency key holds for a day, and the file is older than that:
+    // its row is as fresh here as when Go left it.
+    let day = aide_sqlite::rusqlite::Connection::open(&db).unwrap();
+    day.execute("UPDATE idempotency SET created_at=?", [now_unix()]).unwrap();
+    drop(day);
 
     let st = Arc::new(Store::open(&db).unwrap());
     let p = st.project("go-app").unwrap().unwrap();

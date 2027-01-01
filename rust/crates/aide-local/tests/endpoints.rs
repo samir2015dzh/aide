@@ -46,7 +46,9 @@ async fn endpoint() {
             let mut line = String::new();
             r.read_line(&mut line).await.unwrap();
             r.get_mut().write_all(line.as_bytes()).await.unwrap();
-            (p, ln)
+            // Its end stays open until the other has asked who is there:
+            // macOS tells nobody's pid of a connection that is closed.
+            (p, ln, r)
         });
         let mut c = tokio::time::timeout(Duration::from_secs(5), aide_local::dial(&path)).await.unwrap().unwrap();
         c.write_all(b"ping\n").await.unwrap();
@@ -54,7 +56,7 @@ async fn endpoint() {
         let mut got = String::new();
         tokio::time::timeout(Duration::from_secs(5), r.read_line(&mut got)).await.unwrap().unwrap();
         assert_eq!(got, "ping\n", "round {round}");
-        let (p, ln) = server.await.unwrap();
+        let (p, ln, _served) = server.await.unwrap();
         for p in [p, aide_local::peer(r.get_ref())] {
             assert_eq!(p.pid as u32, std::process::id(), "round {round}: peer {p:?}");
             assert_eq!(PathBuf::from(&p.executable), std::env::current_exe().unwrap(), "round {round}");
