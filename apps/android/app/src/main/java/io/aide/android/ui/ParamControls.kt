@@ -66,7 +66,7 @@ data class ParamOption(val value: String, val label: String, val sub: String = "
  */
 @Composable
 internal fun ParamButton(described: String, tuned: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
-    val fg = if (tuned) aide.blueOnSubtle else MaterialTheme.colorScheme.onSurfaceVariant
+    val fg = if (tuned) aide.onAccentSubtle else MaterialTheme.colorScheme.onSurfaceVariant
     val bg = if (tuned) aide.accentSubtle else aide.fill
     Row(
         Modifier.heightIn(min = 30.dp).clip(RoundedCornerShape(Radius.Md)).background(bg)
@@ -246,7 +246,7 @@ internal fun effortParam(agent: String, efforts: List<String>, value: String, wh
 internal fun modeParam(agent: String, title: String, value: String, options: List<ParamOption>, caution: Boolean, onChange: (String) -> Unit): Param {
     val name = agentTitle(agent)
     val mark = @Composable {
-        val color = if (caution) Warning else if (value.isNotEmpty()) aide.blueOnSubtle else LocalContentColor.current
+        val color = if (caution) Warning else if (value.isNotEmpty()) aide.onAccentSubtle else LocalContentColor.current
         Box(Modifier.padding(start = 2.dp)) {
             Icon(ShieldIcon, null, Modifier.size(17.dp), tint = color)
             if (value.isNotEmpty() || caution) Box(Modifier.align(Alignment.TopEnd).size(6.dp).clip(CircleShape).background(color))

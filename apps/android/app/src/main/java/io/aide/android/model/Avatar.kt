@@ -117,7 +117,7 @@ data class BotMood(val state: String, val offline: Boolean = false)
 fun botMood(b: Bot, sessions: Collection<Session>, now: Instant): BotMood {
     if (b.state.why == NotReady.OFFLINE || b.state.state == ConnState.UNKNOWN) return BotMood("idle", offline = true)
     val live = botSessions(b, sessions).filter { it.status != SessionStatus.ARCHIVED }
-    if (live.any { it.status == SessionStatus.WAITING_INPUT }) return BotMood("blocked")
+    if (live.any { it.status == SessionStatus.WAITING_INPUT && !isPutOff(it) }) return BotMood("blocked")
     val newest = compareByDescending<Session> { lastEventAt(it)?.toEpochMilli() ?: 0 }
     live.filter { it.status == SessionStatus.RUNNING }.sortedWith(newest).firstOrNull()?.let { return BotMood(runningState(it)) }
     if (live.any { it.status == SessionStatus.QUEUED || it.status == SessionStatus.PREPARING }) return BotMood("waiting")

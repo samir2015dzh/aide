@@ -11,6 +11,8 @@ import io.aide.android.model.bridgeView
 import io.aide.android.model.displayTitle
 import io.aide.android.model.instant
 import io.aide.android.model.instantOrNull
+import io.aide.android.model.isDue
+import io.aide.android.model.isPutOff
 import io.aide.android.ui.t
 import java.time.Duration
 import java.time.Instant
@@ -32,10 +34,14 @@ import java.time.Instant
  *   owner was at a desktop while it waited. From a machine that keeps
  *   nothing seen (an older one), at once, as before.
  *
- * What is no longer pending (an answered question) is withdrawn.
+ * - One the owner put off (稍后再看) is quiet until it is due, which is told
+ *   once, also at the first look: the owner set that time.
+ *
+ * What is no longer pending (an answered question, one due and then opened)
+ * is withdrawn.
  */
 class LiveNotices {
-    private data class Snapshot(val failed: Boolean)
+    private data class Snapshot(val failed: Boolean, val due: Boolean)
 
     /** What to show, and the threads (notificationId) to take back. */
     data class Changes(val show: List<Notice>, val withdraw: List<String>)
@@ -60,7 +66,13 @@ class LiveNotices {
         // Sessions.
         for (s in w.sessions.values) {
             val before = seen[s.sessionId]
+            if (isPutOff(s)) continue
             val q = pendingQuestion(s)
+            if (isDue(s) && before?.due != true) {
+                show += notice(w, s, "later")
+                if (q != null) rang = rang + q.questionId
+                continue
+            }
             if (before == null && since?.let { instant(s.createdAt) >= it } == true && s.createdBy != "owner") {
                 show += notice(w, s, "session_started")
             }
@@ -94,14 +106,14 @@ class LiveNotices {
             else t("The old one can’t take over DSH’s sessions. Tap to install the new one.", "旧版接管不了 DSH 的会话。点这里去安装新版。")
             show += Notice(kind = "bridge_outdated", machine = m.machineName, botKey = "m:${m.machineId}/deepseek", line = line)
         }
-        val nowAsking = w.sessions.values.filter { pendingQuestion(it) != null }.map { it.sessionId }.toSet()
-        // A question answered here or elsewhere: its notification goes (a failure since replaced it).
+        val nowAsking = w.sessions.values.filter { !isPutOff(it) && (pendingQuestion(it) != null || isDue(it)) }.map { it.sessionId }.toSet()
+        // A question answered here or elsewhere, or one due opened: its notification goes (a failure since replaced it).
         for (id in asking - nowAsking) if (show.none { it.sessionId == id }) withdraw += id
         asking = nowAsking
         val pending = w.sessions.values.mapNotNull { pendingQuestion(it)?.questionId }.toSet()
         firstSeen = pending.associateWith { firstSeen[it] ?: now }
         rang = rang intersect pending
-        seen = w.sessions.mapValues { (_, s) -> Snapshot(failed(s)) }
+        seen = w.sessions.mapValues { (_, s) -> Snapshot(failed(s), isDue(s)) }
         if (since == null) since = now
 
         return Changes(show, withdraw)

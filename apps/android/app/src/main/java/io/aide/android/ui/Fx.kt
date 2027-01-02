@@ -28,21 +28,17 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyItemScope
@@ -225,33 +221,6 @@ fun Modifier.riseIn(key: Any, index: Int = 0): Modifier = composed {
     }
 }
 
-/**
- * The page's mica: soft blue, violet and teal light pooled at the top of the page, slowly breathing (9s). Drawn behind
- * the tabs, over the page colour.
- */
-@Composable
-fun MicaBackdrop(modifier: Modifier = Modifier) {
-    val dark = isSystemInDarkTheme()
-    // Still while the page scrolls, as every looping motion (Motion); the value is read where it is drawn, so its
-    // frames redraw the backdrop without recomposing the page (工单 #288).
-    val still = reducedMotion() || LocalScrolling.current
-    val breathe: State<Float> = if (still) Still else {
-        val tr = rememberInfiniteTransition(label = "mica")
-        tr.animateFloat(0f, 1f, infiniteRepeatable(tween(Motion.Breath / 2, easing = Motion.EaseOut), RepeatMode.Reverse), label = "micaBreath")
-    }
-    val a = if (dark) 0.55f else 1f
-    Canvas(modifier.fillMaxWidth().height(360.dp)) {
-        val w = size.width
-        val s = 1f + 0.04f * breathe.value
-        fun pool(c: Color, cx: Float, cy: Float, r: Float) = drawCircle(
-            Brush.radialGradient(listOf(c, c.copy(alpha = 0f)), Offset(cx, cy), r * s), r * s, Offset(cx, cy),
-        )
-        pool(Color(0xFF78AAFF).copy(alpha = 0.34f * a), w * 0.18f, size.height * 0.20f, w * 0.62f)
-        pool(Color(0xFFAA8CFF).copy(alpha = 0.26f * a), w * 0.88f, size.height * 0.12f, w * 0.55f)
-        pool(Color(0xFF5AD2DC).copy(alpha = 0.16f * a), w * 0.62f, size.height * 0.52f, w * 0.45f)
-    }
-}
-
 // A looping motion held still: its frame never changes, read where it is drawn as a running one is.
 private val Still: State<Float> = mutableFloatStateOf(0f)
 private val StillSweep: State<Float> = mutableFloatStateOf(0.3f)
@@ -313,7 +282,3 @@ fun StatusLabel(text: String, tone: Tone, modifier: Modifier = Modifier, live: B
         Text(text, color = toneColor(tone), style = IosType.Caption, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
-
-/** The owner's own bubble: the accent deepening toward its tail, white text on it at >= 4.5:1 throughout. */
-@Composable
-fun bubbleBrush(): Brush = Brush.linearGradient(listOf(aide.bubble, Color(0xFF0058A6)))

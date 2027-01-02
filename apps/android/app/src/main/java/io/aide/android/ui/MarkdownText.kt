@@ -61,6 +61,7 @@ import io.aide.android.model.MdBlock
 import io.aide.android.model.MdInline
 import io.aide.android.model.parseInlineMarkdown
 import io.aide.android.model.parseMarkdownBlocks
+import io.aide.android.model.textCount
 import kotlinx.coroutines.delay
 
 /**
@@ -78,18 +79,26 @@ fun MarkdownText(
     val blocks = remember(text) { parseMarkdownBlocks(text) }
     val content: @Composable () -> Unit = {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            blocks.forEach { block ->
-                MarkdownBlockView(block, color)
-            }
+            BlockViews(blocks, color, 0)
         }
     }
     if (selectable) SelectionContainer { content() } else content()
 }
 
+/** Blocks one under another; from: which of the whole text's texts their first is (model/Find.kt counts them so). */
 @Composable
-private fun MarkdownBlockView(block: MdBlock, textColor: Color) {
+private fun BlockViews(blocks: List<MdBlock>, color: Color, from: Int) {
+    var at = from
+    blocks.forEach { block ->
+        MarkdownBlockView(block, color, at)
+        at += block.textCount()
+    }
+}
+
+@Composable
+private fun MarkdownBlockView(block: MdBlock, textColor: Color, at: Int) {
     val inlineCodeBg = aide.fill2
-    val linkColor = aide.blue
+    val linkColor = aide.accentText
     when (block) {
         is MdBlock.Heading -> {
             val style = when (block.level) {
@@ -99,8 +108,9 @@ private fun MarkdownBlockView(block: MdBlock, textColor: Color) {
                 else -> TextStyle(fontSize = 15.5.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
             }
             Column(Modifier.padding(top = if (block.level <= 2) 6.dp else 4.dp)) {
-                Text(
+                FoundText(
                     text = buildInlineAnnotated(block.text, textColor, inlineCodeBg, linkColor, baseBold = true),
+                    index = at,
                     style = style,
                     color = textColor,
                 )
@@ -111,13 +121,14 @@ private fun MarkdownBlockView(block: MdBlock, textColor: Color) {
             }
         }
         is MdBlock.Paragraph -> {
-            Text(
+            FoundText(
                 text = buildInlineAnnotated(block.text, textColor, inlineCodeBg, linkColor),
+                index = at,
                 style = TextStyle(fontSize = 16.sp, lineHeight = 25.sp),
                 color = textColor,
             )
         }
-        is MdBlock.CodeBlock -> MarkdownCodeBlock(block.language, block.code)
+        is MdBlock.CodeBlock -> MarkdownCodeBlock(block.language, block.code, at)
         is MdBlock.BlockQuote -> {
             val shape = RoundedCornerShape(topEnd = Radius.Md, bottomEnd = Radius.Md)
             Row(
@@ -133,13 +144,16 @@ private fun MarkdownBlockView(block: MdBlock, textColor: Color) {
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-                    block.blocks.forEach { child -> MarkdownBlockView(child, muted) }
+                    BlockViews(block.blocks, muted, at)
                 }
             }
         }
         is MdBlock.ListBlock -> {
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                block.items.forEachIndexed { idx, item ->
+                var text = at
+                block.items.forEach { item ->
+                    val itemAt = text
+                    text += 1 + item.blocks.sumOf { it.textCount() }
                     val indent = (item.level * 16).dp
                     Row(
                         Modifier.fillMaxWidth().padding(start = indent),
@@ -157,7 +171,7 @@ private fun MarkdownBlockView(block: MdBlock, textColor: Color) {
                                     ),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                if (item.checked) Icon(CheckMark, null, Modifier.size(11.dp), tint = Color.White)
+                                if (item.checked) Icon(CheckMark, null, Modifier.size(11.dp), tint = aide.onAccent)
                             }
                         } else {
                             val marker = if (item.number != null) "${item.number}." else when (item.level) {
@@ -173,25 +187,26 @@ private fun MarkdownBlockView(block: MdBlock, textColor: Color) {
                             )
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
+                            FoundText(
                                 text = buildInlineAnnotated(item.text, textColor, inlineCodeBg, linkColor),
+                                index = itemAt,
                                 style = TextStyle(fontSize = 16.sp, lineHeight = 25.sp),
                                 color = textColor,
                             )
                             // Blocks nested in the item, e.g. an indented fenced code block (审计 A).
-                            item.blocks.forEach { child -> MarkdownBlockView(child, textColor) }
+                            BlockViews(item.blocks, textColor, itemAt + 1)
                         }
                     }
                 }
             }
         }
-        is MdBlock.Table -> MarkdownTableView(block, textColor, inlineCodeBg, linkColor)
+        is MdBlock.Table -> MarkdownTableView(block, textColor, inlineCodeBg, linkColor, at)
         MdBlock.Rule -> Hairline(Modifier.padding(vertical = 4.dp))
     }
 }
 
 @Composable
-private fun MarkdownCodeBlock(language: String, code: String) {
+private fun MarkdownCodeBlock(language: String, code: String, at: Int) {
     val context = LocalContext.current
     var copied by remember(code) { mutableStateOf(false) }
     LaunchedEffect(copied) {
@@ -237,14 +252,15 @@ private fun MarkdownCodeBlock(language: String, code: String) {
                 Text(
                     text = if (copied) t("Copied", "已复制") else t("Copy", "复制"),
                     style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
-                    color = if (copied) aide.greenText else aide.blue,
+                    color = if (copied) aide.greenText else aide.accentText,
                 )
             }
         }
         Hairline()
         Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 10.dp)) {
-            Text(
-                text = code,
+            FoundText(
+                text = remember(code) { AnnotatedString(code) },
+                index = at,
                 style = TextStyle(fontSize = 13.5.sp, lineHeight = 20.sp, fontFamily = FontFamily.Monospace),
                 color = MaterialTheme.colorScheme.onSurface,
             )
@@ -266,6 +282,7 @@ private fun MarkdownTableView(
     textColor: Color,
     inlineCodeBg: Color,
     linkColor: Color,
+    at: Int,
 ) {
     val cols = table.headers.size
     if (cols == 0) return
@@ -324,7 +341,8 @@ private fun MarkdownTableView(
                                     Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                                     contentAlignment = boxAlign,
                                 ) {
-                                    Text(
+                                    FoundText(
+                                        index = at + r * cols + c,
                                         text = buildInlineAnnotated(cell, textColor, inlineCodeBg, linkColor, baseBold = isHeader),
                                         // The conversation's reading size (paragraphs are 16/25), a touch tighter
                                         // in a grid so a cell's lines stay together.
@@ -546,10 +564,10 @@ private fun AnnotatedString.Builder.appendInlineNodes(
                     color = textColor,
                 ),
             ) {
-                append("\u2009${node.code}\u2009")
+                append(node.shown)
             }
             is MdInline.Picture -> withStyle(SpanStyle(color = textColor.copy(alpha = 0.6f))) {
-                append("\u2009🖼\u2009${node.alt.ifEmpty { node.path.substringAfterLast('/').substringAfterLast('\\') }}\u2009")
+                append(node.shown)
             }
             is MdInline.Link -> withLink(
                 LinkAnnotation.Url(

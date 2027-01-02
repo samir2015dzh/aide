@@ -1,0 +1,49 @@
+{
+  "again": {
+    "code": "failed_precondition",
+    "message": "question q_1_1 is not waiting for an answer (answered, timed out, or its turn ended)"
+  },
+  "asking": {
+    "agent": "claude",
+    "branch": "aide/s_mz6gyuid_01mb81wsz5jfepp4m4j4xrsgq1",
+    "createdAt": "2027-01-01T07:19:43Z",
+    "createdBy": "c_zx2jthqxybbzykjncqd225xy",
+    "machineId": "m_mz6gyuiddbpdvzgwnjjiebja",
+    "progress": {
+      "lastEventAt": "2027-01-01T07:19:43.350456945Z",
+      "lastEventSeq": "7",
+      "pendingQuestion": {
+        "askedAt": "2027-01-01T07:19:43.350195901Z",
+        "expiresAt": "2027-01-01T07:49:43.350195901Z",
+        "items": [
+          {
+            "allowOther": true,
+            "header": "Color",
+            "id": "q1",
+            "options": [
+              {
+                "label": "red"
+              },
+              {
+                "label": "blue"
+              }
+            ],
+            "text": "Which color?"
+          }
+        ],
+        "questionId": "q_1_1",
+        "turn": 1
+      },
+      "phase": "waiting_input",
+      "turnStartedAt": "2027-01-01T07:19:43.349423392Z"
+    },
+    "projectId": "demo",
+    "providerSessionRef": "a6888054-2bd7-4c72-b946-aeb1a68a9e92",
+    "seen": {},
+    "sessionId": "s_mz6gyuid_01mb81wsz5jfepp4m4j4xrsgq1",
+    "status": "SESSION_STATUS_WAITING_INPUT",
+    "title": "ask Color|Which color?|red,blue",
+    "updatedAt": "2027-01-01T07:19:43Z",
+    "workspace": "WORKSPACE_WORKTREE"
+  }
+}

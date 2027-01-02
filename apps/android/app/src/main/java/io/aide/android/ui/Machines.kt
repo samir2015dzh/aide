@@ -2,12 +2,10 @@ package io.aide.android.ui
 
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.width
-import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material3.Icon
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.clickable
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -108,7 +106,7 @@ private fun LoadRing(running: Int, max: Int) {
     val frac = androidx.compose.animation.core.animateFloatAsState((running.toFloat() / max).coerceIn(0f, 1f), Motion.smooth(), label = "load")
     val said = t("$running running, up to $max at once", "$running 个进行中，最多同时 $max 个")
     val track = aide.fill2
-    val c = if (running >= max) aide.orange else aide.accent
+    val c = if (running >= max) aide.orange else aide.run
     // Grows with a large system font, so "10/10" stays inside the ring (工单 #288).
     Box(Modifier.size(fontScaled(38.dp)).clearAndSetSemantics { contentDescription = said }, contentAlignment = Alignment.Center) {
         androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
@@ -759,25 +757,25 @@ internal fun UpdatesBanner(model: AppModel, ups: List<io.aide.android.model.Pend
         (if (!many) " · ${ups.first().machine.machineName}" else "")
     Row(
         Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(Radius.Lg))
-            .background(Brush.linearGradient(listOf(Color(0xFF2B88D8), Color(0xFF0063B1)))).padding(14.dp)
+            .background(aide.runSubtle).padding(14.dp)
             .semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(36.dp).clip(RoundedCornerShape(Radius.Md)).background(Color.White.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-            Icon(AideIcons.Refresh, null, Modifier.size(20.dp), tint = Color.White)
+        Box(Modifier.size(36.dp).clip(RoundedCornerShape(Radius.Md)).background(aide.runSubtle), contentAlignment = Alignment.Center) {
+            Icon(AideIcons.Refresh, null, Modifier.size(20.dp), tint = aide.runText)
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(t("${ups.size} can be updated", "有 ${ups.size} 项可以更新"), color = Color.White, fontWeight = FontWeight.SemiBold, style = IosType.Label)
+            Text(t("${ups.size} can be updated", "有 ${ups.size} 项可以更新"), color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, style = IosType.Label)
             Text(
                 doing?.let { (i, n, name) -> t("Updating $i of $n: $name", "正在更新 $i/$n：$name") }
                     ?: if (failed.isNotEmpty()) t("Didn't update: ${failed.joinToString(", ")}. Open its agent to see why.", "没更新成功：${failed.joinToString("、")}。点进对应的 Agent 看原因。") else what,
-                color = Color.White.copy(alpha = 0.88f), style = IosType.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, style = IosType.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
         }
         Spacer(Modifier.width(10.dp))
         Box(
-            Modifier.clip(RoundedCornerShape(Radius.Md)).background(if (busy) Color.White.copy(alpha = 0.6f) else Color.White)
+            Modifier.clip(RoundedCornerShape(Radius.Md)).background(if (busy) aide.fill2 else aide.accent)
                 .clickable(enabled = !busy, role = Role.Button) {
                     model.updateAll(ups, ups.map { u -> u.title + (if (many) t(" (${u.machine.machineName})", "（${u.machine.machineName}）") else "") })
                 }
@@ -785,15 +783,15 @@ internal fun UpdatesBanner(model: AppModel, ups: List<io.aide.android.model.Pend
         ) {
             Text(
                 when { busy -> t("Updating…", "更新中…"); ups.size == 1 -> t("Update", "更新"); else -> t("Update all", "全部更新") },
-                color = Color(0xFF0063B1), style = IosType.Footnote, fontWeight = FontWeight.SemiBold,
+                color = if (busy) MaterialTheme.colorScheme.onSurfaceVariant else aide.onAccent, style = IosType.Footnote, fontWeight = FontWeight.SemiBold,
             )
         }
     }
 }
 
-/** A blue "新版 X" on an agent's row (样式 A): white words on the accent, as the tab's count. */
+/** A blue "新版 X" on an agent's row (样式 A): blue, as the tab's count. */
 @Composable
 internal fun NewVersionPill(latest: String) = Text(
-    t("New $latest", "新版 $latest"), color = Color.White, style = IosType.Micro, fontWeight = FontWeight.SemiBold, maxLines = 1,
-    modifier = Modifier.clip(CircleShape).background(aide.accent).padding(horizontal = 8.dp, vertical = 3.dp),
+    t("New $latest", "新版 $latest"), color = aide.runText, style = IosType.Micro, fontWeight = FontWeight.SemiBold, maxLines = 1,
+    modifier = Modifier.clip(CircleShape).background(aide.runSubtle).padding(horizontal = 8.dp, vertical = 3.dp),
 )

@@ -168,14 +168,14 @@ private fun IosButton(
     ) { CompositionLocalProvider(LocalContentColor provides fg, LocalTextStyle provides style) { content() } }
 }
 
-/** The prominent Fluent button: white words on #0078d4 accent (or #e81123 danger), 10dp rounded. */
+/** The prominent button: the accent's ground (or red, for what destroys), 10dp rounded. */
 @Composable
 fun FilledButton(
     onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, destructive: Boolean = false, large: Boolean = false,
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 8.dp), content: @Composable RowScope.() -> Unit,
 ) = IosButton(
     onClick, modifier, enabled, if (!enabled) aide.fill else if (destructive) aide.red else aide.accent,
-    if (enabled) Color.White else aide.disabled, RoundedCornerShape(Radius.Md), if (large) 48.dp else 36.dp, contentPadding,
+    if (!enabled) aide.disabled else if (destructive) Color.White else aide.onAccent, RoundedCornerShape(Radius.Md), if (large) 48.dp else 36.dp, contentPadding,
     (if (large) IosType.Headline else IosType.Subheadline).copy(fontWeight = FontWeight.SemiBold), content,
 )
 
@@ -246,7 +246,7 @@ fun NavBar(back: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}, l
     }
 }
 
-/** Fluent toggle switch (工单 #106): 40×20dp pill track, 12dp circle thumb, outlined off / #0078d4 filled on. */
+/** Fluent toggle switch (工单 #106): 40×20dp pill track, 12dp circle thumb, outlined off / the accent's ground on. */
 @Composable
 fun IosSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true, interaction: MutableInteractionSource = remember { MutableInteractionSource() }) {
     val pressed by interaction.collectIsPressedAsState()
@@ -254,6 +254,7 @@ fun IosSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier:
     val stretch = animateDpAsState(if (pressed && enabled) 4.dp else 0.dp, tween(Motion.Short, easing = Motion.EaseOut), label = "knob")
     val accent = aide.accent
     val off = aide.controlStrong
+    val knobOn = aide.onAccent
     Box(
         modifier.size(40.dp, 20.dp).graphicsLayer { alpha = if (enabled) 1f else 0.45f }.clip(CircleShape)
             // Track, edge and knob in one drawing, read there: sliding composes nothing.
@@ -263,7 +264,7 @@ fun IosSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier:
                 drawRect(lerp(accent.copy(alpha = 0f), accent, p))
                 drawRoundRect(lerp(off, accent, p), Offset(edge / 2, edge / 2), Size(size.width - edge, size.height - edge), CornerRadius(size.height / 2), Stroke(edge))
                 val knob = 12.dp.toPx() + stretch.value.toPx()
-                drawRoundRect(lerp(off, Color.White, p), Offset(4.dp.toPx() + (size.width - 8.dp.toPx() - knob) * p, 4.dp.toPx()), Size(knob, 12.dp.toPx()), CornerRadius(6.dp.toPx()))
+                drawRoundRect(lerp(off, knobOn, p), Offset(4.dp.toPx() + (size.width - 8.dp.toPx() - knob) * p, 4.dp.toPx()), Size(knob, 12.dp.toPx()), CornerRadius(6.dp.toPx()))
             }
             .then(if (onCheckedChange != null) Modifier.toggleable(value = checked, interactionSource = interaction, indication = null, enabled = enabled, role = Role.Switch, onValueChange = { onCheckedChange(it) }) else Modifier),
     )
@@ -288,13 +289,13 @@ fun copySensitive(context: android.content.Context, label: String, text: String)
     (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager)?.setPrimaryClip(clip)
 }
 
-/** A Fluent checkbox/radio tick: 20dp rounded square or circle, #0078d4 filled with white tick when checked. */
+/** A Fluent checkbox/radio tick: 20dp rounded square or circle, filled with the accent when checked. */
 @Composable
 fun RoundCheck(on: Boolean) {
     Box(
         Modifier.size(20.dp).clip(CircleShape).then(if (on) Modifier.background(aide.accent) else Modifier.border(1.5.dp, aide.controlStrong, CircleShape)),
         contentAlignment = Alignment.Center,
-    ) { if (on) Icon(CheckMark, null, Modifier.size(13.dp), tint = Color.White) }
+    ) { if (on) Icon(CheckMark, null, Modifier.size(13.dp), tint = aide.onAccent) }
 }
 
 /** One choice of a list: 48dp touch row, 3dp blue left indicator when picked, checkmark on the right. */
@@ -448,7 +449,7 @@ fun RevealButton(shown: Boolean, onToggle: () -> Unit) {
 
 /** Fluent 2 indeterminate ProgressRing: smooth continuous rotation + breathing arc sweep on Canvas without recomposing. */
 @Composable
-fun ActivityIndicator(modifier: Modifier = Modifier, size: Dp = 20.dp, color: Color = aide.accent) {
+fun ActivityIndicator(modifier: Modifier = Modifier, size: Dp = 20.dp, color: Color = aide.run) {
     val transition = rememberInfiniteTransition(label = "ring")
     val angle by transition.animateFloat(
         initialValue = 0f,
@@ -491,7 +492,7 @@ fun IosSnackbarHost(state: SnackbarHostState, modifier: Modifier = Modifier) {
                 // (工单 #288), drawn where it was.
                 d.visuals.actionLabel?.let { a ->
                     Spacer(Modifier.width(4.dp))
-                    Text(a, Modifier.dimPress { d.performAction() }.padding(horizontal = 12.dp, vertical = 12.dp), style = IosType.Subheadline, fontWeight = FontWeight.SemiBold, color = aide.blueOnSubtle)
+                    Text(a, Modifier.dimPress { d.performAction() }.padding(horizontal = 12.dp, vertical = 12.dp), style = IosType.Subheadline, fontWeight = FontWeight.SemiBold, color = aide.onAccentSubtle)
                 }
             }
         }
@@ -624,7 +625,7 @@ private class UnderAnchor(private val gap: Int, private val margin: Int) : Popup
 
 /**
  * Fluent Flyout menu (工单 #106): 16dp rounded panel, 8dp inner padding, 48dp touch rows,
- * 10dp rounded item highlight with 3dp #0078d4 left indicator on active/checked item.
+ * 10dp rounded item highlight with 3dp accent left indicator on active/checked item.
  */
 @Composable
 fun IosMenu(expanded: Boolean, onDismissRequest: () -> Unit, entries: List<MenuEntry>) {

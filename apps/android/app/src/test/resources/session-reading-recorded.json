@@ -1,0 +1,251 @@
+{
+  "answered": "s_6t2ichil_01mb863s154a8bntgjtwqy3152",
+  "events": [
+    {
+      "seq": "1",
+      "status": {
+        "status": "SESSION_STATUS_QUEUED"
+      },
+      "ts": "2027-01-01T08:33:25.634877173Z",
+      "turnId": "0"
+    },
+    {
+      "seq": "2",
+      "status": {
+        "status": "SESSION_STATUS_PREPARING"
+      },
+      "ts": "2027-01-01T08:33:25.638928779Z",
+      "turnId": "0"
+    },
+    {
+      "seq": "3",
+      "status": {
+        "status": "SESSION_STATUS_RUNNING"
+      },
+      "ts": "2027-01-01T08:33:25.652693373Z",
+      "turnId": "1"
+    },
+    {
+      "seq": "4",
+      "ts": "2027-01-01T08:33:25.652733231Z",
+      "turnId": "1",
+      "turnStarted": {
+        "asker": "c_hhpync3qw2ktanpvtmom7tqn",
+        "turn": 1
+      }
+    },
+    {
+      "seq": "5",
+      "ts": "2027-01-01T08:33:25.652745722Z",
+      "turnId": "1",
+      "userMessage": {
+        "from": "c_hhpync3qw2ktanpvtmom7tqn",
+        "fromName": "bot",
+        "text": "say retry with jitter"
+      }
+    },
+    {
+      "agentMessage": {
+        "text": "retry with jitter"
+      },
+      "seq": "6",
+      "ts": "2027-01-01T08:33:25.654202765Z",
+      "turnId": "1"
+    },
+    {
+      "seq": "7",
+      "ts": "2027-01-01T08:33:25.668377393Z",
+      "turnCompleted": {
+        "commit": "f94b18337cdbaeb9aa35f10e9ca9419d3a3bb145",
+        "diffStat": {},
+        "result": "retry with jitter",
+        "turn": 1,
+        "usage": {
+          "inputTokens": "10",
+          "outputTokens": "5"
+        }
+      },
+      "turnId": "1"
+    },
+    {
+      "seq": "8",
+      "status": {
+        "status": "SESSION_STATUS_IDLE"
+      },
+      "ts": "2027-01-01T08:33:25.669227952Z",
+      "turnId": "1"
+    },
+    {
+      "seq": "9",
+      "status": {
+        "status": "SESSION_STATUS_RUNNING"
+      },
+      "ts": "2027-01-01T08:33:25.886397920Z",
+      "turnId": "2"
+    },
+    {
+      "seq": "10",
+      "ts": "2027-01-01T08:33:25.886458773Z",
+      "turnId": "2",
+      "turnStarted": {
+        "asker": "c_hhpync3qw2ktanpvtmom7tqn",
+        "turn": 2
+      }
+    },
+    {
+      "seq": "11",
+      "ts": "2027-01-01T08:33:25.886548745Z",
+      "turnId": "2",
+      "userMessage": {
+        "from": "c_hhpync3qw2ktanpvtmom7tqn",
+        "fromName": "bot",
+        "text": "say jitter added"
+      }
+    },
+    {
+      "agentMessage": {
+        "text": "jitter added"
+      },
+      "seq": "12",
+      "ts": "2027-01-01T08:33:25.888348143Z",
+      "turnId": "2"
+    },
+    {
+      "seq": "13",
+      "ts": "2027-01-01T08:33:25.911276603Z",
+      "turnCompleted": {
+        "commit": "f94b18337cdbaeb9aa35f10e9ca9419d3a3bb145",
+        "diffStat": {},
+        "result": "jitter added",
+        "turn": 2,
+        "usage": {
+          "inputTokens": "10",
+          "outputTokens": "5"
+        }
+      },
+      "turnId": "2"
+    },
+    {
+      "seq": "14",
+      "status": {
+        "status": "SESSION_STATUS_IDLE"
+      },
+      "ts": "2027-01-01T08:33:25.911976457Z",
+      "turnId": "2"
+    }
+  ],
+  "next": "s_6t2ichil_01mb863s3mc0fevvdqbwxwxd20",
+  "session": {
+    "agent": "claude",
+    "branch": "aide/s_6t2ichil_01mb863rkrc78kp20er920vxfh",
+    "createdAt": "2027-01-01T08:33:25Z",
+    "createdBy": "c_hhpync3qw2ktanpvtmom7tqn",
+    "machineId": "m_6t2ichilnv53qetmvzjkmyrn",
+    "progress": {
+      "lastEventAt": "2027-01-01T08:33:25.911976457Z",
+      "lastEventSeq": "14",
+      "lastMessageExcerpt": "jitter added",
+      "phase": "idle",
+      "turnCount": 2,
+      "usage": {
+        "inputTokens": "20",
+        "outputTokens": "10"
+      }
+    },
+    "projectId": "demo",
+    "providerSessionRef": "f0a67769-70e1-495e-bdff-28cf0ded6953",
+    "receipt": {
+      "kind": "turn_done",
+      "recipients": [
+        {
+          "at": "2027-01-01T08:33:25.948844897Z",
+          "inbox": "c_hhpync3qw2ktanpvtmom7tqn",
+          "messageId": "msg_01mb863rwwy96svy7tjj19z1zf",
+          "state": "STATE_SENT"
+        }
+      ],
+      "turn": 2
+    },
+    "result": "jitter added",
+    "seen": {
+      "turns": 1
+    },
+    "sessionId": "s_6t2ichil_01mb863rkrc78kp20er920vxfh",
+    "status": "SESSION_STATUS_IDLE",
+    "title": "say retry with jitter",
+    "updatedAt": "2027-01-01T08:33:25Z",
+    "workspace": "WORKSPACE_WORKTREE"
+  },
+  "sessions": [
+    {
+      "agent": "claude",
+      "branch": "aide/s_6t2ichil_01mb863s154a8bntgjtwqy3152",
+      "createdAt": "2027-01-01T08:33:26Z",
+      "createdBy": "c_hhpync3qw2ktanpvtmom7tqn",
+      "machineId": "m_6t2ichilnv53qetmvzjkmyrn",
+      "progress": {
+        "lastEventAt": "2027-01-01T08:33:26.207123012Z",
+        "lastEventSeq": "12",
+        "lastMessageExcerpt": "answer: blue",
+        "phase": "idle",
+        "turnCount": 1,
+        "usage": {
+          "inputTokens": "10",
+          "outputTokens": "5"
+        }
+      },
+      "projectId": "demo",
+      "providerSessionRef": "ffafe65b-b132-4d1e-893f-d2141b69ff73",
+      "result": "answer: blue",
+      "seen": {},
+      "sessionId": "s_6t2ichil_01mb863s154a8bntgjtwqy3152",
+      "status": "SESSION_STATUS_IDLE",
+      "title": "ask Color|Which color?|red,blue",
+      "updatedAt": "2027-01-01T08:33:26Z",
+      "workspace": "WORKSPACE_WORKTREE"
+    },
+    {
+      "agent": "claude",
+      "branch": "aide/s_6t2ichil_01mb863s3mc0fevvdqbwxwxd20",
+      "createdAt": "2027-01-01T08:33:26Z",
+      "createdBy": "c_hhpync3qw2ktanpvtmom7tqn",
+      "machineId": "m_6t2ichilnv53qetmvzjkmyrn",
+      "progress": {
+        "lastEventAt": "2027-01-01T08:33:26.145201265Z",
+        "lastEventSeq": "7",
+        "pendingQuestion": {
+          "askedAt": "2027-01-01T08:33:26.144948046Z",
+          "expiresAt": "2027-01-01T09:03:26.144948046Z",
+          "items": [
+            {
+              "allowOther": true,
+              "header": "Size",
+              "id": "q1",
+              "options": [
+                {
+                  "label": "S"
+                },
+                {
+                  "label": "M"
+                }
+              ],
+              "text": "Which size?"
+            }
+          ],
+          "questionId": "q_1_1",
+          "turn": 1
+        },
+        "phase": "waiting_input",
+        "turnStartedAt": "2027-01-01T08:33:26.144354787Z"
+      },
+      "projectId": "demo",
+      "providerSessionRef": "94e73356-f382-4bd2-9d11-78348b4e0f75",
+      "seen": {},
+      "sessionId": "s_6t2ichil_01mb863s3mc0fevvdqbwxwxd20",
+      "status": "SESSION_STATUS_WAITING_INPUT",
+      "title": "ask Size|Which size?|S,M",
+      "updatedAt": "2027-01-01T08:33:26Z",
+      "workspace": "WORKSPACE_WORKTREE"
+    }
+  ]
+}

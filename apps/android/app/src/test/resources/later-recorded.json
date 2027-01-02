@@ -1,0 +1,176 @@
+{
+  "asks": [
+    {
+      "sessionId": "s_cjijk3a2_01mb88wtaatfktvgb865mp3kdb"
+    },
+    {
+      "sessionId": "s_cjijk3a2_01mb88wt6d1dzfwyhtrg1qx554",
+      "until": "2027-01-01T09:22:10.510955971Z"
+    }
+  ],
+  "back": {
+    "agent": "claude",
+    "branch": "aide/s_cjijk3a2_01mb88wtaatfktvgb865mp3kdb",
+    "createdAt": "2027-01-01T09:22:03Z",
+    "createdBy": "c_rjlyxrkluds6my2yye3coc64",
+    "machineId": "m_cjijk3a2up5taunzpbeljzmq",
+    "progress": {
+      "lastEventAt": "2027-01-01T09:22:03.742553394Z",
+      "lastEventSeq": "8",
+      "lastMessageExcerpt": "好了",
+      "phase": "idle",
+      "turnCount": 1,
+      "usage": {
+        "inputTokens": "10",
+        "outputTokens": "5"
+      }
+    },
+    "projectId": "demo",
+    "providerSessionRef": "9085aefa-3abf-42e9-b5e5-9258609b4a5b",
+    "receipt": {
+      "kind": "turn_done",
+      "recipients": [
+        {
+          "at": "2027-01-01T09:22:03.769572446Z",
+          "inbox": "c_rjlyxrkluds6my2yye3coc64",
+          "messageId": "msg_01mb88wtb2x1zbd6dts482f5ta",
+          "state": "STATE_SENT"
+        }
+      ],
+      "turn": 1
+    },
+    "result": "好了",
+    "seen": {},
+    "sessionId": "s_cjijk3a2_01mb88wtaatfktvgb865mp3kdb",
+    "status": "SESSION_STATUS_IDLE",
+    "title": "顺手的小改",
+    "updatedAt": "2027-01-01T09:22:03Z",
+    "workspace": "WORKSPACE_WORKTREE"
+  },
+  "due": {
+    "agent": "claude",
+    "branch": "aide/s_cjijk3a2_01mb88wt6d1dzfwyhtrg1qx554",
+    "createdAt": "2027-01-01T09:22:03Z",
+    "createdBy": "c_rjlyxrkluds6my2yye3coc64",
+    "later": {
+      "due": true,
+      "until": "2027-01-01T09:22:07.279106006Z"
+    },
+    "machineId": "m_cjijk3a2up5taunzpbeljzmq",
+    "progress": {
+      "lastEventAt": "2027-01-01T09:22:03.624656125Z",
+      "lastEventSeq": "8",
+      "lastMessageExcerpt": "好了",
+      "phase": "idle",
+      "turnCount": 1,
+      "usage": {
+        "inputTokens": "10",
+        "outputTokens": "5"
+      }
+    },
+    "projectId": "demo",
+    "providerSessionRef": "7b554473-c42e-4779-850c-59bbe17c8e40",
+    "receipt": {
+      "kind": "turn_done",
+      "recipients": [
+        {
+          "at": "2027-01-01T09:22:03.679270032Z",
+          "inbox": "c_rjlyxrkluds6my2yye3coc64",
+          "messageId": "msg_01mb88wt7yzpem9gahbvnzh7pe",
+          "state": "STATE_SENT"
+        }
+      ],
+      "turn": 1
+    },
+    "result": "好了",
+    "seen": {},
+    "sessionId": "s_cjijk3a2_01mb88wt6d1dzfwyhtrg1qx554",
+    "status": "SESSION_STATUS_IDLE",
+    "title": "晚上再看的发布",
+    "updatedAt": "2027-01-01T09:22:03Z",
+    "workspace": "WORKSPACE_WORKTREE"
+  },
+  "off": {
+    "agent": "claude",
+    "branch": "aide/s_cjijk3a2_01mb88wt6d1dzfwyhtrg1qx554",
+    "createdAt": "2027-01-01T09:22:03Z",
+    "createdBy": "c_rjlyxrkluds6my2yye3coc64",
+    "later": {
+      "until": "2027-01-01T10:22:03.778272275Z"
+    },
+    "machineId": "m_cjijk3a2up5taunzpbeljzmq",
+    "progress": {
+      "lastEventAt": "2027-01-01T09:22:03.624656125Z",
+      "lastEventSeq": "8",
+      "lastMessageExcerpt": "好了",
+      "phase": "idle",
+      "turnCount": 1,
+      "usage": {
+        "inputTokens": "10",
+        "outputTokens": "5"
+      }
+    },
+    "projectId": "demo",
+    "providerSessionRef": "7b554473-c42e-4779-850c-59bbe17c8e40",
+    "receipt": {
+      "kind": "turn_done",
+      "recipients": [
+        {
+          "at": "2027-01-01T09:22:03.679270032Z",
+          "inbox": "c_rjlyxrkluds6my2yye3coc64",
+          "messageId": "msg_01mb88wt7yzpem9gahbvnzh7pe",
+          "state": "STATE_SENT"
+        }
+      ],
+      "turn": 1
+    },
+    "result": "好了",
+    "seen": {},
+    "sessionId": "s_cjijk3a2_01mb88wt6d1dzfwyhtrg1qx554",
+    "status": "SESSION_STATUS_IDLE",
+    "title": "晚上再看的发布",
+    "updatedAt": "2027-01-01T09:22:03Z",
+    "workspace": "WORKSPACE_WORKTREE"
+  },
+  "over": {
+    "agent": "claude",
+    "branch": "aide/s_cjijk3a2_01mb88wt6d1dzfwyhtrg1qx554",
+    "createdAt": "2027-01-01T09:22:03Z",
+    "createdBy": "c_rjlyxrkluds6my2yye3coc64",
+    "machineId": "m_cjijk3a2up5taunzpbeljzmq",
+    "progress": {
+      "lastEventAt": "2027-01-01T09:22:03.624656125Z",
+      "lastEventSeq": "8",
+      "lastMessageExcerpt": "好了",
+      "phase": "idle",
+      "turnCount": 1,
+      "usage": {
+        "inputTokens": "10",
+        "outputTokens": "5"
+      }
+    },
+    "projectId": "demo",
+    "providerSessionRef": "7b554473-c42e-4779-850c-59bbe17c8e40",
+    "receipt": {
+      "kind": "turn_done",
+      "recipients": [
+        {
+          "at": "2027-01-01T09:22:03.679270032Z",
+          "inbox": "c_rjlyxrkluds6my2yye3coc64",
+          "messageId": "msg_01mb88wt7yzpem9gahbvnzh7pe",
+          "state": "STATE_SENT"
+        }
+      ],
+      "turn": 1
+    },
+    "result": "好了",
+    "seen": {
+      "turns": 1
+    },
+    "sessionId": "s_cjijk3a2_01mb88wt6d1dzfwyhtrg1qx554",
+    "status": "SESSION_STATUS_IDLE",
+    "title": "晚上再看的发布",
+    "updatedAt": "2027-01-01T09:22:03Z",
+    "workspace": "WORKSPACE_WORKTREE"
+  }
+}

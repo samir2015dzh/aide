@@ -81,6 +81,7 @@ import io.aide.android.model.Deliverable
 import io.aide.android.model.TurnText
 import io.aide.android.model.deliverableFile
 import io.aide.android.model.replyDeliverables
+import io.aide.android.model.tookText
 import io.aide.android.model.turnCopyText
 import io.aide.android.model.turnTexts
 import android.content.ClipData
@@ -109,6 +110,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.onLongClick
@@ -126,8 +128,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -178,6 +182,7 @@ import io.aide.android.model.lostSpanText
 import io.aide.android.model.modeChoice
 import io.aide.android.model.modelEfforts
 import io.aide.android.model.modelTitle
+import io.aide.android.model.nextAsking
 import io.aide.android.model.normalizeAutoAllow
 import io.aide.android.model.openedNews
 import io.aide.android.model.sessionsByProject
@@ -185,6 +190,7 @@ import io.aide.android.model.tokensText
 import io.aide.android.model.toldApart
 import io.aide.android.model.usesPermissionPresets
 import io.aide.android.model.withCatalogModels
+import io.aide.android.model.withQuote
 import java.time.Instant
 import java.util.Locale
 import kotlinx.coroutines.delay
@@ -215,6 +221,10 @@ fun SessionPage(
     open: (String) -> Unit = {},
     initialTurn: Int = 0,
     initialSeq: Long = 0,
+    /** The session answered just before: this one, the next asking, came by itself in its place. */
+    after: String = "",
+    /** Goes on by itself to the next session asking, once this one's question is answered. */
+    goOn: ((String) -> Unit)? = null,
     /** Its failure card's 「去设置开启」: the auto-resume switch of its machine's agent (工单 #293 跟进). */
     openResumeSetting: (machineId: String, agent: String) -> Unit = { _, _ -> },
 ) {
@@ -240,6 +250,9 @@ fun SessionPage(
     var openedPartly by remember(id) { mutableStateOf(false) }
     if (from > 0) openedPartly = true
     val list = rememberLazyListState()
+    // Come by itself, its question takes no tap meant for the one before.
+    var settled by remember { mutableStateOf(after.isEmpty()) }
+    LaunchedEffect(Unit) { if (!settled) { delay(SETTLE_MS); settled = true } }
     // Scrolled down, the bar folds to its NavBar row; scrolled up, or at the top, it is whole again (工单 #295 条目 4).
     val foldAfter = with(LocalDensity.current) { 24.dp.toPx() }
     val bar = remember(id) { TopBarCollapse(foldAfter) }
@@ -248,7 +261,8 @@ fun SessionPage(
     var settings by remember { mutableStateOf(false) }
     var continuing by remember { mutableStateOf(false) }
     var rollback by remember(id) { mutableStateOf<RollbackAsk?>(null) }
-    var showChanges by remember { mutableStateOf(false) }
+    // The changes, open at a turn's (0: all of them).
+    var showChanges by remember { mutableStateOf<Int?>(null) }
     var showForward by remember { mutableStateOf(false) }
     var showStats by remember { mutableStateOf(false) }
     var statsData by remember(id) { mutableStateOf<AntigravitySessionStats?>(null) }
@@ -303,6 +317,23 @@ fun SessionPage(
         snapshotFlow { from > 0 && earlier == SessionFeed.Earlier.Idle && list.layoutInfo.totalItemsCount > 0 && list.firstVisibleItemIndex < 15 && !(follow.following && list.canScrollForward) }
             .collect { if (it) feed.loadEarlier() }
     }
+    val newFrom = rememberNewSince(model, feed, s, stored, earlier, front, follow, jumping)
+    // A session the owner started takes the owner's messages, here, as on the desktop.
+    val writes = s != null && s.progress?.pendingQuestion == null && s.createdBy == "owner" && s.status != SessionStatus.ARCHIVED
+    // Words of a reply on their way into the message box.
+    var quote by remember(id) { mutableStateOf<String?>(null) }
+    val find = rememberFind(
+        id, feed, stored, from, earlier,
+        row = { if (follow.following) null else list.firstVisibleItemIndex },
+        go = { hit ->
+            follow.hold()
+            val at = items.indexOfFirst { it.key == hit.key }
+            if (at >= 0 && list.layoutInfo.visibleItemsInfo.none { it.index == at }) list.scrollToItem(at)
+            // Laid out, a folded message opened for it too: with all of it in view there is no end to go back to.
+            withFrameNanos {}
+            if (!list.canScrollForward && !list.canScrollBackward) follow.toEnd()
+        },
+    )
     val checklist = remember(items) { extractStageChecklist(if (openedPartly) items.drop(items.indexOfLast { it is Item.User }.coerceAtLeast(0)) else items) }
     // Each finished turn's words, by its reply's last (工单 #248): what it copies, and what its reply handed over. One
     // whose start is not read yet gives its last message alone, not as the whole of it.
@@ -330,7 +361,7 @@ fun SessionPage(
                             NextPendingButton(world, s.sessionId, open)
                             BarButton(onClick = { switching = true }) { Icon(AideIcons.List, t("Sessions", "会话列表")) }
                             BarButton(onClick = { settings = true }) { Icon(AideIcons.Settings, t("Session settings", "会话设置")) }
-                            if (continuable(world, s)) SessionMoreMenu { continuing = true }
+                            SessionMoreMenu(s, { model.setLater(s, it) }, onFind = { find.open = true }, onContinue = if (continuable(world, s)) ({ continuing = true }) else null)
                         }
                     },
                     lead = s?.let { x -> { SessionLead(x.agent) { StatusDot(x) } } },
@@ -353,6 +384,7 @@ fun SessionPage(
                         showSub = !bar.collapsed,
                     )
                 }
+                Reveal(find.open) { FindBar(find, earlier, whole = from == 0L) { feed.reach(1) } }
                 if (s != null) {
                     val project = world.projects.firstOrNull { it.machineId == s.machineId && it.projectId == s.projectId }
                     Reveal(!bar.collapsed) {
@@ -365,8 +397,6 @@ fun SessionPage(
             if (s != null) {
                 val q = s.progress?.pendingQuestion
                 val sendWay = rememberSendWay(s)
-                // A session the owner started takes the owner's messages, here, as on the desktop.
-                val writes = q == null && s.createdBy == "owner" && s.status != SessionStatus.ARCHIVED
                 Column(
                     Modifier.windowInsetsPadding(
                         androidx.compose.foundation.layout.WindowInsets.navigationBars.union(androidx.compose.foundation.layout.WindowInsets.ime),
@@ -380,7 +410,12 @@ fun SessionPage(
                         else -> Foot.None
                     }
                     Swap(foot to q, Modifier.fillMaxWidth(), Alignment.BottomCenter, key = { it.first }) { (foot, q) -> when (foot) {
-                        Foot.Question -> if (q != null) QuestionPanel(model, s, q)
+                        Foot.Question -> if (q != null) QuestionPanel(model, s, q, settled) {
+                            // Answered: on to the next asking, but not away from words still in the message box.
+                            val w = model.world.value
+                            val next = if (w.sessions[id]?.draft?.text.isNullOrBlank()) nextAsking(w.sessions.values.map(w::shown), id) else null
+                            if (next != null && goOn != null) { goOn(next.sessionId); true } else false
+                        }
                         Foot.Run -> CompositionLocalProvider(LocalScrolling provides list.isScrollInProgress) { RunBar(statusLine(s, world), { scope.launch { model.interrupt(s) } }) }
                         // Archived with its worktree kept (Session.workspace_kept): said here, as on the desktop.
                         Foot.Kept -> Column(Modifier.background(aide.bar)) {
@@ -397,7 +432,7 @@ fun SessionPage(
                     if (s.agent == "antigravity" && s.status != SessionStatus.ARCHIVED) {
                         AntigravityCacheBar(model, s)
                     }
-                    Reveal(writes) { CompositionLocalProvider(LocalScrolling provides list.isScrollInProgress) { SessionComposer(model, s, open, sendWay, feedTel, lastSeq = { feed.lastSeq }) } }
+                    Reveal(writes) { CompositionLocalProvider(LocalScrolling provides list.isScrollInProgress) { SessionComposer(model, s, open, sendWay, feedTel, lastSeq = { feed.lastSeq }, quote = quote) { quote = null } } }
                 }
             }
         },
@@ -407,7 +442,7 @@ fun SessionPage(
             model,
             s,
             onOpenStats = if (s.agent == "antigravity") ({ settings = false; loadStats(s.sessionId) }) else null,
-            onOpenChanges = { settings = false; showChanges = true },
+            onOpenChanges = { settings = false; showChanges = 0 },
             onForward = { settings = false; showForward = true },
             onRestart = {
                 settings = false
@@ -419,7 +454,7 @@ fun SessionPage(
                 }
             },
         ) { settings = false }
-        if (s != null && showChanges) ChangesSheet(model, s) { showChanges = false }
+        showChanges?.let { turn -> if (s != null) ChangesSheet(model, s, turn) { showChanges = null } }
         if (s != null && showForward) ForwardMessageSheet(model, s, items) { showForward = false }
         if (showStats) AntigravityStatsSheet(stats = statsData, loading = statsLoading, error = statsError) { showStats = false }
         rollback?.let { ask -> if (s != null) RollbackSheet(model, s, ask) { rollback = null } }
@@ -429,6 +464,7 @@ fun SessionPage(
             // The notes over the talk, folded into one line on a short screen (工单 #288 #34).
             if (s != null) {
                 val notes = buildList {
+                    if (after.isNotEmpty()) add(PageNote(wentOnText()) { WentOnNote(if (after in world.sessions) ({ open(after) }) else null) })
                     if (s.forkedFromSessionId.isNotEmpty()) {
                         val parentTitle = world.sessions[s.forkedFromSessionId]?.let(::displayTitle) ?: s.forkedFromSessionId.take(12)
                         val turnPart = if (s.forkedFromTurn > 0) t(" · Turn ${s.forkedFromTurn}", " · 第 ${s.forkedFromTurn} 轮") else ""
@@ -531,7 +567,8 @@ fun SessionPage(
                             items(items, key = { it.key }, contentType = { it::class }) {
                                 val userTurn = userTurnOrdinal[it.key] ?: 0
                                 Column(Modifier.itemMotion(this)) {
-                                    ItemView(
+                                    if (it.key == newFrom) NewSinceLine()
+                                    CompositionLocalProvider(LocalFound provides find.found(it.key)) { ItemView(
                                         it,
                                         turn = turns[it.key],
                                         say = { text -> model.say(text) },
@@ -556,10 +593,12 @@ fun SessionPage(
                                             }
                                         }) else null,
                                         onRescue = onRescue,
+                                        onQuote = if (writes) ({ words -> quote = words }) else null,
+                                        onChanges = { turn -> showChanges = turn },
                                         current = it.key == failedKey,
                                         resume = resume.takeIf { _ -> it.key == failedKey },
                                         onResumeSetting = toResumeSetting,
-                                    )
+                                    ) }
                                     if (it.key == signIn && m != null) Column(Modifier.padding(horizontal = 12.dp)) {
                                         Text(
                                             t("Tasks Aide hands out run with the Claude Code command line, which is not signed in on that machine (the Claude desktop app's sign-in does not carry over). The sign-in button below gives a sign-in address to open on any device; sign in, enter the code back, then send a message to go on.",
@@ -604,10 +643,10 @@ private enum class Foot { Question, Run, Kept, None }
 @Composable
 internal fun BackgroundTip(tasks: List<String>) {
     if (tasks.isEmpty()) return
-    Row(Modifier.fillMaxWidth().background(aide.accentSubtle).padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Icon(AideIcons.Clock, null, Modifier.padding(top = 2.dp).size(16.dp), tint = aide.blueOnSubtle)
+    Row(Modifier.fillMaxWidth().background(aide.runSubtle).padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Icon(AideIcons.Clock, null, Modifier.padding(top = 2.dp).size(16.dp), tint = aide.runText)
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(backgroundTip(tasks), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = aide.blueOnSubtle)
+            Text(backgroundTip(tasks), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = aide.runText)
             Text(backgroundTipNote(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -657,6 +696,20 @@ private fun LinkNote(words: String, color: Color, onOpen: (() -> Unit)?) {
     }
 }
 
+private fun wentOnText() = t("Answered. This is the next one.", "已回答，这是下一个")
+
+/** Under the header of a session that came by itself as the one before was answered: that, and the way back to it. */
+@Composable
+private fun WentOnNote(onBack: (() -> Unit)?) {
+    Row(Modifier.fillMaxWidth().background(aide.fill).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(wentOnText(), Modifier.weight(1f).padding(vertical = 6.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (onBack != null) Text(
+            t("Back to the last one", "回到上一个"), Modifier.dimPress(onClick = onBack).padding(start = 12.dp, top = 6.dp, bottom = 6.dp),
+            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary,
+        )
+    }
+}
+
 /** Under the header while its last turn ended without its work being done (工单 #277): why, and what to do. */
 @Composable
 internal fun UnfinishedTip(reasons: List<UnfinishedReason>) {
@@ -680,8 +733,8 @@ private fun WokenLine(item: Item.Woken, pad: Modifier) {
     Column(pad.fillMaxWidth().padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.weight(1f).height(1.dp).background(aide.separator))
-            Icon(AideIcons.Woken, null, Modifier.size(13.dp), tint = aide.blueOnSubtle)
-            Text(wokenTitle(item.turn, item.by), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = aide.blueOnSubtle, textAlign = TextAlign.Center)
+            Icon(AideIcons.Woken, null, Modifier.size(13.dp), tint = aide.onAccentSubtle)
+            Text(wokenTitle(item.turn, item.by), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = aide.onAccentSubtle, textAlign = TextAlign.Center)
             Box(Modifier.weight(1f).height(1.dp).background(aide.separator))
         }
         if (item.by.isNotEmpty()) Text(item.by, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
@@ -763,7 +816,7 @@ internal fun StageChecklistCard(checklist: StageChecklist) {
                         Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                             val tint = when (item.state) {
                                 ChecklistState.Completed -> Positive
-                                ChecklistState.InProgress -> MaterialTheme.colorScheme.primary
+                                ChecklistState.InProgress -> aide.run
                                 ChecklistState.Pending -> MaterialTheme.colorScheme.onSurfaceVariant
                             }
                             Box(Modifier.width(18.dp), contentAlignment = Alignment.CenterStart) {
@@ -855,12 +908,14 @@ private fun AntigravityCacheBar(model: AppModel, s: Session) {
 
 /** The box under the owner's own session (工单 #91/#92, #218): data-driven Model, Effort, and Mode controls. */
 @Composable
-private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit, sendWayNow: SendWayChoice?, feedTel: FeedTelemetry = FeedTelemetry(), lastSeq: () -> Long = { 0L }) {
+private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit, sendWayNow: SendWayChoice?, feedTel: FeedTelemetry = FeedTelemetry(), lastSeq: () -> Long = { 0L }, quote: String? = null, quoted: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var text by rememberSaveable(s.sessionId) { mutableStateOf("") }
     // Followed across the owner's devices through the session's machine (工单 #296).
     FollowSessionDraft(model, s, text) { text = it }
     TakePrefill(model, s, text) { text = it }
+    var quotes by remember(s.sessionId) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(quote) { if (quote != null) { text = withQuote(text, quote); quotes = (quotes ?: 0) + 1; quoted() } }
     var state by remember(s.sessionId) { mutableStateOf<ComposerState>(ComposerState.Idle) }
     val attach = rememberAttachments(s.sessionId)
     val world by model.world.collectAsState()
@@ -933,6 +988,7 @@ private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit,
     Composer(
         text, { text = it; if (state is ComposerState.Failed) state = ComposerState.Idle }, { send() },
         t("Message to ${agentTitle(s.agent)}", "发给 ${agentTitle(s.agent)} 的消息"), state,
+        goOn = quotes,
         attach = attach,
         images = a?.capabilities?.images ?: true,
         commands = listOfNotNull(
@@ -1027,7 +1083,7 @@ private fun OutboxItemView(msg: OutboxMessage, inMemoryOnly: Boolean, onRetry: (
             shape = bubbleShape,
             color = if (failed) aide.card else Color.Transparent,
             contentColor = if (failed) MaterialTheme.colorScheme.onSurface else aide.onBubble,
-            modifier = Modifier.widthIn(max = 310.dp).then(if (failed) Modifier else Modifier.background(bubbleBrush(), bubbleShape)),
+            modifier = Modifier.widthIn(max = 310.dp).then(if (failed) Modifier else Modifier.background(aide.bubble, bubbleShape)),
         ) {
             Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (msg.text.isNotBlank()) {
@@ -1344,6 +1400,8 @@ internal fun ItemView(
     onRollback: (() -> Unit)? = null,
     onEditAndBranch: ((String) -> Unit)? = null,
     onRescue: (() -> Unit)? = null,
+    onQuote: ((String) -> Unit)? = null,
+    onChanges: ((Int) -> Unit)? = null,
     current: Boolean = false,
     resume: ResumeLine? = null,
     onResumeSetting: () -> Unit = {},
@@ -1363,7 +1421,7 @@ internal fun ItemView(
             }
             by?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 6.dp, bottom = 2.dp)) }
             WayLabel(item.route)
-            // Fluent #106 user bubble: #0078d4 accent fill + white text + 18dp radius with 6dp bottom-end tail (both light & dark).
+            // The owner's bubble: 18dp corners, 6dp at its tail.
             val shape = RoundedCornerShape(topStart = Radius.Bubble, topEnd = Radius.Bubble, bottomStart = Radius.Bubble, bottomEnd = Radius.BubbleTail)
             // The files that went with it (工单 #143), over its words: a picture sent from this phone as its thumbnail.
             if (item.files.isNotEmpty()) SentFiles(item.files)
@@ -1413,15 +1471,15 @@ internal fun ItemView(
                             add(MenuEntry(t("Select Text", "选择文字")) { selecting = true })
                         },
                     ) {
-                        Surface(color = Color.Transparent, contentColor = aide.onBubble, shape = shape, modifier = Modifier.widthIn(max = 320.dp).background(bubbleBrush(), shape)) {
+                        Surface(color = Color.Transparent, contentColor = aide.onBubble, shape = shape, modifier = Modifier.widthIn(max = 320.dp).background(aide.bubble, shape)) {
                             // Past six lines as drawn (a long line wraps into several), folded until opened (工单 #292 条目 3).
-                            Text(
-                                item.text,
-                                Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            FoundText(
+                                remember(item.text) { AnnotatedString(item.text) },
+                                0,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = aide.onBubble,
                                 maxLines = if (unfolded) Int.MAX_VALUE else USER_FOLD_LINES,
-                                overflow = TextOverflow.Ellipsis,
                                 onTextLayout = { if (!unfolded) long = it.hasVisualOverflow },
                             )
                         }
@@ -1452,11 +1510,12 @@ internal fun ItemView(
                         copyText(context, "turn", turnCopyText(turn, t("Question:", "提问："), t("Answer:", "回答：")))
                         say(t("Copied the question and answer", "已拷贝这一轮的提问和回答"))
                     })
+                    if (onQuote != null) add(MenuEntry(t("Quote", "引用")) { onQuote(item.text) })
                     add(MenuEntry(t("Select Text", "选择文字")) { selecting = true })
                 },
                 Modifier.fillMaxWidth(),
             ) { MarkdownText(item.text, selectable = false) }
-            if (selecting) SelectTextSheet(item.text, markdown = true) { selecting = false }
+            if (selecting) SelectTextSheet(item.text, markdown = true, onQuote = onQuote) { selecting = false }
             // The pictures it shows (工单 #158), each once, under it.
             val pictures = remember(item.text, item.kept) { replyPictures(item.text, item.kept) }
             ReplyPictures(pictures, Modifier.padding(top = 6.dp))
@@ -1470,7 +1529,7 @@ internal fun ItemView(
             .padding(horizontal = 14.dp, vertical = 10.dp)) {
             CardHead(AideIcons.Question, t("Agent asked", "Agent 提问"))
             Spacer(Modifier.height(4.dp))
-            item.question.items.forEach { Text(it.text.ifEmpty { it.header }, style = MaterialTheme.typography.bodyLarge) }
+            item.question.items.forEachIndexed { i, it -> FoundText(AnnotatedString(it.text.ifEmpty { it.header }), i, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) }
             item.resolution?.let {
                 Text(resolutionText(it), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -1501,6 +1560,7 @@ internal fun ItemView(
             resetsAt = item.resetsAt.takeIf { current || item.resetSource == "RESET_SOURCE_RETRY" }.orEmpty(), resetSource = item.resetSource)
         is Item.TurnEnd -> FailureView(item.kind, item.provider, item.text, agent, onRescue = onRescue, resume = resume, onResumeSetting = onResumeSetting,
             resetsAt = item.resetsAt.takeIf { current }.orEmpty(), resetSource = item.resetSource)
+        is Item.TurnSum -> TurnSumLine(item, pad, onChanges)
         is Item.Controlled -> {
             // 工单 #284: the owner sees their agent did it, and when, not a session gone quiet.
             val at = instantOrNull(item.ts)
@@ -1570,6 +1630,26 @@ internal fun ItemView(
     }
 }
 
+/** What a turn came to (#325), in one quiet line: how long it went, and the files it changed, which a tap shows. */
+@Composable
+private fun TurnSumLine(item: Item.TurnSum, pad: Modifier, onChanges: ((Int) -> Unit)?) {
+    val open = onChanges?.takeIf { item.files > 0 }?.let { o -> { o(item.turn) } }
+    Row(
+        pad.then(if (open != null) Modifier.clip(RoundedCornerShape(Radius.Md)).clickable(onClickLabel = t("See what this turn changed", "看这一轮改了什么"), onClick = open) else Modifier)
+            .heightIn(min = 32.dp).padding(horizontal = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        val style = MaterialTheme.typography.bodySmall
+        val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+        val files = if (item.files > 0) t("${item.files} ${if (item.files == 1) "file" else "files"} changed", "改了 ${item.files} 个文件") else null
+        Text(listOfNotNull(item.took?.let { t("Took ${tookText(it)}", "用时 ${tookText(it)}") }, files).joinToString(" · "), style = style, color = quiet)
+        if (item.files > 0 && item.insertions > 0) Text("+${item.insertions}", style = style, color = aide.greenText)
+        if (item.files > 0 && item.deletions > 0) Text("−${item.deletions}", style = style, color = aide.redText)
+        if (open != null) Chevron()
+    }
+}
+
 /**
  * Under a finished turn's reply (工单 #248, after hermesh #144 / #147): the files and pages it handed over as tags (a page
  * opens in the browser; a file's path is copied, the phone having no changes to open it in), then Copy (the whole
@@ -1627,12 +1707,14 @@ private fun PressMenu(label: String, entries: List<MenuEntry>, modifier: Modifie
     }
 }
 
-/** A message's words to select a part of, in a sheet (what a long press did before it opened the menu). */
+/** A message's words to select a part of, in a sheet (what a long press did before it opened the menu); onQuote: what it can be quoted by. */
 @Composable
-private fun SelectTextSheet(text: String, markdown: Boolean, close: () -> Unit) {
+private fun SelectTextSheet(text: String, markdown: Boolean, onQuote: ((String) -> Unit)? = null, close: () -> Unit) {
     IosSheet(close, title = t("Select Text", "选择文字")) {
         Box(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 28.dp)) {
-            if (markdown) MarkdownText(text) else SelectionContainer { Text(text, style = MaterialTheme.typography.bodyLarge) }
+            if (markdown) CompositionLocalProvider(LocalFound provides null) {
+                if (onQuote == null) MarkdownText(text) else QuoteSelection({ onQuote(it); close() }) { MarkdownText(text) }
+            } else SelectionContainer { Text(text, style = MaterialTheme.typography.bodyLarge) }
         }
     }
 }
@@ -1840,9 +1922,15 @@ private fun ToolsView(item: Item.Tools) {
     }
 }
 
-/** The agent's question, each item with its options or a field, answered or left to the agent. */
+/** How long a session that came by itself takes no tap on its question: one meant for the page before. */
+private const val SETTLE_MS = 1_000L
+
+/**
+ * The agent's question, each item with its options or a field, answered or left to the agent. takes: whether it takes
+ * taps yet; answered: once it is, whether the page goes on to another session.
+ */
 @Composable
-private fun QuestionPanel(model: AppModel, s: Session, q: Question) {
+private fun QuestionPanel(model: AppModel, s: Session, q: Question, takes: Boolean, answered: () -> Boolean) {
     // Kept through a rotation or a switch to dark (工单 #297 #42); a secret typed is not.
     val chosen = rememberSaveable(q.questionId, saver = chosenSaver) { mutableStateMapOf<String, Set<String>>() }
     val typed = rememberSaveable(q.questionId, saver = typedSaver(q.items.filter { it.secret }.map { it.id }.toSet())) { mutableStateMapOf<String, String>() }
@@ -1850,7 +1938,9 @@ private fun QuestionPanel(model: AppModel, s: Session, q: Question) {
     val scope = rememberCoroutineScope()
     // Over the page as a sheet would be (the grouped background, a hairline on top): the question, its options as an
     // inset group with a tick on the picked, a field for its own answer, the buttons under them.
-    Column(Modifier.imePadding().background(aide.grouped)) {
+    Column(Modifier.imePadding().background(aide.grouped).then(if (takes) Modifier else Modifier.pointerInput(Unit) {
+        awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }
+    })) {
         Hairline()
         // At most half the screen's height (工单 #288), so on a short screen the talk above still shows.
         val most = minOf(420, LocalConfiguration.current.screenHeightDp / 2).dp
@@ -1876,11 +1966,11 @@ private fun QuestionPanel(model: AppModel, s: Session, q: Question) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 FilledButton(onClick = {
                     busy = true
-                    scope.launch { model.answer(s, answers ?: return@launch, decline = false); busy = false }
+                    scope.launch { model.answer(s, answers ?: return@launch, decline = false, answered); busy = false }
                 }, enabled = answers != null && !busy, large = true, modifier = Modifier.weight(1f)) { Text(t("Answer", "回答")) }
                 PlainButton(onClick = {
                     busy = true
-                    scope.launch { model.answer(s, emptyList(), decline = true); busy = false }
+                    scope.launch { model.answer(s, emptyList(), decline = true, answered); busy = false }
                 }, enabled = !busy) { Text(t("Let it decide", "让它自己决定")) }
             }
         }

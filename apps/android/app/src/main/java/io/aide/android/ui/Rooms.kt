@@ -161,7 +161,7 @@ private fun HandOnChip(text: String, flowing: Boolean) {
         val tr = androidx.compose.animation.core.rememberInfiniteTransition(label = "handOn")
         tr.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(Motion.Flow, easing = androidx.compose.animation.core.LinearEasing)), label = "handOnT")
     }
-    val c = aide.blueOnSubtle
+    val c = aide.onAccentSubtle
     Row(
         Modifier.clip(CircleShape).background(aide.accentSubtle).padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -246,7 +246,7 @@ fun RoomFaces(r: Room, bots: List<Bot>, size: Int) {
         if (r.members.size > 2) Box(
             Modifier.align(Alignment.BottomStart).size(16.dp).background(aide.accent, CircleShape),
             contentAlignment = Alignment.Center,
-        ) { Text("${r.members.size}", color = androidx.compose.ui.graphics.Color.White, style = IosType.Tiny, fontWeight = FontWeight.Bold) }
+        ) { Text("${r.members.size}", color = aide.onAccent, style = IosType.Tiny, fontWeight = FontWeight.Bold) }
     }
 }
 
@@ -620,7 +620,7 @@ internal fun OwnBubble(text: String, failed: Boolean) {
     val shape = RoundedCornerShape(topStart = Radius.Bubble, topEnd = Radius.Bubble, bottomStart = Radius.Bubble, bottomEnd = Radius.BubbleTail)
     Box(
         Modifier.fillMaxWidth(0.82f).wrapContentWidth(Alignment.End)
-            .then(if (failed) Modifier.background(aide.redSubtle, shape).border(1.dp, aide.red, shape) else Modifier.background(bubbleBrush(), shape))
+            .then(if (failed) Modifier.background(aide.redSubtle, shape).border(1.dp, aide.red, shape) else Modifier.background(aide.bubble, shape))
             .semantics { if (failed) stateDescription = t("Not delivered", "没发出去") }
             .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {

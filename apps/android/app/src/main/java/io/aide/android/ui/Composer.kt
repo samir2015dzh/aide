@@ -87,6 +87,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.core.content.FileProvider
@@ -464,11 +466,20 @@ fun Composer(
     running: Boolean = false,
     interrupt: (() -> Unit)? = null,
     canInterrupt: Boolean = true,
+    /** Each new one: words were put into the box to go on from, so it takes the keyboard, the cursor after them. */
+    goOn: Any? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var hint by remember { mutableStateOf("") }
     val focus = remember { FocusRequester() }
+    // The words are the caller's; the cursor is kept here.
+    var field by remember { mutableStateOf(TextFieldValue(value)) }
+    LaunchedEffect(goOn) {
+        if (goOn == null) return@LaunchedEffect
+        field = TextFieldValue(value, TextRange(value.length))
+        focus.requestFocus()
+    }
     val sending = state is ComposerState.Sending
     val files = attach?.files.orEmpty()
     val can = enabled && canSend && !sending && (value.isNotBlank() || files.isNotEmpty())
@@ -545,7 +556,7 @@ fun Composer(
         Column(
             Modifier.fillMaxWidth().clip(boxShape).background(aide.card)
                 .border(if (focused && enabled) 1.5.dp else 1.dp, borderColor, boxShape)
-                .sweepBar(aide.accent, running, top = true)
+                .sweepBar(aide.run, running, top = true)
                 .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 7.dp),
         ) {
             RevealOf(if (attach == null) null else files.ifEmpty { null }) { shownFiles ->
@@ -564,8 +575,11 @@ fun Composer(
                 if (value.isEmpty()) Text(if (commands.isNotEmpty()) t("Type / for commands", "输入 / 以使用命令") else placeholder, style = MaterialTheme.typography.bodyLarge, color = aide.faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 // Words of more than 5000 characters pasted at once go as a text file, when the box takes files (工单 #182).
                 BasicTextField(
-                    value,
-                    { new ->
+                    if (field.text == value) field else field.copy(text = value),
+                    change@{ now ->
+                        field = now
+                        val new = now.text
+                        if (new == value) return@change
                         val long = if (attach != null && attach.blocked.isEmpty()) longPasteIn(value, new) else null
                         if (long != null) {
                             onChange(long.rest)
@@ -720,7 +734,7 @@ fun <T> ChipPicker(label: String, value: T, options: List<Pair<T, String>>, note
     var open by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(Radius.Inner)
     val bg = if (open) aide.accentSubtle else Color.Transparent
-    val fg = if (open) aide.blueOnSubtle else MaterialTheme.colorScheme.onSurfaceVariant
+    val fg = if (open) aide.onAccentSubtle else MaterialTheme.colorScheme.onSurfaceVariant
     Box {
         Row(
             Modifier.pressableArea(Modifier.heightIn(min = 28.dp).clip(shape).background(bg)) { open = true }.padding(start = 8.dp, end = 5.dp, top = 3.dp, bottom = 3.dp),
@@ -1012,7 +1026,7 @@ private fun QuotaRingsLabel(rings: QuotaRings, muted: Color) {
 /** A chip that is on or off (a room's @): Fluent subtle accent fill when on. */
 @Composable
 fun ToggleChip(label: String, on: Boolean, onClick: () -> Unit) {
-    val fg = if (on) aide.blueOnSubtle else MaterialTheme.colorScheme.onSurfaceVariant
+    val fg = if (on) aide.onAccentSubtle else MaterialTheme.colorScheme.onSurfaceVariant
     // The check is the line icon, not a typed ✓ (工单 #288 #39); read as selected, not only seen.
     Row(
         Modifier.pressableArea(Modifier.clip(CircleShape).background(if (on) aide.accentSubtle else aide.fill), onClick = onClick)

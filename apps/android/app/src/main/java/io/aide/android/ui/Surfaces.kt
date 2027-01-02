@@ -15,7 +15,6 @@ import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -59,17 +58,10 @@ import kotlinx.coroutines.launch
 // 10dp sunken inner blocks, contrast-checked status pills (vivid dot + darkened text on subtle tint),
 // and zero-recomposition press highlights for smooth scrolling (工单 #55).
 
-/** A Fluent card: 16dp rounded, subtle light-mode ambient elevation, card surface fill with 1dp hairline edge. */
+/** A card: 16dp rounded, its own ground and a hairline edge, no shadow (#325). */
 @Composable
 fun Modifier.aideCard(shape: Shape = RoundedCornerShape(Radius.Lg)): Modifier {
-    val dark = isSystemInDarkTheme()
-    val elevated = if (dark) this else this.shadow(
-        elevation = 2.dp,
-        shape = shape,
-        ambientColor = Color.Black.copy(alpha = 0.08f),
-        spotColor = Color.Black.copy(alpha = 0.08f),
-    )
-    return elevated.clip(shape).background(aide.card).border(1.dp, aide.cardEdge, shape)
+    return this.clip(shape).background(aide.card).border(1.dp, aide.cardEdge, shape)
 }
 
 /** A sunken block inside a card (an agent workbench, code block, call detail): 10dp rounded. */
@@ -150,7 +142,7 @@ fun toneColor(t: Tone): Color = when (t) {
     Tone.Good -> aide.greenText
     Tone.Warn -> aide.orangeText
     Tone.Bad -> aide.redText
-    Tone.Live -> aide.blueOnSubtle
+    Tone.Live -> aide.runText
     Tone.Quiet -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 
@@ -160,7 +152,7 @@ fun toneDotColor(t: Tone): Color = when (t) {
     Tone.Good -> aide.green
     Tone.Warn -> aide.orange
     Tone.Bad -> aide.red
-    Tone.Live -> aide.accent
+    Tone.Live -> aide.run
     Tone.Quiet -> aide.disabled
 }
 
@@ -170,7 +162,7 @@ fun toneSubtleFill(t: Tone): Color = when (t) {
     Tone.Good -> aide.greenSubtle
     Tone.Warn -> aide.orangeSubtle
     Tone.Bad -> aide.redSubtle
-    Tone.Live -> aide.accentSubtle
+    Tone.Live -> aide.runSubtle
     Tone.Quiet -> aide.fill
 }
 
@@ -206,12 +198,12 @@ fun Modifier.cornerDot(p: Presence): Modifier {
     return if (presenceDot(p).ring) base.border(1.5.dp, c, CircleShape) else base.easedFill(c, CircleShape)
 }
 
-/** A Fluent count badge: yellow #ffb900 with dark #201f1e text for attention, #0078d4 with white for live, neutral subtle otherwise. */
+/** A count: orange for what needs the owner, blue for what runs, grey otherwise. */
 @Composable
 fun CountBadge(n: Int, tone: Tone = Tone.Quiet) {
     val (bg, fg) = when (tone) {
         Tone.Warn -> aide.orange to aide.onCaution
-        Tone.Live -> aide.accent to Color.White
+        Tone.Live -> aide.runSubtle to aide.runText
         Tone.Bad -> aide.red to Color.White
         Tone.Good -> aide.greenSubtle to aide.greenText
         Tone.Quiet -> aide.fill to MaterialTheme.colorScheme.onSurfaceVariant
@@ -247,11 +239,11 @@ fun StatTile(label: String, value: String, modifier: Modifier = Modifier, of: St
         .aideCard()
         .then(if (onClick != null) Modifier.pressable(onClick) else Modifier)
         .then(if (warn) Modifier.drawBehind { drawRect(wash.copy(alpha = wash.alpha * 0.6f)) } else Modifier)
-        .sweepBar(aide.accent, live)
+        .sweepBar(aide.run, live)
         .padding(horizontal = 12.dp, vertical = 12.dp)
     val (fill, tint) = when (tone) {
         Tone.Warn -> aide.orangeSubtle to aide.orangeText
-        Tone.Live -> aide.accentSubtle to aide.blueOnSubtle
+        Tone.Live -> aide.runSubtle to aide.runText
         Tone.Good -> aide.greenSubtle to aide.greenText
         Tone.Bad -> aide.redSubtle to aide.redText
         Tone.Quiet -> aide.fill to MaterialTheme.colorScheme.onSurfaceVariant

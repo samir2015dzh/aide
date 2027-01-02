@@ -3,6 +3,8 @@ package io.aide.android
 import io.aide.android.api.AgentDraft
 import io.aide.android.api.AttachmentInfo
 import io.aide.android.api.AgentMessage
+import io.aide.android.api.ConnectClient
+import io.aide.android.api.DiffStat
 import io.aide.android.api.Question
 import io.aide.android.api.QuestionAsked
 import io.aide.android.api.QuestionResolved
@@ -12,6 +14,7 @@ import io.aide.android.api.StatusChanged
 import io.aide.android.api.ToolCall
 import io.aide.android.api.ToolResult
 import io.aide.android.api.TurnCompleted
+import io.aide.android.api.TurnStarted
 import io.aide.android.api.Failure
 import io.aide.android.api.MessageReceived
 import io.aide.android.api.UserMessage
@@ -19,12 +22,54 @@ import io.aide.android.api.WorkspaceRequest
 import io.aide.android.model.Item
 import io.aide.android.model.Transcript
 import io.aide.android.model.stepSummary
+import io.aide.android.model.tookText
 import io.aide.android.model.unnamed
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Instant
+import java.util.Locale
 
 class TranscriptTest {
+    private fun sums(events: List<SessionEvent>) = Transcript().apply { events.forEach(::add) }.items().filterIsInstance<Item.TurnSum>()
+
+    // #325, as packages/core transcript.test.ts "a turn's end says how long it went, when its start is known".
+    @Test fun aTurnsEndSaysWhatItCameTo() {
+        fun at(s: Long, e: SessionEvent) = e.copy(seq = s + 1, ts = Instant.ofEpochSecond(1_800_000_000 + s).toString())
+        fun end(s: Long, turn: Int, stat: DiffStat? = null, isError: Boolean = false) = at(s, SessionEvent(turnId = "$turn", turnCompleted = TurnCompleted(turn = turn, diffStat = stat, isError = isError)))
+        fun start(s: Long, turn: Int) = at(s, SessionEvent(turnId = "$turn", turnStarted = TurnStarted(turn = turn)))
+        val two = DiffStat(filesChanged = 2, insertions = 5, deletions = 1)
+        // The first one's start is not here: its files are said, no time.
+        assertEquals(listOf(null to 2, 84_000L to 0), sums(listOf(end(0, 1, two), start(5, 2), end(89, 2))).map { it.took to it.files })
+        // Short with no file changed, or failed: nothing.
+        assertEquals(emptyList<Item>(), sums(listOf(start(0, 1), end(59, 1), start(60, 2), end(200, 2, two, isError = true))))
+        // Turn 3's end and turn 2's start, what is between not read: no time rather than a wrong one.
+        assertEquals(listOf<Long?>(null), sums(listOf(start(0, 2), end(500, 3, two))).map { it.took })
+        assertEquals(listOf("1 秒", "59 秒", "1 分 0 秒", "1 分 24 秒", "59 分 59 秒", "1 小时 0 分", "2 小时 5 分"), zh { listOf(3L, 59_400, 59_600, 84_000, 3_599_000, 3_600_000, 7_540_000).map(::tookText) })
+    }
+
+    // The events of a real machine's session (TestAndroidRollback's record): its turns tell what they changed.
+    @Test fun aRealSessionsTurnsSayTheirFiles() {
+        val doc = ConnectClient.json.parseToJsonElement(TranscriptTest::class.java.getResource("/rollback310-recorded.json")!!.readText())
+        fun find(e: JsonElement): List<SessionEvent> = when (e) {
+            is JsonObject -> if ("turnStarted" in e || "turnCompleted" in e) listOf(ConnectClient.json.decodeFromJsonElement(SessionEvent.serializer(), e)) else e.values.flatMap(::find)
+            is JsonArray -> e.flatMap(::find)
+            else -> emptyList()
+        }
+        val got = sums(find(doc).distinctBy { it.seq }.sortedBy { it.seq })
+        assertEquals(listOf(Triple(1, 1, 0), Triple(2, 2, 1)), got.map { Triple(it.files, it.insertions, it.deletions) })
+        assertTrue(got.all { it.took in 1L..60_000L })
+    }
+
+    private fun <T> zh(words: () -> T): T {
+        val was = Locale.getDefault()
+        Locale.setDefault(Locale.SIMPLIFIED_CHINESE)
+        return try { words() } finally { Locale.setDefault(was) }
+    }
+
     @Test fun aWorkspaceRequestEachChangeAsItStands() {
         val t = Transcript()
         t.add(SessionEvent(seq = 1, workspaceRequest = WorkspaceRequest("wr_1", "tool", "pending", "agent", item = "ripgrep")))

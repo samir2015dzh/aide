@@ -129,9 +129,9 @@ fun SessionContextStrip(path: String, tag: String? = null, tone: Tone = Tone.Qui
  */
 @Composable
 fun RunBar(text: String, interrupt: () -> Unit) {
-    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).aideCard(CircleShape).sweepBar(aide.accent, true)) {
+    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).aideCard(CircleShape).sweepBar(aide.run, true)) {
         Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp).heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
-            PulseDot(aide.accent, 8.dp)
+            PulseDot(aide.run, 8.dp)
             HSpace(8)
             Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             HSpace(8)

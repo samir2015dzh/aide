@@ -73,7 +73,7 @@ fun rememberSendWay(s: Session?): SendWayChoice? {
  */
 @Composable
 internal fun SendButton(agent: String, way: SendWayChoice?, can: Boolean, sending: Boolean, send: () -> Unit) {
-    val fg = if (can) Color.White else if (way != null) MaterialTheme.colorScheme.onSurfaceVariant else aide.disabled
+    val fg = if (can) aide.onAccent else if (way != null) MaterialTheme.colorScheme.onSurfaceVariant else aide.disabled
     Row(Modifier.height(32.dp).easedFill(if (can) aide.accent else aide.fill, CircleShape), verticalAlignment = Alignment.CenterVertically) {
         // Closing, it still says the last way.
         val last = lastOf(way)

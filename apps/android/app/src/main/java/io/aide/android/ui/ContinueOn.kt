@@ -36,6 +36,7 @@ import io.aide.android.model.cancellable
 import io.aide.android.model.stageText
 import io.aide.android.model.whyNot
 import kotlinx.coroutines.launch
+import java.time.Instant
 
 // Continue On (工单 #250, docs/continue-on.md) on the session page, as on the desktop: its ⋯ menu's "在…上继续",
 // the owner's other machines in a sheet (those that can't take it greyed, with why), the move as it goes over the
@@ -45,13 +46,16 @@ import kotlinx.coroutines.launch
 fun continuable(world: World, s: Session): Boolean =
     world.machines.size > 1 && s.status != SessionStatus.ARCHIVED && s.continuedToSessionId.isEmpty()
 
-/** The session page's ⋯ menu, in its bar: "在…上继续…" opens the machines. */
+/** The session page's ⋯ menu, in its bar: 稍后再看; finding words in it; "在…上继续…", where it can, opens the machines. */
 @Composable
-fun SessionMoreMenu(onContinue: () -> Unit) {
+fun SessionMoreMenu(s: Session, later: (Instant?) -> Unit, onFind: () -> Unit, onContinue: (() -> Unit)?) {
     var open by remember { mutableStateOf(false) }
     Box {
         BarButton(onClick = { open = true }) { Icon(AideIcons.More, t("More actions", "更多操作")) }
-        IosMenu(open, { open = false }, listOf(MenuEntry(t("Continue on…", "在…上继续…")) { open = false; onContinue() }))
+        SessionMenu(s, open, { open = false }, later, listOfNotNull(
+            MenuEntry(t("Find in this session", "在会话里查找")) { open = false; onFind() },
+            if (onContinue != null) MenuEntry(t("Continue on…", "在…上继续…")) { open = false; onContinue() } else null,
+        ))
     }
 }
 

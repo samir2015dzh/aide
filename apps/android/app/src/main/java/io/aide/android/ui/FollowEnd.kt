@@ -134,10 +134,11 @@ internal fun LazyListState.nearEnd(tolerancePx: Int): Boolean {
 /**
  * To the very end of the list: the end of its last item, not its top. smooth: eased all the way (the button), else
  * at once from far (a page opening) and eased from near. Small steps (a streaming reply's next line) go at once.
+ * still: false once the page went elsewhere meanwhile, which ends it.
  */
-internal suspend fun LazyListState.scrollToEnd(smooth: Boolean, smallPx: Float) {
+internal suspend fun LazyListState.scrollToEnd(smooth: Boolean, smallPx: Float, still: () -> Boolean) {
     repeat(8) {
-        if (!canScrollForward) return
+        if (!canScrollForward || !still()) return
         val info = layoutInfo
         val total = info.totalItemsCount
         val last = info.visibleItemsInfo.lastOrNull() ?: return
@@ -219,7 +220,7 @@ fun rememberFollowEnd(list: LazyListState, keys: List<String>, startAtEnd: Boole
                 state.auto = true
                 // Its own job: the owner's finger cancels the scroll, not this effect.
                 launch {
-                    try { list.scrollToEnd(smooth, smallPx) } finally { state.auto = false }
+                    try { list.scrollToEnd(smooth, smallPx) { state.following } } finally { state.auto = false }
                 }.join()
             }
     }
@@ -257,23 +258,23 @@ fun ToBottomPill(follow: FollowEndState, modifier: Modifier = Modifier, streamin
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            if (streaming) Box(Modifier.size(7.dp).background(aide.accent, CircleShape))
+            if (streaming) Box(Modifier.size(7.dp).background(aide.run, CircleShape))
             Text(
                 toEndLabel(streaming),
                 style = IosType.Caption,
                 fontWeight = FontWeight.SemiBold,
-                color = if (streaming) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                color = if (streaming) aide.runText else MaterialTheme.colorScheme.onSurface,
             )
             if (n > 0) {
                 Box(Modifier.clip(CircleShape).background(aide.accent).padding(horizontal = 7.dp, vertical = 1.dp), contentAlignment = Alignment.Center) {
-                    Text(unreadLabel(n), style = IosType.Caption, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1)
+                    Text(unreadLabel(n), style = IosType.Caption, fontWeight = FontWeight.SemiBold, color = aide.onAccent, maxLines = 1)
                 }
             }
             Icon(
                 AideIcons.ChevronDown,
                 null,
                 Modifier.size(16.dp),
-                tint = if (streaming) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = if (streaming) aide.runText else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

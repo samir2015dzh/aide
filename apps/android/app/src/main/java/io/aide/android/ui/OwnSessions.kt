@@ -342,7 +342,7 @@ private fun OwnRow(e: OwnEntry, onClick: () -> Unit) {
             is OwnEntry.Claude -> if (e.lost) Box(Modifier.size(10.dp).border(1.5.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)) else Box(Modifier.size(10.dp).background(MaterialTheme.colorScheme.outlineVariant, CircleShape))
             is OwnEntry.Agy -> {
                 val hasErr = e.entry.session.error.isNotEmpty() || e.entry.session.errorCount > 0
-                val dotColor = if (hasErr) aide.red else aide.accent
+                val dotColor = if (hasErr) aide.red else aide.run
                 if (e.lost) Box(Modifier.size(10.dp).border(1.5.dp, dotColor, CircleShape))
                 else Box(Modifier.size(10.dp).background(dotColor, CircleShape))
             }

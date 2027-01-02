@@ -23,32 +23,33 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// Fluent design tokens for Android (工单 #106 / #109), matching Desktop (#107):
-// Accent fill #0078d4 (white text 4.53:1 in both light and dark), contrast-safe darkened text shades
-// (#005a9e light / #2899f5 dark; #0e700e green text, #8a5100 caution text, #c50f1f error text),
-// rounded Fluent geometry (control 10dp, card/flyout 16dp, bubble 18dp + 6dp tail, sheet/dialog 24dp),
-// and Fluent decelerate motion (150 / 200 / 250ms, cubic-bezier(0.1, 0.9, 0.2, 1)).
+// Design tokens for Android, the desktop's look (#325, styles/fluent-tokens.css): neutral greys, hairlines rather
+// than shadows, graphite for what can be pressed. Colour is for state only: blue (run) works, orange waits for the
+// owner, green is in order, red failed; each has a darker or lighter shade for words.
 
 /** Status text colours with >= 4.5:1 contrast on page and card surfaces (工单 #106). */
 val Positive: Color @Composable @ReadOnlyComposable get() = LocalAideTokens.current.greenText
 val Warning: Color @Composable @ReadOnlyComposable get() = LocalAideTokens.current.orangeText
-val BrandCyan: Color @Composable @ReadOnlyComposable get() = LocalAideTokens.current.blue
 
 /**
- * Fluent Design surface, border, fill and semantic tokens for Android (工单 #106).
- * Vivid status fills (green / orange / red / accent) are paired with contrast-checked text tokens
- * (greenText / orangeText / redText / blue / blueOnSubtle) so every piece of readable text meets >= 4.5:1.
+ * Surfaces, lines, fills and state colours. A state's vivid fill (green / orange / red / run) goes with a text colour
+ * (greenText / orangeText / redText / runText) of at least 4.5:1 on the page, a card and the state's own tint.
  */
 @Immutable
 data class AideTokens(
-    /** Primary Fluent accent fill (#0078d4): filled buttons, active indicators, sent bubbles. */
+    /** What can be pressed or is chosen: graphite (near white in the dark). */
     val accent: Color,
-    /** Pressed Fluent accent fill (#106ebe). */
     val accentPressed: Color,
-    /** Sent message bubble fill (#0078d4) and white text (4.53:1 in light and dark). */
+    /** Words and marks on [accent]. */
+    val onAccent: Color,
+    /** The owner's own message: a quiet grey, in the page's ink. */
     val bubble: Color,
     val onBubble: Color,
-    /** Row divider (#edebe9 light / #3b3a39 dark). */
+    /** What runs: its dot, its moving band, its words and its tint. */
+    val run: Color,
+    val runText: Color,
+    val runSubtle: Color,
+    /** Row divider. */
     val separator: Color,
     /** Control border (#d1d1d1 light / #484644 dark), input bottom accent line, and toggle/check outline. */
     val controlBorder: Color,
@@ -57,32 +58,32 @@ data class AideTokens(
     /** Neutral subtle fills for quiet pills, secondary chips, and disabled buttons. */
     val fill: Color,
     val fill2: Color,
-    /** Card surface (70% acrylic composited on page: #fbfafa light / #282726 dark). */
+    /** Card surface. */
     val card: Color,
     /** Card & floating panel hairline stroke. */
     val cardEdge: Color,
     /** Sunken block inside a card (code blocks, tool details, nested workbenches). */
     val inset: Color,
-    /** Secondary metadata text colour (#605e5c light / #c8c6c4 dark, >= 5.77:1). */
+    /** Secondary metadata text colour. */
     val faint: Color,
-    /** Disabled text & offline/idle dots (#a19f9d light / #797775 dark). */
+    /** Disabled text & offline/idle dots. */
     val disabled: Color,
-    /** Page background (#f3f2f1 light / #1b1a19 dark). */
+    /** Page background. */
     val grouped: Color,
     /** Pressed row/control overlay. */
     val pressed: Color,
     /** Acrylic bar surface (app bar, bottom navigation bar). */
     val bar: Color,
-    /** Dialog / flyout surface (#ffffff light / #2d2c2b dark). */
+    /** Dialog / flyout surface. */
     val menu: Color,
-    /** Switch off track fill (transparent outlined in Fluent). */
+    /** Switch off track fill. */
     val switchOff: Color,
     /** Segmented control active pill. */
     val segment: Color,
-    /** Link / interactive blue text (#005a9e light 6.35:1 / #2899f5 dark 5.76:1). */
-    val blue: Color,
-    /** Blue text on blue subtle pill (#005a9e light / #6cb8f6 dark 5.63:1). */
-    val blueOnSubtle: Color,
+    /** Links and words that can be pressed. */
+    val accentText: Color,
+    /** Words on [accentSubtle]. */
+    val onAccentSubtle: Color,
     val accentSubtle: Color,
     /** Vivid status fills (dots, filled danger/caution badges). */
     val green: Color,
@@ -96,53 +97,55 @@ data class AideTokens(
     val greenSubtle: Color,
     val orangeSubtle: Color,
     val redSubtle: Color,
-    /** Text on #ffb900 caution badge (#201f1e, 9.55:1). */
+    /** Words on an [orange] count. */
     val onCaution: Color,
-    /** Unselected tab icon & label colour (#605e5c light / #c8c6c4 dark). */
+    /** Unselected tab icon & label colour. */
     val gray: Color,
 )
 
 private val DarkTokens = AideTokens(
-    accent = Color(0xFF0078D4), accentPressed = Color(0xFF106EBE),
-    bubble = Color(0xFF0078D4), onBubble = Color.White,
-    separator = Color(0xFF2A2F3A),
-    controlBorder = Color(0xFF3A4050), controlAccentLine = Color(0xFF8A93A3), controlStrong = Color(0xFFC3CAD6),
+    accent = Color(0xFFD8D9DE), accentPressed = Color.White, onAccent = Color(0xFF17181B),
+    bubble = Color(0xFF2D2D33), onBubble = Color(0xFFEDEDF1),
+    run = Color(0xFF6AA9EE), runText = Color(0xFF7FB6F2), runSubtle = Color(0x246AA9EE),
+    separator = Color(0xFF2B2B31),
+    controlBorder = Color(0xFF3A3A42), controlAccentLine = Color(0xFF82828C), controlStrong = Color(0xFFB9B9C2),
     fill = Color(0x14FFFFFF), fill2 = Color(0x1AFFFFFF),
-    card = Color(0xFF1D212B), cardEdge = Color(0x12FFFFFF), inset = Color(0xFF171A22),
-    faint = Color(0xFFA9B1BF), disabled = Color(0xFF6B7383),
-    grouped = Color(0xFF11141C), pressed = Color(0x0FFFFFFF),
-    bar = Color(0xF01F232E), menu = Color(0xFF262A36),
-    switchOff = Color.Transparent, segment = Color(0xFF2E3341),
-    blue = Color(0xFF4CA0E8), blueOnSubtle = Color(0xFF82C0F4), accentSubtle = Color(0x380078D4),
-    green = Color(0xFF13A10E), red = Color(0xFFE81123), orange = Color(0xFFFFB900),
-    greenText = Color(0xFF54C754), redText = Color(0xFFFF8A8F), orangeText = Color(0xFFF2B24D),
-    greenSubtle = Color(0x2913A10E), orangeSubtle = Color(0x29FFB900), redSubtle = Color(0x2EE81123),
-    onCaution = Color(0xFF1B1D22), gray = Color(0xFFA9B1BF),
+    card = Color(0xFF1F1F23), cardEdge = Color(0x14FFFFFF), inset = Color(0xFF18181B),
+    faint = Color(0xFFA6A6B0), disabled = Color(0xFF74747E),
+    grouped = Color(0xFF161619), pressed = Color(0x0FFFFFFF),
+    bar = Color(0xF01F1F23), menu = Color(0xFF28282D),
+    switchOff = Color.Transparent, segment = Color(0xFF34343A),
+    accentText = Color(0xFFC6C8CE), onAccentSubtle = Color(0xFFEDEDF1), accentSubtle = Color(0x17FFFFFF),
+    green = Color(0xFF55B985), red = Color(0xFFD13F3F), orange = Color(0xFFE69A50),
+    greenText = Color(0xFF7BCCA1), redText = Color(0xFFF28B82), orangeText = Color(0xFFEEAB68),
+    greenSubtle = Color(0x2155B985), orangeSubtle = Color(0x24E69A50), redSubtle = Color(0x24E5645F),
+    onCaution = Color(0xFF17181B), gray = Color(0xFF9B9BA4),
 )
 
 private val LightTokens = AideTokens(
-    accent = Color(0xFF0078D4), accentPressed = Color(0xFF106EBE),
-    bubble = Color(0xFF0078D4), onBubble = Color.White,
-    separator = Color(0xFFE4E8EE),
-    controlBorder = Color(0xFFD0D6DF), controlAccentLine = Color(0xFF8A93A3), controlStrong = Color(0xFF4A5160),
-    fill = Color(0x0F1B2340), fill2 = Color(0x141B2340),
-    card = Color(0xFFFCFDFE), cardEdge = Color(0x0F14203C), inset = Color(0xFFF3F6FA),
-    faint = Color(0xFF4A5160), disabled = Color(0xFF9AA3B2),
-    grouped = Color(0xFFEEF2F7), pressed = Color(0x0D14203C),
+    accent = Color(0xFF3A3B41), accentPressed = Color(0xFF17181B), onAccent = Color.White,
+    bubble = Color(0xFFE7E7EB), onBubble = Color(0xFF1C1C21),
+    run = Color(0xFF2F7FD6), runText = Color(0xFF1F69BD), runSubtle = Color(0x1A2F7FD6),
+    separator = Color(0xFFE8E8EC),
+    controlBorder = Color(0xFFD6D6DC), controlAccentLine = Color(0xFF8E8E98), controlStrong = Color(0xFF55555E),
+    fill = Color(0x0D1C1C21), fill2 = Color(0x121C1C21),
+    card = Color.White, cardEdge = Color(0x171C1C21), inset = Color(0xFFF7F7F9),
+    faint = Color(0xFF5C5C65), disabled = Color(0xFF9B9BA4),
+    grouped = Color(0xFFF4F4F6), pressed = Color(0x0D1C1C21),
     bar = Color(0xF0FFFFFF), menu = Color.White,
     switchOff = Color.Transparent, segment = Color.White,
-    blue = Color(0xFF005A9E), blueOnSubtle = Color(0xFF005A9E), accentSubtle = Color(0xFFE3EFFB),
-    green = Color(0xFF13A10E), red = Color(0xFFD13438), orange = Color(0xFFFFB900),
-    greenText = Color(0xFF0E700E), redText = Color(0xFFC50F1F), orangeText = Color(0xFF8A5100),
-    greenSubtle = Color(0xFFDFF3DC), orangeSubtle = Color(0xFFFFF1CC), redSubtle = Color(0xFFFDE7E9),
-    onCaution = Color(0xFF1B1D22), gray = Color(0xFF4A5160),
+    accentText = Color(0xFF45474E), onAccentSubtle = Color(0xFF1C1C21), accentSubtle = Color(0x0F1C1C21),
+    green = Color(0xFF3AA76D), red = Color(0xFFD13F3F), orange = Color(0xFFE0872F),
+    greenText = Color(0xFF22774A), redText = Color(0xFFB93636), orangeText = Color(0xFF9C4F0B),
+    greenSubtle = Color(0x1F3AA76D), orangeSubtle = Color(0x1FE0872F), redSubtle = Color(0x17D64545),
+    onCaution = Color(0xFF17181B), gray = Color(0xFF64646D),
 )
 
-/** Elevated surface tokens for sheets and dialogs (Fluent surface level 2). */
+/** Elevated surface tokens for sheets and dialogs (one step above the page). */
 fun AideTokens.elevated(dark: Boolean): AideTokens = if (!dark) {
-    copy(grouped = Color(0xFFEEF2F7), card = Color.White, inset = Color(0xFFF3F6FA))
+    copy(grouped = Color(0xFFF4F4F6), card = Color.White, inset = Color(0xFFF7F7F9))
 } else {
-    copy(grouped = Color(0xFF1D212B), card = Color(0xFF262A36), inset = Color(0xFF171A22))
+    copy(grouped = Color(0xFF1F1F23), card = Color(0xFF28282D), inset = Color(0xFF18181B))
 }
 
 val LocalAideTokens = staticCompositionLocalOf { LightTokens }
@@ -177,7 +180,6 @@ object Motion {
     const val Sweep = 1600
     const val Pulse = 1400
     const val Flow = 900
-    const val Breath = 9000
 }
 
 /**
@@ -201,20 +203,20 @@ object Radius {
 
 private fun scheme(dark: Boolean, k: AideTokens) = if (dark) {
     darkColorScheme(
-        primary = k.blue, onPrimary = Color.White,
-        primaryContainer = k.accentSubtle, onPrimaryContainer = k.blueOnSubtle,
-        secondary = Color(0xFFA9B1BF), onSecondary = Color(0xFF11141C),
-        secondaryContainer = Color(0xFF262A36), onSecondaryContainer = Color(0xFFEEF1F6),
+        primary = k.accentText, onPrimary = k.onAccent,
+        primaryContainer = k.accentSubtle, onPrimaryContainer = k.onAccentSubtle,
+        secondary = Color(0xFFA6A6B0), onSecondary = Color(0xFF161619),
+        secondaryContainer = Color(0xFF28282D), onSecondaryContainer = Color(0xFFEDEDF1),
         tertiary = k.orangeText, onTertiary = k.onCaution,
         tertiaryContainer = k.orangeSubtle, onTertiaryContainer = k.orangeText,
-        background = k.grouped, onBackground = Color(0xFFEEF1F6),
-        surface = k.grouped, onSurface = Color(0xFFEEF1F6),
-        surfaceVariant = k.card, onSurfaceVariant = Color(0xFFA9B1BF),
-        surfaceDim = k.grouped, surfaceBright = Color(0xFF2E3341),
+        background = k.grouped, onBackground = Color(0xFFEDEDF1),
+        surface = k.grouped, onSurface = Color(0xFFEDEDF1),
+        surfaceVariant = k.card, onSurfaceVariant = Color(0xFFA6A6B0),
+        surfaceDim = k.grouped, surfaceBright = Color(0xFF34343A),
         surfaceContainerLowest = k.grouped, surfaceContainerLow = k.card,
-        surfaceContainer = k.card, surfaceContainerHigh = k.menu, surfaceContainerHighest = Color(0xFF343A48),
+        surfaceContainer = k.card, surfaceContainerHigh = k.menu, surfaceContainerHighest = Color(0xFF3A3A42),
         surfaceTint = Color.Transparent,
-        inverseSurface = Color(0xFFEEF1F6), inverseOnSurface = Color(0xFF1B1D22), inversePrimary = Color(0xFF005A9E),
+        inverseSurface = Color(0xFFEDEDF1), inverseOnSurface = Color(0xFF1C1C21), inversePrimary = Color(0xFF45474E),
         outline = k.controlBorder, outlineVariant = k.separator,
         error = k.redText, onError = Color.White,
         errorContainer = k.redSubtle, onErrorContainer = k.redText,
@@ -222,20 +224,20 @@ private fun scheme(dark: Boolean, k: AideTokens) = if (dark) {
     )
 } else {
     lightColorScheme(
-        primary = k.blue, onPrimary = Color.White,
-        primaryContainer = k.accentSubtle, onPrimaryContainer = k.blueOnSubtle,
-        secondary = Color(0xFF4A5160), onSecondary = Color.White,
-        secondaryContainer = Color(0xFFE4E8EE), onSecondaryContainer = Color(0xFF1B1D22),
+        primary = k.accentText, onPrimary = k.onAccent,
+        primaryContainer = k.accentSubtle, onPrimaryContainer = k.onAccentSubtle,
+        secondary = Color(0xFF5C5C65), onSecondary = Color.White,
+        secondaryContainer = Color(0xFFE8E8EC), onSecondaryContainer = Color(0xFF1C1C21),
         tertiary = k.orangeText, onTertiary = Color.White,
         tertiaryContainer = k.orangeSubtle, onTertiaryContainer = k.orangeText,
-        background = k.grouped, onBackground = Color(0xFF1B1D22),
-        surface = k.grouped, onSurface = Color(0xFF1B1D22),
-        surfaceVariant = k.card, onSurfaceVariant = Color(0xFF4A5160),
+        background = k.grouped, onBackground = Color(0xFF1C1C21),
+        surface = k.grouped, onSurface = Color(0xFF1C1C21),
+        surfaceVariant = k.card, onSurfaceVariant = Color(0xFF5C5C65),
         surfaceDim = k.grouped, surfaceBright = Color.White,
         surfaceContainerLowest = Color.White, surfaceContainerLow = k.card,
-        surfaceContainer = k.card, surfaceContainerHigh = k.inset, surfaceContainerHighest = Color(0xFFE4E8EE),
+        surfaceContainer = k.card, surfaceContainerHigh = k.inset, surfaceContainerHighest = Color(0xFFE8E8EC),
         surfaceTint = Color.Transparent,
-        inverseSurface = Color(0xFF1B1D22), inverseOnSurface = Color(0xFFEEF1F6), inversePrimary = Color(0xFF4CA0E8),
+        inverseSurface = Color(0xFF1C1C21), inverseOnSurface = Color(0xFFEDEDF1), inversePrimary = Color(0xFFC6C8CE),
         outline = k.controlBorder, outlineVariant = k.separator,
         error = k.redText, onError = Color.White,
         errorContainer = k.redSubtle, onErrorContainer = k.redText,
@@ -294,7 +296,7 @@ fun AideTheme(content: @Composable () -> Unit) {
     val k = if (dark) DarkTokens else LightTokens
     CompositionLocalProvider(LocalAideTokens provides k) {
         MaterialTheme(colorScheme = scheme(dark, k), typography = AideType) {
-            // Text with no colour of its own is the page's text colour: the pages sit on the mica, on a Scaffold
+            // Text with no colour of its own is the page's text colour: the pages sit on the page's ground, on a Scaffold
             // with no colour of its own, which gives its content none (else black, also on the dark page).
             CompositionLocalProvider(
                 LocalContentColor provides MaterialTheme.colorScheme.onBackground,

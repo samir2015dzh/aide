@@ -3,11 +3,14 @@ package io.aide.android.model
 import io.aide.android.api.AttachmentInfo
 import io.aide.android.api.BackgroundStopped
 import io.aide.android.api.CacheWarmupEvent
+import io.aide.android.api.DiffStat
 import io.aide.android.api.Question
 import io.aide.android.api.SessionEvent
 import io.aide.android.api.SessionRescued
 import io.aide.android.api.WorkspaceRequest
 import io.aide.android.ui.t
+import java.time.Duration
+import java.time.Instant
 
 /** One thing a conversation shows, in order. */
 sealed interface Item {
@@ -38,6 +41,11 @@ sealed interface Item {
     data class TurnEnd(override val key: String, val failed: Boolean, val text: String, val kind: String = "", val provider: String = "", val resetsAt: String = "", val resetSource: String = "") : Item {
         val auth get() = kind == "FAILURE_KIND_AUTH"
     }
+    /**
+     * What a turn that went well came to (#325), under its reply: how long it went, in ms (null when its start is not
+     * among the events), and the files it changed. Only for one that changed files or went on for a minute or more.
+     */
+    data class TurnSum(override val key: String, val turn: Int, val took: Long?, val files: Int, val insertions: Int, val deletions: Int) : Item
     /** The session was rolled back to the end of turn: turns turn+1 to lastTurn, above, were discarded. */
     data class Rollback(override val key: String, val turn: Int, val lastTurn: Int) : Item
     /** Rescued from an interrupted or corrupted session (工单 #211). */
@@ -94,6 +102,8 @@ class Transcript(turn: Int = 0) {
     /** The reply being written; a transcript made again from the stored events takes it over. */
     internal var draft: String? = null
     private var currentTurn: Int = turn
+    /** The turn going on: its id, and when it started. */
+    private var started: Pair<String, Instant>? = null
     var lastSeq: Long = 0
         private set
 
@@ -109,6 +119,7 @@ class Transcript(turn: Int = 0) {
         val key = "e${e.seq}"
         when {
             e.turnStarted != null -> {
+                started = instantOrNull(e.ts)?.let { e.turnId to it }
                 currentTurn = if (e.turnStarted.turn > 0) e.turnStarted.turn else currentTurn + 1
                 val lastIdx = items.indexOfLast { it is Item.User }
                 if (lastIdx >= 0) {
@@ -167,6 +178,13 @@ class Transcript(turn: Int = 0) {
                 val f = e.turnCompleted.failure
                 if (e.turnCompleted.isError || f != null) items += Item.TurnEnd(key, true, f?.message?.ifEmpty { null } ?: e.turnCompleted.result, f?.kind.orEmpty(), f?.provider.orEmpty(),
                     f?.resetsAt.orEmpty(), f?.resetSource.orEmpty())
+                else {
+                    // Only its own start tells how long it went: another turn's, this one's not read, would tell wrong.
+                    val took = started?.takeIf { it.first == e.turnId }?.let { (_, from) -> instantOrNull(e.ts)?.let { Duration.between(from, it).toMillis() } }
+                    val d = e.turnCompleted.diffStat ?: DiffStat()
+                    if (d.filesChanged > 0 || (took ?: 0) >= 60_000) items += Item.TurnSum(key, currentTurn, took, d.filesChanged, d.insertions, d.deletions)
+                }
+                started = null
             }
         }
     }
@@ -184,6 +202,16 @@ class Transcript(turn: Int = 0) {
 
     /** The stored items alone, the same instance until a stored event changes them. */
     fun stored(): List<Item> = snapshot ?: items.toList().also { snapshot = it }
+}
+
+/** How long a turn went, in words, as the desktop's (took.ts). */
+fun tookText(ms: Long): String {
+    val s = maxOf(1, Math.round(ms / 1000.0))
+    return when {
+        s < 60 -> t("$s s", "$s 秒")
+        s < 3600 -> t("${s / 60} min ${s % 60} s", "${s / 60} 分 ${s % 60} 秒")
+        else -> t("${s / 3600} h ${s / 60 % 60} min", "${s / 3600} 小时 ${s / 60 % 60} 分")
+    }
 }
 
 // What the machine adds after a message's words, for its agent, listing the files that went with it

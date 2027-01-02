@@ -31,6 +31,7 @@ import io.aide.android.api.SessionStatus
 import io.aide.android.model.MachineBots
 import io.aide.android.model.Roster
 import io.aide.android.model.isLive
+import io.aide.android.model.isPutOff
 import io.aide.android.push.LiveNotices
 
 /**
@@ -93,12 +94,12 @@ private fun MachineCapsule(g: MachineBots, sessions: List<Session>) {
         }
         g.bots.map { it.agent }.filter { it.isNotEmpty() }.distinct().take(5).forEach { a -> Box(Modifier.padding(end = 2.dp)) { AgentFace(a, 14) } }
         val running = sessions.count { isLive(it) }
-        val waiting = sessions.count { it.status == SessionStatus.WAITING_INPUT }
-        val failed = sessions.count { LiveNotices.failed(it) && !isLive(it) }
+        val waiting = sessions.count { it.status == SessionStatus.WAITING_INPUT && !isPutOff(it) }
+        val failed = sessions.count { LiveNotices.failed(it) && !isLive(it) && !isPutOff(it) }
         if (running + waiting + failed > 0) {
             Spacer(Modifier.width(4.dp))
             Row(Modifier.clip(CircleShape).background(aide.card).padding(horizontal = 6.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
-                listOf(Triple(running, aide.accent, aide.blueOnSubtle), Triple(waiting, aide.orange, aide.orangeText), Triple(failed, aide.red, aide.redText))
+                listOf(Triple(running, aide.run, aide.runText), Triple(waiting, aide.orange, aide.orangeText), Triple(failed, aide.red, aide.redText))
                     .filter { it.first > 0 }.forEachIndexed { i, (n, dot, text) ->
                         if (i > 0) Spacer(Modifier.width(5.dp))
                         Box(Modifier.size(5.dp).background(dot, CircleShape))
@@ -115,8 +116,8 @@ private fun machineSaid(g: MachineBots, sessions: List<Session>): String {
     val name = m.machineName.ifEmpty { m.machineId.take(8) }
     if (!m.online) return t("$name, off", "$name，离线")
     val running = sessions.count { isLive(it) }
-    val waiting = sessions.count { it.status == SessionStatus.WAITING_INPUT }
-    val failed = sessions.count { LiveNotices.failed(it) && !isLive(it) }
+    val waiting = sessions.count { it.status == SessionStatus.WAITING_INPUT && !isPutOff(it) }
+    val failed = sessions.count { LiveNotices.failed(it) && !isLive(it) && !isPutOff(it) }
     val work = listOfNotNull(
         running.takeIf { it > 0 }?.let { t("$it running", "$it 个运行中") },
         waiting.takeIf { it > 0 }?.let { t("$it waiting for you", "$it 个等你") },

@@ -234,10 +234,12 @@ the same `interruptions.json`, and so is the machine's first page of a list):
   says that Aide there needs updating.
 
 **Put off** (「稍后再看」, `SetSessionLater`; the desktop's session menus and
-Overview): the owner puts a session off until a time (`Session.later`:
-`until`, `due`). Its machine keeps it with the session, so every device
-agrees, and it is not activity (`updated_at` stays). Only the owner may; an
-archived session, or a time not to come, is refused.
+Overview, the Android app's session menus and Home): the owner puts a
+session off until a time (`Session.later`: `until`, `due`). Its machine
+keeps it with the session, so every device agrees, and it is not activity
+(`updated_at` stays). Only the owner may; an archived session, or a time not
+to come, is refused. An older machine does not know the call: the app says
+that Aide there needs updating.
 
 - Put off, it needs the owner for nothing: it is in neither needs you nor
   unfinished nor new results, counts in no mark or badge, and its turn
@@ -247,10 +249,10 @@ archived session, or a time not to come, is refused.
   too. 归档全部已完成 and 全部标为已读 pass it by.
 - At its time the machine sets `due` and pushes it: no device needs a clock
   of its own. The session is in needs you (「到点了，该看了」) until the owner
-  opens it, and the desktop notifies once. The machine has one timer, for the
-  next one due; it looks at the clock again at least once a minute, as
-  timers stand still while a computer sleeps. A time that passed while aided
-  was off is due as it starts.
+  opens it, and the desktop and the Android app notify once. The machine has
+  one timer, for the next one due; it looks at the clock again at least once
+  a minute, as timers stand still while a computer sleeps. A time that passed
+  while aided was off is due as it starts.
 - It is taken back (`later` unset) when the agent asks a question; when the
   session works again after being at rest; once due, when the owner opens it
   (`MarkSessionSeen`, `opened`) or answers its question; when it is
