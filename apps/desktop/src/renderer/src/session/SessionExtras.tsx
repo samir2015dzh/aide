@@ -17,6 +17,7 @@ import { machineName } from "../names";
 import { shortUsageGroup } from "../composerTelemetry";
 import { usageWindow } from "../plainWords";
 import { errorText, useNow, useStore, type Sheet, type Store } from "../store";
+import { quoteInComposer } from "./prefill";
 import { quotaRings, quotaTone, remainingPct } from "./quotaRings";
 
 /** Restarts the underlying coding-agent process in place without clearing session history or unsent draft (#258). */
@@ -576,10 +577,24 @@ export function ScheduleSheet({ s }: { s: Session }) {
   );
 }
 
-/** Out-of-band Mini Assistant popover on text selection inside session chat (#268b). Zero main-session mutation. */
+/** The selection's text when it lies in one of the agent's replies (or spills over its end, as a triple click's does), to quote it. */
+function repliedText(range: Range): string | undefined {
+  const at = range.startContainer;
+  const reply = (at instanceof Element ? at : at.parentElement)?.closest(".am .md");
+  if (!reply) return undefined;
+  const within = range.cloneRange();
+  if (!reply.contains(range.endContainer)) within.setEndAfter(reply.lastChild!);
+  return within.toString().trim() === range.toString().trim() ? window.getSelection()!.toString().trim() : undefined;
+}
+
+/**
+ * Out-of-band Mini Assistant popover on text selection inside session chat (#268b). Zero main-session mutation. Where
+ * the session takes the owner's messages, what is selected in a reply can be quoted in the message box too.
+ */
 export function MiniAssistantPopover({ s, containerRef }: { s: Session; containerRef: React.RefObject<HTMLDivElement | null> }) {
   const { t, i18n } = useTranslation("session");
-  const [selection, setSelection] = useState<{ text: string; top: number; left: number } | null>(null);
+  const [selection, setSelection] = useState<{ text: string; quote?: string; top: number; left: number } | null>(null);
+  const writable = s.createdBy === "owner" && s.status !== SessionStatus.ARCHIVED;
   const [busy, setBusy] = useState(false);
   const [panel, setPanel] = useState<{ action: "explain" | "translate"; selected: string; result: string; meta: string; err: string } | null>(null);
 
@@ -592,7 +607,8 @@ export function MiniAssistantPopover({ s, containerRef }: { s: Session; containe
     const check = () => {
       const sel = window.getSelection();
       const text = sel?.toString().trim() ?? "";
-      if (text.length < 3 || !sel || sel.rangeCount === 0) {
+      const quote = writable && sel && sel.rangeCount > 0 && text !== "" ? repliedText(sel.getRangeAt(0)) : undefined;
+      if ((text.length < 3 && !quote) || !sel || sel.rangeCount === 0) {
         setSelection(null);
         return;
       }
@@ -611,8 +627,9 @@ export function MiniAssistantPopover({ s, containerRef }: { s: Session; containe
       }
       setSelection({
         text: text.slice(0, 1200),
+        quote,
         top: Math.max(8, rect.top - box.top - 36),
-        left: Math.max(8, Math.min(box.width - 180, rect.left - box.left)),
+        left: Math.max(8, Math.min(box.width - (quote ? 260 : 180), rect.left - box.left)),
       });
     };
     const onScroll = () => {
@@ -626,7 +643,20 @@ export function MiniAssistantPopover({ s, containerRef }: { s: Session; containe
       el.removeEventListener("mouseup", check);
       el.removeEventListener("scroll", onScroll, true);
     };
-  }, [containerRef]);
+  }, [containerRef, writable]);
+
+  const quoteIt = (text: string) => {
+    window.getSelection()?.removeAllRanges();
+    setSelection(null);
+    quoteInComposer(s.sessionId, text);
+    // Once the box shows it: to go on writing under it.
+    requestAnimationFrame(() => {
+      const box = containerRef.current?.querySelector<HTMLTextAreaElement>(".mbox textarea.composer-in");
+      box?.focus();
+      box?.setSelectionRange(box.value.length, box.value.length);
+      if (box) box.scrollTop = box.scrollHeight;
+    });
+  };
 
   // Esc closes it: the bar first, then the answer (工单 #291 #69).
   const open = selection !== null || panel !== null;
@@ -678,6 +708,12 @@ export function MiniAssistantPopover({ s, containerRef }: { s: Session; containe
     <>
       {selection && (
         <div className="mini-assist-bar" style={{ top: selection.top, left: selection.left }} role="toolbar" aria-label={t("extras.miniTitle")}>
+          {selection.quote && (
+            <button type="button" className="btn sm" title={t("extras.quoteTitle")} onMouseDown={(e) => e.preventDefault()} onClick={() => quoteIt(selection.quote!)}>
+              <Icon name="reply" className="sm" />
+              {t("extras.quote")}
+            </button>
+          )}
           <button type="button" className="btn sm" onMouseDown={(e) => e.preventDefault()} onClick={() => void run("explain")}>
             <Icon name="sparkle" className="sm" />
             {t("extras.miniExplain")}

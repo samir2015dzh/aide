@@ -30,7 +30,7 @@
       "copy": "Copy",
       "paste": "Paste",
       "selectAll": "Select All",
-      "find": "Find Task…",
+      "find": "Find…",
       "search": "Search",
       "copy_win": "Copy"
     },
@@ -50,6 +50,9 @@
       "title": "Task",
       "answer": "Answer Question",
       "interrupt": "Interrupt This Turn",
+      "prevTurn": "Previous Turn",
+      "nextTurn": "Next Turn",
+      "sideChat": "Side Chat",
       "copyId": "Copy Task ID",
       "archive": "Archive",
       "unarchive": "Unarchive",
@@ -87,5 +90,8 @@
     "tooltip_other": "Aide · {{count}} need you"
   },
   "wakeRequest": "{{agent}} asks for a doorbell",
-  "wakeRequestBody": "Check its webhook and approve it, so Aide wakes it when messages arrive."
+  "wakeRequestBody": "Check its webhook and approve it, so Aide wakes it when messages arrive.",
+  "answerFailed": "Couldn’t send your answer",
+  "answerFailedBody": "“{{title}}” is still waiting. Click to open it and answer there.",
+  "replyPlaceholder": "Write your answer…"
 }

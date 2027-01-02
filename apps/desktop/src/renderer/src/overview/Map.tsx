@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { Trans, useTranslation } from "react-i18next";
 import type { Client, Machine } from "@aide/proto/local";
 import { SessionStatus, type Session } from "@aide/proto/session";
-import { agoText, codingAgentTitle, codingBotState, createdDate, clientCategory, dateOf, isActive, isAideClient, isFailed, longLived, machineConnections, monthDay, sameDay, todayStats } from "@aide/core";
+import { agoText, codingAgentTitle, codingBotState, createdDate, clientCategory, dateOf, isActive, isAideClient, isFailed, isPutOff, longLived, machineConnections, monthDay, sameDay, todayStats } from "@aide/core";
 import { AgentLogo, agentName, kindNamed, Mark, type GrantLook } from "@aide/ui";
 import { i18n } from "../../../shared/i18n";
 import { GrantFaceAt } from "../components";
@@ -53,9 +53,9 @@ type Extra = Spot & ExtraItem;
 type ExtraItem = { key: string; label: string; action?: () => void; open?: () => void };
 type Path = { s: Session; keys: string[]; d: string };
 
-/** A session the map shows: a turn in progress, a question open, or a failure. */
+/** A session the map shows: a turn in progress, a question open, or a failure; of those put off, only a turn. */
 export function liveOnMap(s: Session): boolean {
-  return s.status !== SessionStatus.ARCHIVED && (isActive(s) || s.status === SessionStatus.WAITING_INPUT || isFailed(s));
+  return s.status !== SessionStatus.ARCHIVED && (isActive(s) || (!isPutOff(s) && (s.status === SessionStatus.WAITING_INPUT || isFailed(s))));
 }
 
 /** Whether the map draws a session as it did: where it runs, for whom, and its state (not each of its steps). */

@@ -339,7 +339,6 @@ test("工单 #132: 会话页 Markdown 排版层级、真实加粗、行内代码
       h2Weight: Number(h2.fontWeight),
       strongWeight: Number(strong.fontWeight),
       inlineCodeBg: inlineCode.backgroundColor,
-      inlineCodeBorder: parseFloat(inlineCode.borderTopWidth),
       preCodeBg: preCode.backgroundColor,
       thWeight: Number(th.fontWeight),
       thBg: th.backgroundColor,
@@ -354,9 +353,8 @@ test("工单 #132: 会话页 Markdown 排版层级、真实加粗、行内代码
   expect(metrics.h2Weight).toBeGreaterThanOrEqual(700);
   expect(metrics.strongWeight).toBeGreaterThanOrEqual(700);
   expect(metrics.inlineCodeBg).not.toBe("rgba(0, 0, 0, 0)");
-  expect(metrics.inlineCodeBorder).toBeGreaterThan(0);
   expect(metrics.preCodeBg).toBe("rgba(0, 0, 0, 0)");
-  expect(metrics.thWeight).toBeGreaterThanOrEqual(700);
+  expect(metrics.thWeight).toBeGreaterThanOrEqual(500);
   expect(metrics.thBg).not.toBe("rgba(0, 0, 0, 0)");
   expect(metrics.chatOverflowX).toBeLessThanOrEqual(2);
 
@@ -373,9 +371,9 @@ test("工单 #132: 会话页 Markdown 排版层级、真实加粗、行内代码
       heat1: s.getPropertyValue("--heat1").trim().toLowerCase(),
     };
   });
-  expect(darkTokens.page).toBe("#11141c");
-  expect(darkTokens.tableHead).toBe("#242834");
-  expect(darkTokens.accentFg).toBe("#479ef5");
+  expect(darkTokens.page).toBe("#161619");
+  expect(darkTokens.tableHead).toBe("#232327");
+  expect(darkTokens.accentFg).toBe("#c6c8ce");
   expect(darkTokens.heat1).toBe("#363a45");
 
   await snap(page, "desktop-markdown-report-dark");
@@ -529,13 +527,13 @@ test("工单 #132 补充 P28 + #135 P02: 个人 agent 主页统一版式、时�
     };
   });
 
-  expect(layout.colMaxWidth).toBe(760);
+  expect(layout.colMaxWidth).toBe(740);
   expect(layout.agentBg).toBe("rgba(0, 0, 0, 0)");
   expect(layout.agentWidthRatio).toBeGreaterThan(0.85);
-  expect(layout.okMineBg).toBe("rgb(0, 120, 212)");
+  expect(layout.okMineBg).toBe("rgb(241, 241, 244)");
   expect(layout.failedMineBg).not.toBe(layout.okMineBg);
   expect(layout.strongWeight).toBeGreaterThanOrEqual(700);
-  expect(layout.thWeight).toBeGreaterThanOrEqual(700);
+  expect(layout.thWeight).toBeGreaterThanOrEqual(500);
 
   await log.evaluate((el) => { el.scrollTop = 0; });
   await snap(page, "desktop-132-personal-agent-light");
@@ -635,7 +633,7 @@ test("UI Polish 批次（#1–#7）：高质感双色链路舞台与原版副官
     hasRing: true,
     hasSat: true,
     hasCore: true,
-    color: "rgb(32, 31, 30)",
+    color: "rgb(28, 28, 33)",
   });
   await snap(page, "ui-polish-7-overview-light");
   if (process.env.AIDE_SCREENS) {
@@ -644,7 +642,7 @@ test("UI Polish 批次（#1–#7）：高质感双色链路舞台与原版副官
 
   await page.emulateMedia({ colorScheme: "dark" });
   const markDarkColor = await map.locator(".lmap-icon svg.hm-mark").evaluate((svg) => getComputedStyle(svg).color);
-  expect(markDarkColor).toBe("rgb(243, 242, 241)");
+  expect(markDarkColor).toBe("rgb(237, 237, 241)");
   await snap(page, "ui-polish-7-overview-dark");
   if (process.env.AIDE_SCREENS) {
     await map.locator(".lmap").screenshot({ path: path.join(process.env.AIDE_SCREENS, "ui-polish-7-linkmap-dark.png") });
@@ -658,13 +656,13 @@ test("UI Polish 批次（#1–#7）：高质感双色链路舞台与原版副官
   await expect(failRow.getByRole("button", { name: "归档" })).toBeVisible();
   await expect(failRow.getByRole("button", { name: "打开" })).toBeVisible();
 
-  // #1：Bot 主页对话列表：当前一条在首位、3px 品牌竖条、末条摘要预览 + 近期对话快切 + 浮层键盘/外部点击关闭
+  // #1：Bot 主页对话列表：当前一条在首位、底色点亮、末条摘要预览 + 近期对话快切 + 浮层键盘/外部点击关闭
   const buildGroup = page.locator(".side-bots").getByRole("group", { name: "build-server" });
   await buildGroup.locator(".bot-row", { hasText: "Claude Code" }).click();
   const curCard = page.locator(".bot-stream .conv-row.cur");
   await expect(curCard).toContainText("构建流水线缓存优化");
   await expect(curCard.locator(".conv-excerpt")).toContainText("冷启动缩短 42%");
-  expect(await curCard.evaluate((el) => getComputedStyle(el, "::before").width)).toBe("3px");
+  expect(await curCard.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
   const rowsNow = page.locator(".bot-stream .conv-row");
   await expect(rowsNow).toHaveCount(3);
   await expect(rowsNow.nth(1).or(rowsNow.nth(2)).filter({ hasText: "排查镜像推送超时" })).toHaveCount(1);

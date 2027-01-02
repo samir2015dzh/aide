@@ -565,6 +565,46 @@ async fn presets_gate_the_calls() {
     assert!(p.start(StartSpec { mode: "yolo".into(), ..spec(dir.path()) }).await.is_err(), "a mode it does not offer");
 }
 
+/// A side chat forks the conversation it is given and can change nothing,
+/// whatever mode it is told: the gate refuses all but reads, Claude Code is
+/// not let past its own permissions, and what it asks for is refused. A
+/// command of Claude Code's is only words.
+#[tokio::test]
+async fn side_chat_changes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (out, args_file) = (dir.path().join("out"), dir.path().join("args"));
+    let script = format!("#!/bin/sh\necho \"$@\" > {}\nread init\nread prompt\n", s(&args_file))
+        + &format!("echo \"$prompt\" > {}\n", s(&dir.path().join("prompt")))
+        + &hook("a", "Bash", r#"{"command":"ls"}"#, &out)
+        + &hook("b", "Write", r#"{"file_path":"x.txt"}"#, &out)
+        + &hook("c", "mcp__aide__message_send", "{}", &out)
+        + &hook("d", "Read", r#"{"file_path":"x.txt"}"#, &out)
+        + r#"echo '{"type":"control_request","request_id":"p1","request":{"subtype":"can_use_tool","tool_name":"Write","input":{}}}'"#
+        + &format!("\nread r; echo \"$r\" >> {}\n", s(&out))
+        + &result("ok", 1, 1)
+        + "sleep 1\n";
+    let bin = fake(dir.path(), &script);
+    let side = StartSpec {
+        side: true,
+        fork_ref: "main".into(),
+        mode: "danger-full-access".into(),
+        prompt: "/compact".into(),
+        ..spec(dir.path())
+    };
+    let mut r = start(&bin, side).await;
+    r.turn().await;
+    let a = std::fs::read_to_string(&args_file).unwrap();
+    assert!(
+        a.contains("--permission-mode default") && a.contains("--resume main --fork-session") && !a.contains("skip"),
+        "args: {a}"
+    );
+    let got: Vec<bool> = lines_of(&out).iter().map(|l| !l.contains(r#""deny""#)).collect();
+    assert_eq!(got, [false, false, false, true, false], "allowed: {:?}", lines_of(&out));
+    let prompt = std::fs::read_to_string(dir.path().join("prompt")).unwrap();
+    assert!(prompt.contains("The owner asks: /compact"), "{prompt}");
+    r.close().await;
+}
+
 /// `TestNativeModeSession` (工单 #200): a session in one of Claude Code's
 /// own modes starts it in that mode; Aide's hook has no say on a call
 /// within the ceiling, and refuses one past it; what Claude Code asks is

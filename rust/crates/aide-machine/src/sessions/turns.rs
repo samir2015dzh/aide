@@ -201,6 +201,9 @@ impl Sessions {
             }
             Err(e) => self.warn("no ports for the session", &[("session", id.clone()), ("err", go_text(&e))]),
         }
+        // A side chat with no conversation of its own yet, or no more, begins
+        // with a copy of the one it is beside, as that is now.
+        let beside = self.conversation_beside(&l);
         let n = self.machine();
         let (mut spec, agent, account, worktree, cached_kickoff) = {
             let mut st = l.mu.lock().unwrap();
@@ -240,6 +243,11 @@ impl Sessions {
             spec.mcp_servers.extend(st.row.meta.mcp_servers.iter().map(|m| m.server()));
             spec.instructions =
                 combine_instructions(&[&crate::workspacereq::workspace_prompt(&proj.path), &st.row.meta.system_prompt]);
+            if beside.is_some() {
+                spec.side = true;
+                // What was attached to the session it is beside.
+                spec.read_dirs.push(self.attachments_dir(&l.side_of));
+            }
             spec.project = proj.id.clone();
             // Held to its project's preset as it is now (工单 #200), resumed
             // too.
@@ -249,6 +257,9 @@ impl Sessions {
             }
             if resume && !st.row.provider_ref.is_empty() {
                 spec.resume_ref = st.row.provider_ref.clone();
+            } else if let Some(beside) = &beside {
+                spec.fork_ref = beside.clone();
+                spec.prompt = crate::sidechat::SIDE_NOTICE.to_string() + &prompt.text;
             } else if !resume && !st.fork_ref.is_empty() {
                 spec.fork_ref = std::mem::take(&mut st.fork_ref);
                 self.save_start_notes(&mut st, &id);
@@ -294,6 +305,10 @@ impl Sessions {
             self.start_fail(&l, &cancel, aide_provider::Error::new("the machine is closing"));
             return;
         };
+        if spec.side && spec.resume_ref.is_empty() && spec.fork_ref.is_empty() {
+            self.start_fail(&l, &cancel, aide_provider::Error::new(crate::sidechat::NOTHING_TO_READ));
+            return;
+        }
         if n.provider(&agent).is_none() {
             // A custom agent removed since.
             let e = aide_provider::fail(
@@ -350,8 +365,13 @@ impl Sessions {
                 "the agent's session could not be resumed; continuing in a fresh one (the agent is told the earlier conversation is lost)",
             );
             spec.resume_ref.clear();
-            spec.new_ref = new_uuid();
-            spec.prompt = continuity_notice(&f.message, in_place) + &prompt.text;
+            if let Some(beside) = beside {
+                spec.fork_ref = beside;
+                spec.prompt = crate::sidechat::SIDE_NOTICE.to_string() + &prompt.text;
+            } else {
+                spec.new_ref = new_uuid();
+                spec.prompt = continuity_notice(&f.message, in_place) + &prompt.text;
+            }
             let pack = ensure_kickoff();
             if !pack.is_empty() {
                 spec.prompt = format!("{pack}\n\n{}", spec.prompt);
@@ -780,6 +800,11 @@ impl Sessions {
                     (clone_row(&st.row), from, e.fork_native)
                 };
                 self.store_row(l, false);
+                if !l.side_of.is_empty()
+                    && let Err(e) = self.st.note_side_ref(&row.agent, &row.provider_ref)
+                {
+                    self.warn("noting a side chat's conversation", &[("session", l.id.clone()), ("err", go_text(&e))]);
+                }
                 if fork_native {
                     self.changed(&row.id);
                 }
@@ -811,7 +836,11 @@ impl Sessions {
             EventKind::Question => {
                 if let Some(q) = e.question.take() {
                     self.store_draft(l);
-                    self.ask(l, ps, q).await;
+                    if l.side_of.is_empty() {
+                        self.ask(l, ps, q).await;
+                    } else {
+                        crate::sidechat::decline(ps, &q.id).await;
+                    }
                 }
             }
             EventKind::ToolCall => {

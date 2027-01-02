@@ -39,7 +39,7 @@ const WINDOWS_SPECS: &[&str] = &[
 /// These specs read back what they copied. The clipboard is the whole
 /// computer's, so they run one at a time, before the specs that run side by
 /// side.
-const CLIPBOARD_SPECS: &[&str] = &["batch248", "health", "longpaste", "session", "settings", "sheets"];
+const CLIPBOARD_SPECS: &[&str] = &["batch248", "health", "longpaste", "session", "settings", "sheets", "sidechat"];
 
 /// Playwright drives the real Electron app (apps/desktop/e2e) against
 /// sessions in every state the app shows, played by a scripted ACP agent
@@ -287,10 +287,12 @@ esac
         "rollback" | "batch248" | "share" => World::in_place(t),
         "diffnotes" => World::with_changes(t),
         // The scripted agent, which leaves work running in the background
-        // (工单 #276), or writes a long conversation (工单 #308).
-        "background276" | "longsession308" => World::scripted(t, &[], "0"),
+        // (工单 #276), writes a long conversation (工单 #308), or says and asks
+        // what the spec needs (insession, answernext).
+        "background276" | "longsession308" | "insession" | "answernext" => World::scripted(t, &[], "0"),
         // It takes a message in the middle of a turn; an ACP agent can't (工单 #302).
-        "steer302" => World::scripted(t, &gemini_env(t), "0"),
+        // Nor can it be held to changing nothing, so it has no side chat.
+        "steer302" | "sidechat" => World::scripted(t, &gemini_env(t), "0"),
         // It hits its quota, and a rate limit retried ten minutes later, long
         // enough for the spec to read when (工单 #293).
         "quota293" => World::scripted(t, &[], "10m"),
@@ -323,8 +325,8 @@ esac
         }
         // work-mac: another machine in the rows, with a second project (工单
         // #292, #295); one a 继续 can't reach (工单 #306); one whose turn the
-        // spec freezes; one on the map (工单 #119).
-        "list295" | "unfinished306" | "states" | "batchk" => w.add_work_mac(),
+        // spec freezes; one on the map (工单 #119); one whose setting it changes.
+        "list295" | "unfinished306" | "states" | "batchk" | "keepawake" => w.add_work_mac(),
         "session" => {
             w.add_work_mac();
             w.add_folder_sessions();
@@ -875,7 +877,7 @@ fn logged_out_codex(t: &T, dir: &str, first: &str) -> String {
 /// coding agents are stand-ins, so the first run shows the same on every
 /// computer: Claude Code logged in, Codex installed but not logged in, and
 /// Gemini CLI played by the scripted ACP agent (the one that can run
-/// sessions). The first one's version checks wait each for a file named after
+/// sessions). The first one's checks wait each for a file named after
 /// the agent in the folder gate, so a test sees the agents being checked and
 /// lets each check end when it chooses; the ninth's computer has no coding
 /// agent at all.
@@ -900,12 +902,14 @@ fn fresh_owner(t: &T, i: usize) -> Value {
             write_script(t, &bin, &format!("#!/bin/sh\n{}{text}\n", wait(name)));
             format!("AIDE_{}_BIN={bin}", name.to_uppercase())
         };
-        let acp = format!("exec '{}' \"$@\"", fake(t, "fakeacp"));
+        // An ACP agent is checked by starting it, and asked for no version.
+        let started = |agent: &str| wait(agent).replace("[ \"$1\" = --version ] && ", "");
+        let acp = |agent: &str| format!("{}exec '{}' \"$@\"", started(agent), fake(t, "fakeacp"));
         let claude = r#"case "$1" in --version) echo "2.1.4 (Claude Code)";; auth) echo '{"loggedIn":true}';; esac"#;
         env.extend([
             stub("claude", claude),
-            stub("gemini", &acp),
-            stub("antigravity", &acp),
+            stub("gemini", &acp("gemini")),
+            stub("antigravity", &acp("antigravity")),
             format!("AIDE_CODEX_BIN={}", logged_out_codex(t, &tmp, &wait("codex"))),
             format!("FAKE_ACP_STATE={}", join(&[&tmp, "fakeacp"])),
             format!("GEMINI_HOME={}", join(&[&tmp, "gemini"])),

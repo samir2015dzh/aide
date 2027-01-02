@@ -398,6 +398,7 @@ impl Machine {
         if filter.is_empty() || filter == "codex" {
             out.extend(scan_codex(&projects, &by_ref));
         }
+        out.retain(|s| !self.st.is_side_ref(&s.agent, &s.session_id));
         let key = |s: &CLISession| aide_session::sessionlist::ts_key(&s.updated_at);
         out.sort_by_key(|a| std::cmp::Reverse(key(a)));
         out.truncate(LIST_LIMIT);
@@ -507,12 +508,13 @@ impl Machine {
         st.idle_since = now;
         let l = Arc::new(Live {
             id: id.clone(),
+            side_of: String::new(),
             steer_mu: tokio::sync::Mutex::new(()),
             emit_mu: Mutex::new(()),
             mu: Mutex::new(st),
         });
         self.sessions.mu.lock().unwrap().insert(id.clone(), l.clone());
-        self.sessions.count(SessionStatus::SESSION_STATUS_IDLE.into(), 1);
+        self.sessions.count(false, SessionStatus::SESSION_STATUS_IDLE.into(), 1);
         for e in prior {
             self.sessions.emit(&l, e);
         }

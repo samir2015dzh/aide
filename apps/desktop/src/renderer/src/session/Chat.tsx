@@ -4,7 +4,7 @@ import type { Client, Machine } from "@aide/proto/local";
 import { Workspace } from "@aide/proto/identity";
 import {
   FailureKind, MessageRoute, SessionLink, SessionStatus,
-  type AttachmentInfo, type CacheWarmupEvent, type Failure, type ForwardedInfo, type QueuedMessage, type Session, type SessionEvent, type SessionRescued, type ToolCall, type ToolResult,
+  type AttachmentInfo, type CacheWarmupEvent, type Failure, type ForwardedInfo, type QueuedMessage, type Session, type SessionEvent, type SessionRescued, type ToolCall, type ToolResult, type TurnCompleted,
 } from "@aide/proto/session";
 import {
   agoText, autoAllowTrace, checkpoints, clockText, codingBotState, dateOf, displayTitle, elapsedSeconds, codingAgentTitle, createdDate, currentTurn,
@@ -48,6 +48,8 @@ import { ChatCommandsBar, useChatCommands } from "./SessionExtras";
 import { confirmFork, confirmRollback, interrupt } from "./actions";
 import { OpenInChanges } from "./Changes";
 import { copyText } from "./content";
+import { Find, type ConversationView } from "./Find";
+import { lineOver, newFrom, readTo, type ReadBefore } from "./newLine";
 import { usePrefill } from "./prefill";
 import { Code } from "./Code";
 import { Markdown } from "./Markdown";
@@ -56,6 +58,9 @@ import { QuestionPanel } from "./Question";
 import { ContentScope, useContentSession } from "./scope";
 import { desktopOutbox, useSessionOutbox } from "./outbox";
 import { useRowState } from "./useRowState";
+import { TurnRail } from "./TurnRail";
+import { TurnSteps } from "./TurnSteps";
+import { tookText } from "./took";
 import { drawnLines, folds } from "./userFold";
 import { useVirtualRows, type VirtualRow } from "./useVirtualRows";
 import { ToBottomButton, glideToEnd, useUnread } from "./FollowEnd";
@@ -70,8 +75,9 @@ import { SendWayChooser, WayLabel, useSendWay } from "./SendWay";
  * The conversation, newest at the bottom, ending with the reply the agent is
  * still writing (draft); while a turn is live, the control area sits over
  * its bottom edge. A long one starts partway (`earlier`): what is before comes in above as the person scrolls up (工单 #308).
+ * covered: something else of its page is over it (its changes, its statistics).
  */
-export function Chat({ s, events, drafting, live: liveDraft, failed, earlier }: { s: Session; events: SessionEvent[]; drafting: boolean; live: LiveDraft; failed?: ReadFailure; earlier?: Earlier }) {
+export function Chat({ s, events, drafting, live: liveDraft, failed, earlier, covered = false }: { s: Session; events: SessionEvent[]; drafting: boolean; live: LiveDraft; failed?: ReadFailure; earlier?: Earlier; covered?: boolean }) {
   const { t } = useTranslation("session");
   const st = useStore();
   const grant = grantLabel(st, s);
@@ -111,6 +117,23 @@ export function Chat({ s, events, drafting, live: liveDraft, failed, earlier }: 
   // The reply being written is one row whose words it reads itself (AgentRowText): the list changes only as it starts
   // and ends, not with each word (工单 #291 #26).
   const rows = useMemo(() => (drafting ? [...settled, draftRow(next)] : settled), [settled, drafting, next]);
+
+  // The person's own messages, by row (in a session an agent started, each prompt): what TurnSteps and TurnRail go between.
+  const isOwn = (it: Step) => it.kind === "user" && (!mine || it.from === "" || it.from === "owner");
+  const own = useMemo(() => rows.flatMap((r, i) => (isOwn(r.it) ? [i] : [])), [rows, mine]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // What is new since the person last read it, as the page opened: a line over its first row (newLine.ts), for as long
+  // as the page is open. Undefined until the conversation is read that far; null: nothing is.
+  const [was] = useState<ReadBefore>(() => ({ turns: s.seen?.turns ?? 0, turnCount: lastTurn, to: readTo(s.sessionId), last: s.progress?.lastEventSeq ?? 0n }));
+  const [line, setLine] = useState<string | null>();
+  const newsFrom = line === undefined && events.length > 0 && events.at(-1)!.seq >= was.last ? newFrom(events, partial, was) : "unread";
+  useLayoutEffect(() => {
+    if (newsFrom === "unread" || newsFrom === "earlier") return;
+    setLine((newsFrom !== undefined && lineOver(rows.map((r) => ({ key: r.key, seq: r.it.seq, kind: r.it.kind, own: isOwn(r.it) })), newsFrom, was.last)) || null);
+  }, [newsFrom]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (newsFrom === "earlier" && earlier?.state === "idle") earlier.load();
+  }, [newsFrom, earlier?.state]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Cross-session search jump-to-match (#208).
   const [jumpNonce, setJumpNonce] = useState(() => peekSessionJump(s.sessionId)?.nonce ?? 0);
@@ -209,7 +232,9 @@ export function Chat({ s, events, drafting, live: liveDraft, failed, earlier }: 
     return after.length ? after.reduce((a, b) => (b < a ? b : a)) : undefined;
   }, [outbox]);
   const shownBackTo = (seq: bigint | undefined) => !partial || seq === undefined || (events[0]?.seq ?? 0n) <= seq;
-  const wanted = !shownBackTo(sentAfter) ? sentAfter : !shownBackTo(awaited) ? awaited : undefined;
+  // Find (⌘F) searches all of it.
+  const [readAll, setReadAll] = useState(false);
+  const wanted = !shownBackTo(sentAfter) ? sentAfter : !shownBackTo(awaited) ? awaited : readAll && partial ? 1n : undefined;
   useEffect(() => {
     if (wanted !== undefined && earlier?.state === "idle") earlier.reach(wanted);
   }, [wanted, earlier?.state]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -270,6 +295,14 @@ export function Chat({ s, events, drafting, live: liveDraft, failed, earlier }: 
           </>
         }
         jump={jumpTarget}
+        opens={awaited === undefined && !jumpTarget ? (line ?? undefined) : undefined}
+        over={(view) => (
+          <>
+            <Find rows={rows} earlier={earlier} view={view} covered={covered} onReadAll={setReadAll} />
+            <TurnSteps rows={rows} mine={own} earlier={earlier} view={view} covered={covered} />
+            <TurnRail items={items} rows={rows} mine={own} isOwn={isOwn} count={lastTurn} earlier={earlier} view={view} covered={covered} live={live} asks={s.status === SessionStatus.WAITING_INPUT} />
+          </>
+        )}
         unread={unread ? <Unread s={s} failed={failed} /> : undefined}
         earlier={earlier}
         head={
@@ -308,7 +341,14 @@ export function Chat({ s, events, drafting, live: liveDraft, failed, earlier }: 
           const rollback = rollable && at !== undefined && at < lastTurn ? () => confirmRollback(st, s.sessionId, displayTitle(s), at, lastTurn, prompt, r.it.seq) : undefined;
           const fork = forkable && at !== undefined && at <= lastTurn ? () => confirmFork(st, s.sessionId, at, prompt, shareWorkspace) : undefined;
           const onEditResend = forkable && at !== undefined && at <= lastTurn && r.it.kind === "user" ? (edited: string) => editResend(at, edited) : undefined;
-          return <Row it={r.it} rowKey={r.key} end={r.end} turn={r.turn} live={r.live} sessionId={s.sessionId} clients={st.clients} grant={r.past ? "" : who} starter={s.createdBy} previous={r.previous} rollback={rollback} fork={fork} editResend={onEditResend} />;
+          const row = <Row it={r.it} rowKey={r.key} end={r.end} turn={r.turn} live={r.live} sessionId={s.sessionId} clients={st.clients} grant={r.past ? "" : who} starter={s.createdBy} previous={r.previous} rollback={rollback} fork={fork} editResend={onEditResend} />;
+          if (r.key !== line) return row;
+          return (
+            <>
+              <div className="newfrom" role="separator" aria-label={t("chat.newFrom")}><span>{t("chat.newFrom")}</span></div>
+              {row}
+            </>
+          );
         }}
         foot={
           <>
@@ -343,8 +383,10 @@ export function Chat({ s, events, drafting, live: liveDraft, failed, earlier }: 
  * it grows (or `follow` changes) unless the person scrolled up; scrolled well up, a button takes them back down,
  * counting the messages that came in meanwhile (工单 #241).
  * `live`: a turn is. `control`, while one is, sits over its bottom edge; `dock` (a message box) under it, at the very bottom.
+ * `over`: over its top edge, what goes about in it (Find, TurnSteps, TurnRail).
+ * `opens`: the row it opens at in place of its end, when more than a screen comes after it.
  */
-export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top, head, foot, unread, earlier, control, live = control !== undefined, mergeJump = false, dock, follow, sent = 0, jump }: {
+export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top, head, foot, unread, earlier, control, live = control !== undefined, mergeJump = false, dock, follow, sent = 0, jump, opens, over }: {
   rows: R[];
   initial: Record<string, number>;
   label: string;
@@ -364,6 +406,8 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
   /** Bumped when the person sends a message from here: back to the end, following again. */
   sent?: number;
   jump?: { key: string; nonce: number };
+  opens?: string;
+  over?: (view: ConversationView) => ReactNode;
 }) {
   const scroll = useRef<HTMLDivElement>(null);
   // The scroller and the list as elements too, for the window (useVirtualRows): set once, by refs that do not change.
@@ -387,13 +431,17 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
   const gliding = useRef(false);
   // When the person last acted on the conversation itself. A held pointer (the scrollbar) counts until it lets go.
   const touched = useRef(-Infinity);
+  // The row last brought to the top of the view, until the person moves it: the step before or after goes from there.
+  const brought = useRef<string | null>(null);
   const touch = () => {
     touched.current = performance.now();
     gliding.current = false;
+    brought.current = null;
   };
   const hold = () => {
     touched.current = Infinity;
     gliding.current = false;
+    brought.current = null;
     window.addEventListener("pointerup", touch, { once: true });
     window.addEventListener("pointercancel", touch, { once: true });
   };
@@ -428,24 +476,69 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
   };
   useEffect(askEarlier, [rows, earlier?.state]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => {
-    if (!jump || !rows.some((r) => r.key === jump.key)) return;
+  /** Leaves the end for a row. The list's own way there: it is drawn first, however far, then brought into view (工单 #291 #54). */
+  const bring: ConversationView["bring"] = (key, { block = "center", flash = false, then } = {}) => {
     atEnd.current = false;
-    let clearTimer: ReturnType<typeof setTimeout> | undefined;
-    // The list's own way there: the row is drawn first, however far, then brought into view (工单 #291 #54).
-    virtual.scrollToKey(jump.key, {
-      block: "center",
+    gliding.current = false;
+    brought.current = block === "start" ? key : null;
+    virtual.scrollToKey(key, {
+      block,
       smooth: false,
       then: (node) => {
-        if (scroll.current) lastTop.current = scroll.current.scrollTop;
-        node.classList.add("agy-jump-hit");
-        clearTimer = setTimeout(() => node.classList.remove("agy-jump-hit"), 1800);
+        const el = scroll.current;
+        if (el) {
+          lastTop.current = el.scrollTop;
+          // Within the last screen there is nowhere else to be than at the end.
+          atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < AT_END;
+        }
+        if (flash) {
+          node.classList.add("agy-jump-hit");
+          setTimeout(() => node.classList.remove("agy-jump-hit"), 1800);
+        }
+        then?.(node);
       },
     });
-    return () => {
-      if (clearTimer) clearTimeout(clearTimer);
-    };
+  };
+  /** The part of the view that nothing is over, top and bottom, on the screen. */
+  const clear = () => {
+    const el = scroll.current!.getBoundingClientRect();
+    return { top: el.top + OVER_TOP, bottom: el.bottom - bottom };
+  };
+  const view: ConversationView = {
+    list,
+    under: bottom,
+    place: () => {
+      const at0 = brought.current === null ? -1 : rows.findIndex((r) => r.key === brought.current);
+      if (at0 >= 0) return { row: at0, past: false, end: false };
+      if (atEnd.current) return { row: rows.length - 1, past: false, end: true };
+      const top = scroll.current?.getBoundingClientRect().top ?? 0;
+      const at = [...(list?.querySelectorAll<HTMLElement>("[data-step-key]") ?? [])].find((node) => node.getBoundingClientRect().bottom > top + 16); // past the margin a row brought to the top keeps
+      return { row: at ? rows.findIndex((r) => r.key === at.dataset.stepKey) : 0, past: at !== undefined && at.getBoundingClientRect().top < top - 1, end: false };
+    },
+    bring,
+    toEnd: () => toEnd(),
+    inSight: (r) => {
+      const [at, { top, bottom }] = [r.getBoundingClientRect(), clear()];
+      return at.top >= top && at.bottom <= bottom;
+    },
+    centre: (r) => {
+      const [at, { top, bottom }] = [r.getBoundingClientRect(), clear()];
+      atEnd.current = false;
+      brought.current = null;
+      scroll.current!.scrollTop += (at.top + at.bottom) / 2 - (top + bottom) / 2;
+      lastTop.current = scroll.current!.scrollTop;
+    },
+  };
+
+  useEffect(() => {
+    if (!jump || !rows.some((r) => r.key === jump.key)) return;
+    bring(jump.key, { flash: true });
   }, [jump?.nonce, jump?.key]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Before it is painted, and only while the person has not moved it or written to it since.
+  useLayoutEffect(() => {
+    if (opens !== undefined && touched.current === -Infinity && sent === 0) bring(opens, { block: "start" });
+  }, [opens]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Fonts, formulas, diagrams and tables can resize without a new event: the place is held then too, and at the end,
   // the end stays in view.
@@ -531,6 +624,7 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
     const el = scroll.current;
     if (!el) return;
     atEnd.current = true;
+    brought.current = null;
     gliding.current = !motionOff();
     setFollowing(true);
     setAway(false);
@@ -546,6 +640,7 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
   // person's own going up, not a move to undo by following the end (工单 #291 #53).
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      if (e.altKey && (e.ctrlKey || e.metaKey)) return; // the menu's 跳到上一轮, which moves it itself
       if (!SCROLL_KEYS.has(e.key) || (e.target as Element | null)?.closest?.("input, textarea, select, [contenteditable=true], [role=menu], [role=listbox]")) return;
       touch();
     };
@@ -572,6 +667,7 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
   return (
     <>
       {top}
+      {!empty && over?.(view)}
       <div className="cscroll markdown-chat" ref={scrollRef} onScroll={onScroll} onWheel={touch} onTouchMove={touch} onKeyDown={touch} onPointerDown={hold}>
         {empty ? unread : <div className="dbody" style={bottom > 0 ? { paddingBottom: bottom + 40 } : undefined}>
           {earlier ? <EarlierRow earlier={earlier} /> : head}
@@ -624,6 +720,9 @@ export function DoneLine({ text }: { text: string }) {
     </div>
   );
 }
+
+/** What the find bar may cover of the conversation's top (find.css). */
+const OVER_TOP = 56;
 
 /** The keys that scroll a conversation, read as the person's own move (工单 #291 #53). */
 const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
@@ -821,7 +920,7 @@ function draws(it: Step, previous: Date | undefined, current: Failure | undefine
     case "question":
       return !!it.resolution;
     case "turnEnd":
-      return it.end.isError && (isInterruption(it.end.failure) || !sameFailure(current, it.end.failure));
+      return it.end.isError ? isInterruption(it.end.failure) || !sameFailure(current, it.end.failure) : footed(it);
     case "error":
       return isInterruption(it.error.failure) || !sameFailure(current, it.error.failure);
     default:
@@ -879,6 +978,30 @@ function writtenBy(from: string, fromName: string, starter: string, clients: Cli
   return from === "owner" ? you : agentName(clients.find((c) => c.clientId === from)?.label || fromName || from);
 }
 
+/** Whether a turn that went well says what it came to (#325): it changed files, or went on for a minute or more. */
+function footed(it: Extract<Step, { kind: "turnEnd" }>): boolean {
+  return (it.end.diffStat?.filesChanged ?? 0) > 0 || (it.took ?? 0) >= 60_000;
+}
+
+/** What a turn came to, in one quiet line: how long it went, and the files it changed, which a click shows. */
+function TurnFoot({ end, took }: { end: TurnCompleted; took: number | undefined }) {
+  const { t } = useTranslation("session");
+  const open = useContext(OpenInChanges);
+  const d = end.diffStat;
+  const words = took !== undefined && <span>{t("foot.took", { time: tookText(t, took) })}</span>;
+  if (!d?.filesChanged) return <div className="tfoot">{words}</div>;
+  return (
+    <button type="button" className="tfoot" disabled={!open} title={t("foot.open")} onClick={() => open?.("", end.turn)}>
+      {words}
+      {words && <i aria-hidden="true">·</i>}
+      <span>{t("foot.files", { count: d.filesChanged })}</span>
+      {d.insertions > 0 && <b className="ins">+{d.insertions}</b>}
+      {d.deletions > 0 && <b className="del">−{d.deletions}</b>}
+      <Icon name="chevR" className="sm" />
+    </button>
+  );
+}
+
 function RowView({ it, rowKey, end, turn, live, sessionId, clients, grant, starter, previous, rollback, fork, editResend }: RowProps) {
   const { t } = useTranslation("session");
   switch (it.kind) {
@@ -913,8 +1036,7 @@ function RowView({ it, rowKey, end, turn, live, sessionId, clients, grant, start
       if (end.isError && isInterruption(end.failure)) return <InterruptNote failure={end.failure} clients={clients} grant={grant} />;
       // The session's current failure is told once, at the end (rowsOf leaves it out); an earlier one (a later turn went on) in one quiet line.
       if (end.isError) return <FailLine id={rowKey} sessionId={sessionId} turn={end.turn} failure={end.failure} message={end.failure?.message ?? ""} />;
-      // A turn that went well needs no line: the next message shows it went on.
-      return null;
+      return footed(it) ? <TurnFoot end={end} took={it.took} /> : null;
     }
     case "rollback":
       return <div className="tnote">{t("chat.rolledBackNote", { turn: it.turn, from: it.turn + 1, to: it.lastTurn })}</div>;

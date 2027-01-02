@@ -12,6 +12,7 @@
 
 // M1.1
 mod audit;
+mod awake;
 mod config;
 mod defaults;
 mod erase;
@@ -63,10 +64,12 @@ mod background;
 mod chains;
 mod interruptions;
 mod kickoff;
+mod later;
 mod message;
 mod receiptack;
 mod sessionmeta;
 mod sessions;
+mod sidechat;
 // M1.5
 mod services_m15;
 // M1.6

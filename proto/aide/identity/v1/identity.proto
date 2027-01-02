@@ -235,6 +235,7 @@ message AdminCommand {
     SetProjectAutoAllow set_project_auto_allow = 27;
     SetAgentQuotaWarmup set_agent_quota_warmup = 28;
     MergeProjects merge_projects = 29;
+    SetKeepAwake set_keep_awake = 30;
   }
   reserved 12, 17, 18;
   reserved "rename_machine", "set_her_assistant_mode", "set_her_command_connector";
@@ -381,6 +382,13 @@ message SetName {
 
 message SetPaused {
   bool paused = 1;
+}
+
+// SetKeepAwake sets whether the machine's computer is kept from falling
+// asleep by itself while an agent is in the middle of a turn
+// (MachineStatus.keep_awake). A setting: it grants nothing.
+message SetKeepAwake {
+  bool enabled = 1;
 }
 
 // SetHer turns Her on or off for the machine: on, its

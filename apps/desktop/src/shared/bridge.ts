@@ -10,8 +10,9 @@ export type MenuItem = { id: string; label: string; enabled?: boolean; checked?:
 /** Commands from the app menu and the menu bar, handled by the page. */
 export type Command =
   | "overview" | "search" | "find" | "nextAttention" | "nextActive"
-  | "toggleInspector" | "toggleSidebar"
+  | "toggleInspector" | "toggleSidebar" | "sideChat"
   | "newGrant" | "newSession" | "addMachine" | "addProject"
+  | "prevTurn" | "nextTurn"
   | "answer" | "interrupt" | "archive" | "unarchive" | "copySessionId"
   | `open:${string}`
   | `searchGrant:${string}` | `searchMachine:${string}` | "undo" | "upgrade"

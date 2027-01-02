@@ -11,12 +11,13 @@ import type { Session } from "@aide/proto/session";
 const STATUS_IDLE = 4;
 const FAILURE_INTERRUPTED = 17;
 
-/** Finished well, its result not opened yet: what 全部标为已读 takes. */
+/** Finished well, its result not opened yet, nor put off (稍后再看): what 全部标为已读 takes. */
 export function readable(s: Session): boolean {
   return (
     (s.status as number) === STATUS_IDLE &&
     s.progress?.lastFailure === undefined &&
     s.progress?.pendingQuestion === undefined &&
+    s.later === undefined &&
     s.seen !== undefined &&
     (s.progress?.turnCount ?? 0) > s.seen.turns
   );
@@ -24,13 +25,15 @@ export function readable(s: Session): boolean {
 
 /**
  * Finished (well, or stopped on purpose), nothing waiting on it: what 归档全部已完成 takes. Not one 「未完成」 lists
- * (unfinished: their ids, 工单 #306, 所有者 2026-12-22), until the owner puts it away there.
+ * (unfinished: their ids, 工单 #306, 所有者 2026-12-22), until the owner puts it away there; nor one the owner means to
+ * come back to (稍后再看).
  */
 export function finished(s: Session, unfinished: ReadonlySet<string>): boolean {
   const f = s.progress?.lastFailure;
   return (
     (s.status as number) === STATUS_IDLE &&
     s.progress?.pendingQuestion === undefined &&
+    s.later === undefined &&
     (f === undefined || (f.kind as number) === FAILURE_INTERRUPTED) &&
     !unfinished.has(s.sessionId)
   );

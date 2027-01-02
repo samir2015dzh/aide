@@ -27,8 +27,12 @@
 //!                          thread/fork still copies; each of these calls
 //!                          is appended to calls in it; and each thread's
 //!                          token total (<thread>.tokens), which a resumed
-//!                          thread's goes on from, as Codex's does
+//!                          thread's goes on from, as Codex's does, and what
+//!                          it was told (<thread>.said), which a fork copies
 //! ```
+//!
+//! A thread in the read-only sandbox writes no file. A prompt holding
+//! "what-was-said" is answered with all its thread was told.
 //!
 //! A prompt holding "compact-now" has the context compacted before its
 //! reply, as Codex 0.178 says it: a contextCompaction item, and beside it the
@@ -128,6 +132,7 @@ struct State {
     /// The thread's total: input, output.
     tokens: (i64, i64),
     cwd: String,
+    read_only: bool,
     turn: u64,
     cancel: Option<Arc<Signal>>,
     next_item: u64,
@@ -137,6 +142,7 @@ static STATE: Mutex<State> = Mutex::new(State {
     thread: String::new(),
     tokens: (0, 0),
     cwd: String::new(),
+    read_only: false,
     turn: 0,
     cancel: None,
     next_item: 0,
@@ -264,6 +270,7 @@ fn start(id: &Value, m: &Msg) {
     let thread = {
         let mut st = lock(&STATE);
         st.cwd = s(&p["cwd"]);
+        st.read_only = p["sandbox"] == "read-only";
         st.thread = s(&p["threadId"]);
         st.tokens = (0, 0);
         if let Some(dir) = threads_dir().filter(|_| !st.thread.is_empty()) {
@@ -274,7 +281,10 @@ fn start(id: &Value, m: &Msg) {
         }
         if st.thread.is_empty() || m.method == "thread/fork" {
             // a fork is a new thread
-            st.thread = format!("thr_{}_{}", std::process::id(), aide_fakes::nanos());
+            let of = std::mem::replace(&mut st.thread, format!("thr_{}_{}", std::process::id(), aide_fakes::nanos()));
+            if let Some(dir) = threads_dir() {
+                let _ = std::fs::copy(dir.join(format!("{of}.said")), dir.join(format!("{}.said", st.thread)));
+            }
         }
         st.thread.clone()
     };
@@ -366,10 +376,16 @@ fn turn_goes_on(turn: &str, prompt: &str, cancel: &Signal) -> Option<()> {
             json!({"item": {"id": id, "type": "fileChange",
                 "changes": [{"path": name, "kind": "add", "diff": ""}], "status": "inProgress"}}),
         );
-        let cwd = lock(&STATE).cwd.clone();
-        write(Path::new(&cwd).join(name), format!("{prompt}\n").as_bytes());
+        let (cwd, read_only) = {
+            let st = lock(&STATE);
+            (st.cwd.clone(), st.read_only)
+        };
+        if !read_only {
+            write(Path::new(&cwd).join(name), format!("{prompt}\n").as_bytes());
+        }
         wait()?;
-        notify("item/completed", json!({"item": {"id": id, "type": "fileChange", "status": "completed"}}));
+        let status = if read_only { "failed" } else { "completed" };
+        notify("item/completed", json!({"item": {"id": id, "type": "fileChange", "status": status}}));
         wait()?;
     }
     if prompt.contains("compact-now") {
@@ -383,7 +399,15 @@ fn turn_goes_on(turn: &str, prompt: &str, cancel: &Signal) -> Option<()> {
         notify("item/agentMessage/delta", json!({"itemId": id, "delta": "tok "}));
         wait()?;
     }
-    notify("item/completed", json!({"item": {"id": id, "type": "agentMessage", "text": format!("done: {prompt}")}}));
+    let mut text = format!("done: {prompt}");
+    if let Some(dir) = threads_dir() {
+        let said = dir.join(format!("{}.said", thread()));
+        append(&said, prompt.replace('\n', " ").as_bytes(), 0o644);
+        if prompt.contains("what-was-said") {
+            text = std::fs::read_to_string(said).unwrap_or_default();
+        }
+    }
+    notify("item/completed", json!({"item": {"id": id, "type": "agentMessage", "text": text}}));
     request(turn);
     notify("turn/completed", json!({"turn": {"id": turn, "status": "completed"}}));
     Some(())

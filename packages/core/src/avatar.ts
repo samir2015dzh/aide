@@ -2,6 +2,7 @@ import type { Persona } from "@aide/proto/identity";
 import { SessionState, SessionStatus, type Session } from "@aide/proto/session";
 import { BOT_COLORS, resolveBotColor, resolveBotShape, type BotColorId, type BotShape, type GrokStatus } from "@aide/ui/grok";
 import type { Bot } from "./roster";
+import { isPutOff } from "./sessions";
 import { lastEventAt, stateOf } from "./states";
 
 // A bot's face (工单 #83): the Grok Bot character ported from BotArk (@aide/ui/grok), in a shape and a colour, moved by
@@ -79,7 +80,7 @@ export type BotMood = { state: string; status: GrokStatus };
 /**
  * The face's state from the bot's real state (工单 #83 §2, from #47/#49/#56), first that holds:
  * - away (its machine unreachable, or nothing known of it): idle, resting and faded;
- * - a session waits on the owner's answer: blocked (the bang);
+ * - a session waits on the owner's answer, not put off: blocked (the bang);
  * - a session runs: by what it does now — an edit coding, a shell command running, reading, searching (a search or
  *   the web), another tool working; no tool: streaming while it writes its reply, thinking before; queued or being
  *   prepared: waiting;
@@ -91,7 +92,7 @@ export type BotMood = { state: string; status: GrokStatus };
 export function botMood(b: Pick<Bot, "key" | "machineId" | "agent" | "client" | "state">, sessions: readonly Session[], now: number): BotMood {
   if (b.state.why === "offline" || b.state.state === "unknown") return { state: "idle", status: "offline" };
   const live = botSessions(b, sessions).filter((s) => s.status !== SessionStatus.ARCHIVED);
-  if (live.some((s) => s.status === SessionStatus.WAITING_INPUT)) return { state: "blocked", status: "online" };
+  if (live.some((s) => s.status === SessionStatus.WAITING_INPUT && !isPutOff(s))) return { state: "blocked", status: "online" };
   const newest = (a: Session, c: Session) => (lastEventAt(c)?.getTime() ?? 0) - (lastEventAt(a)?.getTime() ?? 0);
   const running = live.filter((s) => s.status === SessionStatus.RUNNING).sort(newest)[0];
   if (running) return { state: runningState(running), status: "online" };

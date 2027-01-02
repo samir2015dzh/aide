@@ -1,0 +1,25 @@
+/* 旁聊 (SideChat.tsx): in the page's right column, where its sessions list otherwise is (same width, ground and edge). */
+.insp-col.side-col{gap:0;padding:0;height:calc(100% - 2*var(--sp-3));background:var(--surface-stage-solid);border-radius:var(--radius-overlay);box-shadow:var(--shadow-pop)}
+.dwrap.dock .insp-col.side-col{height:auto;border-radius:0;box-shadow:none}
+.side-head{display:flex;align-items:baseline;gap:8px;flex:none;padding:10px 8px 8px 16px;font-size:var(--fs-text)}
+.side-head b,.side-head span{line-height:30px}
+.side-head b{font-weight:600;flex:none}
+.side-head span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--text-caption);color:var(--l2)}
+.side-head .tb{flex:none;align-self:center;margin-left:-6px}
+.side-log{position:relative;flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:4px 16px 12px;font-size:var(--fs-text);line-height:1.65;outline:none}
+.side-log>*{flex:none}
+.side-log>p{margin:0}
+.side-log .md{font-size:inherit;line-height:inherit}
+.side-asked{align-self:flex-end;max-width:88%;padding:7px 12px;border-radius:var(--radius-bubble);background:var(--surface-hover);color:var(--l1);white-space:pre-wrap;overflow-wrap:anywhere}
+.side-note{font-size:var(--text-caption);color:var(--l2)}
+.side-acts{display:flex;gap:4px;margin:-6px 0 4px -7px}
+.side-acts button{border:0;background:none;padding:4px 7px;border-radius:var(--radius-small);font:inherit;font-size:var(--text-caption);color:var(--l2);cursor:pointer}
+.side-acts button:hover{background:var(--surface-hover);color:var(--l1)}
+.side-box{display:flex;align-items:flex-end;gap:8px;flex:none;margin:0 12px;padding:5px 5px 5px 14px;border-radius:18px;background:var(--surface-composer);box-shadow:inset 0 0 0 1px var(--color-border)}
+.side-box:focus-within{box-shadow:inset 0 0 0 1px var(--color-border-strong)}
+.side-box textarea{flex:1;min-width:0;max-height:140px;resize:none;border:0;outline:none;background:transparent;padding:3px 0;font:inherit;font-size:var(--fs-text);line-height:20px;color:var(--l1)}
+.side-box textarea::placeholder{color:var(--l2)}
+.side-send{flex:none;width:26px;height:26px;border:0;border-radius:50%;display:grid;place-items:center;background:var(--color-fluent-blue);color:var(--color-on-accent);cursor:pointer}
+.side-send:disabled{background:var(--surface-hover);color:var(--l2);cursor:default}
+.side-send .ic{color:inherit}
+.side-hint{flex:none;padding:8px 16px 12px;font-size:var(--text-caption);color:var(--l2)}

@@ -5,7 +5,9 @@ use std::time::Duration;
 
 use aide_provider::codex::Provider;
 use aide_provider::conformance::environ;
-use aide_provider::{AccountReader, Archiver, Check, Homed, Problem, Provider as _, StartSpec, USAGE_FAILED};
+use aide_provider::{
+    AccountReader, Archiver, Check, Homed, McpServer, Problem, Provider as _, StartSpec, USAGE_FAILED,
+};
 
 fn s(p: &Path) -> String {
     p.to_string_lossy().into_owned()
@@ -236,6 +238,64 @@ async fn start_given_up_while_write_stuck() {
         assert!(tokio::time::Instant::now() < deadline, "Codex outlived the given-up Start");
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
+}
+
+/// A side chat is a fork of the conversation in Codex's read-only sandbox,
+/// with none of the user's MCP servers, which the sandbox does not hold;
+/// resumed, it runs the same. Where what it has can't be told, it does not
+/// start.
+#[tokio::test]
+async fn side_chat_changes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("log");
+    let script = format!(
+        r#"#!/bin/sh
+while read -r req; do
+  echo "$req" >> {}
+  id=$(echo "$req" | sed 's/.*"id":\([0-9]*\).*/\1/')
+  case "$req" in
+  *'"config/read"'*) [ -e {} ] && echo '{{"id":'$id',"error":{{"code":1,"message":"no"}}}}' ||
+    echo '{{"id":'$id',"result":{{"config":{{"mcp_servers":{{"files":{{"command":"x"}}}}}}}}}}';;
+  *'"thread/'*) echo '{{"id":'$id',"result":{{"thread":{{"id":"t2"}}}}}}';;
+  *'"id":'*) echo '{{"id":'$id',"result":{{}}}}';;
+  esac
+done
+"#,
+        s(&log),
+        s(&dir.path().join("broken"))
+    );
+    let p = Provider::with_binary(fake(dir.path(), &script));
+    let spec = StartSpec {
+        work_dir: s(dir.path()),
+        prompt: "hi".into(),
+        env: environ(),
+        side: true,
+        fork_ref: "t1".into(),
+        mcp_servers: vec![McpServer { name: "aide".into(), command: "aide".into(), ..Default::default() }],
+        ..Default::default()
+    };
+    let sent = |method: &str| -> serde_json::Value {
+        let all = std::fs::read_to_string(&log).unwrap();
+        let mut lines = all.lines().map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap());
+        lines.find(|l| l["method"] == method).unwrap_or_else(|| panic!("no {method}: {all}"))["params"].clone()
+    };
+    for (method, thread, spec) in [
+        ("thread/fork", "t1", spec.clone()),
+        ("thread/resume", "t2", StartSpec { fork_ref: String::new(), resume_ref: "t2".into(), ..spec.clone() }),
+    ] {
+        let _ = std::fs::remove_file(&log);
+        let st = p.start(spec).await.unwrap();
+        let got = sent(method);
+        assert!(
+            got["threadId"] == thread && got["sandbox"] == "read-only" && got["approvalPolicy"] == "never",
+            "{got}"
+        );
+        assert_eq!(got["config"]["mcp_servers"], serde_json::json!({"files": {"enabled": false}}));
+        assert_eq!(got["config"]["features"]["apps"], false);
+        let _ = st.session.close().await;
+    }
+    std::fs::write(dir.path().join("broken"), "").unwrap();
+    assert!(p.start(spec).await.is_err(), "started without knowing its MCP servers");
 }
 
 /// What it takes from the CLI's own updater (工单 #178).

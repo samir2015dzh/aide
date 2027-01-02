@@ -30,7 +30,7 @@
       "copy": "拷贝",
       "paste": "粘贴",
       "selectAll": "全选",
-      "find": "查找任务…",
+      "find": "查找…",
       "search": "搜索",
       "copy_win": "复制"
     },
@@ -50,6 +50,9 @@
       "title": "任务",
       "answer": "回答问题",
       "interrupt": "打断这一轮",
+      "prevTurn": "跳到上一轮",
+      "nextTurn": "跳到下一轮",
+      "sideChat": "旁聊",
       "copyId": "拷贝任务 ID",
       "archive": "归档",
       "unarchive": "取消归档",
@@ -87,5 +90,8 @@
     "tooltip_other": "Aide · {{count}} 项等你处理"
   },
   "wakeRequest": "{{agent}} 请求设置门铃",
-  "wakeRequestBody": "核对它的 webhook 并批准，有消息时 Aide 就会叫醒它。"
+  "wakeRequestBody": "核对它的 webhook 并批准，有消息时 Aide 就会叫醒它。",
+  "answerFailed": "回答没发出去",
+  "answerFailedBody": "「{{title}}」还在等你。点这里打开，再答一次。",
+  "replyPlaceholder": "写下你的回答…"
 }

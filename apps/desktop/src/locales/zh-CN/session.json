@@ -1,4 +1,12 @@
 {
+  "foot": {
+    "took": "用时 {{time}}",
+    "seconds": "{{s}} 秒",
+    "minutes": "{{m}} 分 {{s}} 秒",
+    "hours": "{{h}} 小时 {{m}} 分",
+    "files": "改了 {{count}} 个文件",
+    "open": "看这一轮改了什么"
+  },
   "thisMac": "这台 Mac",
   "thisMac_win": "这台电脑",
   "waiting": "等你回答",
@@ -18,7 +26,20 @@
     "hideStats": "回到对话",
     "changesN_other": "改动（{{count}} 个文件）"
   },
+  "rail": {
+    "label": "对话的轮次",
+    "files": "只发了文件",
+    "earlier": "更早的轮次"
+  },
+  "find": {
+    "label": "在对话里查找",
+    "none": "没找到",
+    "previous": "上一处",
+    "next": "下一处",
+    "close": "关闭"
+  },
   "chat": {
+    "newFrom": "从这里开始是新的",
     "archived": "已归档：只读，副本已释放，改动还在分支上。",
     "archivedKept": "已归档：只读。副本保留着：归档时里面有未提交、不在最后一轮快照里的改动，取消归档即可接着用。",
     "unarchive": "取消归档",
@@ -237,6 +258,8 @@
     "retry": "重试"
   },
   "question": {
+    "next": "已回答，这是下一个",
+    "back": "回上一个",
     "label": "问题",
     "asks": "{{agent}} 问你",
     "optional": "（可选）",
@@ -513,7 +536,28 @@
     "copyPath_win": "复制路径",
     "pathCopied_win": "已复制路径"
   },
+  "side": {
+    "title": "旁聊",
+    "note": "不影响正在干的活",
+    "open": "旁聊：随便问问，不影响它干活 {{keys}}",
+    "fresh": "重新开一个旁聊",
+    "close": "关掉旁聊",
+    "ask": "随便问问…",
+    "send": "问",
+    "stop": "别答了",
+    "hint": "它读过主会话的内容，只回答，不改文件",
+    "quote": "引用到主会话",
+    "thinking": "正在想…",
+    "log": "旁聊的内容",
+    "failed": "没答上来：{{why}}",
+    "stopped": "没答完就停了",
+    "unread": "读不到这段旁聊。",
+    "retry": "再试一次",
+    "unavailable": "这条任务开不了旁聊：眼下只有 Claude Code 和 Codex 能开，机器上的 Aide 也要是新版。"
+  },
   "extras": {
+    "quote": "引用",
+    "quoteTitle": "引用到输入框",
     "restartTitle": "重启引擎进程",
     "restarted": "底层引擎已重启（PID {{prev}} → {{next}}）",
     "quotaLine": "{{window}}：剩余 {{pct}}%",

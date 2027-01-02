@@ -179,6 +179,7 @@ The renderer uses the generated Connect client (`@connectrpc/connect`), as the c
 - The local API has no bidi streams, so HTTP/1.1 suffices.
 - **Sessions are pushed and paged, as in a chat app.** The window lists the newest page (`ListSessions` with `limit` 50), and the next older page whenever the end of the sidebar comes into view ("Loading earlier sessions…", then "No earlier sessions"). The first page also carries every session that needs the owner or runs, however old, so Needs You and In Progress are always complete. The window follows one `LocalService.Watch` ([state-sync.md](state-sync.md)): the first message carries the status, machines, grants, projects, devices, pairing requests and the first page of sessions (BASIC: without the replies no list shows), later ones what changed; a reset after a reconnect merges its sessions, a session's later state winning, so older pages stay. Nothing is polled. A session on a machine that cannot be read now shows "State unknown" and counts neither as in progress nor as needing the owner. Search and the overview's "Today" work over the sessions loaded so far.
 - **The owner's own sessions.** New Session (the + at the head of the session list, File › New Session…, ⌘N) opens a sheet: the machine, the coding agent, where it works (one of that machine's projects for the agent, or a GitHub repository `owner/repo` or URL with an optional branch), optionally the model, reasoning effort and mode the agent offers there (unset: the machine's defaults, else the agent's own), and the first message. It calls `LocalService.StartSession`, keeps the machine's refusal in the sheet as the machine said it, and opens the new session. A session the owner started shows as started by "You" and has a message box under the conversation (`LocalService.SendMessage`); an agent's session has none ([technical-design.md](technical-design.md) §3.4).
+- **Side chats.** The bubble in a session's head (Task › Side Chat, ⌘J) opens 旁聊 in the page's right column: short questions beside a session, which may be running, answered by a copy of its conversation. It is a hidden session on the machine (`Session.side_chat_of`; `SessionService.StartSideChat`, `GetSideChat`; `aide-machine/src/sidechat.rs`) in the same folder, made at the first question, deleted with its session and replaced by the next one. Its agent is held to changing nothing by its provider, not by its prompt: Claude Code may only read and search, through Aide's hook, and Codex runs in its read-only sandbox. Agents that can't be held so have none (`AgentCapabilities.side_chat`), and no list, search, count or notice has it. An answer goes to the session's box as a quote, or is copied. In a window too narrow for a column beside the conversation (`layout.ts` `sideFits`) it is over it.
 - **A session's changes, and notes on their lines** (工单 #188). The session page's 「改动」 button shows the files the session's ended turns changed (`LocalService.GetDiff`), each opened to its hunks; the owner leaves notes on lines, kept on this computer, and sends every open note to the session as one message, through the message box's queue. See [diff-notes.md](diff-notes.md).
 
 ### 6.3 Main-process services
@@ -186,7 +187,7 @@ The renderer uses the generated Connect client (`@connectrpc/connect`), as the c
 | Need | How |
 |---|---|
 | Menu bar | `Tray` with a template icon that opens a small panel of the menu material under it: whether agents can reach this Mac, how many sessions need the owner (pairing requests included) and how many run (each count opens the first one), Open Aide, Settings, Quit Aide. Its renderer is closed 30 s after it hides |
-| Notifications | `Notification` (UNNotification API, needs a signed build), with actions. Main runs the same notice logic as the UI (§7, `@aide/core`) on what its own `Watch` pushes (the first page of sessions, with everything that needs the owner or runs, then each change, and the pairing requests); a question still waiting when the app starts is notified again, since macOS drops an app's notifications when it quits. A session an agent starts is announced (silently) once it was created after the app's first look, so the sessions from before, or of a machine coming back, are no news |
+| Notifications | `Notification` (UNNotification API, needs a signed build), with actions. Main runs the same notice logic as the UI (§7, `@aide/core`) on what its own `Watch` pushes (the first page of sessions, with everything that needs the owner or runs, then each change, and the pairing requests); a question of one single choice is answered on its notification (macOS, Windows), if it is the one still waiting; a question still waiting when the app starts is notified again, since macOS drops an app's notifications when it quits. A session an agent starts is announced (silently) once it was created after the app's first look, so the sessions from before, or of a machine coming back, are no news |
 | Deep links | `setAsDefaultProtocolClient("aide")`, plus `open-url` (macOS) / `second-instance` (Windows/Linux) |
 | Login item and daemon | `setLoginItemSettings` with `type: "mainAppService"` for the app, and `type: "agentService"` + `serviceName: "com.aide.app.daemon.plist"` for aided |
 | Signer | Spawns `Contents/Helpers/Aide Signer.app` at start and restarts it if it exits. The signer exits when its parent does |
@@ -523,6 +524,26 @@ The owner's ruling (2026-12-30): fewer things at once, none taken away.
   another computer, there and in the task list.
 - **What is rarely used** is in ⋯ (在其他机器上继续) or the box's ＋ (chat
   commands, voice once something is written).
+- **Find** (⌘F, `session/Find.tsx`): a bar over the conversation, counting
+  the words in all of it: its rows' data is searched, not the page, and the
+  part not read yet is read. What was said is searched, not the work steps.
+  Again from the bar, or where no conversation is in sight, ⌘F is the
+  search of every task, as ⌘K always is.
+- **⌥⌘↑ / ⌥⌘↓** go to the owner's message before or after
+  (`session/TurnSteps.tsx`).
+- **The rail** (`session/TurnRail.tsx`): in a session longer than two
+  screens, a mark for each of the owner's messages at its right, longer the
+  more there was to do; over one, what was asked and what came of it.
+  The turns not read yet are one mark at its top, which reads them.
+- **从这里开始是新的** (`session/newLine.ts`): a line over what came since the
+  owner last read the session, which opens there when that is more than a
+  screen. By the turns seen on any device (`Session.seen`) and by what the
+  page itself last showed; it stays until the page closes.
+- **引用**: what is selected in a reply goes into the message box as a
+  Markdown quote, a draft like any other.
+- **A question answered**, the next session that asks comes by itself
+  (`afterAnswer.ts`), unless something is being written; the toast leads
+  back. For a second and a half no key answers there.
 - **Motion** (`motion.ts`, `<html data-motion>`): one switch in Settings →
   General. CSS that moves is written as usual, and what stops it stands
   under `:root[data-motion=off]`; scripts ask `motionOff()`.

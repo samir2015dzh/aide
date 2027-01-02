@@ -76,7 +76,10 @@ pub mod held;
 pub mod hooks_281;
 pub mod hooks_297;
 pub mod insights;
+#[cfg(target_os = "linux")]
+pub mod keepawake_linux;
 pub mod latency;
+pub mod later;
 pub mod lifecycle;
 #[cfg(unix)]
 pub mod link;
@@ -143,6 +146,7 @@ pub mod sessionlist;
 pub mod sessionrefs;
 pub mod shadow_and_chat;
 pub mod share295_296;
+pub mod sidechat;
 pub mod slowstart;
 pub mod stall;
 pub mod startdefaults;

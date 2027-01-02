@@ -21,6 +21,8 @@ export const cardRoom = 288;
 
 /** The least a conversation needs: a composer with its controls, and a message column that still reads as one. */
 export const conversationMin = 560;
+/** The least it is given beside a side chat: a little less, for the panel would otherwise lie over its message box. */
+export const besideSideMin = 440;
 
 /**
  * The widths where the layout can change (工单 #291 #27): the conversation with the card, with the sidebar, with both,
@@ -32,6 +34,11 @@ const breakpoints = [
   sidebarWidth + conversationMin + cardRoom,
   listWidth + conversationMin + cardRoom,
   sidebarWidth + listWidth + conversationMin + cardRoom,
+  // The same with a side chat in the card's room.
+  besideSideMin + cardRoom,
+  sidebarWidth + besideSideMin + cardRoom,
+  listWidth + besideSideMin + cardRoom,
+  sidebarWidth + listWidth + besideSideMin + cardRoom,
 ].sort((a, b) => a - b);
 
 /**
@@ -67,6 +74,12 @@ export function layoutOf(now: Laid & { width: number }, over: Partial<Laid> & { 
   const cardFits = sidebarFits && content >= conversationMin + cardRoom;
   const card = cardFits ? (st.inspector ? "docked" : "hidden") : st.peek === "card" ? "over" : "hidden";
   return { sidebar, card };
+}
+
+/** Whether a side chat has room in the card's place beside the conversation; else it shows over it. */
+export function sideFits(now: Laid & { width: number }, listed = false): boolean {
+  const beside = (layoutOf(now, { listed }).sidebar === "docked" ? sidebarWidth : 0) + (listed ? listWidth : 0);
+  return now.width >= beside + besideSideMin + cardRoom;
 }
 
 /** Ends a peek once what it showed fits beside the conversation again (where the person's own choice then holds). */

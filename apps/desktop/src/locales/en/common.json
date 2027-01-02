@@ -119,6 +119,10 @@
       "done": "Continued on {{machine}}"
     }
   },
+  "later": {
+    "back": "Back: {{time}}",
+    "done": "“{{title}}” put off. Back: {{time}}"
+  },
   "sessionMenu": {
     "open": "Open",
     "rename": "Rename",
@@ -772,6 +776,9 @@
     "project_missing": "There is no project “{{project}}” on this machine.",
     "project_gone": "The project “{{project}}” is gone.",
     "session_archived": "This conversation is archived (read-only): unarchive it to go on.",
+    "side_chat_unsupported": "A side chat never changes files. {{agent}} can’t be held to that, so it has no side chat.",
+    "side_chat_too_early": "The session hasn’t said anything yet, so a side chat has nothing to read: try again once it has answered.",
+    "side_chat": "This is a side chat: it only answers questions.",
     "turn_in_progress": "It is still busy with the last turn: wait, or interrupt it first.",
     "room_no_grant": "This agent’s grant hasn’t reached the machine keeping this room yet: try again in a moment.",
     "room_needs_name": "A room needs a name.",

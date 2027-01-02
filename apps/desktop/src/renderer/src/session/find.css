@@ -1,0 +1,16 @@
+/* Find in the open conversation (Find.tsx): a small bar over its top right, and the words found, marked in the rows drawn. */
+.findbar-at{position:relative;flex:none;height:0;z-index:5}
+.findbar{position:absolute;top:var(--sp-2);right:var(--sp-3);display:flex;align-items:center;gap:2px;width:min(340px,calc(100% - 2 * var(--sp-3)));height:40px;padding:0 5px 0 12px;border-radius:var(--radius-overlay);background:var(--menu-solid);box-shadow:var(--shadow-pop)}
+.dwrap.dock .findbar{right:calc(var(--size-list-pane) + var(--sp-3))}
+.findbar>.ic{flex:none;color:var(--l2)}
+.findbar input{flex:1;min-width:0;height:100%;margin-left:6px;border:0;outline:0;background:none;font:inherit;font-size:var(--fs-text);color:var(--l1)}
+.findbar input::placeholder{color:var(--l2)}
+.findbar-n{display:flex;align-items:center;gap:6px;flex:none;padding:0 4px;font-size:12px;font-variant-numeric:tabular-nums;color:var(--l2);white-space:nowrap}
+.findbar-n.none{color:var(--red-t)}
+.findbar .tb{height:28px;min-width:28px;padding:0 4px}
+.findbar .up{transform:rotate(180deg)}
+/* The bar never covers the row gone to. */
+.dmain:has(.findbar) .vrow{scroll-margin-top:60px}
+::highlight(found){background-color:color-mix(in srgb,var(--orange) 34%,var(--surface-dialog));color:var(--l1)}
+::highlight(found-now){background-color:var(--orange);color:var(--l1)}
+@media (prefers-color-scheme:dark){::highlight(found-now){color:var(--surface-dialog)}}

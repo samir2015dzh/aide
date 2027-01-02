@@ -229,6 +229,17 @@ function MachineDetail({ m, ask, open }: { m: Machine; ask: (a: Ask) => void; op
           <SRow title={t("machines.pause")} desc={t("machines.pauseDesc")}>
             <Switch on={paused} label={t("machines.pause")} disabled={!m.online && !m.local} set={setPaused} />
           </SRow>
+          {/* Only a machine that says it knows the setting has it. */}
+          {m.status?.keepAwake !== undefined && (
+            <SRow title={t("machines.keepAwake")} desc={t("machines.keepAwakeDesc")}>
+              <Switch
+                on={m.status.keepAwake}
+                label={t("machines.keepAwake")}
+                disabled={!m.online && !m.local}
+                set={(on) => st.run(() => local.setMachineKeepAwake({ machineId: m.machineId, enabled: on }))}
+              />
+            </SRow>
+          )}
           <div className="frow">
             <span style={{ flex: 1 }}>{t("machines.running", { count: running(st, m.machineId) })}</span>
             <button className="btn sm" onClick={() => (window.aide?.showInMain({ machine: m.machineId }), window.close())}>

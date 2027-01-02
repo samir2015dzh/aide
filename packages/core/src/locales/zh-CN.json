@@ -405,5 +405,17 @@
     "retry": "{{time}} 自动重试",
     "resumeScheduled": "已安排自动续跑（{{time}}）",
     "resumeOff": "未开启自动续跑"
+  },
+  "later": {
+    "title": "稍后再看",
+    "now": "现在就看",
+    "due": "到点了，该看了",
+    "tomorrow": "明天 {{time}}",
+    "choice": {
+      "hour": "1 小时后",
+      "evening": "今晚 8 点",
+      "tomorrow": "明天早上 9 点",
+      "monday": "下周一早上 9 点"
+    }
   }
 }

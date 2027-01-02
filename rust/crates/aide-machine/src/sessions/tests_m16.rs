@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use aide_proto::aide::session::v1::{
     AgentDraft, Attachment, GetDiffRequest, MarkSessionSeenRequest, ReadAttachmentRequest, SetSessionDraftRequest,
-    StartSessionRequest, StreamEventsRequest, TurnCompleted,
+    SetSessionLaterRequest, StartSessionRequest, StreamEventsRequest, TurnCompleted,
 };
 
 use super::*;
@@ -243,6 +243,13 @@ pub(crate) async fn wait_for(what: &str, mut ok: impl FnMut() -> bool) {
         assert!(Instant::now() < deadline, "waiting for {what}");
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
+}
+
+/// The owner puts a session off until a while from now.
+fn put_off(n: &Machine, id: &str, by: Duration) {
+    let until = MessageField::some((SystemTime::now() + by).into());
+    let req = SetSessionLaterRequest { session_id: id.into(), until, ..Default::default() };
+    n.sessions.set_later(&Principal::owner(), &req).unwrap();
 }
 
 impl Harness {

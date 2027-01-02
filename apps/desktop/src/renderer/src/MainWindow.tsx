@@ -13,6 +13,7 @@ import { SearchPalette } from "./Search";
 import { SessionPage } from "./SessionPage";
 import { SheetHost } from "./Sheets";
 import { ContinuePicker } from "./ContinueOn";
+import { LaterPicker } from "./Later";
 import { Sidebar, TaskColumn } from "./Sidebar";
 import { selected, useCommands } from "./commands";
 import { PageBoundary, useLeaving } from "./components";
@@ -161,6 +162,7 @@ export function MainWindow() {
       {search.shown !== null && <SearchPalette key={search.shown} leaving={search.leaving} />}
       <SheetHost />
       <ContinuePicker />
+      <LaterPicker />
       <ToastView />
     </div>
   );

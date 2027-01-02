@@ -19,15 +19,15 @@ use aide_proto::aide::session::v1::__buffa::oneof::session_event::Kind as EventK
 use aide_proto::aide::session::v1::{
     AnswerQuestionRequest, AntigravitySessionStats, ArchiveSessionRequest, Attachment, ClearCheckpointsRequest,
     ClearCheckpointsResponse, DeleteSessionRequest, EventView, ForkSessionRequest, GetDiffRequest, GetDiffResponse,
-    GetSessionInsightsRequest, GetSessionPullRequestRequest, GetSessionStatsRequest, InterruptSessionRequest,
-    ListCheckpointsRequest, ListCheckpointsResponse, ListEventsRequest, ListEventsResponse, ListSessionsRequest,
-    ListSessionsResponse, MarkSessionSeenRequest, PreviewRollbackRequest, PushSessionRequest, PushSessionResponse,
-    ReadAttachmentRequest, ReadAttachmentResponse, ReadToolOutputRequest, RenameSessionRequest, RescueSessionRequest,
-    RollbackPreview, RollbackSessionRequest, SendMessageRequest, Session, SessionCursor, SessionEvent, SessionInsights,
-    SessionPullRequest, SessionView, SetInterruptionDismissedRequest, SetSessionAutoAllowRequest,
-    SetSessionAutoWarmupRequest, SetSessionDraftRequest, SetSessionModeRequest, SetSessionModelRequest,
-    SetSessionPinnedRequest, StartSessionRequest, StreamEventsRequest, ToolOutputChunk, UnarchiveSessionRequest,
-    WarmSessionCacheRequest,
+    GetSessionInsightsRequest, GetSessionPullRequestRequest, GetSessionStatsRequest, GetSideChatRequest,
+    GetSideChatResponse, InterruptSessionRequest, ListCheckpointsRequest, ListCheckpointsResponse, ListEventsRequest,
+    ListEventsResponse, ListSessionsRequest, ListSessionsResponse, MarkSessionSeenRequest, PreviewRollbackRequest,
+    PushSessionRequest, PushSessionResponse, ReadAttachmentRequest, ReadAttachmentResponse, ReadToolOutputRequest,
+    RenameSessionRequest, RescueSessionRequest, RollbackPreview, RollbackSessionRequest, SendMessageRequest, Session,
+    SessionCursor, SessionEvent, SessionInsights, SessionPullRequest, SessionView, SetInterruptionDismissedRequest,
+    SetSessionAutoAllowRequest, SetSessionAutoWarmupRequest, SetSessionDraftRequest, SetSessionLaterRequest,
+    SetSessionModeRequest, SetSessionModelRequest, SetSessionPinnedRequest, StartSessionRequest, StartSideChatRequest,
+    StreamEventsRequest, ToolOutputChunk, UnarchiveSessionRequest, WarmSessionCacheRequest,
 };
 use connectrpc::ErrorCode;
 
@@ -453,6 +453,19 @@ impl Owner {
         self.written(&new, Ok(s))
     }
 
+    /// Starts a side chat beside a session, on that session's machine. It is
+    /// none of the sessions this device keeps.
+    pub async fn start_side_chat(self: &Arc<Self>, req: StartSideChatRequest) -> Result<Session> {
+        let id = req.session_id.clone();
+        on_session!(self, &id, start_side_chat(req))
+    }
+
+    /// The side chat beside a session.
+    pub async fn get_side_chat(self: &Arc<Self>, req: GetSideChatRequest) -> Result<GetSideChatResponse> {
+        let id = req.session_id.clone();
+        on_session!(self, &id, get_side_chat(req))
+    }
+
     /// `ListSessionCheckpoints` returns a session's hidden git ref
     /// checkpoints.
     pub async fn list_session_checkpoints(self: &Arc<Self>, id: &str) -> Result<ListCheckpointsResponse> {
@@ -492,6 +505,13 @@ impl Owner {
     pub async fn set_interruption_dismissed(self: &Arc<Self>, req: SetInterruptionDismissedRequest) -> Result<Session> {
         let id = req.session_id.clone();
         change!(self, &id, set_interruption_dismissed(req))
+    }
+
+    /// `SetSessionLater` puts a session off until a time, or takes that
+    /// back, on its machine.
+    pub async fn set_session_later(self: &Arc<Self>, req: SetSessionLaterRequest) -> Result<Session> {
+        let id = req.session_id.clone();
+        change!(self, &id, set_session_later(req))
     }
 
     /// `SetSessionDraft` keeps on a session's machine the words the owner

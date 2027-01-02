@@ -59,6 +59,7 @@ impl Sessions {
     pub(crate) async fn rescue(&self, p: &Principal, req: &RescueSessionRequest) -> Result<Session> {
         let orig_id = req.session_id.trim().to_string();
         let (l, r) = self.find(p, &orig_id, p.kind != PrincipalKind::Owner)?;
+        crate::sidechat::not_side(&r)?;
         if !req.idempotency_key.is_empty() {
             let prev = self.st.idempotent(&p.id(), &req.idempotency_key)?;
             if !prev.is_empty() {

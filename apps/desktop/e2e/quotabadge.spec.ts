@@ -82,7 +82,7 @@ test("the quota badge is two rings, outer the five hours and inner the week, the
     }
     await expect(badge).toBeVisible();
     await expect(nums).toBeVisible({ visible: shown === "all" });
-    expect((await badge.boundingBox())!.height).toBeLessThanOrEqual(22);
+    expect(Math.round((await badge.boundingBox())!.height)).toBeLessThanOrEqual(22); // at a part of a pixel it reads 22.000004
     const fit = await badge.evaluate((el) => ({
       right: el.getBoundingClientRect().right,
       next: el.closest(".ctitle-wrap")!.nextElementSibling!.getBoundingClientRect().left,

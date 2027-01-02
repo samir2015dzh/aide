@@ -1,0 +1,9 @@
+/* 稍后再看 (Later.tsx): quiet, as nothing there needs the owner now. */
+.later-fold>summary{width:fit-content;margin:0;cursor:pointer;color:var(--l2)}
+.later-fold[open]>summary{margin-bottom:var(--sp-2)}
+.arow .ai.later{background:var(--surface-hover);color:var(--l2)}
+.later-mark{display:inline-flex;flex:none;color:var(--l2)}
+.later-mark .ic{width:13px;height:13px}
+/* In the place of a state's dot, which is narrower: the titles stay in line. */
+.sesslist-row .later-mark{margin:0 -2.5px}
+.sesslist-row.later:not(.cur){color:var(--l2)}

@@ -11,16 +11,20 @@ import { PopMenu, StatusDot, useFocusTrap, useLeaving, type MenuEntry } from "./
 import { Icon } from "./icons";
 import { ReadOnlyTag, SessionHead } from "./SessionHead";
 import { continuable, pickMachine } from "./ContinueOn";
-import { layoutOf, setCard } from "./layout";
+import { laterEntry } from "./Later";
+import { layoutOf, setCard, sideFits } from "./layout";
 import { keys, ownKeys } from "./platform";
 import { errorText, useStore } from "./store";
 import { Changes, OpenInChanges, type ChangesFocus } from "./session/Changes";
 import { Chat } from "./session/Chat";
 import { useSessionEvents } from "./session/events";
 import { Inspector } from "./session/Inspector";
+import { noteRead } from "./session/newLine";
 import { NextPendingButton } from "./session/NextPending";
+import { openSide } from "./session/openSide";
 import { latestMessage, MiniAssistantPopover, QuotaBadge, restartSessionEngine, SessionTodos } from "./session/SessionExtras";
 import { SessionList } from "./session/SessionList";
+import { SideChat } from "./session/SideChat";
 
 // A session: its conversation, the bottom control area while a turn is
 // live, and beside it the sessions to switch to (工单 #90); its settings
@@ -47,6 +51,8 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
   const [statsOf, setStatsOf] = useState("");
   // The session's todos, in the right column instead of its sessions (工单 #270).
   const [todosOf, setTodosOf] = useState("");
+  // Its side chat, there too, whether or not the column shows otherwise.
+  const [sideOf, setSideOf] = useState("");
   // The 更多 menu, under its button while open (统一稿 A: the app's one menu, PopMenu).
   const [more, setMore] = useState<{ anchor: HTMLElement; keyboard: boolean } | null>(null);
   const moreOpen = more !== null;
@@ -56,22 +62,43 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
   // The file a deliverable's tag asked the changes to show (工单 #248).
   const [focus, setFocus] = useState<ChangesFocus>();
   const openInChanges = useCallback(
-    (path: string) => {
+    (path: string, turn?: number) => {
       setStatsOf("");
       setTodosOf("");
       setChangesOf(s.sessionId);
-      setFocus((f) => ({ path, n: (f?.n ?? 0) + 1 }));
+      setFocus((f) => ({ path, turn, n: (f?.n ?? 0) + 1 }));
     },
     [s.sessionId],
   );
   const changes = changesOf === s.sessionId;
   const showStats = statsOf === s.sessionId;
   const showTodos = todosOf === s.sessionId;
-  // The right column: the todos when open, else the sessions to switch to; docked beside the conversation when there is room.
-  const docked = (showTodos || info) && card === "docked";
+  const archived = s.status === SessionStatus.ARCHIVED;
+  const agent = st.machines.find((m) => m.machineId === s.machineId)?.status?.agents.find((x) => x.name === s.agent);
+  const canSide = !!agent?.capabilities?.sideChat && !archived;
+  const showSide = canSide && sideOf === s.sessionId;
+  const toggleSide = () => {
+    if (!canSide) return st.show(t("side.unavailable"));
+    setTodosOf("");
+    setSideOf(showSide ? "" : s.sessionId);
+  };
+  const listing = info && !showSide;
+  const side = useRef(toggleSide);
+  side.current = toggleSide;
+  useEffect(() => {
+    openSide.toggle = () => side.current();
+    return () => void (openSide.toggle = undefined);
+  }, []);
+  // The right column: the side chat or the todos when open, else the sessions to switch to; docked beside the conversation when there is room.
+  const docked = showSide ? sideFits(st, listed) : (showTodos || info) && card === "docked";
   const files = s.progress?.diffStat?.filesChanged ?? 0;
   const settingsAnim = useLeaving(settings ? true : null);
-  useMarkSeen(s);
+  const front = useInFront();
+  useMarkSeen(s, front);
+  const last = events.at(-1)?.seq;
+  useEffect(() => {
+    if (front && last !== undefined) noteRead(s.sessionId, last);
+  }, [s.sessionId, front, last]);
   const onRestart = async () => {
     if (restarting) return;
     setRestarting(true);
@@ -87,6 +114,13 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
     setFocus(undefined);
     setChangesOf(changes ? "" : s.sessionId);
   };
+  // Another menu in the place of 更多's.
+  const underMore = () => {
+    const back = moreRef.current!;
+    const r = back.getBoundingClientRect();
+    return { x: r.right, y: r.bottom + 4, align: "right" as const, key: true, back };
+  };
+  const later = laterEntry(st, s, underMore);
   const moreItems: MenuEntry[] = [
     {
       id: "todos",
@@ -95,6 +129,7 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
       run: () => {
         setChangesOf("");
         setStatsOf("");
+        setSideOf("");
         // Opened, the right column shows it: docked as drawn when it was not shown (工单 #270).
         if (!showTodos && card === "hidden") setCard(st, true, listed);
         setTodosOf(showTodos ? "" : s.sessionId);
@@ -102,19 +137,15 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
     },
     // Continue On (工单 #250): the machines it can go on on, in a menu in this one's place.
     ...(continuable(st, s)
-      ? [{ id: "continue", icon: "devices", label: t("page.continueOn"), run: () => {
-          const back = moreRef.current!;
-          const r = back.getBoundingClientRect();
-          pickMachine(s, { x: r.right, y: r.bottom + 4, align: "right", key: true, back });
-        } }]
+      ? [{ id: "continue", icon: "devices", label: t("page.continueOn"), run: () => pickMachine(s, underMore()) }]
       : []),
+    ...(later ? [{ id: later.id, icon: "clock", label: later.label, run: later.run }] : []),
     { id: "restart", icon: "retry", label: t("extras.restartTitle"), disabled: restarting, run: () => void onRestart() },
     { id: "forward", icon: "reply", label: t("extras.forwardTitle"), run: () => st.set({ sheet: { kind: "forward", s, ...latestMessage(events) } }) },
     { id: "handoff", icon: "branch", label: t("extras.handoffTitle"), run: () => st.set({ sheet: { kind: "handoff", s } }) },
     { id: "schedule", icon: "clock", label: t("extras.scheduleTitle"), run: () => st.set({ sheet: { kind: "schedule", s } }) },
   ];
-  const archived = s.status === SessionStatus.ARCHIVED;
-  const agentModels = st.machines.find((m) => m.machineId === s.machineId)?.status?.agents.find((x) => x.name === s.agent)?.models;
+  const agentModels = agent?.models;
   const project = st.projects.find((p) => p.machineId === s.machineId && p.projectId === s.projectId);
   // Waiting between turns on work its agent left running in the background (工单 #276): 「空闲 · 后台等待 1 项」.
   const background = backgroundWaiting(s);
@@ -167,6 +198,17 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
             <Icon name="pulse" />
           </button>
         )}
+        {canSide && (
+          <button
+            className={`tb ${showSide ? "on" : ""}`}
+            title={showSide ? t("side.close") : t("side.open", { keys: keys("CmdOrCtrl+J") })}
+            aria-label={t("side.title")}
+            aria-pressed={showSide}
+            onClick={toggleSide}
+          >
+            <Icon name="bubble" />
+          </button>
+        )}
         {/* The session's settings, in a menu (工单 #90): open only when asked for. */}
         <button
           className={`tb ${settings ? "on" : ""}`}
@@ -192,13 +234,14 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
         </button>
         {/* A toolbar button as the sidebar's toggle is, highlighted while the list shows. */}
         {!listed && <button
-          className={`tb ${info ? "on" : ""}`}
-          title={t(info ? "page.hideInfo" : "page.showInfo", { keys: keys(ownKeys.toggleInspector) })}
+          className={`tb ${listing ? "on" : ""}`}
+          title={t(listing ? "page.hideInfo" : "page.showInfo", { keys: keys(ownKeys.toggleInspector) })}
           aria-label={t("page.info")}
-          aria-pressed={info}
+          aria-pressed={listing}
           onClick={() => {
-            if (info) setTodosOf("");
-            setCard(st, !info, listed);
+            if (listing) setTodosOf("");
+            setSideOf("");
+            setCard(st, !listing, listed);
           }}
         >
           <Icon name="sidebar" className="flip" />
@@ -210,13 +253,13 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
       <div className={`dwrap ${docked ? "dock" : ""}`}>
         <div className="dmain" ref={dmainRef} style={{ position: "relative" }}>
           <OpenInChanges.Provider value={openInChanges}>
-            <Chat key={s.sessionId} s={s} events={events} drafting={drafting} live={live} failed={failed} earlier={earlier} />
+            <Chat key={s.sessionId} s={s} events={events} drafting={drafting} live={live} failed={failed} earlier={earlier} covered={changes || showStats} />
           </OpenInChanges.Provider>
           <MiniAssistantPopover key={`mini:${s.sessionId}`} s={s} containerRef={dmainRef} />
           {changes && <Changes key={s.sessionId} s={s} focus={focus} />}
           {showStats && <SessionStatsOverlay key={s.sessionId} s={s} onClose={() => setStatsOf("")} />}
         </div>
-        {showTodos ? <SessionTodos key={s.sessionId} s={s} onClose={() => setTodosOf("")} /> : info && <SessionList s={s} />}
+        {showSide ? <SideChat key={s.sessionId} s={s} onClose={() => setSideOf("")} /> : showTodos ? <SessionTodos key={s.sessionId} s={s} onClose={() => setTodosOf("")} /> : info && <SessionList s={s} />}
         {settingsAnim.shown && <SettingsMenu s={s} leaving={settingsAnim.leaving} onClose={() => setSettings(false)} />}
       </div>
     </>
@@ -369,8 +412,7 @@ function useInFront(): boolean {
  * The session's page in front of the owner tells its machine what the owner has now seen (docs/session-states.md
  * §7): a finished turn leaves "new results", a question is the owner's own, on every device.
  */
-function useMarkSeen(s: Session) {
-  const front = useInFront();
+function useMarkSeen(s: Session, front: boolean) {
   const { noteSession } = useStore();
   const news = openedNews(s);
   useEffect(() => {

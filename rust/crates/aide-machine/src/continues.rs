@@ -1178,12 +1178,13 @@ impl Sessions {
         self.save_start_notes(&mut st, &id);
         let l = Arc::new(Live {
             id: id.clone(),
+            side_of: String::new(),
             steer_mu: tokio::sync::Mutex::new(()),
             emit_mu: Mutex::new(()),
             mu: Mutex::new(st),
         });
         self.save_session_meta(&id, &meta);
-        self.count(status, 1);
+        self.count(false, status, 1);
         self.mu.lock().unwrap().insert(id.clone(), l.clone());
         let from = if h.from_machine_name.is_empty() { &h.from_machine_id } else { &h.from_machine_name };
         self.emit(
@@ -1196,7 +1197,7 @@ impl Sessions {
         );
         if let Err(e) = self.sync(WriteOp::default()).await {
             self.mu.lock().unwrap().remove(&id);
-            self.count(status, -1);
+            self.count(false, status, -1);
             return Err(e);
         }
         undo.done();

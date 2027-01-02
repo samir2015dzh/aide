@@ -280,6 +280,8 @@
     "sessions": "任务",
     "pause": "暂停接受新任务",
     "pauseDesc": "正在跑的任务不受影响",
+    "keepAwake": "Agent 干活时不让电脑睡眠",
+    "keepAwakeDesc": "干活时放着不动，它也不会自己睡着。屏幕照常熄灭，合上盖子照样睡眠。",
     "running": "{{count}} 个进行中",
     "rename": "改名…",
     "recheck": "重新检测编码 Agent",

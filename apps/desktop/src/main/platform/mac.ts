@@ -27,6 +27,7 @@ export const mac: Platform = {
   token: "mac",
   installed,
   material: true,
+  noticeAnswers: process.platform === "darwin", // Linux runs as a Mac does, but its notifications take none
 
   /** The installed app runs from the Applications folder (install.ts). */
   settle() {

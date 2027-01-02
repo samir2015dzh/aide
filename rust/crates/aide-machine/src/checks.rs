@@ -256,6 +256,7 @@ impl Machine {
             platform: platform(),
             max_sessions: self.cfg.limits.max_concurrent as u32,
             paused: c.paused,
+            keep_awake: Some(!c.may_sleep),
             version: aide_cli::VERSION.to_string(),
             ..Default::default()
         };

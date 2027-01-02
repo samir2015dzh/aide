@@ -1,4 +1,13 @@
 {
+  "foot": {
+    "took": "Took {{time}}",
+    "seconds": "{{s}} s",
+    "minutes": "{{m}} min {{s}} s",
+    "hours": "{{h}} h {{m}} min",
+    "files_one": "{{count}} file changed",
+    "files_other": "{{count}} files changed",
+    "open": "See what this turn changed"
+  },
   "thisMac": "This Mac",
   "thisMac_win": "This PC",
   "waiting": "Waiting for you",
@@ -19,7 +28,20 @@
     "changesN_one": "Changes ({{count}} file)",
     "changesN_other": "Changes ({{count}} files)"
   },
+  "rail": {
+    "label": "Turns of the conversation",
+    "files": "Files only",
+    "earlier": "Earlier turns"
+  },
+  "find": {
+    "label": "Find in this conversation",
+    "none": "Not found",
+    "previous": "Previous",
+    "next": "Next",
+    "close": "Close"
+  },
   "chat": {
+    "newFrom": "New from here",
     "archived": "Archived: read-only. Its copy is released; the changes stay on the branch.",
     "archivedKept": "Archived: read-only. Its copy is kept: it had uncommitted changes, not in the last turn’s snapshot. Unarchive to go on with them.",
     "unarchive": "Unarchive",
@@ -247,6 +269,8 @@
     "retry": "Try Again"
   },
   "question": {
+    "next": "Answered. Here’s the next one",
+    "back": "Back to the last one",
     "label": "Question",
     "asks": "{{agent}} asks you",
     "optional": " (optional)",
@@ -525,7 +549,28 @@
     "copyPath_win": "Copy Path",
     "pathCopied_win": "Path copied"
   },
+  "side": {
+    "title": "Side chat",
+    "note": "Doesn’t disturb the work",
+    "open": "Side chat: ask something without disturbing its work {{keys}}",
+    "fresh": "Start a new side chat",
+    "close": "Close the side chat",
+    "ask": "Ask anything…",
+    "send": "Ask",
+    "stop": "Stop answering",
+    "hint": "It has read the session. It only answers, and changes no files",
+    "quote": "Quote in the session",
+    "thinking": "Thinking…",
+    "log": "Side chat",
+    "failed": "No answer: {{why}}",
+    "stopped": "Stopped before it finished",
+    "unread": "This side chat can’t be read.",
+    "retry": "Try Again",
+    "unavailable": "This task can’t have a side chat: for now only Claude Code and Codex can, on a machine with a recent Aide."
+  },
   "extras": {
+    "quote": "Quote",
+    "quoteTitle": "Quote it in the message box",
     "restartTitle": "Restart engine process",
     "restarted": "Engine restarted (PID {{prev}} → {{next}})",
     "quotaLine": "{{window}}: {{pct}}% left",

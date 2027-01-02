@@ -47,6 +47,8 @@ pub(crate) struct WriteOp<L> {
     /// For a turn's start and end, the session's creator, agent and project,
     /// which its work is counted under.
     pub(crate) who: Option<WorkWho>,
+    /// ev is a side chat's.
+    pub(crate) side: bool,
     /// A quarter in which the sessions with a turn in progress are marked at
     /// work (Sessions.CountWork).
     pub(crate) work_tick: i64,
@@ -71,6 +73,7 @@ impl<L> Default for WriteOp<L> {
             draft: None,
             output: String::new(),
             who: None,
+            side: false,
             work_tick: 0,
             merge: None,
             place: None,

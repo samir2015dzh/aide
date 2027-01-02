@@ -1,4 +1,5 @@
-//! M3.3's calls: ForkSession (fork.rs), ListCheckpoints and
+//! M3.3's calls: ForkSession (fork.rs), StartSideChat and GetSideChat
+//! (sidechat.rs), ListCheckpoints and
 //! ClearCheckpoints (checkpoints.rs) of the session service, and the
 //! Continue On calls of the admin service (continues.rs), owner only.
 
@@ -28,6 +29,24 @@ impl Machine {
         req: sv1::ForkSessionRequest,
     ) -> Result<sv1::Session> {
         self.sessions.fork(&p, &req).await
+    }
+
+    pub(crate) async fn rpc_start_side_chat(
+        self: &Arc<Self>,
+        p: Principal,
+        req: sv1::StartSideChatRequest,
+    ) -> Result<sv1::Session> {
+        owner_only(&p)?;
+        self.sessions.start_side_chat(&p, &req).await
+    }
+
+    pub(crate) async fn rpc_get_side_chat(
+        self: &Arc<Self>,
+        p: Principal,
+        req: sv1::GetSideChatRequest,
+    ) -> Result<sv1::GetSideChatResponse> {
+        owner_only(&p)?;
+        self.sessions.get_side_chat(&p, &req.session_id)
     }
 
     pub(crate) async fn rpc_list_checkpoints(

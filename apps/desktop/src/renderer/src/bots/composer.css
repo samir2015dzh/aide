@@ -2,14 +2,14 @@
 .composer{margin-top:10px;display:flex;flex-direction:column;gap:6px;flex:none}
 .composer-why{display:flex;align-items:center;gap:8px;padding:0 12px;font-size:12px;color:var(--orange-t)}
 .composer-why.quiet{color:var(--l2)}
-.composer-box{position:relative;display:flex;flex-direction:column;gap:4px;padding:10px 10px 8px;border-radius:18px;background:var(--surface-composer);-webkit-backdrop-filter:blur(var(--blur-acrylic));backdrop-filter:blur(var(--blur-acrylic));box-shadow:var(--shadow-composer);transition:box-shadow var(--duration-normal) var(--ease-fluent),background-color var(--duration-fast) var(--ease-fluent)}
+.composer-box{position:relative;display:flex;flex-direction:column;gap:4px;padding:12px 12px 9px;border-radius:20px;background:var(--surface-composer);-webkit-backdrop-filter:blur(var(--blur-acrylic));backdrop-filter:blur(var(--blur-acrylic));box-shadow:var(--shadow-composer);transition:box-shadow var(--duration-normal) var(--ease-fluent),background-color var(--duration-fast) var(--ease-fluent)}
 .composer-box:focus-within{background:var(--surface-solid-white);box-shadow:var(--shadow-composer-focus)}
 .composer-box.off{opacity:.6}
 .composer-box.over{box-shadow:0 0 0 2px var(--color-fluent-blue),0 0 0 5px var(--color-accent-tint),var(--shadow-card)}
 /* While a turn runs: a light goes along the box's top edge (the owner's ruling, 2026-12-30; it was a bar over the box). */
 .composer-edge{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none;opacity:0;transition:opacity var(--duration-slow) var(--ease-fluent)}
 .composer-edge.on{opacity:1}
-.composer-edge.on::before{content:"";position:absolute;left:0;top:0;width:50%;height:2px;background:linear-gradient(90deg,transparent,var(--color-fluent-blue),transparent);animation:wc-sweep 2.4s var(--ease-in-out) infinite}
+.composer-edge.on::before{content:"";position:absolute;left:0;top:0;width:50%;height:2px;background:linear-gradient(90deg,transparent,var(--color-run),transparent);animation:wc-sweep 2.4s var(--ease-in-out) infinite}
 .composer-drop{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-radius:inherit;background:var(--surface-card);color:var(--l1);pointer-events:none}
 .composer-drop span{color:var(--l3);font-size:12px}
 .composer-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 4px 2px}
@@ -28,28 +28,27 @@
 @starting-style{.slot{grid-template-columns:0fr;opacity:0}}
 /* The send button, and joined to it while a turn runs the way the message goes (session/SendWay.tsx, 工单 #302). */
 .composer-split{display:inline-flex}
-.composer-split .sendway{height:30px;padding:0 6px 0 11px;gap:3px;border:0;border-radius:var(--radius-control) 0 0 var(--radius-control);background:var(--color-fluent-blue);color:var(--color-on-accent);box-shadow:inset -1px 0 0 rgba(255,255,255,.3);font-size:var(--text-caption);font-weight:600}
+.composer-split .sendway{height:30px;padding:0 6px 0 11px;gap:3px;border:0;border-radius:15px 0 0 15px;background:var(--color-fluent-blue);color:var(--color-on-accent);box-shadow:inset -1px 0 0 color-mix(in srgb,var(--color-on-accent) 30%,transparent);font-size:var(--text-caption);font-weight:600}
 .composer-split .sendway:hover,.composer-split .sendway.on{background:var(--color-accent-hover)}
 .composer-split .sendway .ic{color:inherit;opacity:.85;transition:transform var(--duration-normal) var(--ease-fluent)}
 .composer-split .sendway.on .ic{transform:rotate(180deg)}
-.composer-split.ways .composer-send{border-radius:0 var(--radius-control) var(--radius-control) 0;box-shadow:none}
+.composer-split.ways .composer-send{border-radius:0 15px 15px 0;box-shadow:none}
 .composer-split.ways .composer-send:hover:not(:disabled){transform:none}
 .composer-split.ways .composer-send:disabled{background:color-mix(in srgb,var(--color-fluent-blue) 55%,var(--surface-solid-white));color:color-mix(in srgb,var(--color-on-accent) 80%,transparent)}
 .composer-round{flex:none;width:30px;height:30px;border-radius:10px;border:0;display:inline-flex;align-items:center;justify-content:center;background:transparent;color:var(--l2);transition:background-color var(--duration-fast) var(--ease-fluent),color var(--duration-fast) var(--ease-fluent),transform var(--snappy-dur,var(--duration-fast)) var(--snappy,var(--ease-fluent)),box-shadow var(--duration-fast) var(--ease-fluent)}
 .composer-round:hover:not(:disabled){background:var(--surface-hover);color:var(--l1)}
 .composer-round:active:not(:disabled){transform:scale(.94)}
-.composer-send{border-radius:var(--radius-control);background:var(--color-fluent-blue);color:var(--color-on-accent);box-shadow:var(--shadow-button-primary)}
+.composer-send{border-radius:50%;background:var(--color-fluent-blue);color:var(--color-on-accent);box-shadow:var(--shadow-button-primary)}
 .composer-send:hover:not(:disabled){background:var(--color-accent-hover);color:var(--color-on-accent);box-shadow:var(--shadow-button-primary-hover);transform:translateY(-1px)}
 .composer-send:active:not(:disabled){background:var(--color-accent-pressed);box-shadow:none;transform:scale(.94)}
 .composer-send:disabled{background:var(--surface-hover);color:var(--color-text-disabled);box-shadow:none}
-.composer-send .busy>i{border-color:rgba(255,255,255,.35);border-top-color:#fff}
+.composer-send .busy>i{border-color:color-mix(in srgb,var(--color-on-accent) 35%,transparent);border-top-color:var(--color-on-accent)}
 .composer-plus{position:relative;flex:none}
 .composer-cmds{position:absolute;left:8px;right:8px;bottom:calc(100% + 6px);z-index:5;max-height:240px;overflow:auto}
 .composer-cmds .mi{display:flex;align-items:baseline;gap:10px;width:100%;text-align:left}
 .composer-cmds .mi b{font-weight:600;min-width:84px}
 .composer-cmds .mi span{color:var(--l2)}
-.composer-cmds .mi.on{background:var(--color-fluent-blue);color:var(--color-on-accent)}
-.composer-cmds .mi.on span{color:inherit}
+.composer-cmds .mi.on{background:var(--surface-selected)}
 .composer-files{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:2px 4px 6px;list-style:none}
 .composer-file{position:relative;display:flex;align-items:center;gap:8px;height:52px;max-width:240px;padding:0 28px 0 10px;border-radius:var(--radius-card);background:var(--surface-hover)}
 .composer-file.img{width:52px;padding:0;overflow:hidden}
@@ -71,8 +70,8 @@
 .composer-bar .picker.chip.is-tuned{background:var(--accent-bg);color:var(--accent-t);font-weight:600}
 .composer-bar .picker.chip.is-caution{background:var(--orange-bg);color:var(--orange-t)}
 /* What a message goes with, one pill (ParamPill.tsx): its panel opens over it, growing out of it. */
-.ppill{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:300px;height:28px;padding:0 9px;border:0;border-radius:var(--radius-control);background:var(--fill);font-size:12px;font-weight:500;color:var(--l1);transition:background-color var(--duration-fast) var(--ease-fluent),scale var(--snappy-dur) var(--snappy)}
-.ppill:hover:not(:disabled),.ppill.on{background:var(--surface-pressed)}
+.ppill{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:300px;height:28px;padding:0 9px;border:0;border-radius:var(--radius-control);background:none;font-size:12px;font-weight:500;color:var(--l2);transition:background-color var(--duration-fast) var(--ease-fluent),scale var(--snappy-dur) var(--snappy)}
+.ppill:hover:not(:disabled),.ppill.on{background:var(--surface-hover);color:var(--l1)}
 .ppill:active:not(:disabled){scale:var(--press-scale)}
 .ppill-w{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ppill-w b{display:inline-block;font-weight:inherit;animation:fade var(--duration-normal) var(--ease-fluent)}

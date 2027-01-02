@@ -74,6 +74,9 @@ service LocalService {
   rpc ListMachines(ListMachinesRequest) returns (ListMachinesResponse);
   rpc RenameMachine(RenameMachineRequest) returns (RenameMachineResponse);
   rpc SetMachinePaused(SetMachinePausedRequest) returns (SetMachinePausedResponse);
+  // Whether a machine's computer stays awake while an agent works there
+  // (SetKeepAwake); only for a machine whose status has keep_awake.
+  rpc SetMachineKeepAwake(SetMachineKeepAwakeRequest) returns (SetMachineKeepAwakeResponse);
   // What a coding agent's sessions on a machine run with when the client
   // starting one names no model (a setting, no Touch ID).
   rpc SetAgentDefaults(SetAgentDefaultsRequest) returns (SetAgentDefaultsResponse);
@@ -227,6 +230,9 @@ service LocalService {
   // SetInterruptionDismissed: aide.session.v1.SessionService's, forwarded to
   // the session's machine (工单 #306).
   rpc SetInterruptionDismissed(aide.session.v1.SetInterruptionDismissedRequest) returns (SessionResponse);
+  // SetSessionLater: aide.session.v1.SessionService's, forwarded to the
+  // session's machine.
+  rpc SetSessionLater(aide.session.v1.SetSessionLaterRequest) returns (SessionResponse);
   // SetSessionDraft: aide.session.v1.SessionService's, forwarded to the
   // session's machine (工单 #296).
   rpc SetSessionDraft(aide.session.v1.SetSessionDraftRequest) returns (SessionResponse);
@@ -245,6 +251,11 @@ service LocalService {
   // aide.session.v1.SessionService.ForkSession, as the owner: the new
   // session, on the source session's machine.
   rpc ForkSession(ForkSessionRequest) returns (SessionResponse);
+  // aide.session.v1.SessionService.StartSideChat and GetSideChat, as the
+  // owner. A side chat is in no session list; it is followed and written to
+  // by its id (StreamSessionEvents, SendMessage, InterruptSession).
+  rpc StartSideChat(aide.session.v1.StartSideChatRequest) returns (SessionResponse);
+  rpc GetSideChat(aide.session.v1.GetSideChatRequest) returns (aide.session.v1.GetSideChatResponse);
   // aide.session.v1.SessionService.ListCheckpoints, as the owner (工单 #113).
   rpc ListSessionCheckpoints(aide.session.v1.ListCheckpointsRequest) returns (aide.session.v1.ListCheckpointsResponse);
   // aide.session.v1.SessionService.ClearCheckpoints, as the owner (工单 #113).
@@ -911,6 +922,13 @@ message SetMachinePausedRequest {
 }
 
 message SetMachinePausedResponse {}
+
+message SetMachineKeepAwakeRequest {
+  string machine_id = 1;
+  bool enabled = 2;
+}
+
+message SetMachineKeepAwakeResponse {}
 
 message SetAgentDefaultsRequest {
   string machine_id = 1;

@@ -114,7 +114,7 @@ const RELEASED: [&str; 26] = [
     "fff61cff38a655b5",
 ];
 
-/// TestMigrationsOnlyAppended: Go's migrations, verbatim, in Go's order.
+/// TestMigrationsOnlyAppended: Go's migrations, verbatim, in Go's order, then those since.
 #[test]
 fn migrations_only_appended() {
     let all = migrations();
@@ -124,7 +124,7 @@ fn migrations_only_appended() {
         let got: String = sum[..8].iter().map(|b| format!("{b:02x}")).collect();
         assert_eq!(&got, want, "migration {} is not the one released", i + 1);
     }
-    assert_eq!(all.len(), 28, "Go has 28 migrations (project_merges the 28th)");
+    assert_eq!(all.len(), 29, "Go's 28 (project_merges the 28th), then the side chats' column");
 }
 
 /// TestSessionPorts: each session keeps its own port block across reopening

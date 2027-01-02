@@ -94,11 +94,14 @@ impl SessionService for SessionSvc {
         unary rollback_session(sv1::RollbackSessionRequest) -> sv1::Session => rpc_rollback_session;
         unary preview_rollback(sv1::PreviewRollbackRequest) -> sv1::RollbackPreview => rpc_preview_rollback;
         unary fork_session(sv1::ForkSessionRequest) -> sv1::Session => rpc_fork_session;
+        unary start_side_chat(sv1::StartSideChatRequest) -> sv1::Session => rpc_start_side_chat;
+        unary get_side_chat(sv1::GetSideChatRequest) -> sv1::GetSideChatResponse => rpc_get_side_chat;
         unary list_checkpoints(sv1::ListCheckpointsRequest) -> sv1::ListCheckpointsResponse => rpc_list_checkpoints;
         unary clear_checkpoints(sv1::ClearCheckpointsRequest) -> sv1::ClearCheckpointsResponse => rpc_clear_checkpoints;
         unary mark_session_seen(sv1::MarkSessionSeenRequest) -> sv1::Session => rpc_mark_session_seen;
         unary set_session_pinned(sv1::SetSessionPinnedRequest) -> sv1::Session => rpc_set_session_pinned;
         unary set_interruption_dismissed(sv1::SetInterruptionDismissedRequest) -> sv1::Session => rpc_set_interruption_dismissed;
+        unary set_session_later(sv1::SetSessionLaterRequest) -> sv1::Session => rpc_set_session_later;
         unary set_session_draft(sv1::SetSessionDraftRequest) -> sv1::Session => rpc_set_session_draft;
         unary get_session_insights(sv1::GetSessionInsightsRequest) -> sv1::SessionInsights => rpc_get_session_insights;
         unary get_session_pull_request(sv1::GetSessionPullRequestRequest) -> sv1::SessionPullRequest => rpc_get_session_pull_request;
@@ -400,6 +403,14 @@ impl Machine {
         self.sessions.set_interruption_dismissed(&p, &req)
     }
 
+    pub(crate) async fn rpc_set_session_later(
+        self: &Arc<Self>,
+        p: Principal,
+        req: sv1::SetSessionLaterRequest,
+    ) -> Result<sv1::Session> {
+        self.sessions.set_later(&p, &req)
+    }
+
     pub(crate) async fn rpc_set_session_mode(
         self: &Arc<Self>,
         p: Principal,
@@ -470,6 +481,7 @@ impl Machine {
         st.room_outbox = Default::default();
         st.silent_burns = Default::default();
         st.self_update = Default::default();
+        st.keep_awake = None;
         for a in &mut st.agents {
             a.login = Default::default(); // its address to open is the owner's alone (工单 #118)
             a.signed_in_as.clear(); // the owner's account, theirs alone (工单 #238)
@@ -594,6 +606,7 @@ impl Machine {
                 Command::AddProject(_)
                 | Command::RemoveProject(_)
                 | Command::SetPaused(_)
+                | Command::SetKeepAwake(_)
                 | Command::SetName(_)
                 | Command::SetAgentDefaults(_)
                 | Command::SetAgentHidden(_)

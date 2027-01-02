@@ -5,7 +5,7 @@ import { agentName } from "@aide/ui";
 import { codingAgentTitle } from "./agents";
 import { agentEntry, bridgeView, clientCategory, grantCategory, isAideClient, machineConnections, rowPresence, type ConnFix, type ConnRow, type ConnState, type MachineConnections, type Presence } from "./connections";
 import { t } from "./i18n";
-import { displayTitle, isActive, updatedDate } from "./sessions";
+import { displayTitle, isActive, isPutOff, updatedDate } from "./sessions";
 import { agoText } from "./text";
 
 // The roster (工单 #57, BOTARK-REF 产品结构纲要): a bot is the unit the app is
@@ -311,7 +311,7 @@ function lastLine(s: Session, now: Date): string {
 function doing(list: readonly Session[], now: Date): { doing: string; running: number; waiting: number } {
   const live = list.filter((s) => s.status !== SessionStatus.ARCHIVED);
   const running = live.filter(isActive);
-  const waiting = live.filter((s) => s.status === SessionStatus.WAITING_INPUT).length;
+  const waiting = live.filter((s) => s.status === SessionStatus.WAITING_INPUT && !isPutOff(s)).length;
   const latest = [...live].sort((a, b) => updatedDate(b).getTime() - updatedDate(a).getTime())[0];
   const parts: string[] = [];
   if (waiting) parts.push(t("roster.waiting", { count: waiting }));

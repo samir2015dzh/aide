@@ -24,15 +24,15 @@ test("工单 #109 / #107: Desktop Fluent titlebar, sidebar, bot flyout, settings
   const navBorder = await page.locator("aside.side .side-nav").evaluate((el) => getComputedStyle(el).borderBottomStyle);
   expect(navBorder).toBe("none");
 
-  // 2. Fluent Mica light page token (#eef2f7) & person DeviceFace.
+  // 2. The page's own ground, light and dark (#325), and the person's DeviceFace.
   await expect(page.locator(".side-foot [data-face=person]")).toBeVisible();
   const lightBg = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--surface-page").trim());
-  expect(lightBg.toLowerCase()).toBe("#eef2f7");
+  expect(lightBg.toLowerCase()).toBe("#f4f4f6");
   await snap(page, "desktop-overview-light");
 
   await page.emulateMedia({ colorScheme: "dark" });
   const darkBg = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--surface-page").trim());
-  expect(darkBg.toLowerCase()).toBe("#11141c");
+  expect(darkBg.toLowerCase()).toBe("#161619");
   await snap(page, "desktop-overview-dark");
   await page.emulateMedia({ colorScheme: "light" });
 
@@ -97,8 +97,8 @@ test("审计 K / 工单 #109: the keyboard focus ring stays on buttons that draw
       return { focused: el.matches(":focus-visible"), style: s.outlineStyle, width: s.outlineWidth, color: s.outlineColor };
     });
   for (const [scheme, color] of [
-    ["light", "rgb(0, 120, 212)"],
-    ["dark", "rgb(71, 158, 245)"],
+    ["light", "rgb(106, 107, 115)"],
+    ["dark", "rgb(163, 164, 172)"],
   ] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.locator("#fp-0").focus();

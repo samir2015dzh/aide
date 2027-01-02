@@ -237,6 +237,7 @@ export const win: Platform = {
   token: "win",
   installed,
   material: mica,
+  noticeAnswers: true,
 
   // Setup.exe installs the app where it runs.
   settle() {

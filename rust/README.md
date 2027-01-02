@@ -26,7 +26,7 @@ Aide's programs: the relay (`aide-relay`), the machine and owner program (`aided
 | `crates/aide-proto` | the messages and Connect services of `proto/`, generated at build time from `aide.binpb` |
 | `crates/aide-sqlite` | SQLite as every store opens it: pragmas, migrations, WAL checkpoints |
 | `crates/aide-local` | endpoints on one computer that only this user can open (Unix sockets, Windows named pipes), and who is at the other end |
-| `crates/aide-sys` | aided on the computer it stays on: the background service (launchd, systemd, Task Scheduler), memory pressure and power saving, each agent's memory limit on Linux |
+| `crates/aide-sys` | aided on the computer it stays on: the background service (launchd, systemd, Task Scheduler), memory pressure and power saving, keeping it awake while agents work, each agent's memory limit on Linux |
 | `crates/aide-proc` | starting programs: spawning, a new terminal's PATH and environment, the open-file limit |
 | `crates/aide-base` | what all of them share: the data folders and their locks, environment variables, the names from before the rename, addresses, URLs and quoting |
 | **Tests** | |

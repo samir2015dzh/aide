@@ -1,12 +1,15 @@
 import { useEffect, useRef } from "react";
 import { SessionStatus, type Session } from "@aide/proto/session";
+import { useAfterAnswer } from "./afterAnswer";
 import { agentBotKey } from "./bots/OwnSessions";
 import { displayTitle, isActive, isArchivable, isInterruptible, nextPending, pendingQuestion } from "@aide/core";
 import type { Command, MenuState } from "../../shared/bridge";
 import { i18n } from "../../shared/i18n";
 import { local } from "./api";
 import { layoutOf, setCard, setSidebar } from "./layout";
+import { openChat } from "./session/openChat";
 import { copySessionId, focusAnswer, interrupt } from "./session/actions";
+import { openSide } from "./session/openSide";
 import { archive, listSections } from "./Sidebar";
 import { grantLabel } from "./names";
 import { useStore, useStored, type Store } from "./store";
@@ -20,6 +23,7 @@ export function useCommands(listed = false) {
   const st = useStore();
   const latest = useRef({ st, listed });
   latest.current = { st, listed };
+  useAfterAnswer(st);
   useEffect(() => window.aide?.onCommand((c) => runCommand(latest.current.st, c, latest.current.listed)), []);
 
   const key = useStored((x) => JSON.stringify(menuState(x, listed)));
@@ -67,8 +71,14 @@ export function runCommand(st: Store, c: Command, listed = false) {
   switch (c) {
     case "overview":
       return st.set({ selection: { kind: "overview" } });
-    case "search":
     case "find":
+      // In the conversation on the page, if one is in sight; else, and again from its find bar, every task.
+      if (!st.sheet && !st.searching && openChat.find?.()) return;
+      return st.set({ searching: true });
+    case "prevTurn":
+    case "nextTurn":
+      return openChat.step?.(c === "prevTurn" ? -1 : 1);
+    case "search":
       return st.set({ searching: true });
     case "nextAttention":
       // 下一个待处理 (工单 #295 条目 3): the queue the overview's 需要你处理 lists, as the session page's button goes.
@@ -85,6 +95,8 @@ export function runCommand(st: Store, c: Command, listed = false) {
     case "addMachine":
     case "addProject":
       return st.set({ sheet: { kind: c } });
+    case "sideChat":
+      return s && openSide.toggle?.();
     case "answer":
       if (!s || !pendingQuestion(s)) return;
       return setTimeout(focusAnswer);

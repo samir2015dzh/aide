@@ -108,6 +108,12 @@ describe("transcript", () => {
     expect(turnStartedAt([])).toBeUndefined();
   });
 
+  test("a turn's end says how long it went, when its start is known", () => {
+    const end = (turn: number) => ({ case: "turnCompleted" as const, value: { turn } });
+    const items = transcript([ev(0, end(1)), ev(5, { case: "turnStarted", value: { turn: 2 } }), ev(89, end(2))], false);
+    expect(items.flatMap((i) => (i.kind === "turnEnd" ? [i.took] : []))).toEqual([undefined, 84_000]);
+  });
+
   test("how a question was settled", () => {
     const r = (o: object) => create(QuestionResolvedSchema, o);
     expect(resolutionTitle(r({ resolution: QuestionResolution.ANSWERED, by: "owner", answers: [{ selected: ["红"] }, { text: "深一点" }] }))).toBe(

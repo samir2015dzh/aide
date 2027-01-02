@@ -287,6 +287,7 @@ pub(crate) fn capabilities_proto(c: &Capabilities) -> mv1::AgentCapabilities {
         audio: c.audio,
         relogin: c.relogin,
         restart: c.restart,
+        side_chat: c.side_chat,
         ..Default::default()
     }
 }
@@ -308,6 +309,7 @@ pub(crate) fn default_capabilities_for(name: &str, there: bool) -> Capabilities 
             steer: true,
             images: true,
             restart: true,
+            side_chat: true,
             ..base
         },
         "codex" | "fake" => Capabilities {
@@ -317,10 +319,13 @@ pub(crate) fn default_capabilities_for(name: &str, there: bool) -> Capabilities 
             steer: true,
             images: true,
             restart: true,
+            side_chat: true,
             ..base
         },
         // No model switch within a session (工单 #297).
         "pi" | "omp" | "zcode" => Capabilities { rollback: true, restart: true, ..base },
+        // No side chat: an agent that writes without asking its host can't be
+        // held to changing nothing, and which do is not known here.
         // Generic ACP (and built-in ACP providers before a live
         // initialize): efforts and modes as the agent shows them; rollback
         // as can_rollback_conversation says (Aide's worktree rollback).

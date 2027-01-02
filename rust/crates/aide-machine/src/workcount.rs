@@ -275,6 +275,15 @@ impl<'a> WorkTx<'a> {
         }
     }
 
+    /// Counts a side chat's event: the tokens its turn used, which are used,
+    /// but no session and no turn.
+    pub(crate) fn side_event(&mut self, who: &WorkWho, ev: &SessionEvent) -> Result<()> {
+        let Some(Kind::TurnCompleted(tc)) = &ev.kind else { return Ok(()) };
+        let Some(u) = tc.usage.as_option() else { return Ok(()) };
+        let k = self.key(who)?;
+        self.measure(workstats::quarter(secs(ts_nanos(ev))), k, 0, 0, u.input_tokens, u.output_tokens, 0)
+    }
+
     /// `state`: keeps a session's status and whether its last turn failed,
     /// for "done now": idle without a failure, or archived.
     pub(crate) fn state(&mut self, r: &SessionRow) -> Result<()> {
@@ -491,7 +500,11 @@ impl Store {
                 for b in payloads {
                     let Ok(e) = decode_event(&b) else { continue };
                     if matches!(e.kind, Some(Kind::TurnStarted(_) | Kind::TurnCompleted(_) | Kind::Status(_))) {
-                        wt.event(&r.id, Some(&who), &e)?;
+                        if r.side_of.is_empty() {
+                            wt.event(&r.id, Some(&who), &e)?;
+                        } else {
+                            wt.side_event(&who, &e)?;
+                        }
                     }
                 }
                 wt.state(r)?;

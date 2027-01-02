@@ -15,6 +15,8 @@ export interface Platform {
   installed: boolean;
   /** The window's material shows through the sidebar: macOS's vibrancy, Windows 11's Mica. */
   material: boolean;
+  /** Its notifications take an answer: buttons, and a field to write in. */
+  noticeAnswers: boolean;
   /** True when the app may start here; otherwise it has moved, or is quitting. */
   settle(): Promise<boolean>;
   /** The installer started this run to set the app up or remove it (Windows): it does that and quits. */

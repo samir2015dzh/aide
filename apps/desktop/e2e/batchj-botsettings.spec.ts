@@ -216,7 +216,7 @@ test("the overview is first in the sidebar; a task's state is the same on each o
         /^失联|无新事件|机器未应答/.test(s) ? "--orange-t"
         : s.startsWith("出错") ? "--red-t"
         : s.startsWith("等你") ? "--orange-t"
-        : /^(运行中|排队中)/.test(s) ? "--accent-t"
+        : /^(运行中|排队中)/.test(s) ? "--color-run-text"
         : s.startsWith("已完成") ? "--green"
         : "--l2";
       const out = els.map((e) => ({ text: e.textContent!.trim(), want: want(e.textContent!.trim()), ok: getComputedStyle(e).color === of(want(e.textContent!.trim())) }));
@@ -225,7 +225,7 @@ test("the overview is first in the sidebar; a task's state is the same on each o
     });
     expect(tones.filter((x) => !x.ok)).toEqual([]);
     // The world has failed tasks in the first group beside one waiting on you: red beside orange, not one colour for the group.
-    expect(tones.map((x) => x.want)).toEqual(expect.arrayContaining(["--orange-t", "--red-t", "--accent-t", "--green"]));
+    expect(tones.map((x) => x.want)).toEqual(expect.arrayContaining(["--orange-t", "--red-t", "--color-run-text", "--green"]));
     if (name === "bot") await height("bot-page board", board);
     // No conversation with it yet, though its board has work: said once, at the top, and true (工单 #193).
     if (name === "Gemini CLI") {

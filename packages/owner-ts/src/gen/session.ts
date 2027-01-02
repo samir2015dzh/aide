@@ -1107,6 +1107,8 @@ export class Session {
   steer: number = 0;
   queuedMessages: QueuedMessage[] = [];
   interruptionDismissed: boolean = false;
+  sideChatOf: string = "";
+  later: SessionLater | null = null;
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -1173,6 +1175,9 @@ export class Session {
     if (!(this.steer === 0)) w.tagged(57, WIRE_VARINT).int64(this.steer);
     for (const x of this.queuedMessages) w.message(58, x.encode());
     if (!(!this.interruptionDismissed)) w.tagged(59, WIRE_VARINT).varint(this.interruptionDismissed ? 1 : 0);
+    if (!(this.sideChatOf === "")) w.bytes(60, utf8(this.sideChatOf), true);
+    const f61 = this.later;
+    if (f61 !== null) w.message(61, f61.encode());
     return w.finish();
   }
 
@@ -1441,6 +1446,51 @@ export class Session {
         case 59:
           if (r.wire === WIRE_VARINT) {
             m.interruptionDismissed = r.varint() !== 0;
+          } else r.skip();
+          break;
+        case 60:
+          if (r.wire === WIRE_BYTES) {
+            m.sideChatOf = r.string();
+          } else r.skip();
+          break;
+        case 61:
+          if (r.wire === WIRE_BYTES) {
+            m.later = SessionLater.decode(r.bytes());
+          } else r.skip();
+          break;
+        default:
+          r.skip();
+      }
+    }
+    return m;
+  }
+}
+
+export class SessionLater {
+  until: Timestamp | null = null;
+  due: boolean = false;
+
+  encode(): Uint8Array {
+    const w = new ProtoWriter();
+    const f1 = this.until;
+    if (f1 !== null) w.message(1, f1.encode());
+    if (!(!this.due)) w.tagged(2, WIRE_VARINT).varint(this.due ? 1 : 0);
+    return w.finish();
+  }
+
+  static decode(b: Uint8Array): SessionLater {
+    const m = new SessionLater();
+    const r = new ProtoReader(b);
+    while (r.next()) {
+      switch (r.field) {
+        case 1:
+          if (r.wire === WIRE_BYTES) {
+            m.until = Timestamp.decode(r.bytes());
+          } else r.skip();
+          break;
+        case 2:
+          if (r.wire === WIRE_VARINT) {
+            m.due = r.varint() !== 0;
           } else r.skip();
           break;
         default:

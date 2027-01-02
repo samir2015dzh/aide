@@ -231,6 +231,8 @@ impl Principal {
 /// `live`: a session not archived, as this aided runs it.
 pub(crate) struct Live {
     pub(crate) id: String,
+    /// Its row's side_of, which never changes: read without mu.
+    pub(crate) side_of: String,
     /// `steerMu`: one message at a time into the running turn, so that the
     /// session records them in the order its agent got them (工单 #302).
     /// It is taken before mu and emit_mu.
@@ -569,6 +571,10 @@ pub(crate) struct Sessions {
     pub(crate) mu: Mutex<HashMap<String, Arc<Live>>>,
     /// `counts`: live sessions per status, so hot paths never scan.
     pub(crate) counts: [AtomicI64; 10],
+    /// Told when a turn starts or ends running (awake.rs).
+    pub(crate) turns_changed: tokio::sync::Notify,
+    /// The side chats by status, as counts (Sessions.count).
+    pub(crate) side_counts: [AtomicI64; 10],
     pub(crate) w: Writer<Live>,
     /// `closing`: the machine is closing.
     pub(crate) closing: AtomicBool,
@@ -596,6 +602,8 @@ pub(crate) struct Sessions {
     pub(crate) preparing: tokio_util::task::TaskTracker,
     /// `janitorEvery`: how often the janitor looks at the sessions.
     pub(crate) janitor_every: Mutex<Duration>,
+    /// The sessions put off, and the timer for the next due (later.rs).
+    pub(crate) laters: Mutex<crate::later::Laters>,
 }
 
 /// `memoryLow`'s func.
@@ -668,11 +676,20 @@ pub(crate) struct StartOpts {
     /// prompt (a fork's).
     pub(crate) notice: String,
     pub(crate) fork_ref: String,
+    /// It starts as a side chat.
+    pub(crate) side: Option<SideOf>,
     pub(crate) in_place_dir: String,
     pub(crate) copy_dirty_from: String,
     pub(crate) meta: Option<SessionMeta>,
     pub(crate) rescued_event: Option<SessionRescued>,
     pub(crate) before_dispatch: Option<BeforeDispatch>,
+}
+
+/// The session a side chat is beside, and the account that one's agent runs
+/// with, where its conversation is.
+pub(crate) struct SideOf {
+    pub(crate) id: String,
+    pub(crate) account: String,
 }
 
 /// What runs as a start's session is stored, before dispatch.
@@ -812,6 +829,8 @@ impl Sessions {
                 sending: Mutex::new(HashMap::new()),
                 mu: Mutex::new(HashMap::new()),
                 counts: Default::default(),
+                turns_changed: Default::default(),
+                side_counts: Default::default(),
                 w,
                 closing: AtomicBool::new(false),
                 queued_hook: Mutex::new(None),
@@ -824,6 +843,7 @@ impl Sessions {
                 prepares: AtomicBool::new(true),
                 preparing: tokio_util::task::TaskTracker::new(),
                 janitor_every: Mutex::new(JANITOR_EVERY),
+                laters: Default::default(),
             }
         })
     }
@@ -860,6 +880,7 @@ impl Sessions {
     /// writer stops.
     pub(crate) fn close(&self) {
         self.closing.store(true, Ordering::SeqCst);
+        self.stop_laters();
         self.w.close();
     }
 
@@ -920,11 +941,16 @@ impl Sessions {
         }
     }
 
-    /// `count`.
-    pub(crate) fn count(&self, st: EnumValue<SessionStatus>, d: i64) {
+    /// `count`; side: of a side chat, counted apart, so that it is in none
+    /// of what is told of the machine.
+    pub(crate) fn count(&self, side: bool, st: EnumValue<SessionStatus>, d: i64) {
+        let counts = if side { &self.side_counts } else { &self.counts };
         let i = st.to_i32();
-        if (0..self.counts.len() as i32).contains(&i) && !is_terminal(st) {
-            self.counts[i as usize].fetch_add(d, Ordering::SeqCst);
+        if (0..counts.len() as i32).contains(&i) && !is_terminal(st) {
+            counts[i as usize].fetch_add(d, Ordering::SeqCst);
+            if !side && (st == PREPARING || st == RUNNING) {
+                self.turns_changed.notify_one();
+            }
         }
     }
 
@@ -936,7 +962,8 @@ impl Sessions {
     /// sessions marked crashed. A turn whose agent never got its prompt
     /// starts again.
     pub(crate) fn recover(&self) -> Result<()> {
-        let rows = self.st.sessions("status != ?", &[&(ARCHIVED as i32)])?;
+        let mut rows = self.st.sessions("status != ?", &[&(ARCHIVED as i32)])?;
+        self.forget_lone_side_chats(&mut rows)?;
         let mut requeued = false;
         for mut r in rows {
             let had_proc = r.pgid > 0;
@@ -949,10 +976,11 @@ impl Sessions {
             }
             r.meta = self.load_session_meta(&r.id);
             r.meta_loaded = true;
+            self.load_later(&mut r);
             let seq = self.st.max_seq(&r.id).unwrap_or(0);
             self.catch_up_progress(&mut r, seq);
-            self.count(r.status, 1);
-            let id = r.id.clone();
+            self.count(!r.side_of.is_empty(), r.status, 1);
+            let (id, side_of) = (r.id.clone(), r.side_of.clone());
             let mut st = LiveState::new(r);
             st.seq = seq;
             st.persisted_seq = seq;
@@ -971,6 +999,7 @@ impl Sessions {
             let has_asked = !st.asked.is_empty();
             let l = Arc::new(Live {
                 id: id.clone(),
+                side_of,
                 steer_mu: tokio::sync::Mutex::new(()),
                 emit_mu: Mutex::new(()),
                 mu: Mutex::new(st),
@@ -1064,6 +1093,9 @@ impl Sessions {
 
     /// `canRead`.
     pub(crate) fn can_read(&self, p: &Principal, r: &SessionRow) -> bool {
+        if !r.side_of.is_empty() && p.kind != PrincipalKind::Owner {
+            return false; // a side chat is the owner's alone
+        }
         if p.kind == PrincipalKind::Owner || r.created_by == p.client_id {
             return true;
         }
@@ -1458,6 +1490,10 @@ impl Sessions {
         if opts.ext.is_none() {
             r.account = self.active_account(&req.agent);
         }
+        if let Some(side) = opts.side {
+            (r.side_of, r.account) = (side.id, side.account);
+            r.mode = aide_provider::PRESET_READ_ONLY.into();
+        }
         if !opts.in_place_dir.is_empty() {
             r.workspace = Workspace::WORKSPACE_IN_PLACE.into();
             r.worktree = opts.in_place_dir.clone();
@@ -1472,7 +1508,8 @@ impl Sessions {
         if let Some(t) = req.question_timeout_seconds {
             r.question_timeout = i64::from(t);
         }
-        self.count(r.status, 1);
+        self.count(!r.side_of.is_empty(), r.status, 1);
+        let side_of = r.side_of.clone();
         prompt.by = p.id();
         prompt.conv = req.conversation.clone();
         prompt.by_name = p.name();
@@ -1497,6 +1534,7 @@ impl Sessions {
         self.save_start_notes(&mut st, &id);
         let l = Arc::new(Live {
             id: id.clone(),
+            side_of: side_of.clone(),
             steer_mu: tokio::sync::Mutex::new(()),
             emit_mu: Mutex::new(()),
             mu: Mutex::new(st),
@@ -1533,7 +1571,7 @@ impl Sessions {
             // Never stored: forget it.
             self.mu.lock().unwrap().remove(&id);
             let st = l.mu.lock().unwrap().row.status;
-            self.count(st, -1);
+            self.count(!side_of.is_empty(), st, -1);
             return Err(e);
         }
         {
@@ -1669,9 +1707,17 @@ impl Sessions {
         (self.count_of(PREPARING) + self.count_of(RUNNING) + self.count_of(WAITING_INPUT)) as usize
     }
 
-    /// `Busy`: the sessions a restart would stop.
+    /// Whether a turn runs here, or its agent is being started for it: not
+    /// one waiting for an answer, nor one queued.
+    pub(crate) fn turn_runs(&self) -> bool {
+        self.count_of(PREPARING) + self.count_of(RUNNING) > 0
+    }
+
+    /// `Busy`: the sessions a restart would stop, side chats too.
     pub(crate) fn busy(&self) -> usize {
-        self.running() + self.count_of(QUEUED) as usize
+        let side =
+            [QUEUED, PREPARING, RUNNING, WAITING_INPUT].map(|s| self.side_counts[s as usize].load(Ordering::SeqCst));
+        self.running() + (self.count_of(QUEUED) + side.iter().sum::<i64>()) as usize
     }
 
     /// `Get`.
@@ -1720,7 +1766,7 @@ impl Sessions {
                 Some(l) => clone_row(&l.mu.lock().unwrap().row),
                 None => r,
             };
-            if !self.can_read(p, &r) {
+            if !r.side_of.is_empty() || !self.can_read(p, &r) {
                 continue;
             }
             if req.status.to_i32() != 0 && r.status != req.status {
@@ -1738,7 +1784,7 @@ impl Sessions {
     /// preparing, running, or waiting for an answer) in each project.
     pub(crate) fn active_by_project(&self) -> HashMap<String, u32> {
         let mut out = HashMap::new();
-        for l in self.all_live() {
+        for l in self.all_live().into_iter().filter(|l| l.side_of.is_empty()) {
             let (status, project) = {
                 let st = l.mu.lock().unwrap();
                 (st.row.status, st.row.project_id.clone())

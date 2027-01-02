@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { background, cli, fixture, launch, snap } from "./app";
 
-// 批 J · D + 工单 #109: the account and devices drawn as Fluent DeviceFace (#100), the owner's bubble Fluent blue (#0078d4)
+// 批 J · D + 工单 #109: the account and devices drawn as Fluent DeviceFace (#100), the owner's bubble (light grey since #325)
 // with white words and a sender by its connection's name now (#101), the version and Check for Updates in Settings (#103).
 
 async function openSettings(app: ElectronApplication, page: Page, tab?: string): Promise<Page> {
@@ -54,7 +54,7 @@ test("工单 #100 / #109: the account is a drawn person, every device and machin
   await app.close();
 });
 
-test("工单 #101 / #109: the owner's bubble is Fluent blue (#0078d4) with white words, links and code, light and dark", async () => {
+test("工单 #325: the owner's bubble is a quiet grey, its words, links and code in the page's ink, light and dark", async () => {
   const { page } = await launch();
   const roster = page.getByRole("region", { name: "Bot" });
   await roster.getByRole("group", { name: "个人 Agent" }).getByRole("button", { name: /^bot/ }).click();
@@ -68,12 +68,11 @@ test("工单 #101 / #109: the owner's bubble is Fluent blue (#0078d4) with white
     const c = (sel: string) => getComputedStyle(el.querySelector(sel)!).color;
     return { fill: getComputedStyle(el).backgroundColor, text: c("p"), strong: c("strong"), link: c("a"), code: c("code"), quote: c("blockquote") };
   });
-  const white = "rgb(255, 255, 255)";
-  const fluentBlue = "rgb(0, 120, 212)";
-  await expect.poll(colors).toEqual({ fill: fluentBlue, text: white, strong: white, link: white, code: white, quote: white });
+  const inked = (fill: string, ink: string, strong: string, quote: string) => ({ fill, text: ink, strong, link: ink, code: ink, quote });
+  await expect.poll(colors).toEqual(inked("rgb(241, 241, 244)", "rgb(28, 28, 33)", "rgb(16, 16, 20)", "rgb(100, 100, 109)"));
   await snap(page, "batchj-d-bubble");
   await page.emulateMedia({ colorScheme: "dark" });
-  await expect.poll(colors).toEqual({ fill: fluentBlue, text: white, strong: white, link: white, code: white, quote: white });
+  await expect.poll(colors).toEqual(inked("rgb(45, 45, 51)", "rgb(237, 237, 241)", "rgb(255, 255, 255)", "rgb(155, 155, 164)"));
   await snap(page, "batchj-d-bubble-dark");
   await page.emulateMedia({ colorScheme: "light" });
 });

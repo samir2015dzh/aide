@@ -25,6 +25,13 @@
 //! request or a "/rename <name>" message renames it, said in the same line;
 //! generate_session_title answers "标题：" and the description's first ten
 //! characters. Each request it takes is written to FAKE_CLAUDE_DIR/requests.
+//!
+//! What it was told in a conversation is kept in FAKE_CLAUDE_DIR/said-<id>,
+//! and --fork-session goes on in a copy of the one resumed, under an id of
+//! its own. A message holding "what-was-said" is answered with all of it;
+//! "write-file <name>" has it write the file where it runs, if Aide's hook
+//! lets it, and say which; one holding "hold-on" leaves its turn open until
+//! the next message.
 
 use std::io::Write;
 use std::path::Path;
@@ -85,6 +92,13 @@ fn retitle(file: &Path, id: &str, title: &str) {
     title_changed(id, title);
 }
 
+/// The turn's reply, and its end.
+fn say_last(text: &str) {
+    say(json!({"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}}));
+    say(json!({"type": "result", "subtype": "success", "result": text,
+        "usage": {"input_tokens": 1, "output_tokens": 1}}));
+}
+
 /// Runs a stream-json session with args (工单 #200).
 fn session(dir: &Path, args: &[String]) {
     let _ = gofile::write_file(&dir.join("args"), format!("{}\n", args.join(" ")).as_bytes(), 0o600);
@@ -98,6 +112,15 @@ fn session(dir: &Path, args: &[String]) {
         }
     }
     mode = take(&mode);
+    let kept = |id: &str| dir.join(format!("said-{id}"));
+    if args.iter().any(|a| a == "--fork-session") {
+        let of = id.clone();
+        id = format!("{of}-fork-{}", std::process::id());
+        let _ = std::fs::copy(kept(&of), kept(&id));
+    }
+    let said_file = kept(&id);
+    // The file it asked Aide's hook about.
+    let mut asked: Option<String> = None;
     let title_file = dir.join(format!("title-{id}"));
     if let Ok(b) = std::fs::read(&title_file) {
         title_changed(&id, &aide_fakes::text(&b));
@@ -136,8 +159,23 @@ fn session(dir: &Path, args: &[String]) {
                 say(json!({"type": "system", "subtype": "status", "status": null, "permissionMode": mode,
                     "session_id": id}));
             }
+            _ if l["type"] == "control_response" => {
+                let Some(name) = asked.take() else { return };
+                let denied = l["response"]["response"]["hookSpecificOutput"]["permissionDecision"] == "deny";
+                if !denied {
+                    let _ = gofile::write_file(Path::new(&name), b"written\n", 0o644);
+                }
+                say_last(&format!("{} {name}", if denied { "may not write" } else { "wrote" }));
+            }
             _ if l["type"] == "user" => {
+                let content = &l["message"]["content"];
+                let blocks = content.as_array().into_iter().flatten().filter_map(|b| b["text"].as_str());
+                let words = content.as_str().into_iter().chain(blocks).collect::<Vec<_>>().join(" ").replace('\n', " ");
+                append(&said_file, words.as_bytes(), 0o600);
                 let mut text = format!("mode: {mode}");
+                if words.contains("what-was-said") {
+                    text = aide_fakes::text(&std::fs::read(&said_file).unwrap_or_default());
+                }
                 say(json!({"type": "user", "message": {"role": "user", "content": "x"}, "isReplay": true}));
                 if let Some(name) = l["message"]["content"].as_str().and_then(|c| c.strip_prefix("/rename ")) {
                     retitle(&title_file, &id, name.trim());
@@ -147,9 +185,16 @@ fn session(dir: &Path, args: &[String]) {
                     say(json!({"type": "system", "subtype": "compact_boundary", "session_id": id,
                         "compact_metadata": {"trigger": "auto", "pre_tokens": 180000}}));
                 }
-                say(json!({"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}}));
-                say(json!({"type": "result", "subtype": "success", "result": text,
-                    "usage": {"input_tokens": 1, "output_tokens": 1}}));
+                if let Some((_, name)) = words.split_once("write-file ") {
+                    let name = name.trim().to_string();
+                    say(json!({"type": "control_request", "request_id": "write", "request": {
+                        "subtype": "hook_callback", "callback_id": "gate", "tool_use_id": "toolu_write",
+                        "input": {"hook_event_name": "PreToolUse", "tool_name": "Write",
+                            "tool_input": {"file_path": name, "content": "written"}, "tool_use_id": "toolu_write"}}}));
+                    asked = Some(name);
+                } else if !words.contains("hold-on") {
+                    say_last(&text);
+                }
             }
             _ => {}
         }

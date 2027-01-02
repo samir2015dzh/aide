@@ -109,7 +109,7 @@ export type Sheet =
   | { kind: "chatCommands"; projectId: string; reload: () => void };
 
 /** What an action said: done (its check), or failed ("error": a warning, not a check). */
-export type Toast = { text: string; undo?: () => void; id: number; tone?: "error" };
+export type Toast = { text: string; undo?: () => void; id: number; tone?: "error"; action?: { label: string; run: () => void } };
 
 /** The list by status, titles alone, until the owner picks a view (docs/her-team.md §16). */
 export const defaultView = () => sessionView({ metadata: false });
@@ -168,8 +168,8 @@ export type Store = Data &
     refresh: () => Promise<void>;
     /** Runs a change against aided, then refreshes; failures become a toast. Resolves to whether it worked. */
     run: (action: () => Promise<unknown>, done?: string) => Promise<boolean>;
-    /** A note at the bottom; tone "error" for one that reports something that failed (工单 #291 #16). */
-    show: (text: string, undo?: () => void, tone?: "error") => void;
+    /** A note at the bottom; tone "error" for one that reports something that failed (工单 #291 #16); action: a button of its own, which ⌘Z leaves alone. */
+    show: (text: string, undo?: () => void, tone?: "error", action?: Toast["action"]) => void;
     /** Says that an action failed: why, as errorText words it, with a warning, never a check. */
     fail: (e: unknown) => void;
     /** Holds the toast while the pointer or focus is on it; false lets its time run on (工单 #291 #34). */
@@ -354,10 +354,10 @@ export function AideProvider({ children }: { children: ReactNode }) {
     toastClock.current = { id, left: ms, at: Date.now(), held: false };
     toastTimer.current = setTimeout(() => setUI((u) => (u.toast?.id === id ? { ...u, toast: null } : u)), ms);
   }, []);
-  const toast = useCallback((text: string, undo?: () => void, tone?: "error") => {
+  const toast = useCallback((text: string, undo?: () => void, tone?: "error", action?: Toast["action"]) => {
     const id = Date.now();
-    setUI((u) => ({ ...u, toast: { text, undo, id, tone } }));
-    runToast(id, toastLife(tone, !!undo));
+    setUI((u) => ({ ...u, toast: { text, undo, id, tone, action } }));
+    runToast(id, toastLife(tone, !!(undo ?? action)));
   }, [runToast]);
   const holdToast = useCallback((hold: boolean) => {
     const c = toastClock.current;
@@ -368,7 +368,7 @@ export function AideProvider({ children }: { children: ReactNode }) {
       c.held = true;
     } else runToast(c.id, Math.max(c.left, 2_000)); // a moment to read it once let go
   }, [runToast]);
-  const show = useCallback((text: string, undo?: () => void, tone?: "error") => toast(text, undo, tone), [toast]);
+  const show = useCallback<Store["show"]>((text, undo, tone, action) => toast(text, undo, tone, action), [toast]);
   const fail = useCallback((e: unknown) => toast(errorText(e), undefined, "error"), [toast]);
 
   const run = useCallback(

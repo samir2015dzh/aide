@@ -16,7 +16,8 @@ export const platformKeys: Record<KeyPlatform, { toggleSidebar: string; toggleIn
 /** "Shift+CmdOrCtrl+N" → "⇧⌘N", in the order macOS shows modifiers, or "Ctrl+Shift+N" on Windows. */
 export function keys(accelerator: string, platform: KeyPlatform): string {
   const parts = accelerator.split("+");
-  const key = parts.pop() ?? "";
+  const last = parts.pop() ?? "";
+  const key = { Up: "↑", Down: "↓" }[last] ?? last;
   if (platform === "win") {
     const names: [string[], string][] = [[["Ctrl", "CmdOrCtrl"], "Ctrl"], [["Alt"], "Alt"], [["Shift"], "Shift"]];
     return [...names.filter(([ms]) => ms.some((m) => parts.includes(m))).map(([, name]) => name), key].join("+");

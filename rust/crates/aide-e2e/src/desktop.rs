@@ -61,7 +61,18 @@ impl Desktop {
         // and cmd.exe reads them in its arguments.
         let only = format!(r"[\\/]{}\.spec\.ts$", regex::escape(name));
         let args = [&["exec", "playwright", "test", &only][..], args].concat();
-        let r = self.pnpm(t, &concat(&own, env), &args);
+        let args = concat(&["--dir", &self.dir], &args);
+        // On Linux each spec has a screen of its own: as another's window
+        // opens or closes, the one shared has its real pointer, at rest in
+        // its middle, come over this one's, off what the spec points at.
+        let screen = if cfg!(target_os = "linux") { look_path("xvfb-run") } else { None };
+        let env = concat(&own, env);
+        let r = match screen {
+            Some(x) => {
+                run(t, &env, 10 * MINUTE, &x, &concat(&["-a", "-s", "-screen 0 1920x1200x24", &self.pnpm], &args))
+            }
+            None => run(t, &env, 10 * MINUTE, &self.pnpm, &args),
+        };
         if r.code != 0 {
             t.fatal(format_args!("playwright:\n{}", r.both()));
         }

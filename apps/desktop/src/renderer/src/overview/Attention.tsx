@@ -2,7 +2,7 @@ import { Children, cloneElement, useRef, type ReactElement, type ReactNode } fro
 import { useTranslation } from "react-i18next";
 import type { Client } from "@aide/proto/local";
 import {
-  agoText, bridgeReminders, bridgesSilent, codingAgentTitle, dateOf, displayTitle, pendingQuestion, silentBurnsOf, teamState,
+  agoText, bridgeReminders, bridgesSilent, codingAgentTitle, dateOf, displayTitle, pendingQuestion, silentBurnsOf, t as coreT, teamState, type TeamState,
 } from "@aide/core";
 import { i18n } from "../../../shared/i18n";
 import { useBurns } from "./burns";
@@ -27,12 +27,12 @@ export function expiringClients(st: Store, now: Date): Client[] {
 }
 
 /**
- * What waits on the owner: silent quota burns, machines kept from working, sessions that ask, grants about to expire
- * (a machine only, its own health and sessions), as "Needs You" lists it. Its count is the overview's tile and the
+ * What waits on the owner: silent quota burns, machines kept from working, sessions that ask, those put off whose
+ * time came (稍后再看), grants about to expire (a machine only, its own health and sessions), as "Needs You" lists it. Its count is the overview's tile and the
  * sidebar's mark (工单 #193): one number for one list. The sessions whose turn failed are 「未完成」's, listed and
  * counted there (工单 #306, 所有者 2026-12-22).
  */
-export function needsYou(st: Store, now: Date, waiting = teamState(st.sessions).waiting) {
+export function needsYou(st: Store, now: Date, { waiting, due }: Pick<TeamState, "waiting" | "due"> = teamState(st.sessions)) {
   const burns = silentBurnsOf(st.machines);
   const expiring = st.status?.machineOnly ? [] : expiringClients(st, now);
   const sick = st.machines.flatMap((m) => problemsOf(m).map((p) => ({ m, p })));
@@ -50,24 +50,27 @@ export function needsYou(st: Store, now: Date, waiting = teamState(st.sessions).
     bridges,
     silentBridges,
     waiting,
+    due,
     expiring,
     wakeRequests,
     unwellBells,
-    count: burns.length + sick.length + bridges.length + silentBridges.length + wakeRequests.length + unwellBells.length + waiting.length + expiring.length,
+    count: burns.length + sick.length + bridges.length + silentBridges.length + wakeRequests.length + unwellBells.length + waiting.length + due.length + expiring.length,
   };
 }
 
 /**
  * "Needs You": what waits on the owner. Silent quota burns and machines kept
  * from working first; then the sessions that ask a question, answered here
- * when one click can (docs/her-team.md §14.4); then grants about to expire.
+ * when one click can (docs/her-team.md §14.4); then those put off whose time
+ * came; then grants about to expire.
  * A machine only has only its own health here.
  */
 export function Attention({ now }: { now: Date }) {
   const { t } = useTranslation("overview");
   const st = useStore();
   const waiting = useSessions((x) => teamState(x.sessions).waiting);
-  const { sick, bridges, silentBridges, expiring, wakeRequests, unwellBells, count } = needsYou(st, now, waiting);
+  const due = useSessions((x) => teamState(x.sessions).due);
+  const { sick, bridges, silentBridges, expiring, wakeRequests, unwellBells, count } = needsYou(st, now, { waiting, due });
   // The same rows, in the same state, as Usage shows (one shared hold: 工单 #291 #20).
   const { rows: burnRows, stop: stopBurn } = useBurns(now);
   const agentOf = (clientId: string) => {
@@ -190,6 +193,11 @@ export function Attention({ now }: { now: Date }) {
             </Row>
           );
         })}
+        {due.map((s) => (
+          <Row key={s.sessionId} icon="clock" tint="y" title={displayTitle(s)} detail={`${coreT("later.due")} · ${senderLine(st, s)}`}>
+            <button className="btn" onClick={() => st.select(s.sessionId)}>{t("attention.open")}</button>
+          </Row>
+        ))}
         {expiring.map((c) => {
           const days = Math.max(0, Math.ceil(((dateOf(c.expiresAt)?.getTime() ?? 0) - now.getTime()) / day));
           return (

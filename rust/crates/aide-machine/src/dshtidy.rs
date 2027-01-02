@@ -124,7 +124,8 @@ impl Sessions {
                 && st.pending.files.is_empty()
                 && m.unfinished.is_none()
                 && !m.pinned
-                && m.draft.is_none();
+                && m.draft.is_none()
+                && m.put_off.is_none();
             if quiet
                 && rc.to.iter().any(|t| {
                     t.asker

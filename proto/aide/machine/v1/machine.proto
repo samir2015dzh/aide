@@ -230,6 +230,10 @@ message MachineStatus {
   // Updating Aide itself here from the owner's devices (工单 #250). Sent to
   // the owner's devices only.
   SelfUpdate self_update = 21;
+  // Whether the computer is kept from falling asleep by itself while an
+  // agent here is in the middle of a turn (SetKeepAwake); unset by a machine
+  // that doesn't know the setting. Sent to the owner's devices only.
+  optional bool keep_awake = 22;
 }
 
 // SelfUpdate is whether the owner's devices can update Aide on a machine
@@ -654,6 +658,9 @@ message AgentCapabilities {
   bool relogin = 13;
   // Supports killing and relaunching the session's engine process in place (工单 #258).
   bool restart = 14;
+  // A side chat can be started beside its sessions (StartSideChat): it can
+  // fork a conversation, and be held to changing no file while it does.
+  bool side_chat = 15;
 }
 // AgentLogin is a sign-in of a coding agent's command line that Aide
 // started on the machine (工单 #51).

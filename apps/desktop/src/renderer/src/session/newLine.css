@@ -1,0 +1,5 @@
+/* Over the first row new since the session was last read (Chat.tsx, newLine.ts). */
+.newfrom{align-self:center;display:flex;align-items:center;gap:var(--sp-3);width:100%;max-width:var(--conversation-width);padding:var(--sp-2) 0;font-size:var(--text-caption);color:var(--accent-t)}
+.newfrom::before,.newfrom::after{content:"";flex:1;height:1px;background:color-mix(in srgb,var(--accent) 34%,transparent)}
+/* What is brought to the top of the view keeps clear of its edge. */
+.markdown-chat .vrow{scroll-margin-top:var(--sp-3)}

@@ -14,6 +14,7 @@ import { i18n, languages, type Language } from "../shared/i18n";
 import { healDelay, keepWatching } from "../shared/watchLink";
 import { command } from "./ipc";
 import { linkBack, linkDown } from "./linklog";
+import { noticeAnswers, type NoticeAnswers } from "./noticeAnswers";
 import { platform } from "./platform";
 import { socketPath } from "./paths";
 import { mainWindow } from "./windows";
@@ -88,16 +89,25 @@ export function setPreferences(p: Partial<Preferences>): Preferences {
 
 // --- Notifications ---
 
-export type Posted = { id: string; title: string; body: string; click(): void };
+export type Posted = { id: string; title: string; body: string; click(): void; answers?: NoticeAnswers; answer?: Answer };
+/** An answer given on a notification: the option chosen, or words of one's own. */
+type Answer = (a: { option: string } | { text: string }) => void;
 /** Notifications that can still be clicked, newest last (tests read them). */
 export const posted: Posted[] = [];
 const shown = new Map<string, Notification>();
 
-function post(id: string, title: string, body: string, open: Command, silent = false) {
+function post(id: string, title: string, body: string, open: Command, silent = false, answers?: NoticeAnswers, answer?: Answer) {
   withdraw(id);
-  const n = new Notification({ id, title, body, silent });
-  const p: Posted = { id, title, body, click: () => command(open) };
+  const n = new Notification({
+    id, title, body, silent,
+    ...(answers && { actions: answers.options.map((text) => ({ type: "button" as const, text })), hasReply: answers.reply, replyPlaceholder: i18n.t("main:replyPlaceholder") }),
+  });
+  const p: Posted = { id, title, body, click: () => command(open), ...(answers && { answers, answer }) };
   n.on("click", p.click);
+  if (answers && answer) {
+    n.on("action", (e) => answer({ option: answers.options[e.actionIndex] }));
+    n.on("reply", (e) => answer({ text: e.reply }));
+  }
   // Kept, so their clicks still arrive; the oldest go.
   shown.set(id, n);
   posted.push(p);
@@ -111,6 +121,23 @@ function withdraw(id: string) {
   const i = posted.findIndex((x) => x.id === id);
   if (i >= 0) posted.splice(i, 1);
 }
+
+/** Whether notifications take an answer here (AIDE_TEST_NOTICE_ANSWERS, for tests where the system's do not). */
+const takesAnswers = () => platform.noticeAnswers || process.env.AIDE_TEST_NOTICE_ANSWERS === "1";
+
+/** Answers the question from its notification, if it is the one still waiting; else, or with no words, its page opens. An answer that did not go says so. */
+const answerFor = (sessionId: string, questionId: string, itemId: string): Answer => async (a) => {
+  const open: Command = `open:${sessionId}`;
+  const s = world.sessions.find((x) => x.sessionId === sessionId);
+  const given = "option" in a ? { selected: [a.option], text: "" } : { selected: [], text: a.text.trim() };
+  if (!s || pendingQuestion(s)?.questionId !== questionId || (given.selected.length === 0 && given.text === "")) return command(open);
+  try {
+    await local().answerQuestion({ sessionId, questionId, answers: [{ itemId, ...given }], decline: false });
+  } catch (e) {
+    console.warn("answering from a notification:", e);
+    post(`answer-${sessionId}`, i18n.t("main:answerFailed"), i18n.t("main:answerFailedBody", { title: displayTitle(s) }), open);
+  }
+};
 
 // Sessions as they were at the last look; none before the first. A session
 // seen for the first time only tells about its question, so a question
@@ -128,9 +155,10 @@ function noticeSessions() {
   const look = new Date();
   const front = frontSession();
   for (const n of filterNotices(noticeDiff(seen, world.sessions, grant, since), preferences())) {
-    // Its page in front of the owner says it already (工单 #291 #42).
-    if (n.sessionId !== front) post(`session-${n.kind}-${n.sessionId}`, n.title, n.body, `open:${n.sessionId}`, n.kind === "turnDone" || n.kind === "started");
     const q = n.kind === "question" ? pendingQuestion(world.sessions.find((s) => s.sessionId === n.sessionId)!) : undefined;
+    const answers = q && takesAnswers() ? noticeAnswers(q) : undefined;
+    // Its page in front of the owner says it already (工单 #291 #42).
+    if (n.sessionId !== front) post(`session-${n.kind}-${n.sessionId}`, n.title, n.body, `open:${n.sessionId}`, n.kind === "turnDone" || n.kind === "started", answers, q && answers && answerFor(n.sessionId, q.questionId, answers.itemId));
     if (q) told.add(q.questionId);
   }
   seen = noticeSnapshots(world.sessions);
@@ -159,7 +187,7 @@ export function setSessionOpen(id: string) {
 }
 function withdrawSeen() {
   const now = new Map<string, SessionNow>(
-    world.sessions.map((s) => [s.sessionId, { question: pendingQuestion(s) !== undefined, unread: !s.seen || (s.progress?.turnCount ?? 0) > s.seen.turns }]),
+    world.sessions.map((s) => [s.sessionId, { question: pendingQuestion(s) !== undefined, unread: !s.seen || (s.progress?.turnCount ?? 0) > s.seen.turns, due: s.later?.due ?? false }]),
   );
   const front = frontSession();
   for (const id of [...shown.keys()]) if (stale(id, now, front)) withdraw(id);

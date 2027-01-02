@@ -133,6 +133,8 @@ impl Sessions {
             });
             let mut ns = None;
             match &e.kind {
+                // Nobody is told of a side chat: the owner is reading it.
+                _ if !l.side_of.is_empty() => {}
                 Some(Kind::QuestionAsked(_) | Kind::QuestionResolved(_)) => ns = Some(NoticeSession::of(&l.id, &st)),
                 Some(Kind::TurnCompleted(tc)) => {
                     let mut n = NoticeSession::of(&l.id, &st);
@@ -181,6 +183,7 @@ impl Sessions {
             row,
             output,
             who,
+            side: !l.side_of.is_empty(),
             ..Default::default()
         });
         if let Some((ns, e)) = notice
@@ -287,11 +290,13 @@ impl Sessions {
         if st.row.status == s || is_terminal(st.row.status) {
             return false;
         }
-        self.count(st.row.status, -1);
+        let rested = st.row.status == IDLE || st.row.status == CRASHED;
+        let side = !st.row.side_of.is_empty();
+        self.count(side, st.row.status, -1);
         if is_terminal(s.into()) {
             M.archived.inc();
         } else {
-            self.count(s.into(), 1);
+            self.count(side, s.into(), 1);
         }
         st.row.status = s.into();
         st.row.progress.phase = phase_of(s.into());
@@ -302,6 +307,10 @@ impl Sessions {
         if turn_busy(s.into()) {
             // It works again: what the owner put away is over (工单 #306).
             self.set_dismissed_locked(st, false);
+        }
+        if (rested && turn_busy(s.into())) || is_terminal(s.into()) {
+            // What was put off goes on, or is over (later.rs).
+            self.set_later_locked(st, None);
         }
         if s == IDLE || s == CRASHED {
             st.idle_since = SystemTime::now();
@@ -493,8 +502,10 @@ impl Sessions {
             steer: r.steer,
             queued_messages: r.queued.clone(),
             interruption_dismissed: meta.interruption_dismissed,
+            later: meta.put_off.as_ref().map(crate::later::later_proto).into(),
             unfinished: crate::receipts277::unfinished_proto(r.status, meta.unfinished.as_ref()).into(),
             receipt: crate::receipts277::receipt_proto(meta.receipt.as_ref()).into(),
+            side_chat_of: r.side_of.clone(),
             ..Default::default()
         }
     }

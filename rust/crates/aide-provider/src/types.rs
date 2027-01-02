@@ -106,6 +106,10 @@ pub struct Capabilities {
     /// Aide can relaunch the engine keeping the session (工单 #258).
     #[serde(default, skip_serializing_if = "is_false")]
     pub restart: bool,
+    /// It can fork a conversation and be held to changing no file
+    /// (StartSpec::side).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub side_chat: bool,
 }
 
 fn is_false(b: &bool) -> bool {
@@ -567,6 +571,10 @@ pub struct StartSpec {
     pub ephemeral: bool,
     /// Starts the engine without sending a first prompt (工单 #258).
     pub standby: bool,
+    /// A side chat: the agent answers and can change nothing, whatever the
+    /// user's own configuration lets it. Only the providers with
+    /// Capabilities::side_chat hold it to that.
+    pub side: bool,
 }
 
 /// `MCPServer`: a stdio MCP server the agent starts.

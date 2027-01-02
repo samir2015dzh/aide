@@ -231,6 +231,16 @@ pub(crate) struct DraftMeta {
     pub(crate) at: GoTime,
 }
 
+/// Until when the owner put a session off (later.rs), and whether that time
+/// came.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct PutOffMeta {
+    #[serde(default)]
+    pub(crate) until: GoTime,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub(crate) due: bool,
+}
+
 /// `sessionMeta`: auxiliary per-session metadata in the kv table, kept out
 /// of the sessions table's schema. Store::delete_session deletes it with
 /// the session.
@@ -328,6 +338,9 @@ pub struct SessionMeta {
     /// interruptions.rs), until the next turn.
     #[serde(default, skip_serializing_if = "is_false")]
     pub(crate) interruption_dismissed: bool,
+    /// The owner put it off until a time (later.rs).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) put_off: Option<PutOffMeta>,
     /// The owner's draft of its next message (工单 #296).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) draft: Option<DraftMeta>,

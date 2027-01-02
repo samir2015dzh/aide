@@ -1,0 +1,23 @@
+/* A mark for each of the person's messages, at the right of a long conversation (TurnRail.tsx). */
+.turnrail-at{position:relative;flex:none;height:0;z-index:4}
+.turnrail{position:absolute;top:0;right:7px;display:flex;align-items:center;padding:56px 0 28px;box-sizing:border-box;pointer-events:none}
+.dwrap.dock .turnrail{right:calc(var(--size-list-pane) + 7px)}
+.turnrail-marks{position:relative;max-height:min(100%,420px);overflow-y:auto;scrollbar-width:none;display:flex;flex-direction:column;align-items:flex-end;pointer-events:auto}
+.turnrail-marks::-webkit-scrollbar{display:none}
+.turnrail-marks button{flex:none;display:flex;justify-content:flex-end;align-items:center;width:calc(var(--mark) + 4px);height:11px;padding:0;border:0;background:none;cursor:pointer}
+.turnrail-marks button::after{content:"";width:calc(var(--mark)*(.4 + .6*var(--size)));height:2px;border-radius:1px;background:var(--color-border-strong);transition:width var(--duration-fast) var(--ease-fluent),background-color var(--duration-fast) var(--ease-fluent)}
+/* Those before, not read yet. */
+.turnrail-marks .more::after{width:3px;height:3px;border-radius:50%}
+.turnrail-marks button[aria-current]::after{background:var(--l1)}
+.turnrail-marks .live::after{background:var(--color-run)}
+.turnrail-marks .asks::after{background:var(--orange)}
+.turnrail-marks button:not(.more):hover::after{width:var(--mark);height:3px;background:var(--l1)}
+.turnrail-tip{position:absolute;right:44px;width:280px;max-width:calc(100% - 60px);box-sizing:border-box;display:flex;flex-direction:column;gap:3px;padding:10px 13px;border-radius:var(--radius-overlay);background:var(--surface-flyout);box-shadow:inset 0 0 0 1px var(--sep),var(--shadow-pop);font-size:12.5px;line-height:1.5;pointer-events:none}
+.dwrap.dock .turnrail-tip{right:calc(var(--size-list-pane) + 44px)}
+.turnrail-tip>*{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.turnrail-tip b{font-weight:500;color:var(--l1)}
+.turnrail-tip span{color:var(--l2)}
+.turnrail-tip em{font-style:normal;font-size:11.5px;color:var(--l2);font-variant-numeric:tabular-nums}
+.turnrail-tip i{margin-left:6px;font-style:normal;font-weight:500}
+.turnrail-tip .ins{color:var(--green)}
+.turnrail-tip .del{color:var(--red-t)}

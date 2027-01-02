@@ -9,8 +9,8 @@
 /* An agent's own session's state, in the one palette (统一稿 B, as .sdot): running blue with its ping, waiting on
    the owner orange, its turn done or idle green, failed or unreadable red, ended or no state to read grey, lost a ring. */
 .dsh-dot{position:relative;width:8px;height:8px;border-radius:50%;flex:none;margin-top:6px;background:var(--l4)}
-.dsh-dot.running{background:var(--color-fluent-blue)}
-.dsh-dot.running::after{content:"";position:absolute;inset:0;border-radius:50%;background:var(--color-fluent-blue);animation:ping 2s cubic-bezier(0,0,.2,1) infinite}
+.dsh-dot.running{background:var(--color-run)}
+.dsh-dot.running::after{content:"";position:absolute;inset:0;border-radius:50%;background:var(--color-run);animation:ping 2s cubic-bezier(0,0,.2,1) infinite}
 .dsh-dot.waiting{background:var(--orange)}
 .dsh-dot.idle{background:var(--green-fill)}
 .dsh-dot.error{background:var(--red)}
@@ -157,7 +157,7 @@
 .agy-turns-tbl th{font-weight:600;color:var(--l2)}
 .agy-turns-tbl tr.anomaly{background:var(--orange-bg)}
 .agy-anomaly-pill{display:inline-block;padding:1px 6px;border-radius:999px;font-size:11px;font-weight:600;background:var(--red-bg);color:var(--red-t)}
-.agy-ev.agy-jump-hit{border-radius:var(--r-md,8px);background:color-mix(in srgb,var(--accent) 14%,transparent);transition:background-color var(--duration-slow)}
+.agy-ev.agy-jump-hit{border-radius:var(--r-md,8px);background:color-mix(in srgb,var(--accent) 5%,transparent);transition:background-color var(--duration-slow)}
 /* What the session has not taken yet (WaitingRows): each with its own ways, under its bubble. */
 .dsh-wait-acts{display:flex;justify-content:flex-end;gap:6px;margin-top:6px}
 .dsh-wait-edit{width:min(420px,72vw)}

@@ -96,12 +96,12 @@ test("pointers are macOS's: the hand on text links only, the arrow on the map's 
   await page.emulateMedia({ colorScheme: "light" });
   const light = await look();
   expect(light).toContain("rgb(255, 255, 255)");
-  expect(light).toContain("rgb(32, 31, 30)");
+  expect(light).toContain("rgb(28, 28, 33)");
   await snap(page, "overview-hub-light");
   await page.emulateMedia({ colorScheme: "dark" });
   const dark = await look();
-  expect(dark).toContain("rgb(38, 40, 51)");
-  expect(dark).toContain("rgb(243, 242, 241)");
+  expect(dark).toContain("rgb(42, 42, 48)");
+  expect(dark).toContain("rgb(237, 237, 241)");
   await snap(page, "overview-hub-dark");
   await app.close();
 });
@@ -204,16 +204,16 @@ test("用量 shows a year of tokens with today's turns", async () => {
   await usage.getByRole("radiogroup", { name: "分组" }).getByRole("radio", { name: "按编码 Agent" }).click();
   // The tip is up while the pointer is on the cell. 用量 is the page's last section, under lists that grow and
   // shrink as the fixture's sessions go on: when one does, the cell moves from under a pointer that stays where
-  // it is, and the tip goes with it. So the pointer is put on the cell again until the tip is read.
+  // it is, and the tip goes with it. So the pointer is put on the cell again until the tip is read and measured.
   await expect(async () => {
     await page.mouse.move(0, 0);
     await usage.locator(".u-cells .today").hover();
     await expect(usage).toContainText(/\d+ tokens · \d+ 个任务/, { timeout: 2_000 });
+    const cardBox = (await usage.locator(".card.usage").boundingBox())!;
+    const tipBox = (await usage.locator(".u-tip").boundingBox({ timeout: 2_000 }))!;
+    expect(tipBox.x).toBeGreaterThanOrEqual(cardBox.x - 1);
+    expect(tipBox.x + tipBox.width).toBeLessThanOrEqual(cardBox.x + cardBox.width + 1);
   }).toPass({ timeout: 30_000 });
-  const cardBox = (await usage.locator(".card.usage").boundingBox())!;
-  const tipBox = (await usage.locator(".u-tip").boundingBox())!;
-  expect(tipBox.x).toBeGreaterThanOrEqual(cardBox.x - 1);
-  expect(tipBox.x + tipBox.width).toBeLessThanOrEqual(cardBox.x + cardBox.width + 1);
   await snap(page, "overview-usage");
   await app.close();
 });

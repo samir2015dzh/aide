@@ -7,7 +7,7 @@
 .set-side-top{height:var(--size-titlebar);flex:none}
 .set-soon{margin-left:auto;font-size:12px;font-weight:600;color:var(--orange-t);background:var(--orange-bg);padding:1px 8px;border-radius:var(--radius-pill)}
 /* Fluent 设置页：无框云母侧栏 + 圆角浮岛舞台，表单单栏 ≤640px */
-.set-main{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--surface-stage);border-top-left-radius:16px;box-shadow:var(--shadow-stage);overflow:hidden;--win2:var(--surface-card)}
+.set-main{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--surface-stage);border-top-left-radius:12px;box-shadow:var(--shadow-stage);overflow:hidden;--win2:var(--surface-card)}
 .set-top{height:var(--size-titlebar);flex:none;display:flex;align-items:center;gap:6px;padding:0 24px;border-bottom:1px solid var(--sep)}
 html[data-platform=win] .set-top{padding-right:calc(var(--caption) + 8px)}
 .set-top h1{margin:0;font-size:var(--fs-title2);font-weight:var(--font-weight-semibold)}

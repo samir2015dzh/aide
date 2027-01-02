@@ -1,12 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type CSSProperties } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import type { ListContinueTargetsResponse } from "@aide/proto/local";
 import { SessionStatus, type Session } from "@aide/proto/session";
 import { displayTitle } from "@aide/core";
 import { local } from "./api";
 import { cancellable, stageLine, stepped, whyNot, type Move } from "./continueView";
-import { menuKeys } from "./components";
-import { growFrom, useGoes } from "./glide";
+import { MenuAt, type MenuPoint } from "./components";
 import { Icon } from "./icons";
 import { machineName } from "./names";
 import { errorText, useStore, type Store } from "./store";
@@ -71,12 +70,10 @@ export function cancelMove(id: string) {
   aborts.get(id)?.abort();
 }
 
-/** Where the machine menu opens: a point, the menu to its right (or, align "right", to its left), and whether by key. */
-type At = { x: number; y: number; align?: "left" | "right"; key?: boolean; back?: HTMLElement };
-let picking: { s: Session; at: At } | null = null;
+let picking: { s: Session; at: MenuPoint } | null = null;
 
 /** Opens the menu of the machines session s can go on on. */
-export function pickMachine(s: Session, at: At) {
+export function pickMachine(s: Session, at: MenuPoint) {
   picking = { s, at };
   tell();
 }
@@ -88,12 +85,9 @@ export function ContinuePicker() {
   return <PickerMenu key={p.s.sessionId + p.at.x + p.at.y} s={p.s} at={p.at} onClose={() => ((picking = null), tell())} />;
 }
 
-function PickerMenu({ s, at, onClose }: { s: Session; at: At; onClose: () => void }) {
+function PickerMenu({ s, at, onClose }: { s: Session; at: MenuPoint; onClose: () => void }) {
   const { t } = useTranslation("common");
   const st = useStore();
-  const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<CSSProperties>({ left: -9999, top: at.y });
-  useGoes(ref);
   const [res, setRes] = useState<ListContinueTargetsResponse | { error: string }>();
   useEffect(() => {
     let gone = false;
@@ -103,36 +97,10 @@ function PickerMenu({ s, at, onClose }: { s: Session; at: At; onClose: () => voi
     );
     return () => void (gone = true);
   }, [s.sessionId]);
-  useLayoutEffect(() => {
-    const el = ref.current!;
-    let left = at.align === "right" ? at.x - el.offsetWidth : at.x;
-    if (left + el.offsetWidth > innerWidth - 8) left = innerWidth - 8 - el.offsetWidth;
-    const top = at.y + el.offsetHeight > innerHeight - 8 ? Math.max(8, innerHeight - 8 - el.offsetHeight) : at.y;
-    left = Math.max(8, left);
-    setPos({ left, top, transformOrigin: growFrom(el, left, top, at.x, at.y) });
-    (at.key ? el.querySelector<HTMLElement>("[role=menuitem]:not(:disabled)") : el)?.focus();
-  }, [at, res]);
-  useEffect(() => {
-    const outside = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && onClose();
-    document.addEventListener("mousedown", outside);
-    window.addEventListener("blur", onClose);
-    return () => {
-      document.removeEventListener("mousedown", outside);
-      window.removeEventListener("blur", onClose);
-    };
-  }, [onClose]);
-  // The app's menu keys, Esc back to what opened it (工单 #291 #47); ← too, as it opens beside another menu.
-  const onKeyDown = (e: ReactKeyboardEvent) => {
-    e.stopPropagation();
-    if (menuKeys(e, ref.current, onClose, at.back) || e.key !== "ArrowLeft") return;
-    e.preventDefault();
-    onClose();
-    if (at.back?.isConnected) at.back.focus();
-  };
   const said = (w: ReturnType<typeof whyNot>) => (!w ? "" : "text" in w ? w.text : say(w.key, w.args));
   const refused = res && !("error" in res) && res.refused !== "" ? said(whyNot({ available: false, reason: res.refused, code: res.refusedCode, machineName: machineName(st, s.machineId) }, (k) => i18n.exists(`common:${k}`))) : "";
   return (
-    <div className="vmenu cont-menu" role="menu" aria-label={t("continueOn.menu")} tabIndex={-1} ref={ref} style={pos} onClick={(e) => e.stopPropagation()} onKeyDown={onKeyDown} onContextMenu={(e) => e.stopPropagation()}>
+    <MenuAt at={at} label={t("continueOn.menu")} className="cont-menu" filled={res} onClose={onClose}>
       <div className="cont-h">{t("continueOn.title", { title: displayTitle(s) })}</div>
       {!res ? (
         <div className="cont-line">{t("continueOn.looking")}</div>
@@ -162,7 +130,7 @@ function PickerMenu({ s, at, onClose }: { s: Session; at: At; onClose: () => voi
           })}
         </>
       )}
-    </div>
+    </MenuAt>
   );
 }
 

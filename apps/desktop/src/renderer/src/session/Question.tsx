@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { Question, QuestionItem, Session } from "@aide/proto/session";
 import { codingAgentTitle, dateOf, minutesLeft } from "@aide/core";
 import { AgentLogo } from "@aide/ui";
+import { afterAnswer, justMoved } from "../afterAnswer";
 import { local } from "../api";
 import { Icon } from "../icons";
 import { useNow, useStore } from "../store";
@@ -10,7 +11,8 @@ import { useNow, useStore } from "../store";
 /**
  * The agent's question, answered as the owner: options by click or by number
  * key (the first item's), or in their own words; Return answers once every
- * item the agent requires has an answer. Don’t Answer tells the agent to decide by itself.
+ * item the agent requires has an answer. Don’t Answer tells the agent to decide by itself. Answered, the next session
+ * that asks comes by itself (afterAnswer.ts).
  */
 export function QuestionPanel({ s, q }: { s: Session; q: Question }) {
   const { t } = useTranslation("session");
@@ -51,11 +53,9 @@ export function QuestionPanel({ s, q }: { s: Session; q: Question }) {
           selected: it.options.map((o) => o.label).filter((l) => (chosen[it.id] ?? []).includes(l)),
           text: (texts[it.id] ?? "").trim(),
         }));
-    const ok = await st.run(
-      () => local.answerQuestion({ sessionId: s.sessionId, questionId: q.questionId, answers, decline }),
-      decline ? t("question.declined") : t("question.answered", { agent: codingAgentTitle(s.agent) }),
-    );
+    const ok = await st.run(() => local.answerQuestion({ sessionId: s.sessionId, questionId: q.questionId, answers, decline }));
     if (ok) {
+      if (!afterAnswer(s.sessionId, q.questionId)) st.show(decline ? t("question.declined") : t("question.answered", { agent: codingAgentTitle(s.agent) }));
       try { localStorage.removeItem(draftKey); } catch { /* The sent answer is already in the daemon. */ }
     }
     setBusy(false);
@@ -71,6 +71,8 @@ export function QuestionPanel({ s, q }: { s: Session; q: Question }) {
       if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? "")) return;
       // Return on a focused button, link or other control presses that control, not Answer (工单 #291 #10)
       if (e.key === "Enter" && focusOnControl(document.activeElement)) return;
+      // The page came by itself a moment ago: a key typed on is not an answer to what it asks.
+      if (justMoved()) return e.preventDefault();
       const first = q.items[0];
       if (first && /^[1-9]$/.test(e.key) && Number(e.key) <= first.options.length) {
         e.preventDefault();
